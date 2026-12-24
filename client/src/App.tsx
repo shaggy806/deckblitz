@@ -3560,6 +3560,7 @@ function Table({
           ...(t.xValue !== undefined ? { x: t.xValue } : {}),
           targets: targets.filter((picked) => picked !== null).length,
           delved: action.delve?.length ?? 0,
+          ...(action.modes !== undefined ? { modes: action.modes } : {}),
         })
         setPendingConvoke({
           action,

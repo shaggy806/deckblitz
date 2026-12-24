@@ -102,10 +102,11 @@ function xValueOf(
 function paidWith(
   legal: CastSpellLegal,
   targets: readonly (TargetRef | null)[],
+  modes?: readonly number[],
 ): ReturnType<typeof xValueOf> & { convoke?: ConvokePayment[] } {
   const x = xValueOf(legal, targets);
   if (legal.convoke === undefined) return x;
-  const convoke = convokeProofFor(legal.convoke, x.xValue ?? 0, distinctTargetCount(targets), x.delve?.length ?? 0);
+  const convoke = convokeProofFor(legal.convoke, x.xValue ?? 0, distinctTargetCount(targets), x.delve?.length ?? 0, modes);
   return convoke.length > 0 ? { ...x, convoke } : x;
 }
 
@@ -201,7 +202,7 @@ function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor):
       if (fitted === null) continue;
       // A group tied to X in a chosen mode (Heliod's Intervention): its
       // members and X fitted together, at the largest X they allow.
-      const x = paidWith(legal, fitted);
+      const x = paidWith(legal, fitted, modes);
       const withX = fitModalXGroup(
         concatModeSpecs(modes.map((index) => modal.modes[index].targetSpecs)),
         fitted,

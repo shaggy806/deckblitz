@@ -12,16 +12,21 @@ import type { ConvokeOffer, ObjectId } from 'engine/client'
  * engine then refused, and the cast was lost (found reading the code,
  * 2026-12-23). Each card delve exiled paid a generic mana a creature could
  * have. Where the cost turns on the number of targets too (Fireball), the
- * payment is the one proved for as many as were chosen.
+ * payment is the one proved for as many as were chosen, and where modes add to
+ * it (spree under Inspiring Statuary), the one proved for those chosen.
  *
  * `manaPays`: mana alone may do at what was settled. Above X = 0 only the
  * engine knows, and refuses it where it doesn't.
  */
 export function convokeStart(
   offer: ConvokeOffer,
-  settled: { readonly x?: number; readonly targets: number; readonly delved: number },
+  settled: { readonly x?: number; readonly targets: number; readonly delved: number; readonly modes?: readonly number[] },
 ): { readonly picks: readonly ObjectId[]; readonly most: number; readonly manaPays: boolean } {
-  const { targets, delved } = settled
+  const { targets, delved, modes } = settled
+  const chosen = modes === undefined ? undefined : offer.byModes?.[[...modes].sort((a, b) => a - b).join()]
+  if (chosen !== undefined) {
+    return { picks: chosen.proof.map((p) => p.creature), most: chosen.maxCreatures, manaPays: chosen.proof.length === 0 }
+  }
   const x = offer.xProof === undefined ? 0 : (settled.x ?? 0)
   const counted = offer.xProof?.byTargetCount?.[targets]
   const unpaidX = offer.xProof === undefined ? 0 : Math.max(0, (counted ?? offer.xProof).atX - x) * offer.xProof.genericPerX

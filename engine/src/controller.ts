@@ -2088,6 +2088,7 @@ function castExtras(
   legal: Extract<LegalAction, { kind: "cast-spell" }>,
   pickIndex: (n: number) => number,
   xValue = 0,
+  modes?: readonly number[],
 ): Partial<Extract<Action, { type: "cast-spell" }>> {
   const sac = legal.sacrifice;
   const convokeInfo = legal.convoke;
@@ -2110,7 +2111,7 @@ function castExtras(
     // delve too, the payment for the cards it delves.
     ...(() => {
       if (convokeInfo === undefined) return {};
-      const convoke = convokeProofFor(convokeInfo, xValue, undefined, delve?.length ?? 0);
+      const convoke = convokeProofFor(convokeInfo, xValue, undefined, delve?.length ?? 0, modes);
       return convoke.length > 0 ? { convoke } : {};
     })(),
   };
@@ -2389,7 +2390,7 @@ export class RandomController extends AutomaticController {
             targets,
             modes,
             ...(modalX !== undefined ? { xValue: modalX } : {}),
-            ...castExtras(legal, (n) => this.pickIndex(n)),
+            ...castExtras(legal, (n) => this.pickIndex(n), 0, modes),
             // Escalate's tap counts the modes beyond the first.
             ...(legal.tapCost !== undefined
               ? {
@@ -4578,7 +4579,7 @@ export class HeuristicBotController extends AutomaticController {
         targets,
         modes,
         ...(modalX !== undefined ? { xValue: modalX } : {}),
-        ...castExtras(legal, pickLast, modalX),
+        ...castExtras(legal, pickLast, modalX, modes),
       };
     }
     // A token copy of a legend of ours dies to the legend rule, one or the

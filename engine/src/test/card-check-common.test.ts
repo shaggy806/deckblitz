@@ -416,3 +416,74 @@ describe("one \"draw\" for each of several players is one instruction to draw th
     expect(drew(marauder, () => enter(marauder.game, "Hollow Marauder"))).toEqual([1, 1, 0, 0]);
   });
 });
+
+describe("what taps toward a spell's cost pays for what is added to it (rules 601.2f, 702.51a, 702.126a)", () => {
+  const kicks = (game: Game, card: ObjectId): number[] => castsOf(game, card).map((o) => (o.kicked === true ? (o.kickCount ?? 1) : 0));
+
+  it("a multikicker is offered as often as mana and artifacts pay for it (Gnarlid Pack under Inspiring Statuary)", () => {
+    const { game } = table();
+    spawn(game, "Inspiring Statuary");
+    lands(game, "Forest", 3);
+    lands(game, "Darksteel Relic", 2);
+    // {1}{G}, multikicker {1}{G}: twice is {3}{G}{G}{G}, three Forests and three artifacts.
+    const pack = toHand(game, "Gnarlid Pack");
+    expect(kicks(game, pack)).toEqual([0, 1, 2]);
+    cast(game, pack, { kicked: true, kickCount: 2, convoke: castsOf(game, pack)[2].convoke!.proof });
+    expect(counters(game, pack)).toBe(2);
+  });
+
+  it("a reduction lets it be kicked once more too (Everflowing Chalice beside Foundry Inspector)", () => {
+    const { game } = table();
+    spawn(game, "Foundry Inspector");
+    lands(game, "Wastes", 3);
+    expect(kicks(game, toHand(game, "Everflowing Chalice"))).toEqual([0, 1, 2]);
+  });
+
+  it("so is a replicate (Pyromatics)", () => {
+    const { game } = table();
+    spawn(game, "Inspiring Statuary");
+    lands(game, "Mountain", 2);
+    lands(game, "Darksteel Relic", 1);
+    // {1}{R}, replicate {1}{R}: once is {2}{R}{R}.
+    const paid = castsOf(game, toHand(game, "Pyromatics")).map((o) => o.keywordCosts?.replicate?.[0] ?? 0);
+    expect(paid).toEqual([0, 1]);
+  });
+
+  /** Every set of modes `card` is offered with can be cast as offered; the sets. */
+  const modesOf = (game: Game, card: ObjectId, aim: (mode: number) => readonly ObjectId[]): readonly (readonly number[])[] => {
+    const [offer] = castsOf(game, card);
+    const sets = offer?.castModal?.modeSets ?? [];
+    for (const modes of sets) {
+      const convoke = offer.convoke?.byModes?.[modes.join()]?.proof ?? [];
+      const targets = modes.flatMap((mode) => aim(mode).map((id) => ref(id)));
+      expect(game.canDispatch({ type: "cast-spell", player: A, card, modes: [...modes], targets, convoke }), modes.join()).toBeNull();
+    }
+    return sets;
+  };
+
+  it("a spree mode is offered where artifacts pay for it (Three Steps Ahead, Return the Favor under Inspiring Statuary)", () => {
+    const { game } = table();
+    lands(game, "Island", 1);
+    spawn(game, "Inspiring Statuary");
+    spawn(game, "Ornithopter");
+    // "+ {2} — Draw two cards, then discard a card."
+    expect(modesOf(game, toHand(game, "Three Steps Ahead"), () => [])).toEqual([[2]]);
+
+    const favor = table().game;
+    lands(favor, "Mountain", 3);
+    spawn(favor, "Inspiring Statuary");
+    const shock = toHand(favor, "Shock");
+    cast(favor, shock, { targets: [ref(B)], settle: false });
+    expect(modesOf(favor, toHand(favor, "Return the Favor"), () => [shock])).toEqual([[0], [1]]);
+  });
+
+  it("an escalate cost can be convoked (Collective Resistance)", () => {
+    const { game } = table();
+    lands(game, "Forest", 2);
+    spawn(game, "Llanowar Elves");
+    spawn(game, "Chief Engineer");
+    spawn(game, "Sol Ring", B);
+    const [offer] = castsOf(game, toHand(game, "Collective Resistance"));
+    expect(offer.castModal?.maxModes).toBeGreaterThan(1);
+  });
+});

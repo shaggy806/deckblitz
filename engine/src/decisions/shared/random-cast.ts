@@ -119,7 +119,7 @@ export function randomCast(
   const convoke =
     legal.convoke === undefined
       ? []
-      : convokeProofFor(legal.convoke, xValue ?? 0, distinctTargetCount(targets), delve?.length ?? 0);
+      : convokeProofFor(legal.convoke, xValue ?? 0, distinctTargetCount(targets), delve?.length ?? 0, modes);
   return {
     type: "cast-spell",
     player,

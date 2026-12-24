@@ -7530,9 +7530,7 @@ export class Game {
       if (def.kicker?.second !== undefined && def.kicker.multi === true) {
         const firstMana = Math.max(1, manaValue(parseManaCost(def.kicker.cost)));
         const secondMana = Math.max(1, manaValue(parseManaCost(def.kicker.second)));
-        const cap =
-          this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-          poolSize(this.state.players[player].manaPool);
+        const cap = this.manaCapacityOf(player) + this.paidBesideMana(player, def, card);
         const pairs: { kicked: true; overload: false; free: boolean; kickCount: number }[] = [];
         for (let first = 0; first * firstMana <= cap && first < KICK_SECOND_UNIT; first++) {
           for (let second = 0; first * firstMana + second * secondMana <= cap; second++) {
@@ -7548,7 +7546,7 @@ export class Game {
       if (def.kicker?.multi !== true) return [{ kicked: true, overload: false, free }];
       const { kicker } = def;
       const perMana = manaValue(parseManaCost(kicker.cost));
-      const mana = this.manaCapacityOf(player);
+      const mana = this.manaCapacityOf(player) + this.paidBesideMana(player, def, card);
       // Each time may be a target more, which makes it cheaper (Comet Storm
       // under Hinata): as many times as there are targets for, then.
       const targetsAt = this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, kicker.cost, 1))
@@ -7691,7 +7689,7 @@ export class Game {
     // prices the overload alone, and a face-down spell has no abilities.
     const replicates = via === "face-down" ? [] : this.replicateInstancesOf(player, card, def);
     if (replicates.length > 0) {
-      const counts = this.replicateCounts(player, card, replicates, (paid) => priceAt(0, paid, 1));
+      const counts = this.replicateCounts(player, card, def, replicates, (paid) => priceAt(0, paid, 1));
       variants.push(
         ...variants
           .filter((v) => !v.overload)
@@ -8192,11 +8190,15 @@ export class Game {
       // isn't mana (Collective Brutality's discards; Collective Effort's
       // taps, with the mana, as the cast checks them) — never on which
       // modes, since the cost counts them only.
+      const tapping = this.tapsToPay(def, card, player);
+      /** What is tapped toward the cost with each set of modes that adds to it
+       * (spree, escalate): nothing where mana alone pays. */
+      const tapsWithModes = new Map<string, { readonly proof: readonly PaidConvoke[]; readonly cost: ManaCost }>();
       const escalatedMaxModes = (): number | undefined => {
         const modal = def.castModal;
         if (modal === null || (modal.costPerExtraMode === undefined && modal.alsoPerExtraMode === undefined)) return undefined;
-        const most = this.castModalMaxModes(modal, player, card);
-        for (let k = most; k > Math.max(1, modal.minModes); k -= 1) {
+        let most: number | undefined;
+        for (let k = this.castModalMaxModes(modal, player, card); k > Math.max(1, modal.minModes); k -= 1) {
           const modesK = Array.from({ length: k }, (_v, i) => i);
           const withModes = this.withFace(card, face ?? 0, () =>
             this.castCostString(card, via, face, kicked, overload, free, altCost === true, costOption, player,
@@ -8212,23 +8214,36 @@ export class Game {
             const taps = this.spellTapCost(card, def, via, player, altCost === true, kicked, costOption, graveyardGrant, modesK);
             if (taps !== undefined) {
               const offer = this.tapCostOffer(player, card, { ...taps, includeSelf: false }, total, undefined, undefined, purpose);
-              if (offer !== null && this.tapOfferPayable(offer)) return k;
+              if (offer !== null && this.tapOfferPayable(offer)) most ??= k;
               continue;
             }
           }
-          if (this.payMana(player, total, undefined, undefined, purpose) !== null) return k;
+          const taps = this.payMana(player, total, undefined, undefined, purpose) !== null ? [] : tapping ? this.tapsThatPay(player, total, def, card, purpose) : null;
+          if (taps === null) continue;
+          if (tapping) for (const modes of subsetsBetween(modal.modes.map((_m, i) => i), k, k, 64)) tapsWithModes.set(modes.join(), { proof: taps, cost: total });
+          most ??= k;
         }
-        return Math.max(1, modal.minModes);
+        return most ?? Math.max(1, modal.minModes);
       };
       // Spree (rule 702.172a): which modes this variant can be cast with —
       // each chosen mode adding its own cost, each needing a legal target
-      // (the rulings). Judged on mana alone, at the least X. None, and it
-      // can't be cast this way at all: at least one mode must be chosen.
-      const spreeSets = this.spreeModeSets(def, (modes) =>
-        this.whyCannotCastSpell(player, card, via, face ?? 0, modes, kicked, undefined, overload, free, undefined,
-          altCost === true, costOption, undefined, graveyardGrant, xFloor, 0, undefined, false,
-          evoke ?? null) === null,
-      );
+      // (the rulings). Judged on mana and what taps toward the cost, not on
+      // delve, at the least X. None, and it can't be cast this way at all: at
+      // least one mode must be chosen.
+      const spreeSets = this.spreeModeSets(def, (modes) => {
+        const casts = (): boolean =>
+          this.whyCannotCastSpell(player, card, via, face ?? 0, modes, kicked, undefined, overload, free, undefined,
+            altCost === true, costOption, undefined, graveyardGrant, xFloor, 0, undefined, false,
+            evoke ?? null) === null;
+        if (!tapping) return casts();
+        const proof = casts() ? [] : this.withTapsFound(card, casts);
+        const cost = this.withFace(card, face ?? 0, () =>
+          this.castCostString(card, via, face, kicked, overload, free, altCost === true, costOption, player, graveyardGrant, evoke ?? null, modes),
+        );
+        if (proof === null || cost === null) return false;
+        tapsWithModes.set(modes.join(), { proof, cost: priceAt(xFloor, cost, 0) });
+        return true;
+      });
       if (spreeSets !== null && spreeSets.length === 0) continue;
       const specs = this.effectiveTargetSpecs(def, undefined, kicked, overload, player, card);
       // "Spells your opponents cast that target this cost {2} more": the
@@ -8797,6 +8812,13 @@ export class Game {
                             n,
                             castableAt(n).taps,
                           ]),
+                        ),
+                      }
+                    : {}),
+                  ...(tapsWithModes.size > 0
+                    ? {
+                        byModes: Object.fromEntries(
+                          [...tapsWithModes].map(([modes, { proof, cost: withThem }]) => [modes, { proof, maxCreatures: mostTapped(withThem, kinds.convoke) }]),
                         ),
                       }
                     : {}),
@@ -25354,6 +25376,15 @@ export class Game {
     });
   }
 
+  /** The most `player` could pay toward casting `cardId` besides mana: what taps
+   * for it (convoke, improvise), a stack once a token, and what's delved. */
+  private paidBesideMana(player: PlayerId, def: CardDefinition, cardId: ObjectId): number {
+    const taps = this.tapsToPay(def, cardId, player)
+      ? this.convokeCandidates(player, def, cardId).reduce((n, id) => n + (this.state.objects[id].stackCount ?? 1), 0)
+      : 0;
+    return taps + this.delvePoolFor(player, def, cardId).length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
+  }
+
   /** `xPlanFor`'s convoke half  see there. */
   private xPlanByConvoke(
     player: PlayerId,
@@ -25378,10 +25409,7 @@ export class Game {
       let proof = payable(floor + 1);
       if (proof === null) return { maxX: Math.max(0, floor), convoke: [] };
       // A stack convokes once per token.
-      const reach =
-        this.manaCapacityOf(player) +
-        this.convokeCandidates(player, def, cardId).reduce((n, id) => n + (this.state.objects[id].stackCount ?? 1), 0) +
-        delve.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
+      const reach = this.manaCapacityOf(player) + this.paidBesideMana(player, def, cardId);
       const more = Game.largestPayable(Game.mostWithin(reach, reach, costAt) - floor - 1, (k) => {
         const found = payable(floor + 1 + k);
         if (found !== null) proof = found;
@@ -26085,10 +26113,11 @@ export class Game {
   private replicateCounts(
     player: PlayerId,
     card: ObjectId,
+    def: CardDefinition,
     instances: readonly { readonly cost: string; readonly also?: KickerAlsoCost }[],
     priced: (paid: string) => ManaCost,
   ): readonly (readonly number[])[] {
-    const capacity = this.manaCapacityOf(player);
+    const capacity = this.manaCapacityOf(player) + this.paidBesideMana(player, def, card);
     let manaCap = capacity;
     const seen = new Set<string>();
     const caps = instances.map((instance) => {

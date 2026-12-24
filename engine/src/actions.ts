@@ -1177,14 +1177,18 @@ export type ConvokeOffer = NonNullable<Extract<LegalAction, { kind: "cast-spell"
  * can pay whatever remains as well as it could before. With `delved` cards
  * exiled for delve as well, the payment proved for that many
  * (`proofByDelve`), where the offer has one, and no more generic entries than
- * the cards leave generic mana for.
+ * the cards leave generic mana for. With `modes` that add to the cost, the
+ * payment proved for that set (`byModes`).
  */
 export function convokeProofFor(
   offer: ConvokeOffer,
   xValue = 0,
   targetCount?: number,
   delved?: number,
+  modes?: readonly number[],
 ): ConvokePayment[] {
+  const withModes = modes === undefined ? undefined : offer.byModes?.[[...modes].sort((a, b) => a - b).join()];
+  if (withModes !== undefined) return [...withModes.proof];
   const withDelve = delved === undefined ? undefined : offer.proofByDelve?.[delved];
   if (withDelve !== undefined) return [...withDelve];
   // Where the cost turns on how many targets are chosen (`proof` is for the
@@ -1894,6 +1898,11 @@ export type LegalAction =
          * for each count that works — `[]` where delve and mana do it alone.
          * `proof` is for none delved. */
         readonly proofByDelve?: Readonly<Record<number, readonly ConvokePayment[]>>;
+        /** For a modal spell whose modes add to its cost (spree, escalate): a
+         * payment that works with each set of them on offer, `[]` where mana does
+         * it alone, and the most that can help. Keyed by the modes in order,
+         * "0,2". `proof` is for none that adds anything. */
+        readonly byModes?: Readonly<Record<string, { readonly proof: readonly ConvokePayment[]; readonly maxCreatures: number }>>;
         /** Whether the spell can be paid for with mana alone. When it can't,
          * convoking isn't optional, and `proof` is a set that works. */
         readonly manaAffordable: boolean;
