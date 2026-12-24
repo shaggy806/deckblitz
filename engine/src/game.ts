@@ -13995,6 +13995,7 @@ export class Game {
       // to ask for a discard is still resolving until its last step is done.
       if (this.state.suspendedResolutions.length === 0) this.runStateBasedActions(justChecked && guard === 1);
       if (this.state.result.over) return;
+      if (this.state.awaiting === null && this.state.pendingDayNightTransforms !== undefined) continue;
       // A roll held for its shift (rule 706.2a) while mana was being paid.
       if (this.raiseNextHeldRoll() && this.state.awaiting === null) continue;
       // An SBA / replacement raised a decision (e.g. a commander put into a
@@ -62134,12 +62135,7 @@ controlledBy,
       // A daybound permanent makes it day if it's neither (rule 702.145d), and
       // one front face up at night turns over at once (702.145c): a card enters
       // the other way up instead (702.145b), but no card represents a token.
-      for (const id of made.flat()) {
-        if (!this.isTransformingDfc(id) || !this.frontFaceDef(id).keywords.includes("daybound")) continue;
-        if (this.state.dayNight === null) this.setDayNight("day");
-        if (this.state.dayNight !== "night" || this.state.objects[id].face === 1) continue;
-        for (const token of this.eachOfStack(id)) this.transformPermanent(token);
-      }
+      this.keepDayNight();
       groups.forEach(({ controller, effectController, thenCounters }, i) => {
         if (thenCounters === undefined || thenCounters.amount <= 0) return;
         for (const id of made[i]) {
@@ -66050,12 +66046,14 @@ controlledBy,
   /** Whether the transforming DFC `id` enters the battlefield transformed:
    * `byEffect` (an effect puts it there transformed), its front face's own
    * "enters transformed" replacement, or a daybound card while it's night
-   * (702.145f). */
+   * (702.145b) — an ability of its own, which it wouldn't have there under
+   * Humility (614.12). */
   private entersTransformed(id: ObjectId, byEffect: boolean): boolean {
     if (byEffect) return true;
     const front = this.frontFaceDef(id);
-    if (front.keywords.includes("daybound")) return this.state.dayNight === "night";
     const object = this.state.objects[id];
+    if (entersWithoutAbilities(this.state, this.registry, object)) return false;
+    if (front.keywords.includes("daybound")) return this.state.dayNight === "night";
     return front.static.some(
       (a) =>
         a.replacement?.event === "enters-battlefield" &&
@@ -66344,20 +66342,61 @@ controlledBy,
   }
 
   /**
-   * The game becomes day or night (rule 726). Idempotent. As it changes, every
+   * The game becomes day or night (rule 731.1). Idempotent. As it changes, every
    * daybound permanent transforms to its nightbound face (→ night) and every
-   * nightbound permanent transforms back (→ day) — rule 702.145e. Those of a
-   * player who has left the game aren't in it (800.4a).
+   * nightbound permanent transforms back (→ day) — rules 702.145b, 702.145e.
    */
   private setDayNight(value: "day" | "night"): void {
     if (this.state.dayNight === value) return;
     const previous = this.state.dayNight;
     this.state.dayNight = value;
     this.emit({ type: "day-night-changed", value, previous });
-    const owed = this.state.zones.shared.battlefield.filter((id) => {
-      const front = this.frontFaceDef(id);
-      return front.transform && front.keywords.includes("daybound") && (this.state.objects[id].face ?? 0) === (value === "night" ? 0 : 1);
-    });
+    this.turnWithDayNight();
+  }
+
+  /** Whether the permanent `id` has daybound and its front face up at night, or
+   * nightbound and its back face up by day, so that it transforms (rules
+   * 702.145b-c, e-f). The ability is the one it has now: none under Darksteel
+   * Mutation, as a copy of something else, or for a player who has left the
+   * game (800.4a). */
+  private wrongWayUpForDayNight(id: ObjectId): boolean {
+    const object = this.state.objects[id];
+    if (this.state.dayNight === null || object?.zone !== "battlefield" || !this.inGame(object)) return false;
+    const night = this.state.dayNight === "night";
+    return (
+      (object.face ?? 0) === (night ? 0 : 1) &&
+      this.isTransformingDfc(id) &&
+      this.objHasKeyword(id, night ? "daybound" : "nightbound") &&
+      !objectProhibited(this.state, this.registry, "transform", id)
+    );
+  }
+
+  /**
+   * Rule 702.145 as things stand, whatever brought it about: a permanent with
+   * daybound makes it day where it's neither, one with nightbound alone makes
+   * it night (702.145d, g), and one the wrong way up turns over (c, f). It
+   * "happens immediately and isn't a state-based action"; it's looked for as
+   * those are, for the daybound that came back (Darksteel Mutation left).
+   * Whether anything was done.
+   */
+  private keepDayNight(): boolean {
+    const ids = this.noted("day-night");
+    if (ids.length === 0) return false;
+    if (this.state.dayNight !== null) return this.turnWithDayNight();
+    const has = (word: "daybound" | "nightbound"): boolean =>
+      ids.some((id) => this.inGame(this.state.objects[id]) && this.objHasKeyword(id, word));
+    const value = has("daybound") ? "day" : has("nightbound") ? "night" : null;
+    if (value !== null) this.setDayNight(value);
+    return value !== null;
+  }
+
+  /** Every permanent that's the wrong way up for the day or night transforms
+   * ({@link wrongWayUpForDayNight}); whether any did, or was asked about. */
+  private turnWithDayNight(): boolean {
+    const waiting = this.state.pendingDayNightTransforms;
+    const owed = this.noted("day-night").filter(
+      (id) => this.wrongWayUpForDayNight(id) && waiting?.some((next) => next.object === id) !== true,
+    );
     for (const id of owed.flatMap((id) => this.eachOfStack(id))) {
       const object = this.state.objects[id];
       if (object === undefined || !this.inGame(object)) continue;
@@ -66374,6 +66413,7 @@ controlledBy,
       }
       this.transformPermanent(id, choice === null ? undefined : (choice.among[0] ?? null));
     }
+    return owed.length > 0;
   }
 
   /**
@@ -66454,9 +66494,7 @@ controlledBy,
     if (rest.length > 0) this.state.pendingDayNightTransforms = rest;
     else unset(this.state, "pendingDayNightTransforms");
     const object = this.state.objects[next.object];
-    if (object?.zone !== "battlefield" || !this.inGame(object) || (object.zoneChangeCount ?? 0) !== next.stint) return true;
-    const face = object.face ?? 0;
-    if (!((this.state.dayNight === "night" && face === 0) || (this.state.dayNight === "day" && face === 1))) return true;
+    if (object === undefined || (object.zoneChangeCount ?? 0) !== next.stint || !this.wrongWayUpForDayNight(next.object)) return true;
     const choice = this.transformPlayerChoice(next.object);
     if (choice === null || choice.among.length <= 1) {
       this.transformPermanent(next.object, choice === null ? undefined : (choice.among[0] ?? null));
@@ -81307,6 +81345,7 @@ controlledBy,
       // Rule 704.5aa: a player who controls a permanent with start your
       // engines! and has no speed gets a speed of 1.
       if (this.startEngines()) changed = true;
+      if (this.keepDayNight()) changed = true;
 
       // Who this check eliminates, for the moves it makes (`lostInThisCheck`)
       // — a check resumed by a legend-rule answer, those it already had.
@@ -88207,15 +88246,13 @@ controlledBy,
       for (const effect of entering.asEntersEffects ?? []) {
         applyEffectSpec(effect, this.makeResolutionContext(id, enteringController, [], 0));
       }
-      // Transforming DFCs (ROADMAP Phase 10b). A daybound/nightbound permanent
-      // makes the game day if it's neither (726.2); a daybound one then enters
-      // transformed if it's night (702.145f). A card that just says "enters the
-      // battlefield transformed" carries the replacement flag instead.
+      // Transforming DFCs (ROADMAP Phase 10b). A daybound permanent makes the
+      // game day if it's neither (702.145d); at night it has its back face up
+      // already (702.145b, `entersTransformed` above). A card that just says
+      // "enters the battlefield transformed" carries the replacement flag instead.
       if (this.isTransformingDfc(id)) {
-        const front = this.frontFaceDef(id);
-        if (front.keywords.includes("daybound")) {
-          if (this.state.dayNight === null) this.setDayNight("day");
-          if (this.state.dayNight === "night") object.face = 1;
+        if (this.frontFaceDef(id).keywords.includes("daybound")) {
+          this.keepDayNight();
         } else if (entering.transformed) {
           object.face = 1;
         }

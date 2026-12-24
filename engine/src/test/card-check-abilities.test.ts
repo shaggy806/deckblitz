@@ -18,6 +18,7 @@ import {
   counters,
   destroy,
   enter,
+  keywords,
   lands,
   pt,
   ref,
@@ -26,7 +27,9 @@ import {
   subtypes,
   table,
   toHand,
+  tokensNamed,
   toLibrary,
+  toStep,
   types,
   zone,
 } from "./harness.js";
@@ -208,5 +211,66 @@ describe("a face-down permanent is turned face up for the morph cost it would ha
     expect(ways(game, hydra)).toEqual(["mana cost"]);
     game.dispatch({ type: "turn-face-up", player: A, permanent: hydra });
     expect([pt(game, hydra), counters(game, hydra)]).toEqual([{ power: 3, toughness: 3 }, 0]);
+  });
+});
+
+describe("a permanent turns over with day and night only while it has daybound or nightbound (rule 702.145)", () => {
+  const become = (game: Game, value: "day" | "night"): void => {
+    game.debugApplyEffect(A, { kind: "day-night", value });
+    settle(game);
+  };
+  const face = (game: Game, id: ObjectId): number => game.state.objects[id].face ?? 0;
+
+  it("Darksteel Mutation keeps Village Watch from it, and it turns over at once when the Aura goes (702.145c)", () => {
+    const { game } = table();
+    spawn(game, "Cult of the Waxing Moon", B); // "Whenever a permanent you control transforms into a non-Human creature, create a 2/2 green Wolf"
+    const watch = spawn(game, "Village Watch", B);
+    become(game, "day");
+    const mutation = auraOn(game, "Darksteel Mutation", watch, A);
+    expect(keywords(game, watch).has("daybound")).toBe(false);
+    become(game, "night");
+    expect([game.state.dayNight, face(game, watch), tokensNamed(game, "Wolf Token", B)]).toEqual(["night", 0, 0]);
+    destroy(game, mutation);
+    expect([face(game, watch), tokensNamed(game, "Wolf Token", B)]).toEqual([1, 1]);
+    // And so for its nightbound face (702.145e-f).
+    const again = auraOn(game, "Darksteel Mutation", watch, A);
+    become(game, "day");
+    expect(face(game, watch)).toBe(1);
+    destroy(game, again);
+    expect(face(game, watch)).toBe(0);
+  });
+
+  it("nor as a copy of something else, nor turned face down", () => {
+    const { game } = table();
+    lands(game, "Island", 9);
+    const watch = spawn(game, "Village Watch");
+    const captain = spawn(game, "Brutal Cathar", B);
+    become(game, "day");
+    const bears = spawn(game, "Grizzly Bears");
+    cast(game, toHand(game, "Mirrorweave"), { targets: [ref(bears)] });
+    become(game, "night");
+    expect([face(game, watch), face(game, captain)]).toEqual([0, 0]);
+    toStep(game, "precombat-main", B); // themselves again, and it's night
+    expect([game.state.dayNight, face(game, watch), face(game, captain)]).toEqual(["night", 1, 1]);
+  });
+
+  it("under Humility it neither enters transformed at night nor makes it day (614.12, 702.145b, d)", () => {
+    const { game } = table();
+    lands(game, "Mountain", 5);
+    const humility = spawn(game, "Humility", B);
+    const watch = toHand(game, "Village Watch");
+    cast(game, watch);
+    expect(game.state.dayNight).toBeNull();
+    destroy(game, humility);
+    expect(game.state.dayNight).toBe("day");
+    become(game, "night");
+    expect(face(game, watch)).toBe(1);
+    const second = spawn(game, "Humility", B);
+    lands(game, "Mountain", 5);
+    const late = toHand(game, "Village Watch");
+    cast(game, late);
+    expect(face(game, late)).toBe(0);
+    destroy(game, second);
+    expect(face(game, late)).toBe(1);
   });
 });

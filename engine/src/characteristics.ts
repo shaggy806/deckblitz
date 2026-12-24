@@ -7374,6 +7374,8 @@ export type BoardNote =
   | "ascend"
   | "start-your-engines"
   | "space-sculptor"
+  /** The face it shows has daybound or nightbound (rule 702.145). */
+  | "day-night"
   /** A static of its text names what it's attached to (Witness Protection). */
   | "names-its-host";
 
@@ -7391,6 +7393,7 @@ function notesOf(def: CardDefinition): readonly BoardNote[] {
   for (const keyword of ["storied", "ascend", "start-your-engines", "space-sculptor"] as const) {
     if (def.keywords.includes(keyword)) notes.push(keyword);
   }
+  if (def.keywords.includes("daybound") || def.keywords.includes("nightbound")) notes.push("day-night");
   if (def.static.some((a) => a.addsAllNames !== undefined || a.setName !== undefined || a.setsChosenName === true)) {
     notes.push("names-its-host");
   }
