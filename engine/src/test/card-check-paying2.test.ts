@@ -4,7 +4,7 @@ import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
-  A, B, activate, cast, checkStateBased, counters, enter, graveyard, keywords, lands, life, loyalty, named, nextTurn, pickFromZone, pickModes, pickPermanents,
+  A, B, activate, cast, checkStateBased, counters, enter, graveyard, hand, keywords, lands, life, loyalty, named, nextTurn, pickFromZone, pickModes, pickPermanents,
   pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, zone,
 } from "./harness.js";
 
@@ -524,5 +524,29 @@ describe('who adds a triggered mana ability\'s mana: "its controller adds" (Wild
     activate(game, vein, 1);
     expect(graveyard(game, B)).toContain(vein);
     expect({ alice: pool(game, A), bob: pool(game, B) }).toEqual({ alice: "CCG", bob: "" });
+  });
+});
+
+describe("mana that costs its permanent counters is the player's to make, and a window it would do something in isn't passed", () => {
+  /** Whether Alice's main phase, `name` her only source with `counters` of `kind` on it and `spell` in her hand, is passed for her. */
+  const passed = (name: string, kind: string, n: number, spell: string): boolean => {
+    const game = bare();
+    const source = spawn(game, name);
+    game.state.objects[source].counters[kind] = n;
+    for (const id of [...hand(game)]) game.debugMove(id, "library");
+    toHand(game, spell);
+    return game.isDeadForMana(A);
+  };
+
+  it('Runaway Steam-Kin: "Remove three +1/+1 counters from this creature: Add {R}{R}{R}"', () => {
+    expect(passed("Runaway Steam-Kin", "+1/+1", 3, "Lightning Strike")).toBe(false);
+    expect(passed("Runaway Steam-Kin", "+1/+1", 2, "Lightning Strike")).toBe(true);
+    expect(passed("Runaway Steam-Kin", "+1/+1", 3, "Counterspell")).toBe(true);
+  });
+
+  it("Gemstone Mine, and Mage-Ring Network's storage counters", () => {
+    expect(passed("Gemstone Mine", "mining", 1, "Lightning Bolt")).toBe(false);
+    expect(passed("Gemstone Mine", "mining", 1, "Lightning Strike")).toBe(true);
+    expect(passed("Mage-Ring Network", "storage", 2, "Mind Stone")).toBe(false);
   });
 });

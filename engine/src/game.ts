@@ -36388,7 +36388,14 @@ export class Game {
             const { cost, effect } = ability;
             if (!isManaAbility(ability) || !Game.leftToThePlayer(ability) || cost.mana !== null || effect === null) return;
             if (this.whyCannotActivateAbility(player, id, index) !== null) return;
-            const makes = this.standaloneManaVariants(id, ability, player)?.map((v) => v.makes) ?? [this.fixedManaOutput(effect, id, player) ?? []];
+            // "Remove any number of storage counters …: Add {C} for each"
+            // (Mage-Ring Network): for as many as it has.
+            const asked =
+              cost.removeCounter?.count === "x" && effect.kind === "add-mana" && effect.amount === "x"
+                ? { ...effect, amount: this.state.objects[id].counters[cost.removeCounter.kind] ?? 0 }
+                : effect;
+            const makes =
+              this.standaloneManaVariants(id, { ...ability, effect: asked }, player)?.map((v) => v.makes) ?? [this.fixedManaOutput(asked, id, player) ?? []];
             const tag = effect.kind === "add-mana" ? this.manaTagFor(this.state.objects[id], effect) : undefined;
             const lifeCost = typeof cost.payLife === "number" ? cost.payLife : 0;
             const options = makes
