@@ -43,6 +43,22 @@ describe('describeEvent', () => {
     ).toBe('Toby gains control of card:o1')
   })
 
+  it("says how a spell was cast in a player's words, never the engine's", () => {
+    const cast = (from: string, via?: string) =>
+      describeEvent(event({ type: 'spell-cast', player: p1, object: 'o1', from, targets: [], x: null, ...(via !== undefined ? { via } : {}) }), nameOf, seats)
+    expect(cast('graveyard', 'escape')).toBe('Toby casts card:o1 from graveyard (escape)')
+    // Under Muldrotha, off an "impulse draw", off Future Sight's top card, as Chandra's ability resolves.
+    expect(cast('graveyard', 'graveyard-permission')).toBe('Toby casts card:o1 from graveyard')
+    expect(cast('exile', 'impulse')).toBe('Toby casts card:o1 from exile')
+    expect(cast('library', 'library-top')).toBe('Toby casts card:o1 from library')
+    expect(cast('exile', 'effect')).toBe('Toby casts card:o1 from exile')
+    // The Giant after its Adventure, which "(adventure)" read as.
+    expect(cast('exile', 'adventure')).toBe('Toby casts card:o1 from exile')
+    expect(cast('hand', 'face-down')).toBe('Toby casts card:o1')
+    expect(cast('hand', 'other-hand')).toBe("Toby casts card:o1 from another player's hand")
+    expect(cast('hand')).toBe('Toby casts card:o1')
+  })
+
   it("says under whose control a permanent enters where that isn't its owner's (rule 110.2)", () => {
     const enters = (fields: Record<string, unknown> = {}) =>
       describeEvent(event({ type: 'permanent-entered-battlefield', object: 'o1', ...fields }), nameOf, seats)

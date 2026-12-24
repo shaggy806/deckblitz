@@ -159,6 +159,23 @@ function fromZone(zone: string): string {
   return ` from ${zone === 'command' ? 'the command zone' : zone}`
 }
 
+/** What else is said of how a spell was cast, after where from: the keyword it
+ * was cast for ("(escape)"). Nothing for a permission another card gave, or a
+ * cast that something asked for as it resolved — its zone is said already, and
+ * the engine's words for those are its own (`CastVia`: "impulse", "effect") —
+ * nor for a card cast after its Adventure, or face down, as its name says. */
+const CAST_VIA: Readonly<Partial<Record<NonNullable<Extract<GameEvent, { type: 'spell-cast' }>['via']>, string>>> = {
+  'other-hand': " from another player's hand",
+  'graveyard-permission': '',
+  impulse: '',
+  'library-top': '',
+  effect: '',
+  adventure: '',
+  'face-down': '',
+  'foretell-given': ' (foretell)',
+  'more-than-meets-the-eye': ' (More Than Meets the Eye)',
+}
+
 export function describeTarget(ref: TargetRef, nameOf: NameOf): string {
   return ref.kind === 'player' ? ref.player : nameOf(ref.object)
 }
@@ -442,7 +459,7 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       return `${who(event.player)} plays ${name(event.object)}${fromZone(event.from)}`
     case 'spell-cast':
       return `${who(event.player)} casts ${name(event.object)}${fromZone(event.from)}${
-        event.via === 'other-hand' ? " from another player's hand" : event.via ? ` (${event.via})` : ''
+        event.via === undefined ? '' : (CAST_VIA[event.via] ?? ` (${event.via})`)
       }${event.x != null ? ` (X=${event.x})` : ''}${
         event.targets.length ? ` at ${event.targets.map(tgt).join(', ')}` : ''
       }`
