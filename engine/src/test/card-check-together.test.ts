@@ -593,3 +593,36 @@ describe("'one or more …' that triggers once each turn is caused by every one 
     expect(wrong).toEqual([]);
   });
 });
+
+describe("a creature that leaves the game with its owner leaves the battlefield without dying (rule 603.6c)", () => {
+  it("Dour Port-Mage draws for the one you controlled", () => {
+    const { game } = table({ players: 3 });
+    spawn(game, "Dour Port-Mage");
+    lands(game, "Island", 8);
+    const [giant, bears] = [spawn(game, "Hill Giant", B), spawn(game, "Grizzly Bears", B)];
+    for (const id of [giant, bears]) cast(game, toHand(game, "Control Magic"), { targets: [ref(id)] });
+    expect([controller(game, giant), controller(game, bears)]).toEqual([A, A]);
+    // Exiled, a stolen creature draws the card.
+    const before = hand(game).length;
+    apply(game, A, { kind: "exile", target: 0 }, [giant]);
+    expect(hand(game).length).toBe(before + 1);
+    // Bob leaves the game, and his Bears with him.
+    game.concede(B);
+    settle(game);
+    expect(hand(game).length).toBe(before + 2);
+  });
+
+  it("every card that says 'leaves the battlefield without dying' names all the places there are but a graveyard", () => {
+    const wrong: string[] = [];
+    const look = (value: unknown, card: string): void => {
+      if (typeof value !== "object" || value === null) return;
+      const { trigger, text } = value as { trigger?: { on?: string; to?: readonly string[] }; text?: unknown };
+      if (trigger?.on === "leaves-battlefield" && typeof text === "string" && /leaves? the battlefield without dying/.test(text)) {
+        if ([...(trigger.to ?? [])].sort().join() !== "command,exile,hand,library") wrong.push(card);
+      }
+      for (const inner of Object.values(value)) look(inner, card);
+    };
+    for (const card of BUILTIN_CARDS) look(card, card.name);
+    expect(wrong).toEqual([]);
+  });
+});

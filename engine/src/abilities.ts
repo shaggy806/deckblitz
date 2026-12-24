@@ -1521,7 +1521,9 @@ export type TriggerKind =
       /** "Another …" — not this permanent itself. */
       readonly otherOnly?: boolean;
       /** Only for these destinations — Reyhan, Last of the Abzan's "dies or
-       * is put into the command zone" is `["graveyard", "command"]`. */
+       * is put into the command zone" is `["graveyard", "command"]`. All of them
+       * but `"graveyard"` is "without dying" (Dour Port-Mage), which leaving the
+       * game with its owner is too (rule 603.6c). */
       readonly to?: readonly ("graveyard" | "exile" | "hand" | "library" | "command")[];
       /** "…is exiled from the battlefield **while you're activating a craft
        * ability**" (Market Gnome): only a leave made while this ability's

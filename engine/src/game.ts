@@ -2797,6 +2797,12 @@ function hearsCreation(spec: TriggerSpec): boolean {
   return spec.on === "enters-battlefield" && spec.created === true;
 }
 
+/** Whether a `leaves-battlefield` trigger's destinations are "without dying":
+ * all there are but a graveyard (rule 700.4). */
+function withoutDying(to: readonly string[]): boolean {
+  return !to.includes("graveyard") && ["exile", "hand", "library", "command"].every((zone) => to.includes(zone));
+}
+
 function attacksThisTurnRider(rider: { readonly at?: PlayerId }, you: PlayerId): PtModifier {
   return {
     power: 0,
@@ -45766,11 +45772,13 @@ export class Game {
         );
       case "leaves-battlefield":
         // Left the game with its owner (rule 603.6c): heard only by an
-        // ability that names no destination, the permanent read as it last
-        // existed (`leftGameMatches`).
+        // ability that names no destination, or says "without dying", the
+        // permanent read as it last existed (`leftGameMatches`).
         if (event.type === "permanent-left-game" || event.type === "permanents-left-game") {
           if ((spec.batched === true) !== (event.type === "permanents-left-game")) return false;
-          if (spec.to !== undefined || spec.byEffectOf !== undefined || spec.whileActivatingCraft === true) return false;
+          if ((spec.to !== undefined && !withoutDying(spec.to)) || spec.byEffectOf !== undefined || spec.whileActivatingCraft === true) {
+            return false;
+          }
           const left = event.type === "permanent-left-game" ? [event] : event.left;
           return left.some((one) => this.leftGameMatches(spec, one, self));
         }
