@@ -8,6 +8,7 @@ import type { ScriptedController } from "../controller.js";
 import { validateCommanderDeck } from "../deck-validation.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { nameOf } from "../state.js";
 import {
   A,
   B,
@@ -19,6 +20,7 @@ import {
   counters,
   destroy,
   enter,
+  hand,
   keywords,
   lands,
   life,
@@ -424,6 +426,64 @@ describe("Path of Ancestry: the commander's creature types are checked as the ma
     expect(scries("Bear", "Bear")).toBe(true);
     expect(scries("Dog", "Bear")).toBe(true);
     expect(scries("Bear", "Dog")).toBe(false);
+  });
+});
+
+describe("amass: 'create a 0/0 black [subtype] Army creature token' (rule 701.47a)", () => {
+  const tokens = (game: Game): ObjectId[] => game.battlefield.filter((id) => game.state.objects[id].isToken);
+  const typesOf = (game: Game): string[] => tokens(game).map((id) => subtypes(game, id).join(" "));
+
+  it("the Army enters as what it is: Orcish Bowmasters' an Orc, Dreadhorde Invasion's a Zombie, Lazotep Sliver's a Sliver", () => {
+    /** How many cards alice draws as she amasses with Kindred Discovery naming `type`. */
+    const drew = (type: string, amass: (game: Game) => void): number => {
+      const { game, a } = table();
+      a.chooseCreatureTypeFn = () => type;
+      lands(game, "Island", 5);
+      cast(game, toHand(game, "Kindred Discovery")); // "Whenever a creature you control of the chosen type enters or attacks, draw a card."
+      const before = hand(game).length;
+      amass(game);
+      settle(game);
+      return hand(game).length - before;
+    };
+    const bowmasters = (game: Game): void => void enter(game, "Orcish Bowmasters"); // itself an Orc
+    expect([drew("Army", bowmasters), drew("Orc", bowmasters)]).toEqual([1, 2]);
+    const invasion = (game: Game): void => {
+      spawn(game, "Dreadhorde Invasion"); // "At the beginning of your upkeep, … amass Zombies 1."
+      nextTurn(game);
+      nextTurn(game);
+    };
+    expect(drew("Zombie", invasion) - drew("Goat", invasion)).toBe(1);
+    const sliver = (game: Game): void => destroy(game, spawn(game, "Lazotep Sliver")); // "Whenever a nontoken Sliver you control dies, amass Slivers 2."
+    expect([drew("Goat", sliver), drew("Sliver", sliver)]).toEqual([0, 1]);
+  });
+
+  it("the second a doubler makes is an Orc Army too, by that name (rule 111.4)", () => {
+    const { game } = table();
+    spawn(game, "Glorious Anthem"); // keeps the one without counters alive
+    spawn(game, "Anointed Procession"); // "… it creates twice that many of those tokens instead."
+    enter(game, "Orcish Bowmasters");
+    expect(typesOf(game)).toEqual(["Orc Army", "Orc Army"]);
+    expect(tokens(game).map((id) => nameOf(game.state.objects[id]))).toEqual(["Orc Army Token", "Orc Army Token"]);
+  });
+
+  it("a copy of it is one ('the original characteristics of that token as stated by the effect that put the token onto the battlefield', Glasspool Mimic's ruling)", () => {
+    const { game, a } = table();
+    spawn(game, "Glorious Anthem"); // the copy has no counters
+    enter(game, "Orcish Bowmasters");
+    const [army] = tokens(game);
+    a.chooseCopyFn = () => army;
+    lands(game, "Island", 3);
+    const mimic = toHand(game, "Glasspool Mimic");
+    cast(game, mimic);
+    expect(subtypes(game, mimic).slice().sort()).toEqual(["Army", "Orc", "Rogue", "Shapeshifter"]);
+  });
+
+  it("an Army there is already gains the type, and no other is made", () => {
+    const { game } = table();
+    enter(game, "Orcish Bowmasters");
+    destroy(game, spawn(game, "Lazotep Sliver"));
+    expect(typesOf(game)).toEqual(["Orc Army Sliver"]);
+    expect(nameOf(game.state.objects[tokens(game)[0]])).toBe("Orc Army Token");
   });
 });
 

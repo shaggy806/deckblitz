@@ -8053,8 +8053,9 @@ export type EffectSpec =
       /**
        * Amass N (rule 701.47a) — "Amass Zombies 2": put N +1/+1 counters on
        * an Army you control; it's also a `creatureType`. If you control no
-       * Army, create a 0/0 black Army creature token first. With two or more
-       * Army creatures (a changeling is one too, rule 702.73a), the controller
+       * Army, create a 0/0 black Army creature token of that type first, an
+       * Orc Army Token (111.4), an Orc as it enters and to a copy of it. With
+       * two or more Army creatures (a changeling is one too, rule 702.73a), the controller
        * chooses which (a `choose-permanents`).
        *
        * One effect rather than a `conditional` + `create-token` +

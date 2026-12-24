@@ -56984,7 +56984,7 @@ controlledBy,
     if (army === undefined) {
       if (noToken === true) return;
       const before = new Set(this.state.zones.shared.battlefield);
-      this.createTokens(controller, token, 1);
+      this.createTokens(controller, { army: token, of: creatureType }, 1);
       // "Choose an Army creature you control" (rule 701.47a): the token made,
       // if it is one — Divine Visitation's Angel made instead isn't.
       army = this.state.zones.shared.battlefield.find((id) => {
@@ -59997,7 +59997,9 @@ controlledBy,
 
   private createTokens(
     controller: PlayerId,
-    tokenName: string,
+    /** The token's registered name; for amass, its Army's and the creature type
+     * it names: "a 0/0 black [subtype] Army creature token" (rule 701.47a). */
+    token: string | { readonly army: string; readonly of: string },
     count: number,
     tapped = false,
     sacrificeAtEndStep = false,
@@ -60052,8 +60054,8 @@ controlledBy,
     if (withCounters !== undefined && withCounters.amount <= 0) withCounters = undefined;
     // A token a changed text names by a name that carries the change (a
     // gift's — `changedTokenName`): its definition, and the changes.
-    const named = splitChangedTokenName(tokenName);
-    tokenName = named.base;
+    const named = splitChangedTokenName(typeof token === "string" ? token : token.army);
+    const tokenName = named.base;
     if (named.changes.length > 0) textChanges = [...named.changes, ...(textChanges ?? [])];
     const def = this.registry.get(tokenName); // validate the token is a known definition
     // What its maker's changed text makes of it (rules 111.3, 612.2a, 612.4).
@@ -60071,7 +60073,13 @@ controlledBy,
     // only where they're still what the effect named. In their place, Divine
     // Visitation's Angels (rule 614.1a) — what the token was, an X/X's size
     // too, is gone.
-    const subtypes = made.textChanges.length > 0 ? changeSubtypes(def.subtypes, made.textChanges) : def.subtypes;
+    const armyOf = typeof token === "string" || hasSubtype(def.subtypes, token.of) ? undefined : token.of;
+    const subtypes =
+      armyOf !== undefined
+        ? [armyOf, ...def.subtypes]
+        : made.textChanges.length > 0
+          ? changeSubtypes(def.subtypes, made.textChanges)
+          : def.subtypes;
     const plan = this.tokenEventPlan(controller, { types: def.types, subtypes: withChangeling(def, subtypes) }, count);
     const total = plan.find((t) => t.name === null)?.count ?? 0;
     // What the effect does to the tokens, not what they are: Chatterfang's
@@ -60098,7 +60106,23 @@ controlledBy,
     const modifiers: PtModifier[] = [
           // Its real name, and what a changed text made of it: copiable
           // values (rule 111.3), under every other effect.
-          ...this.tokenMadeModifiers(def, made),
+          ...this.tokenMadeModifiers(def, armyOf === undefined ? made : { ...made, name: `${armyOf} ${def.name}` }),
+          // An amassed Army's creature type, one of its subtypes from the
+          // start (its name has it: rule 111.4), so what sees an Orc enter
+          // sees it, and a copy of it is an Orc.
+          ...(armyOf === undefined
+            ? []
+            : [
+                {
+                  power: 0,
+                  toughness: 0,
+                  keywords: [],
+                  setAllSubtypes: [...subtypes],
+                  untilEndOfTurn: false,
+                  copiable: true as const,
+                  timestamp: -1,
+                },
+              ]),
           ...riders,
           // "An X/X token": what the effect made it (rule 111.3 — its copiable
           // values, 707.2: a copy of it is X/X too), under every other effect
