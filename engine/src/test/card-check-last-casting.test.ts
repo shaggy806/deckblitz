@@ -277,3 +277,77 @@ describe("Murder", () => {
     expect([giant, knight, firewalker].filter((id) => seen.offered[0].includes(id))).toEqual([giant, knight]);
   });
 });
+
+describe("Thousand-Year Storm", () => {
+  /** Alice has cast a Shock; then a Lightning Bolt at bob, the card or a copy of it cast with Isochron Scepter, is countered with the
+   * Storm's ability above it on the stack. What bob lost to the copy. */
+  function boltCountered(how: "card" | "cast copy"): number {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Mountain", 3);
+    lands(game, "Wastes", 4);
+    lands(game, "Island", 2, B);
+    const bolt = toHand(game, "Lightning Bolt");
+    let scepter: ObjectId | undefined;
+    if (how === "cast copy") {
+      a.chooseModesFn = () => [0]; // "you may exile an instant card", "you may cast the copy"
+      a.chooseFromZoneFn = (_view, eligible) => eligible.filter((id) => id === bolt);
+      a.chooseCastNowFn = (_view, offer) => ({
+        type: "cast-spell", player: A, card: offer.casts[0].card, targets: [ref(B)], via: offer.casts[0].via, ...(offer.free ? { free: true } : {}),
+      });
+      scepter = toHand(game, "Isochron Scepter");
+      cast(game, scepter);
+      expect(zone(game, bolt)).toBe("exile");
+    }
+    a.chooseTargetsFn = (_view, _name, _specs, legal) => legal.map((slot) => slot.find((t) => t.kind === "player" && t.player === B) ?? null);
+    spawn(game, "Thousand-Year Storm");
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    const before = life(game, B);
+    if (scepter !== undefined) activate(game, scepter, 0, { settle: false });
+    else cast(game, bolt, { targets: [ref(B)], settle: false });
+    const kind = (id: ObjectId): string => game.state.objects[id].kind ?? "card";
+    const spell = (): ObjectId | undefined =>
+      game.state.zones.shared.stack.find((id) => game.state.objects[id].cardName === "Lightning Bolt" && kind(id) === "card");
+    game.advanceUntil((s) => s.priority.holder === B && spell() !== undefined);
+    expect(game.state.zones.shared.stack.map((id) => `${game.state.objects[id].cardName} (${kind(id)})`)).toEqual([
+      "Lightning Bolt (card)",
+      "Thousand-Year Storm (ability)",
+    ]);
+    cast(game, toHand(game, "Counterspell", B), { player: B, targets: [ref(spell()!)], settle: false });
+    settle(game);
+    return before - life(game, B);
+  }
+
+  // Rules 608.2h and 707.12: a copy of a card that was cast is a spell like another, copied as it last was on the stack.
+  it("ruling: the copies are created though the spell has been countered, also when it was a copy of a card, cast (Isochron Scepter)", () => {
+    expect(boltCountered("card")).toBe(3);
+    expect(boltCountered("cast copy")).toBe(3); // 0 today: nothing is copied
+  });
+});
+
+describe("Brain Freeze cast as a copy with Isochron Scepter", () => {
+  it("countered in response to its storm, it is copied all the same (its ruling)", () => {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Mountain", 2);
+    lands(game, "Wastes", 4);
+    lands(game, "Island", 2, B);
+    const freeze = toHand(game, "Brain Freeze");
+    a.chooseModesFn = () => [0];
+    a.chooseFromZoneFn = (_view, eligible) => eligible.filter((id) => id === freeze);
+    a.chooseCastNowFn = (_view, offer) => ({
+      type: "cast-spell", player: A, card: offer.casts[0].card, targets: [ref(B)], via: offer.casts[0].via, ...(offer.free ? { free: true } : {}),
+    });
+    const scepter = toHand(game, "Isochron Scepter");
+    cast(game, scepter);
+    a.chooseTargetsFn = (_view, _name, _specs, legal) => legal.map((slot) => slot.find((t) => t.kind === "player" && t.player === B) ?? null);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    const before = game.state.zones.perPlayer[B].library.length;
+    activate(game, scepter, 0, { settle: false });
+    const spell = (): ObjectId | undefined =>
+      game.state.zones.shared.stack.find((id) => game.state.objects[id].cardName === "Brain Freeze" && game.state.objects[id].kind === "card");
+    game.advanceUntil((s) => s.priority.holder === B && spell() !== undefined);
+    cast(game, toHand(game, "Counterspell", B), { player: B, targets: [ref(spell()!)], settle: false });
+    settle(game);
+    // The Scepter and the Shock before it: two copies of three cards each.
+    expect(before - game.state.zones.perPlayer[B].library.length).toBe(6);
+  });
+});

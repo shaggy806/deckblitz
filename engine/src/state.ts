@@ -2651,6 +2651,10 @@ export interface AttachmentRecord {
  * rest of the turn.
  */
 export interface LastKnownInfo {
+  /** A copy of a spell that ceased to exist, as it last was on the stack
+   * (`Game.ceaseSpellCopy`): what "copy that spell" copies, as
+   * `GameObject.lastOnStack` is a card's. */
+  readonly spell?: SpellSnapshot;
   /** Read in a zone other than the battlefield: a card, so rule 208.3's "a
    * noncreature permanent has no power or toughness" doesn't touch it (a
    * Vehicle card's power in a graveyard). */

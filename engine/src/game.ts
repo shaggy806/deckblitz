@@ -42967,9 +42967,13 @@ export class Game {
       stack.some((other) => {
         if (other === id) return false;
         const o = this.state.objects[other];
-        return o !== undefined && (o.triggerObject === id || (o.targets ?? []).some((t) => t?.kind === "object" && t.object === id));
+        return o !== undefined && (o.triggerObject === id || o.sourceObjectId === id || (o.targets ?? []).some((t) => t?.kind === "object" && t.object === id));
       });
-    if (named) (this.state.ceasedTokens ??= {})[id] = this.takeLastKnown(id);
+    if (named) {
+      // Its targets are forgotten before it goes, kept in what was remembered of it then.
+      const spell = spellThatWas(object, object.zoneChangeCount ?? 0)?.spell ?? this.spellSnapshot(object);
+      (this.state.ceasedTokens ??= {})[id] = { ...this.takeLastKnown(id), spell };
+    }
     const index = stack.indexOf(id);
     if (index >= 0) stack.splice(index, 1);
     delete this.state.objects[id];
@@ -64246,13 +64250,20 @@ controlledBy,
     });
   }
 
+  /** The copy of a spell `id`, ceased to exist, as it last was on the stack. */
+  private ceasedSpell(id: ObjectId, stint?: number): SpellSnapshot | null {
+    const spell = this.state.ceasedTokens?.[id]?.spell;
+    return spell !== undefined && (stint === undefined || spell.zoneChangeCount === stint) ? spell : null;
+  }
+
   /** The spell whose casting fired a trigger (rule 603.2): `id` in stint
    * `stint` on the stack, as it is if it's still there and as it last was
    * there if it has gone since (608.2h); with no stint (an intervening "if"
-   * asked as it triggers), as it is on the stack now. */
+   * asked as it triggers), as it is on the stack now. A copy of a card that
+   * was cast has ceased to exist by then (707.10a): `ceaseSpellCopy` kept it. */
   private triggerSpellOf(id: ObjectId, stint: number | undefined): SpellSnapshot | null {
     const spell = this.state.objects[id];
-    if (spell === undefined) return null;
+    if (spell === undefined) return stint === undefined ? null : this.ceasedSpell(id, stint);
     if (spell.zone === "stack" && spell.kind === "card" && (stint === undefined || (spell.zoneChangeCount ?? 0) === stint)) {
       return this.spellSnapshot(spell);
     }
@@ -64949,11 +64960,12 @@ controlledBy,
    * spell with a count of its own (rule 400.7). */
   private stormCopy(sourceId: ObjectId, controller: PlayerId, stint?: number): void {
     const source = this.state.objects[sourceId];
-    if (source === undefined) return;
     const spell =
       stint !== undefined
         ? this.triggerSpellOf(sourceId, stint)
-        : source.zone === "stack" && source.kind === "card"
+        : source === undefined
+          ? this.ceasedSpell(sourceId)
+          : source.zone === "stack" && source.kind === "card"
           ? this.spellSnapshot(source)
           : source.lastOnStack;
     if (spell === null || spell === undefined) return;
@@ -64970,10 +64982,11 @@ controlledBy,
    * random order, and so does the card if it isn't cast. `null` when there's
    * nothing it could cast: then everything is already on the bottom. */
   private cascade(controller: PlayerId, sourceId: ObjectId): CascadeFound | null {
-    if (this.state.objects[sourceId] === undefined) return null;
+    const ceased = this.state.objects[sourceId] === undefined ? this.state.ceasedTokens?.[sourceId] : undefined;
+    if (this.state.objects[sourceId] === undefined && ceased === undefined) return null;
     // The spell's, its {X} counted (rule 202.3e), and as it last was on the
     // stack if it has been countered since (608.2h).
-    const threshold = this.manaValueOfTarget({ kind: "object", object: sourceId }, "stack");
+    const threshold = this.manaValueOfTarget({ kind: "object", object: sourceId }, "stack", ceased);
     const library = this.state.zones.perPlayer[controller].library;
     const exiledHere: ObjectId[] = [];
     let hit: ObjectId | null = null;
