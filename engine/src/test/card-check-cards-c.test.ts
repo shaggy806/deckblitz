@@ -763,6 +763,19 @@ describe("\"You and target opponent each draw a card\": the active player draws 
   });
 });
 
+describe("Hit It!, as its Oracle text has read since October 2026", () => {
+  it("reveals the five cards it takes a land from", () => {
+    const { game } = table();
+    const land = toLibrary(game, "Forest");
+    const top = game.state.zones.perPlayer[A].library.slice(0, 5);
+    const from = game.state.eventSeq;
+    enter(game, "Hit It!");
+    expect([zone(game, land), graveyard(game, A).length]).toEqual(["battlefield", 4]);
+    const shown = game.state.eventLog.flatMap((e) => (e.seq >= from && e.type === "cards-revealed" ? [...e.objects] : []));
+    expect(shown.sort()).toEqual([...top].sort());
+  });
+});
+
 describe("\"Your graveyard\": not every graveyard, nor the one another player's card goes to when you controlled it (rule 400.3)", () => {
   it("Skyfisher Spider: a life for each creature card in alice's, and bob's Spider isn't exiled from his", () => {
     const { game, a } = table();
