@@ -19,29 +19,27 @@ export default defineCard({
     { kind: "optional", of: { kind: "other", of: CARD, than: { slots: [0] } } },
   ],
   effect: {
-    kind: "choose-opponent",
-    then: {
-      kind: "choose-among-targets",
-      chooser: "that-player",
-      count: 1,
-      prompt: "Choose the card that returns to its owner's hand — the other enters the battlefield with haste",
-      chosen: "hand",
-      rest: {
-        effect: {
-          kind: "sequence",
-          effects: [
-            { kind: "put-onto-battlefield", target: 0 },
-            { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
-            {
-              kind: "delayed-trigger",
-              about: "put-onto-battlefield",
-              at: { step: "end" },
-              effect: { kind: "exile", target: 0 },
-              text: "Exile the creature Wake to Slaughter returned to the battlefield.",
-            },
-          ],
+    kind: "sequence",
+    effects: [
+      {
+        kind: "choose-opponent",
+        then: {
+          kind: "choose-among-targets",
+          chooser: "that-player",
+          count: 1,
+          prompt: "Choose the card that returns to its owner's hand — the other enters the battlefield with haste",
+          chosen: "hand",
+          rest: { effect: { kind: "put-onto-battlefield", target: 0 } },
         },
       },
-    },
+      { kind: "grant-keyword-all", filter: { thisWay: "put-onto-battlefield" }, keyword: "haste", duration: "permanent" },
+      {
+        kind: "delayed-trigger",
+        about: "put-onto-battlefield",
+        at: { step: "end" },
+        effect: { kind: "exile", target: 0 },
+        text: "Exile the creature Wake to Slaughter returned to the battlefield.",
+      },
+    ],
   },
 });

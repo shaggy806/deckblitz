@@ -4168,7 +4168,11 @@ export class HeuristicBotController extends AutomaticController {
     // the Spotlight's "gain control of a creature that player controls", a
     // champion's exile): ranked as a target of that, not the first listed.
     if (cap === undefined && awaiting?.kind === "choose-permanents" && min === 1 && max === 1 && eligible.length > 1) {
-      const aimed = slotPolarities(awaiting.then, 1)[0];
+      // Only chosen here, for a later step over them all: another player's
+      // permanents are chosen to be taken or lost.
+      const only = awaiting.then.kind === "sequence" && awaiting.then.effects.length === 0;
+      const theirs = only && eligible.every((id) => view.state.objects[id]?.controller !== view.player);
+      const aimed = theirs ? "take" : slotPolarities(awaiting.then, 1)[0];
       if (aimed === "harm" || aimed === "help" || aimed === "take") {
         const options = eligible.map((object): TargetRef => ({ kind: "object", object }));
         const best = rankTargets(view.state, this.registry, view.player, options, aimed === "take" ? "harm" : aimed)[0];

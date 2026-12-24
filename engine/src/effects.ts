@@ -11141,9 +11141,10 @@ export type EffectSpec =
             readonly keep?: true;
             /** What's chosen is what gets a counter of this kind ("each player
              * **puts a vow counter on** a creature they control" — Promise of
-             * Loyalty): one that can't have it put on it can't be chosen (rule
-             * 608.2d — Tatterkite). Not for "chooses a permanent and puts a
-             * counter on it", whose choice comes first (Eye of Doom). */
+             * Loyalty): one that can't have it put on it can't be chosen over
+             * one that can (rule 608.2d — Tatterkite). Not for "chooses a
+             * permanent and puts a counter on it", whose choice comes first
+             * (Eye of Doom). */
             readonly getsCounter?: string;
             /** Only with `choose`: "each player secretly chooses a creature
              * they control **and** a creature they don't control" (Call to

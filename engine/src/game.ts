@@ -59349,12 +59349,15 @@ controlledBy,
     if ("permanent" in what) {
       // "One or two creatures": the second question leaves out their first.
       const theirs = what.another === true ? (this.state.voting?.[source]?.votes ?? []).filter((v) => v.voter === player) : [];
-      const eligible = this.battlefieldMatching(what.own === true ? player : controller, what.permanent).filter(
+      const matching = this.battlefieldMatching(what.own === true ? player : controller, what.permanent).filter(
         (id) =>
           (about === undefined || this.state.objects[id]?.controller === about) &&
-          (what.getsCounter === undefined || this.canPutCounter(id, what.getsCounter)) &&
           !theirs.some(({ choice }) => "object" in choice && choice.object === id),
       );
+      // One that can have the counter, if any can (rule 608.2d); under a
+      // Solemnity one is still theirs to choose, and stays with none.
+      const able = what.getsCounter === undefined ? matching : matching.filter((id) => this.canPutCounter(id, what.getsCounter!));
+      const eligible = able.length > 0 ? able : matching;
       if (eligible.length === 0) return;
       const keep = what.keep === true;
       const units = (id: ObjectId): number => this.state.objects[id]?.stackCount ?? 1;

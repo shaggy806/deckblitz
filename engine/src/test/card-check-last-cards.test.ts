@@ -96,6 +96,19 @@ describe("Whip of Erebos: exile it at the beginning of the next end step", () =>
     expect(after(true)).toBe("graveyard");
   });
 
+  it("one that asks something as it enters is exiled all the same (Clone)", () => {
+    const { game, a } = table();
+    const whip = spawn(game, "Whip of Erebos");
+    const giant = spawn(game, "Hill Giant", B);
+    lands(game, "Swamp", 4);
+    const clone = toGraveyard(game, "Clone");
+    a.chooseCopyFn = () => giant;
+    activate(game, whip, 0, { targets: [ref(clone)] });
+    expect([zone(game, clone), pt(game, clone).power]).toEqual(["battlefield", 3]);
+    nextTurn(game);
+    expect(zone(game, clone)).toBe("exile");
+  });
+
   it("a card exiled instead of entering isn't returned to its owner's hand (Ilharg, the Raze-Boar beside Containment Priest)", () => {
     const after = (priest: boolean): string => {
       const { game, a } = table();

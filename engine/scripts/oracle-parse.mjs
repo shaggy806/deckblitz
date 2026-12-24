@@ -10565,7 +10565,7 @@ function chosenAndTheRest(text) {
     return {
       kind: "sequence",
       effects: [
-        { kind: "vote", choose: true, for: { permanent: { ...kept, controlledBy: "you" }, own: true, keep: true } },
+        { kind: "vote", choose: true, for: { permanent: { ...kept, controlledBy: "you" }, own: true, getsCounter: vowed[1], keep: true } },
         // Each puts their own (Vorinclex cares who does).
         {
           kind: "for-each-voted",
@@ -12923,7 +12923,7 @@ export function parseEffect(text, outer) {
           effects: [
             { kind: "put-onto-battlefield", target: 0 },
             { kind: "grant-keyword", target: 0, keyword: "haste", duration: "end-of-turn" },
-            { kind: "delayed-trigger", at: { step: "end" }, effect: { kind: "exile", target: 0 }, text: "Exile it." },
+            { kind: "delayed-trigger", about: "put-onto-battlefield", at: { step: "end" }, effect: { kind: "exile", target: 0 }, text: "Exile it." },
           ],
         },
       },
