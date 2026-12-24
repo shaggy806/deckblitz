@@ -318,6 +318,24 @@ describe("one alternative cost to a spell (rule 118.9a)", () => {
   });
 });
 
+describe("a cost equal to a spell's mana cost is its prototype's when it's cast prototyped (rule 718.3b)", () => {
+  it("Herigast's emerge and Henzie's blitz for Rust Goliath, {10} or {3}{G}{G}", () => {
+    const { game } = table();
+    spawn(game, "Herigast, Erupting Nullkite");
+    spawn(game, 'Henzie "Toolbox" Torre');
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Forest", 3);
+    const goliath = toHand(game, "Rust Goliath");
+    const mine = () => castsOf(game, goliath).filter((o) => o.emergeSacrifice === undefined || o.emergeSacrifice.object === bears);
+    // {3}{G}{G} less the Bears' {2}: three Forests.
+    expect(mine().map((o) => [o.via, o.prototype === true])).toEqual([["emerge", true]]);
+    lands(game, "Forest", 2);
+    expect(mine().map((o) => [o.via, o.prototype === true])).toEqual([[undefined, true], ["blitz", true], ["emerge", true]]);
+    cast(game, goliath, { via: "blitz", prototype: true });
+    expect([zone(game, goliath), keywords(game, goliath).has("haste")]).toEqual(["battlefield", true]);
+  });
+});
+
 describe("\"you may cast that card\" as something resolves: for any alternative cost it could be cast for (Chandra's ruling)", () => {
   /** Alice's Chandra, Torch of Defiance ticks up onto `name`, `n` of `land` untapped; what she is offered, by its words. */
   const ticked = (name: string, land: string, n: number, board: (game: Game) => void = () => {}) => {

@@ -19454,6 +19454,12 @@ export class Game {
     return this.state.objects[cardId]?.modifiers.some((m) => m.prototype === true) === true;
   }
 
+  /** The mana cost of the spell a cast of `cardId` as `def` would be: its
+   * prototype's while it's judged as a prototyped one (rule 718.3b). */
+  private manaCostAsCast(cardId: ObjectId, def: CardDefinition): string | null {
+    return this.prototypeApplied(cardId) ? (manaCostOverride(this.state.objects[cardId]) ?? def.manaCost) : def.manaCost;
+  }
+
   /** Run `fn` with `cardId` wearing its prototype characteristics, as the
    * prototyped spell it would be cast as — the `withFace` of prototype. */
   private withPrototype<T>(cardId: ObjectId, fn: () => T): T {
@@ -19860,7 +19866,8 @@ export class Game {
       return values.length > 0 ? values : undefined;
     })) {
       for (const value of given) {
-        const cost = keywordCostString(value.cost, def);
+        // "Equal to its mana cost" (Henzie, Herigast): the spell's.
+        const cost = keywordCostString(value.cost, { manaCost: this.manaCostAsCast(cardId, def) });
         if (cost !== null && !out.some((granted) => granted.cost === cost)) out.push({ cost, grantor: source.id });
       }
     }
@@ -25193,7 +25200,7 @@ export class Game {
               ? (this.frontFaceDef(cardId).disturb?.cost ?? null)
               : // Adventure (rule 715) — the creature is cast for its own cost.
                 // Prototyped, its prototype cost (rule 718.3b).
-                (this.prototypeApplied(cardId) ? (manaCostOverride(this.state.objects[cardId]) ?? def.manaCost) : def.manaCost);
+                this.manaCostAsCast(cardId, def);
     // The additional-cost branch's mana goes on before kicker only because
     // the concatenation is commutative; `parseManaCost` is order-independent.
     const withOption = base === null || optionMana === undefined ? base : base + optionMana;
@@ -58574,7 +58581,7 @@ controlledBy,
     def: CardDefinition,
     grant: GraveyardGrant | undefined,
   ): string | null {
-    const printed = this.prototypeApplied(cardId) ? (manaCostOverride(this.state.objects[cardId]) ?? def.manaCost) : def.manaCost;
+    const printed = this.manaCostAsCast(cardId, def);
     const permission = player === undefined ? undefined : this.findGraveyardGrant(player, cardId, face, grant)?.permission;
     if (permission === undefined || player === undefined) return printed;
     const base = permission.free === true ? "{0}" : (permission.byPaying ?? printed);
