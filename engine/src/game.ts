@@ -20923,8 +20923,9 @@ export class Game {
     entering.enterChoice = { ...entering.enterChoice, asEntersDone: done ? count : 0 };
   }
 
-  /** An {@link AsEntersAction}'s `discard`: the chosen cards' listed keywords
-   * read as they are in hand, then discarded as one event. */
+  /** An {@link AsEntersAction}'s `discard`: the chosen cards' listed keywords,
+   * each variant as itself (rule 702.1c), read as they are in hand, then
+   * discarded as one event. */
   private discardAsEntering(id: ObjectId, player: PlayerId, cards: readonly ObjectId[]): void {
     const entering = this.state.objects[id];
     let listed: readonly Keyword[] = [];
@@ -20932,24 +20933,12 @@ export class Game {
       const kinds = r.replacement?.event === "enters-battlefield" ? r.replacement.asEnters?.discard?.keywordCounters : undefined;
       if (kinds !== undefined) listed = kinds;
     }
-    const earned = new Set<Keyword>();
-    for (const card of cards) {
-      const has = computeCharacteristics(this.state, this.registry, card).keywords;
-      for (const keyword of listed) if (has.has(keyword)) earned.add(keyword);
-      // "Any effect that looks for a card with hexproof will find a card with
-      // a 'hexproof from [quality]' ability" (rule 702.11e).
-      if (listed.includes("hexproof") && !earned.has("hexproof")) {
-        const own = this.ownStatics(this.state.objects[card]!);
-        if (own.some((s) => s.affects.scope === "self" && s.condition === undefined && s.hexproofFrom !== undefined && s.hexproofFrom.notHexproof !== true)) {
-          earned.add("hexproof");
-        }
-      }
-    }
+    const earned = keywordCounterKindsAmong(this.state, this.registry, cards, listed);
     this.discardCards(player, cards);
     entering.enterChoice = {
       ...entering.enterChoice,
       asEntersDone: cards.length,
-      ...(listed.length > 0 ? { asEntersCounters: listed.filter((k) => earned.has(k)) } : {}),
+      ...(listed.length > 0 ? { asEntersCounters: earned } : {}),
     };
   }
 

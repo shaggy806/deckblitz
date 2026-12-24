@@ -68,7 +68,7 @@ describe("Indominus Rex, Alpha", () => {
     expect(hand(game, A).length).toBe(before - 2);
   });
 
-  it("a card with only hexproof from a quality gives a hexproof counter (rule 702.11e)", () => {
+  it("a card with only hexproof from a quality gives a counter of that variant (rule 702.1c)", () => {
     const { game, a } = setup();
     const knight = toHand(game, "Knight of Grace");
     const rex = toHand(game, "Indominus Rex, Alpha");
@@ -76,6 +76,6 @@ describe("Indominus Rex, Alpha", () => {
     cast(game, rex);
     settle(game);
     expect(counters(game, rex, "first-strike")).toBe(1);
-    expect(counters(game, rex, "hexproof")).toBe(1);
+    expect([counters(game, rex, "hexproof"), counters(game, rex, "hexproof from black")]).toEqual([0, 1]);
   });
 });

@@ -5,10 +5,11 @@ import type { Color } from "../../mana.js";
 
 // EDHREC rank 30018. The Dark.
 //
-// One static per ability: flying, first strike, trample, and protection from
-// each color (rule 702.16a), each while some one opponent controls a creature
-// not named Escaped Shapeshifter with that ability (the ruling: any opponent,
-// in a multiplayer game). "Protection from any color" is each color an
+// One static per ability: flying, first strike, trample, its variant trample
+// over planeswalkers (702.1c, 702.19c), and protection from each color (rule
+// 702.16a), each while some one opponent controls a creature not named Escaped
+// Shapeshifter with that ability (the ruling: any opponent, in a multiplayer
+// game). "Protection from any color" is each color an
 // opponent's creature has protection from (`protectionFromColor`; "from all
 // colors" is protection from each, 702.16h); protection from everything
 // (702.16j) names no color. Reading their creatures' keywords while folding
@@ -24,7 +25,7 @@ const whileOpponentHas = (filter: CardFilter): StaticAbility["condition"] => ({
   atLeast: 1,
 });
 
-const KEYWORDS = ["flying", "first-strike", "trample"] as const;
+const KEYWORDS = ["flying", "first-strike", "trample", "trample-over-planeswalkers"] as const;
 const COLORS: readonly Color[] = ["W", "U", "B", "R", "G"];
 
 export default defineCard({

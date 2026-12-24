@@ -446,8 +446,9 @@ export interface AsEntersAction {
    * any other (madness, "whenever you discard"). What it enters with is how
    * many (`"done-as-enters"`), and with `keywordCounters`, "It enters with a
    * flying counter on it if a card discarded this way has flying. The same is
-   * true for …": one counter of each listed keyword some discarded card has
-   * (one each however many have it — its 2025 ruling; rule 122.1b).
+   * true for …": one counter of each listed keyword some discarded card has,
+   * and of each variant of one (rule 702.1c — "hexproof from black"), one each
+   * however many have it (its 2025 ruling; rule 122.1b).
    */
   readonly discard?: { readonly filter: CardFilter; readonly keywordCounters?: readonly Keyword[] };
   /** "As this enchantment enters, discard your hand" (Heightened Awareness):

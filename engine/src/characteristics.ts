@@ -2354,6 +2354,17 @@ function sharedKeywordsOf(
   return sharedKeywordsAmong(state, registry, cards, shared, source);
 }
 
+/** Keywords that are variants of another one: an effect that says "the same is
+ * true for" the other grants each of these a permanent has as itself (rule
+ * 702.1c) — trample over planeswalkers (702.19c; Thrasta, Tempest's Roar
+ * beside Odric, Lunarch Marshal). Hexproof's, protection's and landwalk's have
+ * qualities, and are read where those are kept. */
+const KEYWORD_VARIANTS: Partial<Record<Keyword, readonly Keyword[]>> = { trample: ["trample-over-planeswalkers"] };
+
+/** The keywords "the same is true for" lists, each followed by its variants. */
+const withVariants = (listed: readonly Keyword[]): readonly Keyword[] =>
+  listed.flatMap((keyword) => [keyword, ...(KEYWORD_VARIANTS[keyword] ?? [])]);
+
 /** The listed keywords, "hexproof from", protection and landwalk abilities
  * `cards` have now, for a `sharesKeywords` of `source`'s — what
  * `sharedKeywordsOf` reads, and what a delve's are kept as as it exiles them
@@ -2374,9 +2385,10 @@ export function sharedKeywordsAmong(
   const protections: NonNullable<AppliedEffect["protection"]>[] = [];
   const hexproofs: NonNullable<StaticAbility["hexproofFrom"]>[] = [];
   const landwalks: CardFilter[] = [];
+  const listed = withVariants(shared.keywords);
   for (const id of cards) {
     const has = computeCharacteristics(state, registry, id).keywords;
-    for (const keyword of shared.keywords) if (has.has(keyword)) keywords.add(keyword);
+    for (const keyword of listed) if (has.has(keyword)) keywords.add(keyword);
     if (shared.landwalk === true) for (const [keyword] of LANDWALK) if (has.has(keyword)) keywords.add(keyword);
     for (const own of registry.get(rulesTextName(state.objects[id]!)).static) {
       if (own.affects.scope !== "self" || own.condition !== undefined) continue;
@@ -2407,7 +2419,8 @@ export function sharedKeywordsAmong(
  * colour, card type, player or quality any of them has protection from;
  * with `"hexproof"` listed, each "hexproof from [quality]" too, a hexproof
  * ability (702.11d-e) shared as itself (Bleeding Effect's ruling: "creatures
- * you control gain those specific variants").
+ * you control gain those specific variants"), as trample over planeswalkers is
+ * with `"trample"` (`KEYWORD_VARIANTS`).
  * Granted abilities count as printed ones do (Concerted Effort's ruling: "one
  * creature with flying and protection from red, one with islandwalk and
  * protection from green" gives all three both). A static's "doesn't remove"
@@ -2435,9 +2448,10 @@ export function sharedAbilitiesOnBattlefield(
   const hexTypes = new Set<CardType>();
   const hexFilters = new Map<string, CardFilter>();
   const variants = share.keywords.includes("hexproof");
+  const listed = withVariants(share.keywords);
   for (const id of from) {
     const c = computeCharacteristics(state, registry, id);
-    for (const keyword of share.keywords) if (c.keywords.has(keyword)) keywords.add(keyword);
+    for (const keyword of listed) if (c.keywords.has(keyword)) keywords.add(keyword);
     // The "hexproof from" instances that are the keyword (702.11d) — not a
     // printed "can't be the target of …" (`qualified`), which isn't hexproof.
     if (variants) {
@@ -2510,7 +2524,8 @@ export function sharedAbilitiesOnBattlefield(
 
 /**
  * Keyword counters (rule 122.1b): a permanent with a flying, lifelink,
- * vigilance… counter on it has that keyword, in layer 6 alongside every other
+ * vigilance… counter on it, or one of a variant of those (trample over
+ * planeswalkers), has that keyword, in layer 6 alongside every other
  * ability-adding effect. The counter's kind is the keyword's own name here
  * (`"first-strike"`, not "first strike"). Exalted counters aren't among
  * them: the engine has no exalted keyword, so `Game.effectiveTriggeredEntries`
@@ -2530,6 +2545,7 @@ export const KEYWORD_COUNTERS: ReadonlySet<Keyword> = new Set<Keyword>([
   "reach",
   "shadow",
   "trample",
+  "trample-over-planeswalkers",
   "vigilance",
 ]);
 
@@ -2648,6 +2664,8 @@ export function hexproofFromOfCounter(kind: string): NonNullable<PtModifier["hex
  * a plain hexproof counter if one has hexproof (Kathril, Aspect Warper's
  * ruling): read from a permanent as it is now, and from a card elsewhere off
  * its own text (rule 113.6: it doesn't function there, but the card has it).
+ * Trample over planeswalkers is one of its own the same way
+ * (`KEYWORD_VARIANTS`).
  */
 export function keywordCounterKindsAmong(
   state: GameState,
@@ -2657,7 +2675,7 @@ export function keywordCounterKindsAmong(
 ): string[] {
   const kinds: string[] = [];
   const all = cards.map((id) => ({ id, c: computeCharacteristics(state, registry, id) }));
-  for (const keyword of keywords) {
+  for (const keyword of withVariants(keywords)) {
     if (all.some(({ c }) => c.keywords.has(keyword))) kinds.push(keyword);
     if (keyword !== "hexproof") continue;
     const variants = new Set<string>();

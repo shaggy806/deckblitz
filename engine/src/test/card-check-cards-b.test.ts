@@ -19,6 +19,7 @@ import {
   counters,
   destroy,
   enter,
+  keywords,
   lands,
   life,
   named,
@@ -27,6 +28,7 @@ import {
   pickModes,
   pickTargets,
   pt,
+  quiet,
   ref,
   settle,
   spawn,
@@ -255,6 +257,64 @@ describe("evolve: no creature has greater power or toughness than a noncreature 
       (def.triggered ?? []).some((ability) => /^Evolve\b/.test(ability.text ?? "") && JSON.stringify(ability) !== JSON.stringify(evolve())),
     );
     expect(wrong.map((def) => def.name)).toEqual([]);
+  });
+});
+
+describe("'the same is true for … trample' shares trample over planeswalkers too, as itself (rules 702.1c, 702.19c)", () => {
+  // Thrasta, Tempest's Roar: "Trample, haste / Trample over planeswalkers".
+  const BOTH = ["trample", "trample-over-planeswalkers"];
+  const of = (game: Game, id: ObjectId): string[] => BOTH.filter((keyword) => keywords(game, id).has(keyword));
+
+  it("Odric, Lunarch Marshal at the beginning of combat, and Thunderous Orator as it attacks", () => {
+    const { game } = table({ step: "upkeep" });
+    spawn(game, "Odric, Lunarch Marshal");
+    const thrasta = spawn(game, "Thrasta, Tempest's Roar");
+    const bears = spawn(game, "Grizzly Bears");
+    toStep(game, "begin-combat");
+    settle(game);
+    expect(of(game, bears)).toEqual(BOTH);
+    game.debugMove(thrasta, "graveyard");
+    nextTurn(game);
+    nextTurn(game);
+    toStep(game, "begin-combat");
+    settle(game);
+    expect(of(game, bears)).toEqual([]);
+
+    const { game: other, a: attacker } = table();
+    spawn(other, "Thrasta, Tempest's Roar");
+    const orator = spawn(other, "Thunderous Orator");
+    attacker.declareAttackersFn = () => [{ attacker: orator, defender: B }];
+    other.advanceUntil((s) => s.turn.step === "declare-attackers" && quiet(s) && s.priority.holder === A);
+    expect(of(other, orator)).toEqual(BOTH);
+  });
+
+  it("Cairn Wanderer and Escaped Shapeshifter, for as long as a card or a creature has it", () => {
+    const { game } = table();
+    const wanderer = spawn(game, "Cairn Wanderer"); // "As long as a creature card with flying is in a graveyard, …"
+    const shapeshifter = spawn(game, "Escaped Shapeshifter"); // "As long as an opponent controls a creature with flying …"
+    const thrasta = spawn(game, "Thrasta, Tempest's Roar", B);
+    expect([of(game, wanderer), of(game, shapeshifter)]).toEqual([[], BOTH]);
+    destroy(game, thrasta);
+    expect([of(game, wanderer), of(game, shapeshifter)]).toEqual([BOTH, []]);
+  });
+
+  it("Indominus Rex, Alpha and Kathril, Aspect Warper: a counter of each kind (rule 122.1b)", () => {
+    const { game, a } = table();
+    const thrasta = toHand(game, "Thrasta, Tempest's Roar");
+    lands(game, "Forest", 3);
+    lands(game, "Swamp", 2);
+    a.chooseFromZoneFn = (_view, eligible) => eligible.filter((id) => id === thrasta);
+    const rex = toHand(game, "Indominus Rex, Alpha");
+    cast(game, rex);
+    expect(zone(game, thrasta)).toBe("graveyard");
+    expect(BOTH.map((kind) => counters(game, rex, kind))).toEqual([1, 1]);
+    expect(of(game, rex)).toEqual(BOTH);
+
+    a.choosePermanentsFn = (_view, eligible) => eligible.slice(-1);
+    const bears = spawn(game, "Grizzly Bears");
+    const kathril = enter(game, "Kathril, Aspect Warper");
+    const put = (id: ObjectId): number => BOTH.reduce((n, kind) => n + counters(game, id, kind), 0);
+    expect(put(rex) + put(bears) + put(kathril)).toBe(4);
   });
 });
 
