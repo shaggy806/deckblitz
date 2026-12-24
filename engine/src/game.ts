@@ -7328,6 +7328,8 @@ export class Game {
     /** The most X this variant can pay for: "Choose X" (`modesX`) chooses
      * no more modes than that. */
     payableX?: number,
+    /** The life the cast asks for besides its targets'. */
+    lifeOwed: () => number = () => 0,
   ): Pick<Extract<LegalAction, { kind: "cast-spell" }>, "castModal"> {
     if (def.castModal === null) return {};
     const modesX = def.castModal.modesX === true;
@@ -7341,6 +7343,7 @@ export class Game {
           player,
           this.targetOptionsFor(m.targets ?? [], player, this.cardSource(def, card)),
           targetTax,
+          lifeOwed,
         ),
       ),
       ...(m.spreeCost !== undefined ? { cost: m.spreeCost } : {}),
@@ -8286,6 +8289,14 @@ export class Game {
       // earn it when the full price isn't affordable.
       // "As though it had flash if it targets …": offered with only the
       // targets that allow it when only that lets it be cast now.
+      const lifeOwed = (x = xFloor): number =>
+        this.commanderTaxLife(player, card) +
+        this.withFace(card, face ?? 0, () =>
+          this.lifeBesideMana(player, card, def, {
+            via, graveyardGrant, kicked: kicked ?? false, altCost: altCost === true, costOption, modes: undefined, x,
+            targetCount: pricedAt, targets: undefined,
+          }),
+        );
       const options = this.flashIfTargetOptions(
         def,
         player,
@@ -8294,7 +8305,7 @@ export class Game {
           def,
           player,
           card,
-          this.affordableTargetOptions(player, this.targetOptionsFor(specs, player, this.cardSource(def, card)), targetTax).map(
+          this.affordableTargetOptions(player, this.targetOptionsFor(specs, player, this.cardSource(def, card)), targetTax, lifeOwed).map(
             (slot) => (targetEvidence === null ? slot : slot.filter(targetEvidence.within)),
           ),
           () => castableAt(pricedAt).castable,
@@ -8529,7 +8540,7 @@ export class Game {
         ...(via !== undefined ? { via } : {}),
         ...(graveyardGrant !== undefined ? { graveyardGrant } : {}),
         ...(face !== undefined ? { face } : {}),
-        ...this.castModalDescriptor(def, player, card, escalatedMaxModes(), spreeSets ?? undefined, kicked === true, targetTax, payableX),
+        ...this.castModalDescriptor(def, player, card, escalatedMaxModes(), spreeSets ?? undefined, kicked === true, targetTax, payableX, lifeOwed),
         ...(targetTax !== null ? { targetTaxes: { taxes: targetTax.taxes, afford: targetTax.afford } } : {}),
         ...(targetEvidence !== null ? { targetEvidence: { taxes: targetEvidence.taxes, afford: targetEvidence.afford } } : {}),
         ...(sacrifices.length > 0
@@ -9039,7 +9050,7 @@ export class Game {
             def,
             player,
             card,
-            this.affordableTargetOptions(player, this.targetOptionsFor(specs, player, this.cardSource(def, card, x)), xTax),
+            this.affordableTargetOptions(player, this.targetOptionsFor(specs, player, this.cardSource(def, card, x)), xTax, () => lifeOwed(x)),
             castable,
           );
           if (!targetsFillable(specs, xOptions, [], 0, facts)) continue;
@@ -23132,19 +23143,20 @@ export class Game {
   }
 
   /** `options` less the targets whose life cost (`targetingLifeCost`)
-   * `caster` can't pay — more than they have, or any while they can't lose
+   * `caster` can't pay beside the life the cast `owes` already — more than they have, or any while they can't lose
    * life (rule 119.8): a spell can't be cast with them — and those whose cost
    * in mana is more than `tax` says they can afford. */
   private affordableTargetOptions(
     caster: PlayerId,
     options: readonly (readonly TargetRef[])[],
-    tax?: { readonly within: (ref: TargetRef) => boolean } | null,
+    tax: { readonly within: (ref: TargetRef) => boolean } | null | undefined,
+    owes: () => number,
   ): TargetRef[][] {
-    return options.map((slot) =>
-      slot.filter(
-        (ref) => this.canPayLife(caster, this.targetingLifeCost(caster, [ref])) && (tax == null || tax.within(ref)),
-      ),
-    );
+    const affordable = (ref: TargetRef): boolean => {
+      const life = this.targetingLifeCost(caster, [ref]);
+      return life === 0 || this.canPayLife(caster, life + owes());
+    };
+    return options.map((slot) => slot.filter((ref) => affordable(ref) && (tax == null || tax.within(ref))));
   }
 
   /** For a spell whose additional cost collects evidence X, X the total mana
@@ -27303,10 +27315,16 @@ export class Game {
     if (!targetsFillable(castSpecs, castOptions, [], 0, stateTargetFacts(this.state, this.registry))) {
       return `${def.name} has no legal combination of targets`;
     }
-    // Liesa's life-paid commander tax. Rule 119.4: life can be paid only
-    // while the total is at least the payment — down to exactly 0 is fine.
-    if (!this.canPayLife(player, this.commanderTaxLife(player, cardId))) {
-      return `${player} has too little life to pay ${def.name}'s commander tax`;
+    // Rules 118.3, 119.4: all the life the cast asks for at once, wherever each
+    // part comes from (Liesa's commander tax, Bolas's Citadel, "or pay 3 life",
+    // Terror of the Peaks) — down to exactly 0 is fine.
+    const life = this.withFace(cardId, face, () =>
+      this.lifeBesideMana(player, cardId, def, {
+        via, graveyardGrant, kicked, altCost, costOption, modes, x: xValue, targetCount, targets,
+      }),
+    );
+    if (!this.canPayLife(player, life + this.commanderTaxLife(player, cardId))) {
+      return `${player} has too little life to pay all that ${def.name} costs`;
     }
     // Rule 118.6: a card with no mana cost has an unpayable one, so it can't
     // be cast for it — only for an alternative cost or without paying it
@@ -27396,9 +27414,6 @@ export class Game {
     // one chosen, or the one an offer is being priced with.
     const harmonized =
       via !== "harmonize" ? [] : (tap ?? (this.harmonizeCreature !== null ? [this.harmonizeCreature] : []));
-    const life = this.lifeBesideMana(player, cardId, def, {
-      via, graveyardGrant, kicked, altCost, costOption, modes, x: xValue, targetCount, targets,
-    });
     const arrangementWith = (tapped: Iterable<ObjectId>): ManaSourceArrangement | undefined => {
       const taps = [...convoked.map((p) => p.creature), ...harmonized, ...tapped];
       return taps.length === 0 && sacrificeCandidates === undefined && sacrifice === undefined && life === 0
@@ -29867,16 +29882,16 @@ export class Game {
     if (typeof chosenDivision === "string") throw new Error(`${def.name}: ${chosenDivision}`);
 
     const castingFromCommand = this.isCastableCommander(player, cardId);
-    const taxLife = this.commanderTaxLife(player, cardId);
-    if (!this.canPayLife(player, taxLife)) {
-      throw new Error(`${player} has too little life to pay ${def.name}'s commander tax`);
-    }
-    // Terror of the Peaks: "spells your opponents cast that target this
-    // creature cost an additional 3 life to cast" — part of the total cost
-    // (rule 601.2f), which can't be paid with less life than it asks (119.4).
+    // The life in the total cost (rule 601.2f), all of it together, which can't
+    // be paid with less than it asks (119.4): Terror of the Peaks' "cost an
+    // additional 3 life to cast" beside the spell's own.
     const targetingLife = this.targetingLifeCost(player, targets);
-    if (targetingLife > 0 && !this.canPayLife(player, taxLife + targetingLife)) {
-      throw new Error(`${player} has too little life to pay the ${targetingLife} life targeting costs`);
+    const taxLife = this.commanderTaxLife(player, cardId);
+    const lifeToo = this.lifeBesideMana(player, cardId, def, {
+      via, graveyardGrant, kicked: kicked ?? false, altCost, costOption, modes, x: chosenX, targetCount, targets,
+    });
+    if (!this.canPayLife(player, taxLife + lifeToo)) {
+      throw new Error(`${player} has too little life to pay all that ${def.name} costs`);
     }
     const totalCost = this.castingCostOf(player, cardId, def, chosenX, costString, targetCount, targets);
     // Assist (rule 702.132a): the generic mana the helper chose to pay
@@ -29958,9 +29973,6 @@ export class Game {
     // sacrificed for mana as well.
     const givenUp = sacrificeVictim ?? sacrifice;
     if (givenUp !== undefined) manaArrangement = { ...(manaArrangement ?? {}), kept: new Set([givenUp]) };
-    const lifeToo = this.lifeBesideMana(player, cardId, def, {
-      via, graveyardGrant, kicked: kicked ?? false, altCost, costOption, modes, x: chosenX, targetCount, targets,
-    });
     if (lifeToo > 0) manaArrangement = { ...(manaArrangement ?? {}), life: lifeToo };
     // Waterbend (rule 701.67a): the artifacts and creatures tapped for the
     // waterbend part pay generic mana, and none of them taps for mana too.
@@ -38343,7 +38355,7 @@ export class Game {
         ? this.castNowEnergyOf(cardId, Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0))
         : 0) +
       ((via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.payLife : via === "warp" ? def.warp?.payLife : undefined) ?? 0) +
-      this.castAlsoCosts(cardId, def, how.kicked, altCost, costOption, via, graveyardGrant, how.modes).reduce((n, also) => n + (also.payLife ?? 0), 0) +
+      this.castAlsoCosts(cardId, def, how.kicked, altCost, costOption, via, graveyardGrant, how.modes, keywordAlsoOf(alternative)).reduce((n, also) => n + (also.payLife ?? 0), 0) +
       (how.targets === undefined ? 0 : this.targetingLifeCost(player, how.targets))
     );
   }

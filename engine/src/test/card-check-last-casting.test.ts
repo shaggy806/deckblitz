@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import type { Game } from "../game.js";
+import type { ObjectId } from "../primitives.js";
+import {
+  A, B, activate, cast, hand, lands, life, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone,
+} from "./harness.js";
+
+// The last of what the card check found in casting: each a failing test of the finder's, taken over.
+
+const castOffer = (game: Game, id: ObjectId) => {
+  const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === id);
+  if (offer?.kind !== "cast-spell") throw new Error("not offered");
+  return offer;
+};
+const offered = (game: Game, card: ObjectId): string[] =>
+  game.legalActions(A).flatMap((o) => (o.kind === "cast-spell" && o.card === card ? [o.costOptionText ?? ""] : []));
+
+describe("Bolas's Citadel: pay life equal to its mana value", () => {
+  // Rules 119.4, 601.2h: no more life can be paid, all together, than the player has.
+  it("Toxic Deluge off the top at 10 life: 3 for the Citadel leaves 7 for X", () => {
+    const { game } = table({ life: 10 });
+    spawn(game, "Bolas's Citadel");
+    const deluge = toLibrary(game, "Toxic Deluge");
+    const action = (xValue: number) =>
+      ({ type: "cast-spell", player: A, card: deluge, targets: [], via: "library-top", altCost: true, xValue }) as const;
+    expect(game.canDispatch(action(7))).toBeNull();
+    expect(castOffer(game, deluge).xCost?.maxX).toBe(7);
+    expect(game.canDispatch(action(8))).not.toBeNull();
+  });
+
+  it("Final Payment off the top at 6 life: 2 for the Citadel and its 5 are more than 6", () => {
+    const { game } = table({ life: 6 });
+    spawn(game, "Bolas's Citadel");
+    spawn(game, "Grizzly Bears", B); // A target; alice has no creature or enchantment to sacrifice.
+    const payment = toLibrary(game, "Final Payment");
+    expect(game.legalActions(A).some((x) => x.kind === "cast-spell" && x.card === payment)).toBe(false);
+  });
+});
+
+/** Alice's hand empty: no opening hand, and the one Wastes she drew played. */
+const emptyHanded = () => {
+  const t = table({ openingHandSize: 0 });
+  for (const card of [...hand(t.game)]) t.game.dispatch({ type: "play-land", player: A, card });
+  settle(t.game);
+  expect(hand(t.game)).toHaveLength(0);
+  return t;
+};
+
+describe("the life a cast asks for in several places is paid together (rules 118.3, 119.4)", () => {
+  // Life pays a colored symbol by itself only where at least 1 is left after it.
+  it("Toxic Deluge from hand, K'rrik's 2 life for its {B}: X is what is left", () => {
+    const { game } = table({ life: 6 });
+    spawn(game, "K'rrik, Son of Yawgmoth");
+    lands(game, "Wastes", 2);
+    const deluge = toHand(game, "Toxic Deluge");
+    expect(castOffer(game, deluge).xCost?.maxX).toBe(3);
+    cast(game, deluge, { x: 3 });
+    expect(life(game)).toBe(1);
+  });
+
+  it("Phyrexian Reclamation beside K'rrik at 3 life: 2 for the {B} and 2 more are too much", () => {
+    for (const [total, may] of [[3, false], [5, true]] as const) {
+      const { game } = table({ life: total });
+      spawn(game, "K'rrik, Son of Yawgmoth");
+      const reclamation = spawn(game, "Phyrexian Reclamation");
+      toGraveyard(game, "Grizzly Bears");
+      lands(game, "Wastes", 1);
+      expect(game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === reclamation)).toBe(may);
+    }
+  });
+
+  it("Bitter Triumph for 3 life isn't offered Terror of the Peaks at 5 life, and is at 6", () => {
+    for (const [total, may] of [[5, false], [6, true]] as const) {
+      const { game } = table({ life: total });
+      lands(game, "Swamp", 2);
+      const terror = spawn(game, "Terror of the Peaks", B);
+      spawn(game, "Hill Giant", B);
+      const triumph = toHand(game, "Bitter Triumph");
+      const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === triumph && o.costOption === 1);
+      const targets = offer?.kind === "cast-spell" ? offer.targetOptions.flat() : [];
+      expect(targets).toHaveLength(may ? 2 : 1);
+      expect(targets.some((t) => t.kind === "object" && t.object === terror)).toBe(may);
+    }
+  });
+
+  it("Bitter Triumph for 3 life off the top with Bolas's Citadel takes 5 life", () => {
+    for (const [total, may] of [[4, false], [5, true]] as const) {
+      const { game } = table({ life: total, openingHandSize: 0 });
+      spawn(game, "Bolas's Citadel");
+      const bears = spawn(game, "Grizzly Bears", B);
+      const triumph = toLibrary(game, "Bitter Triumph");
+      const action = { type: "cast-spell", player: A, card: triumph, targets: [ref(bears)], via: "library-top", altCost: true, costOption: 1 } as const;
+      expect(game.canDispatch(action) === null).toBe(may);
+      expect(game.legalActions(A).some((o) => o.kind === "cast-spell" && o.card === triumph && o.costOption === 1)).toBe(may);
+    }
+  });
+});
+
+describe("what a cast asks for in two places is paid twice", () => {
+  // The life a cast asks for in two places is each time checked alone.
+  it("Bitter Triumph on Terror of the Peaks: 3 life and 3 life can't be paid with 5 (rules 119.4, 601.2h)", () => {
+    const board = (lifeTotal: number) => {
+      const { game } = table();
+      lands(game, "Swamp", 2);
+      lands(game, "Mountain", 1);
+      const terror = spawn(game, "Terror of the Peaks", B);
+      const triumph = toHand(game, "Bitter Triumph");
+      const shock = toHand(game, "Shock");
+      game.state.players[A].life = lifeTotal;
+      return { game, terror, triumph, shock };
+    };
+    // The 3 life for targeting is refused to a player with 2, and 3 and 3 are paid by one with 7.
+    const poor = board(2);
+    expect(() => cast(poor.game, poor.shock, { targets: [ref(poor.terror)] })).toThrow();
+    const rich = board(7);
+    cast(rich.game, rich.triumph, { targets: [ref(rich.terror)], costOption: 1 });
+    expect(life(rich.game)).toBe(1);
+    expect(zone(rich.game, rich.terror)).toBe("graveyard");
+    // Today the cast is taken at 5 and leaves its caster at -1.
+    const { game, terror, triumph } = board(5);
+    expect(() => cast(game, triumph, { targets: [ref(terror)], costOption: 1, settle: false })).toThrow();
+  });
+
+  // `placeRevealed` moves the rest to exile one by one, where the graveyard's case beside it is one move.
+});
