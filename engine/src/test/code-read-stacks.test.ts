@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, cast, lands, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
+import { A, B, cast, keywords, lands, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
 
 /** `player` creates `n` tokens that are copies of `model`, all at once: what
  * triggers goes on the stack, and nothing resolves. */
@@ -62,4 +62,87 @@ describe.each([7, 10])("%i tokens that leave together each see the others go (ru
     // The card stays, and sees them all.
     expect(tokensNamed(game, "Clue Token")).toBe(n * n);
   });
+});
+
+describe.each([7, 10])("\"that creature\" is each of %i tokens that entered together to its own trigger", (n) => {
+  const powers = (game: Game, name: string): number[] =>
+    game.state.zones.shared.battlefield
+      .map((id) => game.state.objects[id])
+      .filter((o) => o.isToken && (o.copyOf ?? o.cardName) === name)
+      .flatMap((o) => Array<number>(o.stackCount ?? 1).fill(pt(game, o.id).power))
+      .sort((a, b) => a - b);
+
+  it("all that's done to it is done to one: +2/+0 and haste (Ogre Battledriver)", () => {
+    const { game } = table();
+    spawn(game, "Ogre Battledriver");
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    settle(game);
+    expect(powers(game, "Grizzly Bears")).toEqual(Array(n).fill(4));
+    const bears = game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].isToken);
+    expect(bears.every((id) => keywords(game, id).has("haste"))).toBe(true);
+  });
+
+  it("two triggers for each are two counters on each (Good-Fortune Unicorn, Panharmonicon)", () => {
+    const { game } = table();
+    spawn(game, "Good-Fortune Unicorn");
+    spawn(game, "Panharmonicon");
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    settle(game);
+    expect(countersOn(game, "Grizzly Bears")).toEqual(Array(n).fill(2));
+  });
+
+  it("one killed in response takes its counter with it (Good-Fortune Unicorn)", () => {
+    const { game } = table();
+    spawn(game, "Good-Fortune Unicorn");
+    lands(game, "Swamp", 3, B);
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    const token = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].isToken) as ObjectId;
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Murder", B), { player: B, targets: [ref(token)], settle: false });
+    settle(game);
+    expect(countersOn(game, "Grizzly Bears")).toEqual(Array(n - 1).fill(1));
+  });
+
+  it("one stolen in response still gets its counters (Tribute to the World Tree)", () => {
+    const { game } = table();
+    spawn(game, "Tribute to the World Tree");
+    lands(game, "Island", 4, B);
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    const hand = game.state.zones.perPlayer[A].hand.length;
+    const token = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].isToken) as ObjectId;
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Ray of Command", B), { player: B, targets: [ref(token)], settle: false });
+    settle(game);
+    expect(countersOn(game, "Grizzly Bears")).toEqual(Array(n).fill(2));
+    expect(game.state.zones.perPlayer[A].hand.length).toBe(hand);
+  });
+});
+
+it("tokens that join others of theirs are the ones that get the counters (Good-Fortune Unicorn)", () => {
+  const { game } = table();
+  const bears = spawn(game, "Grizzly Bears");
+  copies(game, bears, 9);
+  settle(game);
+  spawn(game, "Good-Fortune Unicorn");
+  copies(game, bears, 3);
+  settle(game);
+  expect(countersOn(game, "Grizzly Bears")).toEqual([...Array<number>(9).fill(0), 1, 1, 1]);
+});
+
+it("what each token of a stack does to itself twice, it does to itself (Mephidross Vampire, Delney)", () => {
+  for (const n of [7, 12]) {
+    const { game } = table();
+    spawn(game, "Mephidross Vampire");
+    spawn(game, "Delney, Streetwise Lookout");
+    // What the tokens deal to their controller, they deal to a creature.
+    spawn(game, "Palisade Giant");
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    settle(game);
+    lands(game, "Swamp", 2, B);
+    lands(game, "Mountain", 2, B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Rakdos Charm", B), { player: B, modes: [2], settle: false });
+    settle(game);
+    expect(countersOn(game, "Grizzly Bears")).toEqual(Array(n).fill(2));
+  }
 });

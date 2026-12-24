@@ -2584,6 +2584,21 @@ function ownEntryHeard(
   return { tokens, times: entered * tokens };
 }
 
+/** Whether what `ability` does, or an "if" of it, says anything of the object
+ * that set it off ("that creature") or of its own source; `doesTo`, whether it
+ * does something to it, where "life equal to its toughness" only reads it. */
+const saysOf = (ability: TriggeredAbility, of: "trigger-object" | "source"): boolean => wordsOf(ability).includes(`"${of}"`);
+const doesTo = (ability: TriggeredAbility, of: "trigger-object" | "source"): boolean => wordsOf(ability).includes(`"target":"${of}"`);
+function wordsOf(ability: TriggeredAbility): string {
+  let words = ABILITY_WORDS.get(ability);
+  if (words === undefined) {
+    words = JSON.stringify([ability.effect, ability.condition, ability.targets]);
+    ABILITY_WORDS.set(ability, words);
+  }
+  return words;
+}
+const ABILITY_WORDS = new WeakMap<TriggeredAbility, string>();
+
 /** Whether `object` is what an "another" of `self`'s ability leaves out: itself.
  * A token stack is itself and others: each of its tokens hears the rest of
  * them, how many times `Game.eventMultiplier` (or `ownEntryHeard`) says. */
@@ -42997,7 +43012,7 @@ export class Game {
             this.queueOwnCounters(ability, base, each);
             return;
           }
-          this.queueTrigger(ability, base, multiplier);
+          this.queueTrigger(ability, base, multiplier, event.type === "permanent-entered-battlefield" ? event.count : undefined);
         }
       });
     }
@@ -43087,24 +43102,41 @@ export class Game {
    * Queue a fired trigger `multiplier` times over (see the stacked-source
    * note in `detectTriggersUncached`): once with its amounts scaled when the
    * effect allows it, else once per real firing up to `MAX_EFFECT_INSTANCES`.
+   * One that says something of the token it fired for, "that creature" or its
+   * own source, is that token's alone (`PendingTrigger.eachOf`), but for one that
+   * only reads it where they are more than {@link MAX_MATERIALIZED}. `entered`:
+   * how many tokens the stack it's about was joined by, where that's what fired it.
    */
   private queueTrigger(
     ability: TriggeredAbility,
     trigger: PendingTrigger,
     multiplier: number,
+    entered?: number,
   ): void {
     // Compacting is invisible only while nothing watches triggered abilities
     // go on the stack: each instance is one to Strict Proctor (countered on
     // its own) or Aboleth Spawn (copied on its own).
     const watched = multiplier > 1 && this.abilityTriggersWatched();
+    // As many abilities at once as one: whichever of its tokens each is of.
+    const scaled = !watched && ability.targets.length === 0 && ability.effect !== null && isCountScalableEffect(ability.effect);
+    const inStack = (id: ObjectId | undefined): number =>
+      id !== undefined && this.state.objects[id]?.zone === "battlefield" ? (this.state.objects[id].stackCount ?? 1) : 1;
+    const of =
+      multiplier <= 1
+        ? undefined
+        : inStack(trigger.triggerObject) > 1 && saysOf(ability, "trigger-object")
+          ? "trigger-object"
+          : !scaled && inStack(trigger.sourceObjectId) > 1 && saysOf(ability, "source")
+            ? "source"
+            : undefined;
+    const tokens = entered ?? inStack(of === "trigger-object" ? trigger.triggerObject : trigger.sourceObjectId);
     if (multiplier <= 1) {
       this.state.pendingTriggers.push(trigger);
-    } else if (
-      !watched &&
-      ability.targets.length === 0 &&
-      ability.effect !== null &&
-      isCountScalableEffect(ability.effect)
-    ) {
+    } else if (of !== undefined && multiplier % tokens === 0 && (tokens <= Game.MAX_MATERIALIZED || doesTo(ability, of))) {
+      const apart = watched || ability.targets.length > 0;
+      const eachOf = { of, tokens, times: multiplier / tokens, at: this.state.eventSeq, ...(apart ? { apart: true as const } : {}) } as const;
+      this.state.pendingTriggers.push({ ...trigger, eachOf });
+    } else if (scaled) {
       this.state.pendingTriggers.push({ ...trigger, multiplier });
     } else if (!watched && ability.targets.length === 0) {
       // Copies that choose nothing are identical, so they go on the stack as
@@ -46056,6 +46088,7 @@ export class Game {
     if (this.askMiracleReveal()) return true;
     if (this.state.pendingTriggers.length === 0) return false;
     this.placeOwnCountersApart();
+    this.placeTokensTriggersApart();
     const pending = this.state.pendingTriggers;
     this.state.pendingTriggers = [];
 
@@ -46142,6 +46175,55 @@ export class Game {
       if (t.eachToken !== true || !apart.has(t.sourceObjectId)) return [t];
       const { eachToken: _each, multiplier: _times, ...one } = t;
       return Array<PendingTrigger>(this.triggersStoodFor(t)).fill(one);
+    });
+  }
+
+  /**
+   * The waiting triggers that each say something of one token of a stack
+   * (`PendingTrigger.eachOf` — Good-Fortune Unicorn's "put a +1/+1 counter on
+   * that creature") go on the stack as those tokens' own: the tokens wake, and
+   * whatever is done to one of them meanwhile, or by one step of the ability,
+   * is no other's business. What entered at another time is other tokens of the
+   * stack. Not more than {@link MAX_EFFECT_INSTANCES} of them, for resource
+   * safety; tokens that have left the battlefield are read as they last were.
+   */
+  private placeTokensTriggersApart(): void {
+    const about = (t: PendingTrigger): ObjectId =>
+      t.eachOf?.of === "trigger-object" && t.triggerObject !== undefined ? t.triggerObject : t.sourceObjectId;
+    const events = new Map<ObjectId, Map<number, { readonly tokens: number; from: number }>>();
+    for (const t of this.state.pendingTriggers) {
+      if (t.eachOf === undefined) continue;
+      const seen = events.get(about(t)) ?? new Map<number, { tokens: number; from: number }>();
+      events.set(about(t), seen.set(t.eachOf.at, { tokens: t.eachOf.tokens, from: 0 }));
+    }
+    if (events.size === 0) return;
+    const woken = new Map<ObjectId, readonly ObjectId[]>();
+    for (const [id, seen] of events) {
+      const left = this.state.objects[id]?.zone === "battlefield" ? (this.state.objects[id].stackCount ?? 1) : 0;
+      let wanted = 0;
+      for (const event of seen.values()) {
+        event.from = event.tokens >= left ? 0 : Math.min(wanted, left - event.tokens);
+        wanted = event.tokens >= left ? left : event.from + event.tokens;
+      }
+      woken.set(id, left === 0 ? [] : this.materializeStack(id, Math.min(wanted, left), Game.MAX_EFFECT_INSTANCES));
+    }
+    this.state.pendingTriggers = this.state.pendingTriggers.flatMap((t): readonly PendingTrigger[] => {
+      const { eachOf, ...one } = t;
+      if (eachOf === undefined) return [t];
+      const id = about(t);
+      const from = events.get(id)?.get(eachOf.at)?.from ?? 0;
+      const tokens = (woken.get(id) ?? []).slice(from, from + eachOf.tokens);
+      const own = (token: ObjectId, times: number): readonly PendingTrigger[] => {
+        const its = eachOf.of === "source" ? { ...one, sourceObjectId: token } : { ...one, triggerObject: token };
+        if (eachOf.apart === true) return Array<PendingTrigger>(times).fill(its);
+        return [times > 1 ? { ...its, copies: times } : its];
+      };
+      const most = Math.max(1, Math.floor(Game.MAX_EFFECT_INSTANCES / eachOf.times));
+      const rest = Math.min(eachOf.tokens, most) - Math.min(tokens.length, most);
+      return [
+        ...tokens.slice(0, most).flatMap((token) => own(token, Math.min(eachOf.times, Game.MAX_EFFECT_INSTANCES))),
+        ...(rest > 0 ? own(id, Math.min(rest * eachOf.times, Game.MAX_EFFECT_INSTANCES)) : []),
+      ];
     });
   }
 
