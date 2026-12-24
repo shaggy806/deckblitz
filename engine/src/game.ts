@@ -1217,6 +1217,16 @@ interface DestroyReplacing {
   readonly record?: ActiveReplacement;
 }
 
+/** What becomes of a permanent destroyed together with others, settled on the
+ * battlefield as it is before any of them leaves (`Game.settledDestruction`). */
+interface SettledDestruction {
+  readonly indestructible: boolean;
+  /** The `would-be-destroyed` replacements that apply to it. */
+  readonly replacing: readonly DestroyReplacing[];
+  /** The Aura that umbra armor has destroyed instead of it. */
+  readonly umbra?: ObjectId;
+}
+
 /** A `would-draw` replacement that makes the draw an effect: whose, and the
  * resolved record it came from, if one did. */
 interface DrawEffectReplacement {
@@ -69846,19 +69856,19 @@ controlledBy,
     target: TargetRef,
     split = true,
     cantBeRegenerated = false,
-    /** Whether it's indestructible, when a mass destroy fixed that before
-     * any of its permanents left (`drainPendingDestruction`). */
-    indestructible?: boolean,
+    /** What a mass destroy settled before any of its permanents left
+     * (`drainPendingDestruction`, which sees to umbra armor itself). */
+    settled?: SettledDestruction,
   ): void {
     if (target.kind !== "object") return;
     const id = split ? this.splitOneFromStack(target.object) : target.object;
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "battlefield") return;
     if (this.dryRunningEvents) {
-      if (!(indestructible ?? this.objHasKeyword(id, "indestructible"))) this.destructionOrderAsked(id, cantBeRegenerated, true);
+      if (!this.objHasKeyword(id, "indestructible")) this.destructionOrderAsked(id, cantBeRegenerated, true);
       return;
     }
-    if (indestructible ?? this.objHasKeyword(id, "indestructible")) {
+    if (settled?.indestructible ?? this.objHasKeyword(id, "indestructible")) {
       this.emit({
         type: "permanent-destroy-prevented",
         object: id,
@@ -69869,7 +69879,7 @@ controlledBy,
     // Its controller's choice among what would replace this (rule 616.1):
     // `destructionOrderAsked`. Unasked, the order below.
     const chosen = this.state.replacementAnswers?.[`destroy:${id}`]?.[0];
-    if (chosen !== undefined && chosen.startsWith("umbra:")) {
+    if (settled === undefined && chosen !== undefined && chosen.startsWith("umbra:")) {
       const umbra = this.umbraArmorInstead(id, chosen.slice("umbra:".length) as ObjectId);
       if (umbra !== null) {
         this.destroyByEffect({ kind: "object", object: umbra }, false);
@@ -69878,7 +69888,7 @@ controlledBy,
     }
     // "Instead remove all +1/+1 counters from it …" (Dr. McCoy): chosen, or
     // the only replacement there is.
-    if ((chosen === undefined || chosen.startsWith("replace:")) && this.destroyReplacedInstead(id, chosen)) return;
+    if ((chosen === undefined || chosen.startsWith("replace:")) && this.destroyReplacedInstead(id, chosen, settled?.replacing)) return;
     if (chosen !== "shield-counter" && !cantBeRegenerated && this.regenerateInstead(id, chosen)) return;
     // A shield counter: "if this permanent would be destroyed as the result of
     // an effect, instead remove a shield counter from it" (rule 122.1c) — an
@@ -69892,7 +69902,7 @@ controlledBy,
     // Umbra armor (rule 702.89a): the effect destroys the Aura instead — the
     // spell or ability is what destroys it (the rulings), so it goes through
     // this same path, indestructible and all.
-    const umbra = this.umbraArmorInstead(id);
+    const umbra = settled === undefined ? this.umbraArmorInstead(id) : null;
     if (umbra !== null) {
       this.destroyByEffect({ kind: "object", object: umbra }, false);
       return;
@@ -69934,19 +69944,35 @@ controlledBy,
    * unasked, the one of least mana value, then the newest.
    */
   private umbraArmorInstead(id: ObjectId, only?: ObjectId): ObjectId | null {
+    const umbra = this.umbraArmorOn(id, only);
+    if (umbra !== null) this.savedByUmbraArmor(id);
+    return umbra;
+  }
+
+  /** The Aura `umbraArmorInstead` would have destroyed instead of `id`. Of two
+   * alike, one that's being destroyed itself: its controller would lose that
+   * one alone ("the same as destroying it once", the rulings). */
+  private umbraArmorOn(id: ObjectId, only?: ObjectId): ObjectId | null {
     let best: ObjectId | null = null;
     let bestValue = Infinity;
+    let bestGoing = false;
     for (const auraId of this.state.zones.shared.battlefield) {
       const aura = this.state.objects[auraId];
       if (aura.attachedTo !== id || !this.objHasKeyword(auraId, "umbra-armor")) continue;
       if (only !== undefined && auraId !== only) continue;
       const value = manaValueOfObject(this.registry, aura);
-      if (value <= bestValue) {
+      const going = this.state.pendingDestruction.includes(auraId);
+      if (value < bestValue || (value === bestValue && (going || !bestGoing))) {
         best = auraId;
         bestValue = value;
+        bestGoing = going;
       }
     }
-    if (best === null) return null;
+    return best;
+  }
+
+  /** Umbra armor saves `id` (rule 702.89a): the damage marked on it goes. */
+  private savedByUmbraArmor(id: ObjectId): void {
     const object = this.state.objects[id];
     if (object.damageMarked !== 0 || object.markedByDeathtouch) {
       object.damageMarked = 0;
@@ -69956,7 +69982,6 @@ controlledBy,
     }
     invalidateComputedCache();
     this.emit({ type: "permanent-destroy-prevented", object: id, reason: "umbra armor" });
-    return best;
   }
 
   /** What would replace `id` being destroyed, each as a question names it
@@ -69983,9 +70008,15 @@ controlledBy,
     if (byEffect && (object.counters.shield ?? 0) > 0) {
       options.push({ key: "shield-counter", name: "Shield counter", text: "remove a shield counter from it" });
     }
+    // Of two alike, one being destroyed itself is the one offered (`umbraArmorOn`).
+    const kept = (aura: ObjectId): number => (this.state.pendingDestruction.includes(aura) ? 0 : 1);
     const umbras = this.state.zones.shared.battlefield
       .filter((aura) => this.state.objects[aura].attachedTo === id && this.objHasKeyword(aura, "umbra-armor"))
-      .sort((a, b) => manaValueOfObject(this.registry, this.state.objects[a]) - manaValueOfObject(this.registry, this.state.objects[b]));
+      .sort(
+        (a, b) =>
+          manaValueOfObject(this.registry, this.state.objects[a]) - manaValueOfObject(this.registry, this.state.objects[b]) ||
+          kept(a) - kept(b),
+      );
     const seen = new Set<string>();
     for (const aura of umbras) {
       const name = this.state.objects[aura].cardName;
@@ -70052,10 +70083,14 @@ controlledBy,
 
   /** Rule 614.6: a `would-be-destroyed` static replaces `id` being destroyed
    * — the one its controller chose (`chosen`, a `replace:` key), or the only
-   * one. Whether one did: its effect happens to `id` instead. */
-  private destroyReplacedInstead(id: ObjectId, chosen: string | undefined): boolean {
+   * one. Whether one did: its effect happens to `id` instead. `applying`: the
+   * ones there were before what's destroyed with it left. */
+  private destroyReplacedInstead(id: ObjectId, chosen: string | undefined, applying?: readonly DestroyReplacing[]): boolean {
     if (chosen !== undefined && !chosen.startsWith("replace:")) return false;
-    const all = this.destroyReplacementsOn(id);
+    // A "next time" that another of them has spent is gone.
+    const all = (applying ?? this.destroyReplacementsOn(id)).filter(
+      (r) => r.record?.next !== true || this.state.activeReplacements.includes(r.record),
+    );
     const replacing = chosen === undefined ? all[0] : all.find((r) => r.key === chosen);
     if (replacing === undefined) return false;
     const record = replacing.record;
@@ -70994,24 +71029,52 @@ controlledBy,
     );
     if (asking) return;
     this.withLeaveBatch(() => {
-      this.snapshotLeaving(this.state.pendingDestruction);
-      const noRegen = new Set(this.state.pendingDestructionNoRegen ?? []);
-      unset(this.state, "pendingDestructionNoRegen");
-      // Which of them are indestructible is fixed before any leaves: they're
-      // destroyed at once (rule 701.8 with 608.2), so a Knight that Knight
-      // Exemplar makes indestructible survives the Wrath that kills Exemplar.
-      const indestructible = new Set(
-        this.state.pendingDestruction.filter(
-          (id) => this.state.objects[id]?.zone === "battlefield" && this.objHasKeyword(id, "indestructible"),
-        ),
-      );
-      while (this.state.pendingDestruction.length > 0) {
-        const id = this.state.pendingDestruction.shift() as ObjectId;
-        const object = this.state.objects[id];
-        if (object === undefined || object.zone !== "battlefield") continue;
-        this.destroyByEffect({ kind: "object", object: id }, false, noRegen.has(id), indestructible.has(id));
+      // Which of them are indestructible, and what would save the others, is
+      // fixed before any leaves: they're destroyed at once (rule 701.8 with
+      // 608.2f). A Knight that Knight Exemplar makes indestructible survives
+      // the Wrath that kills Exemplar, and so does a creature whose Aura
+      // Umbra Mystic gives umbra armor.
+      const settled = new Map<ObjectId, SettledDestruction>();
+      const going = new Set(this.state.pendingDestruction.filter((id) => this.state.objects[id]?.zone === "battlefield"));
+      // A set hears what's added as it's walked: an umbra destroyed instead.
+      for (const id of going) {
+        const its = this.settledDestruction(id, regenBarred.has(id));
+        settled.set(id, its);
+        if (its.umbra !== undefined) going.add(its.umbra);
       }
+      this.snapshotLeaving(going);
+      this.state.pendingDestruction = [];
+      unset(this.state, "pendingDestructionNoRegen");
+      // Each once, though an umbra is destroyed both itself and instead of
+      // its creature (the umbras' ruling).
+      const done = new Set<ObjectId>();
+      const destroy = (id: ObjectId): void => {
+        if (done.has(id)) return;
+        done.add(id);
+        if (this.state.objects[id]?.zone !== "battlefield") return;
+        const its = settled.get(id);
+        if (its?.umbra === undefined) {
+          this.destroyByEffect({ kind: "object", object: id }, false, regenBarred.has(id), its);
+          return;
+        }
+        this.savedByUmbraArmor(id);
+        destroy(its.umbra);
+      };
+      going.forEach(destroy);
     });
+  }
+
+  /** What becomes of `id` as an effect destroys it now, by what its controller
+   * chose (`destructionOrderAsked`) or the only replacement there is. */
+  private settledDestruction(id: ObjectId, cantBeRegenerated: boolean): SettledDestruction {
+    if (this.objHasKeyword(id, "indestructible")) return { indestructible: true, replacing: [] };
+    const options = this.destructionReplacements(id, cantBeRegenerated, true);
+    const replacing = options.some((option) => option.key.startsWith("replace:")) ? this.destroyReplacementsOn(id) : [];
+    const chosen = this.state.replacementAnswers?.[`destroy:${id}`]?.[0];
+    // Unasked, umbra armor comes after whatever else would save it.
+    const umbraNext = chosen?.startsWith("umbra:") ?? options.every((option) => option.key.startsWith("umbra:"));
+    const umbra = umbraNext ? this.umbraArmorOn(id, chosen?.slice("umbra:".length) as ObjectId | undefined) : null;
+    return { indestructible: false, replacing, ...(umbra !== null ? { umbra } : {}) };
   }
 
   /** Deal `amount` damage to every battlefield permanent matching `filter`
