@@ -1627,6 +1627,10 @@ export interface GameObject {
    * any zone change.
    */
   exiledWith?: { readonly source: ObjectId; readonly zoneChangeCount: number };
+  /** The same, while that permanent has other abilities than the ones that
+   * exiled it, which are linked to it alone (rule 607.5 — `Game.relinkExiled`):
+   * those of the copy effect of timestamp `copyAt`, or `null` for its own. */
+  exiledWithAs?: { readonly source: ObjectId; readonly zoneChangeCount: number; readonly copyAt: number | null };
   /**
    * The cards this token's ability means by "the exiled card" (rule 607.2a —
    * Hofri Ghostforge's Spirit, Timothar, Baron of Bats's Bat), each as the
@@ -2097,10 +2101,11 @@ export interface CopyValues {
 /** What was chosen for a permanent's abilities, as it entered or by one of
  * them: only its linked abilities refer to it (rules 607.2d, 607.5), so it goes
  * with them while a copy effect gives the permanent others
- * (`Game.setCopiableValues`). */
+ * (`Game.setCopiableValues`). So does how many cards they have exiled with it
+ * (607.2a; the cards themselves, `Game.relinkExiled`). */
 export const CHOICES = [
   "chosenCreatureType", "chosenOnEnter", "chosenOnEnterAlso", "chosenOnEnterBy", "chosenNames", "chosenPlayer",
-  "otherChosenPlayer", "secretChoice", "chosenPermanent", "chosenCopy",
+  "otherChosenPlayer", "secretChoice", "chosenPermanent", "chosenCopy", "exiledWithCount",
 ] as const satisfies readonly (keyof GameObject)[];
 export type Choices = Pick<GameObject, (typeof CHOICES)[number]>;
 
@@ -2959,6 +2964,10 @@ export interface ChoosePermanentsResolution {
  * permanents.
  */
 export interface LastKnownRefs {
+  /** For an ability from the stack: the copy effect its source had it by
+   * (`copyOfText`), whose exiles are what it means by "exiled with" the source,
+   * though that has other abilities by now (rules 113.7a, 607.5). */
+  readonly sourceCopy?: number | null;
   /** For a prevention shield's additional effect (615.5): the damage's
    * source, its `"trigger-object"`, was a colorless source of damage as the
    * damage was prevented (Ghostly Flame), so a filter on it reads no colour —
@@ -9111,6 +9120,13 @@ export const ownTextOf = (object: GameObject): string => {
   if (object.copyAt !== undefined) return `copy@${object.copyAt}:`;
   if (object.flippedName !== undefined) return "flipped:";
   return object.copyOf === null && object.doors === undefined && (object.face ?? 0) !== 0 ? `face${object.face}:` : "";
+};
+
+/** The timestamp of the copy effect a text is of ({@link ownTextOf}), or `null`
+ * for any other: `GameObject.exiledWithAs`'s `copyAt`. */
+export const copyOfText = (text: string | undefined): number | null => {
+  const found = /^copy@(\d+):$/.exec(text ?? "");
+  return found === null ? null : Number(found[1]);
 };
 
 /** The mutate costs effects gave `object`'s card (`PtModifier.mutateCost`). */

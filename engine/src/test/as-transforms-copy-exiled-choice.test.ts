@@ -41,7 +41,10 @@ describe("Ludevic, Necrogenius", () => {
     activate(game, id, 0, { x: 2 });
     for (const card of cards) {
       expect(zone(game, card)).toBe("exile");
-      expect(game.state.objects[card].exiledWith?.source).toBe(id);
+      // Exiled with it, for what is Ludevic's alone: the copy it is has abilities
+      // of its own (rule 607.5).
+      expect(game.state.objects[card].exiledWithAs).toMatchObject({ source: id, copyAt: null });
+      expect(game.state.objects[card].exiledWith).toBeUndefined();
     }
     expect(offered).toEqual(expect.arrayContaining(["Copy Hill Giant", "Copy Serra Angel"]));
     expect(name(game, id)).toBe("Olag, Ludevic's Hubris");

@@ -21,12 +21,16 @@ import {
   hand,
   keywords,
   lands,
+  named,
+  pickModes,
+  pickTargets,
   pt,
   ref,
   settle,
   spawn,
   subtypes,
   table,
+  toGraveyard,
   toHand,
   tokensNamed,
   toLibrary,
@@ -448,5 +452,110 @@ describe("an ability used up is the one that was used: another copy effect's is 
     expect(usable(game, rootwalla)).not.toBeNull();
     toStep(game, "precombat-main");
     expect(usable(game, rootwalla)).toBeNull();
+  });
+});
+
+describe("a card exiled with a permanent is linked to the abilities that exiled it, not to those it copies next (rule 607.5)", () => {
+  /** Alice's Mirage Mirror has exiled her Grizzly Bears as bob's Mimic Vat. */
+  const exiled = () => {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Wastes", 8);
+    const mirror = spawn(game, "Mirage Mirror");
+    const vat = spawn(game, "Mimic Vat", B);
+    const bears = spawn(game, "Grizzly Bears");
+    activate(game, mirror, 0, { targets: [ref(vat)] });
+    pickModes(a, 0);
+    destroy(game, bears);
+    expect(zone(game, bears)).toBe("exile");
+    return { game, mirror, vat, bears };
+  };
+  const tokens = (game: Game): number => game.battlefield.filter((id) => game.state.objects[id].isToken).length;
+
+  it("as Mimic Vat it still copies the creature it exiled, the same turn", () => {
+    const { game, mirror } = exiled();
+    activate(game, mirror, 0);
+    expect(tokens(game)).toBe(1);
+  });
+
+  it("not returned by the Bag of Holding Mirage Mirror is a turn later", () => {
+    const { game, mirror, bears } = exiled();
+    toStep(game, "precombat-main");
+    activate(game, mirror, 0, { targets: [ref(spawn(game, "Bag of Holding", B))] });
+    // "{4}, {T}, Sacrifice this artifact: Return all cards exiled with this artifact to their owner's hand."
+    activate(game, mirror, 1);
+    expect([zone(game, mirror), zone(game, bears)]).toEqual(["graveyard", "exile"]);
+  });
+
+  it("nor copied by the Mimic Vat it becomes again", () => {
+    const { game, mirror, vat } = exiled();
+    toStep(game, "precombat-main");
+    activate(game, mirror, 0, { targets: [ref(vat)] });
+    activate(game, mirror, 0);
+    expect(game.state.objects[mirror].tapped).toBe(true);
+    expect(tokens(game)).toBe(0);
+  });
+
+  it("nor counted by the next Colfenor's Urn: two on one turn and one on another aren't three", () => {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Wastes", 2);
+    const mirror = spawn(game, "Mirage Mirror");
+    const urn = spawn(game, "Colfenor's Urn", B);
+    const walls = [1, 2, 3].map(() => spawn(game, "Wall of Stone"));
+    pickModes(a, 0); // "Whenever a creature with toughness 4 or greater is put into your graveyard …, you may exile it."
+    activate(game, mirror, 0, { targets: [ref(urn)] });
+    for (const wall of walls.slice(0, 2)) destroy(game, wall);
+    toStep(game, "precombat-main");
+    activate(game, mirror, 0, { targets: [ref(urn)] });
+    destroy(game, walls[2]);
+    expect(walls.map((id) => zone(game, id))).toEqual(["exile", "exile", "exile"]);
+    // "At the beginning of the end step, if three or more cards have been exiled with [it], sacrifice it."
+    toStep(game, "end");
+    settle(game);
+    expect([nameNow(game, mirror), zone(game, mirror)]).toEqual(["Colfenor's Urn", "battlefield"]);
+  });
+
+  it("while a Mimic Vat that was something else for a while finds its creature again", () => {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Wastes", 3);
+    const vat = spawn(game, "Mimic Vat");
+    const bears = spawn(game, "Grizzly Bears");
+    pickModes(a, 0);
+    destroy(game, bears);
+    game.debugApplyEffect(A, { kind: "become-copy", target: 0, of: 1, until: "end-of-turn" }, [ref(vat), ref(spawn(game, "Sol Ring", B))]);
+    settle(game);
+    expect([nameNow(game, vat), game.state.objects[bears].exiledWith]).toEqual(["Sol Ring", undefined]);
+    toStep(game, "precombat-main");
+    expect(nameNow(game, vat)).toBe("Mimic Vat");
+    activate(game, vat, 0);
+    expect(tokens(game)).toBe(1);
+  });
+});
+
+describe("an ability on the stack still finds what its own text exiled, its source a copy of something by then (rules 113.7a, 607.5)", () => {
+  it("two Clues sacrificed: Lazav, Wearer of Faces is a copy of one card exiled with him, then of the other", () => {
+    const { game, a } = table({ life: 40 });
+    lands(game, "Wastes", 4);
+    const lazav = spawn(game, "Lazav, Wearer of Faces");
+    const cards = [toGraveyard(game, "Hill Giant"), toGraveyard(game, "Serra Angel")];
+    a.declareAttackersFn = () => [{ attacker: lazav, defender: B }];
+    // "Whenever Lazav attacks, exile target card from a graveyard, then investigate."
+    for (const card of cards) {
+      pickTargets(a, card);
+      toStep(game, "postcombat-main");
+    }
+    expect(cards.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    const clues = named(game, "Clue Token");
+    expect(clues).toHaveLength(2);
+    // "Whenever you sacrifice a Clue, you may have Lazav become a copy of a creature card exiled with him until end of turn."
+    pickModes(a, 0);
+    const offered: (readonly ObjectId[])[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      offered.push(eligible);
+      return [eligible[offered.length - 1]];
+    };
+    for (const clue of clues) activate(game, clue, 0, { settle: false });
+    settle(game);
+    expect(offered.map((ids) => [...ids].sort())).toEqual([[...cards].sort(), [...cards].sort()]);
+    expect(nameNow(game, lazav)).toBe("Serra Angel");
   });
 });

@@ -680,6 +680,7 @@ import {
   playedFrom,
   spellCaster,
   rulesTextName,
+  copyOfText,
   ownTextOf,
   textNameOf,
   nameOf,
@@ -3456,6 +3457,14 @@ function durationBegins(object: GameObject, duration: Expiry): boolean {
   if ("whileSource" in duration) return duration.whileSource !== null;
   return !("whileCounter" in duration) || (object.counters[duration.whileCounter] ?? 0) > 0;
 }
+
+/** Whether a copy effect's exception `m` has the permanent keep an ability that
+ * speaks of the cards exiled with it, which is still linked to the one that
+ * exiled them: "except it's 0/0 and has this ability" (Mimeoplasm, Revered One). */
+const keepsExiled = (m: PtModifier): boolean =>
+  [m.grantsActivated, m.grantsTriggered, m.grantsStatic].some(
+    (given) => given !== undefined && /"exiled-with-source"|"linked":true/.test(JSON.stringify(given)),
+  );
 
 export class Game {
   readonly state: GameState;
@@ -42176,7 +42185,7 @@ export class Game {
       object.stackMultiplier ?? 1,
       this.recordAbilityResolution(object),
       object.targetZones,
-      sourceLost ? { ...object.lastKnownRefs, sourceLost: true } : object.lastKnownRefs,
+      { ...object.lastKnownRefs, ...(sourceLost ? { sourceLost: true } : {}), sourceCopy: copyOfText(object.sourceText) },
       {
         ...(abilityKey !== undefined ? { abilityKey } : {}),
         // Rule 701.27f: it transforms its source only if the source hasn't
@@ -49010,6 +49019,14 @@ export class Game {
     // battlefield, return all cards exiled with this Vehicle", the Core
     // exiled by then).
     const linkedExileStint = (): number | undefined => ownExileStint() ?? refs.sourceWas;
+    // Whether `card` is exiled with the source by the abilities it has, or by
+    // those this one is of, where others have taken their place since (Lazav,
+    // Wearer of Faces a copy already as his second trigger resolves).
+    const exiledWithIt = (card: GameObject | undefined, stint: number): boolean => {
+      const before = card?.exiledWithAs?.copyAt === refs.sourceCopy ? card?.exiledWithAs : undefined;
+      const link = card?.exiledWith ?? before;
+      return link?.source === source && link.zoneChangeCount === stint;
+    };
     const departedSource = (): LastKnownInfo | undefined => {
       const stint = refs.source ?? refs.sourceWas;
       return stint === undefined ? undefined : this.lastKnownOfStint(source, stint);
@@ -49390,7 +49407,7 @@ export class Game {
                 const card = this.state.objects[id];
                 const linked = (link: { readonly source: ObjectId; readonly zoneChangeCount: number } | undefined): boolean =>
                   link !== undefined && link.source === source && link.zoneChangeCount === stint;
-                return linked(card?.exiledWith) || linked(card?.exiledUntil);
+                return exiledWithIt(card, stint) || linked(card?.exiledUntil);
               }));
         return cards.map((id) => ({ object: id, stint: this.state.objects[id]?.zoneChangeCount ?? 0 }));
       }
@@ -51724,10 +51741,7 @@ export class Game {
               matchesFilter(this.state, this.registry, id, options.filter, { you: controller, source })
             );
           }
-          const link = object.exiledWith;
-          if (stint === undefined || link === undefined || link.source !== source || link.zoneChangeCount !== stint) {
-            return false;
-          }
+          if (stint === undefined || !exiledWithIt(object, stint)) return false;
           if (justExiled?.has(id) === true) return false;
           return (
             options?.filter === undefined ||
@@ -54736,7 +54750,7 @@ controlledBy,
           const card = this.state.objects[id];
           const linked = (link: { readonly source: ObjectId; readonly zoneChangeCount: number } | undefined): boolean =>
             link !== undefined && link.source === source && link.zoneChangeCount === stint;
-          return linked(card?.exiledWith) || (orUntil === true && linked(card?.exiledUntil));
+          return exiledWithIt(card, stint) || (orUntil === true && linked(card?.exiledUntil));
         });
       },
       exiledCardsMatching: (filter) =>
@@ -62387,8 +62401,59 @@ controlledBy,
     // A flipped permanent that becomes a copy of a flip card shows that
     // card's alternative half (rule 707.3's example).
     this.refreshFlippedName(object);
+    if (object.copyAt !== values.at && !values.modifiers.some(keepsExiled)) this.relinkExiled(object, object.copyAt, values.at);
     if (values.at === undefined) unset(object, "copyAt");
     else object.copyAt = values.at;
+  }
+
+  /** The {@link relinkExiled}s waiting on an ability that has its permanent
+   * become a copy and goes on ({@link withExilesLinked}), or `null`. */
+  private relinksHeld: (() => void)[] | null = null;
+
+  /** `run`, one ability of a permanent that makes it a copy and then speaks of
+   * the cards exiled with it still (Olag, Ludevic's Hubris): parted from them
+   * once it's done. */
+  private withExilesLinked(run: () => void): void {
+    if (this.relinksHeld !== null) {
+      run();
+      return;
+    }
+    const held: (() => void)[] = [];
+    this.relinksHeld = held;
+    try {
+      run();
+    } finally {
+      this.relinksHeld = null;
+      for (const relink of held) relink();
+    }
+  }
+
+  /**
+   * As `object`'s copiable values turn from those of the copy effect of
+   * timestamp `was` (none: its own) to those of the one of `at`, the cards in
+   * exile exiled with it are parted: the abilities it copies are linked to each
+   * other alone, whatever others it has had (rule 607.5), so what those exiled
+   * isn't exiled with it for these, a Mimic Vat's creature for the Bag of
+   * Holding or the next Mimic Vat Mirage Mirror becomes. It is again once they
+   * are back, and it stays so for one the copy keeps ({@link keepsExiled}).
+   */
+  private relinkExiled(object: GameObject, was: number | undefined, at: number | undefined): void {
+    if (this.relinksHeld !== null) {
+      this.relinksHeld.push(() => this.relinkExiled(object, was, at));
+      return;
+    }
+    const stint = object.zoneChangeCount ?? 0;
+    const here = (link: GameObject["exiledWith"]): boolean => link?.source === object.id && link.zoneChangeCount === stint;
+    for (const id of this.state.zones.shared.exile) {
+      const card = this.state.objects[id];
+      if (here(card.exiledWith)) {
+        card.exiledWithAs = { ...card.exiledWith!, copyAt: was ?? null };
+        unset(card, "exiledWith");
+      } else if (here(card.exiledWithAs) && card.exiledWithAs!.copyAt === (at ?? null)) {
+        card.exiledWith = { source: object.id, zoneChangeCount: stint };
+        unset(card, "exiledWithAs");
+      }
+    }
   }
 
   /**
@@ -66316,13 +66381,15 @@ controlledBy,
     // "…it becomes a copy of a creature card exiled with it, except …"
     // (Olag, Ludevic's Hubris): the card chosen, as its printed values (rule
     // 707.2), for good — a copy effect without a duration (the ruling).
-    if (into.copyOnTransform !== undefined && copyAsked !== null && this.state.objects[copyAsked]?.zone === "exile") {
-      this.becomeCopy([id], copyAsked, true, into.copyOnTransform.except, () => undefined, undefined);
-    }
-    const asTransforms = into.asTransformsInto;
-    if (asTransforms !== null) {
-      applyEffectSpec(asTransforms, this.makeResolutionContext(id, object.controller, []));
-    }
+    this.withExilesLinked(() => {
+      if (into.copyOnTransform !== undefined && copyAsked !== null && this.state.objects[copyAsked]?.zone === "exile") {
+        this.becomeCopy([id], copyAsked, true, into.copyOnTransform.except, () => undefined, undefined);
+      }
+      const asTransforms = into.asTransformsInto;
+      if (asTransforms !== null) {
+        applyEffectSpec(asTransforms, this.makeResolutionContext(id, object.controller, []));
+      }
+    });
     this.emit({
       type: "permanent-transformed",
       object: id,
@@ -87953,6 +88020,7 @@ controlledBy,
     unset(object, "doorUnlockedAt");
     unset(object, "classLevel");
     unset(object, "exiledWith");
+    unset(object, "exiledWithAs");
     // What was encoded on it stays exiled, encoded on nothing (rule 702.99c).
     unset(object, "encodedCards");
     // Modes chosen for a targeted modal spell (Phase 11 EG-2) and a kicker
