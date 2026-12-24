@@ -9971,11 +9971,17 @@ export class HeuristicBotController extends AutomaticController {
     // an opponent with an empty board sat next to it — reported from a
     // real game. Life still breaks ties, so the old behaviour survives
     // wherever nobody can punish the attack.
-    const safeOf = (attacker: ObjectId): readonly (PlayerId | ObjectId)[] =>
-      [...(legal.defendersFor[attacker] ?? [])]
+    const safe = new Map<ObjectId, readonly (PlayerId | ObjectId)[]>();
+    const safeOf = (attacker: ObjectId): readonly (PlayerId | ObjectId)[] => {
+      const known = safe.get(attacker);
+      if (known !== undefined) return known;
+      const found = [...(legal.defendersFor[attacker] ?? [])]
         .filter(reachable)
         .sort(byValue)
         .filter((d) => !this.wouldDieAttacking(state, attacker, d));
+      safe.set(attacker, found);
+      return found;
+    };
     const killing = (attacker: ObjectId): PlayerId | undefined => {
       const player = lethal?.get(attacker);
       return player !== undefined && (legal.defendersFor[attacker] ?? []).includes(player) && reachable(player) ? player : undefined;
