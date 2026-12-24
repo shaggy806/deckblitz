@@ -11465,8 +11465,6 @@ export class Game {
       readonly aboutObject?: ObjectId;
       /** See the `choose-modes` decision's `aboutCard`. */
       readonly aboutCard?: ObjectId;
-      /** See the `choose-modes` decision's `sourceLost`. */
-      readonly sourceLost?: boolean;
       /** See the `choose-modes` decision's `transformSince`. */
       readonly transformSince?: number;
       /** See the `choose-modes` decision's `division`. */
@@ -11498,7 +11496,6 @@ export class Game {
     const key = ability.key;
     const identity = {
       ...(key !== undefined ? { abilityKey: key } : {}),
-      ...(ability.sourceLost === true ? { sourceLost: true } : {}),
       ...(ability.transformSince !== undefined ? { transformSince: ability.transformSince } : {}),
     };
     const decline = (): void => {
@@ -11675,7 +11672,6 @@ export class Game {
       ...(ability.modesController !== undefined
         ? { modesController: ability.modesController }
         : {}),
-      ...(ability.sourceLost === true ? { sourceLost: true } : {}),
       ...(ability.transformSince !== undefined ? { transformSince: ability.transformSince } : {}),
       ...(ability.division !== undefined ? { division: [...ability.division] } : {}),
       ...(trigger !== undefined ? { trigger } : {}),
@@ -12064,7 +12060,6 @@ export class Game {
     const abilityKey = awaiting.abilityKey;
     const identity = {
       ...(abilityKey !== undefined ? { abilityKey } : {}),
-      ...(awaiting.sourceLost === true ? { sourceLost: true } : {}),
       ...(awaiting.transformSince !== undefined ? { transformSince: awaiting.transformSince } : {}),
       ...(awaiting.division !== undefined ? { division: awaiting.division } : {}),
     };
@@ -16219,8 +16214,9 @@ export class Game {
     // "return this card … and up to one creature card").
     const then = awaiting.then;
     if (then !== undefined && (chosen.length > 0 || unseen || awaiting.thenAlways === true)) {
+      const source = awaiting.thenSource ?? asObjectId("choose-from-zone-source");
       const ctx = this.makeResolutionContext(
-        awaiting.thenSource ?? asObjectId("choose-from-zone-source"),
+        source,
         player,
         [...(awaiting.thenLead !== undefined ? [awaiting.thenLead] : []), ...seen].map((id) => ({ kind: "object", object: id }) as const),
         awaiting.thenX ?? 0,
@@ -16231,6 +16227,7 @@ export class Game {
         [],
         {
           ...(awaiting.thenSourceStint !== undefined ? { source: awaiting.thenSourceStint } : {}),
+          ...(this.sourceCameBack(this.state.objects[source], awaiting.thenSourceStint) ? { sourceLost: true as const } : {}),
           // "That player shuffles, then draws …": whose zones were searched.
           ...(awaiting.thenPlayer !== undefined ? { player: awaiting.thenPlayer } : {}),
         },
@@ -39335,7 +39332,6 @@ export class Game {
           next.targetZones,
           next.lastKnownRefs,
           {
-            ...(next.sourceLost === true ? { sourceLost: true } : {}),
             ...(next.abilityKey !== undefined ? { abilityKey: next.abilityKey } : {}),
             ...(next.transformSince !== undefined ? { transformSince: next.transformSince } : {}),
             ...(next.illegalTargets !== undefined ? { illegalTargets: next.illegalTargets } : {}),
@@ -41289,9 +41285,8 @@ export class Game {
       object.stackMultiplier ?? 1,
       this.recordAbilityResolution(object),
       object.targetZones,
-      object.lastKnownRefs,
+      sourceLost ? { ...object.lastKnownRefs, sourceLost: true } : object.lastKnownRefs,
       {
-        ...(sourceLost ? { sourceLost: true } : {}),
         ...(abilityKey !== undefined ? { abilityKey } : {}),
         // Rule 701.27f: it transforms its source only if the source hasn't
         // transformed since it was put on the stack — a delayed trigger,
@@ -47942,11 +47937,10 @@ export class Game {
      * sacrificed permanent the spell or ability refers to — see
      * {@link LastKnownRefs}. */
     lastKnownRefs: LastKnownRefs = {},
-    /** See `ResolutionContext.sourceLost`, `ResolutionContext.abilityKey`,
+    /** See `ResolutionContext.abilityKey`,
      * `ResolutionContext.readTargets` and `ResolutionContext.illegalTargets`;
      * `transformSince` is `ParkedSteps.transformSince`. */
     opts: {
-      readonly sourceLost?: boolean;
       readonly abilityKey?: string;
       readonly transformSince?: number;
       readonly readTargets?: ResolvedTargets;
@@ -47977,6 +47971,8 @@ export class Game {
   ): ResolutionContext {
     const refs = this.withEnteredPaid(source, lastKnownRefs);
     const createRefs = refs;
+    // Its source has become a new object since: "~" finds nothing (400.7).
+    const sourceLost = refs.sourceLost === true;
     // Whose spell or ability this is, whoever does this part of it.
     const cause = refs.causedBy ?? controller;
     // Where "this way" starts: the resolution under way (every continuation
@@ -48305,7 +48301,7 @@ export class Game {
     const attachedWas = (): { readonly host: ObjectId; readonly stint: number | undefined } | undefined => {
       const object = this.state.objects[source];
       const here =
-        opts.sourceLost !== true &&
+        !sourceLost &&
         object?.zone === "battlefield" &&
         (refs.source === undefined || object.zoneChangeCount === refs.source);
       let host: ObjectId | null | undefined;
@@ -48675,7 +48671,7 @@ export class Game {
       if (condition.kind === "trigger-sticker") return refs.stickerKind === condition.sticker;
       // "If ~ is still on the battlefield" — as the same object.
       if (condition.kind === "source-on-battlefield") {
-        return opts.sourceLost !== true && this.state.objects[source]?.zone === "battlefield";
+        return !sourceLost && this.state.objects[source]?.zone === "battlefield";
       }
       // "If time gets more votes" (rule 701.38): more than each other option.
       if (condition.kind === "vote-won") {
@@ -48843,7 +48839,7 @@ export class Game {
       ...(opts.readTargets !== undefined ? { readTargets: opts.readTargets } : {}),
       ...(opts.illegalTargets !== undefined ? { illegalTargets: opts.illegalTargets } : {}),
       ...(opts.illegalHeld !== undefined ? { illegalHeld: opts.illegalHeld } : {}),
-      ...(opts.sourceLost === true ? { sourceLost: true } : {}),
+      ...(sourceLost ? { sourceLost: true } : {}),
       // A trigger object that left the battlefield as the ability triggered,
       // and has changed zones again since, is a new object (rule 400.7) —
       // and so is one that was on the battlefield as it triggered (an
@@ -48915,7 +48911,6 @@ export class Game {
           stackMultiplier,
           resolutionCount,
           lastKnownRefs: refs,
-          ...(opts.sourceLost === true ? { sourceLost: true } : {}),
           ...(opts.abilityKey !== undefined ? { abilityKey: opts.abilityKey } : {}),
           ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
           ...(opts.division !== undefined ? { division: [...opts.division] } : {}),
@@ -49024,7 +49019,7 @@ export class Game {
         // chosen in (400.7).
         const object = this.state.objects[source];
         const here =
-          opts.sourceLost !== true &&
+          !sourceLost &&
           object?.zone === "battlefield" &&
           (refs.source === undefined || object.zoneChangeCount === refs.source);
         const chosen = here ? object.chosenPermanent : departedSource()?.chosenPermanent;
@@ -49901,7 +49896,7 @@ export class Game {
       // A source that's a new object since (a delayed trigger's "sacrifice
       // it", its source blinked — `sourceLost`, rule 400.7) isn't "it".
       sacrificeSource: () =>
-        opts.sourceLost === true || this.sacrificeProhibited(controller, cause)
+        sourceLost || this.sacrificeProhibited(controller, cause)
           ? false
           : this.sacrificeSourceByEffect(source, controller, refs.source),
       rememberChosenPermanent: (chosen) => {
@@ -50065,7 +50060,6 @@ export class Game {
             ? refs
             : { ...refs, sets: { ...refs.sets, paid: { ...refs.sets?.paid, tapped: [{ object: record.object, stint: record.stint }] } } },
           {
-            ...(opts.sourceLost !== undefined ? { sourceLost: opts.sourceLost } : {}),
             ...(opts.abilityKey !== undefined ? { abilityKey: opts.abilityKey } : {}),
             ...(ref !== undefined ? { readTargets: [ref] } : {}),
           },
@@ -51666,7 +51660,7 @@ controlledBy,
         // still the same permanent (rule 400.7). One that has left, or is
         // monstrous already, has nothing happen to it and fires nothing.
         const object = this.state.objects[source];
-        if (opts.sourceLost === true || object === undefined || object.zone !== "battlefield") return;
+        if (sourceLost || object === undefined || object.zone !== "battlefield") return;
         if (refs.source !== undefined && (object.zoneChangeCount ?? 0) !== refs.source) return;
         if (object.monstrous === true) return;
         this.addCounter({ kind: "object", object: source }, "+1/+1", amount, false, controller);
@@ -51678,7 +51672,7 @@ controlledBy,
         // still the same permanent (rule 400.7). One that has left, or is
         // harnessed already, has nothing happen to it.
         const object = this.state.objects[source];
-        if (opts.sourceLost === true || object === undefined || object.zone !== "battlefield") return;
+        if (sourceLost || object === undefined || object.zone !== "battlefield") return;
         if (refs.source !== undefined && (object.zoneChangeCount ?? 0) !== refs.source) return;
         if (object.harnessed === true) return;
         object.harnessed = true;
@@ -51688,7 +51682,7 @@ controlledBy,
         // Rule 702.112a: "if it isn't renowned" — monstrosity's shape. A
         // second instance of renown resolving finds it renowned (702.112c).
         const object = this.state.objects[source];
-        if (opts.sourceLost === true || object === undefined || object.zone !== "battlefield") return;
+        if (sourceLost || object === undefined || object.zone !== "battlefield") return;
         if (refs.source !== undefined && (object.zoneChangeCount ?? 0) !== refs.source) return;
         if (object.renowned === true) return;
         this.addCounter({ kind: "object", object: source }, "+1/+1", amount, false, controller);
@@ -53748,7 +53742,7 @@ controlledBy,
         // Still the same permanent (rule 400.7): a Class that left and came
         // back is a new object, at no level.
         const object = this.state.objects[source];
-        if (opts.sourceLost === true || object?.zone !== "battlefield") return;
+        if (sourceLost || object?.zone !== "battlefield") return;
         if (refs.source !== undefined && (object.zoneChangeCount ?? 0) !== refs.source) return;
         object.classLevel = level;
         invalidateComputedCache();
@@ -53788,7 +53782,7 @@ controlledBy,
         // Still in the hand (or command zone) it was activated from, and the
         // same object (rule 400.7): one discarded in response is gone.
         const card = this.state.objects[source];
-        if (opts.sourceLost === true || card === undefined || (card.zone !== "hand" && card.zone !== "command")) {
+        if (sourceLost || card === undefined || (card.zone !== "hand" && card.zone !== "command")) {
           return false;
         }
         const at = refs.returnedAttacking;
@@ -54695,7 +54689,7 @@ controlledBy,
         const sourceCard = this.state.objects[source];
         const sourceInGraveyard =
           also?.source === true &&
-          opts.sourceLost !== true &&
+          !sourceLost &&
           sourceCard?.zone === "graveyard" &&
           refs.source !== undefined &&
           (sourceCard.zoneChangeCount ?? 0) === refs.source + 1;
@@ -55555,7 +55549,6 @@ controlledBy,
           targetZones,
           {
             key: opts.abilityKey,
-            ...(opts.sourceLost === true ? { sourceLost: true } : {}),
             ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
             ...(opts.division !== undefined ? { division: opts.division } : {}),
             ...(notChosenThisTurn === "ever" ? { notChosenEver: true } : {}),
@@ -71409,21 +71402,26 @@ controlledBy,
 
   // --- delayed triggered abilities (rule 603.7) ------------------
 
+  /** Whether `object`, an ability's source in its stint `stint`, is back on
+   * the battlefield as a new object since (blinked in response — rule 400.7).
+   * Not when this resolution itself put it there: "return it to the
+   * battlefield. Exile it at the beginning of the next end step" means the
+   * returned permanent. */
+  private sourceCameBack(object: GameObject | undefined, stint: number | undefined): boolean {
+    if (object?.zone !== "battlefield" || stint === undefined || stint === (object.zoneChangeCount ?? 0)) return false;
+    return !thisWayEntries(this.state, "put-onto-battlefield").some((entry) => entry.object === object.id);
+  }
+
   /**
    * The stint a delayed trigger's "it" (its source) is bound to. Normally
-   * the source as it is now. But a source back on the battlefield as a new
-   * object since its ability triggered or was activated (blinked in
-   * response) isn't "it" any more (rule 400.7): the delayed trigger keeps the
-   * stint the ability knew, and so finds nothing (Attack-in-the-Box's
-   * "sacrifice it"). Not when this resolution itself put it there — "return
-   * it to the battlefield. Exile it at the beginning of the next end step"
-   * means the returned permanent.
+   * the source as it is now. But one that came back as a new object since its
+   * ability triggered or was activated isn't "it" any more: the delayed
+   * trigger keeps the stint the ability knew, and so finds nothing
+   * (Attack-in-the-Box's "sacrifice it").
    */
   private delayedSourceStint(object: GameObject, refs: LastKnownRefs | undefined): number {
     const now = object.zoneChangeCount ?? 0;
-    if (object.zone !== "battlefield" || refs?.source === undefined || refs.source === now) return now;
-    const putHereNow = thisWayEntries(this.state, "put-onto-battlefield").some((entry) => entry.object === object.id);
-    return putHereNow ? now : refs.source;
+    return this.sourceCameBack(object, refs?.source) ? (refs?.source ?? now) : now;
   }
 
   /** Record a delayed triggered ability — see the `delayed-trigger` effect.

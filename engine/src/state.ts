@@ -2903,6 +2903,12 @@ export interface LastKnownRefs {
    * which says what the ability can act on: "return this card" finds the card
    * in the graveyard it went to, in a later stint. */
   readonly sourceWas?: number;
+  /** The source had become a new object by the time the ability began to
+   * resolve (rule 400.7 — `ResolutionContext.sourceLost`), so "~" finds
+   * nothing: not in what waits on a choice either ("you may return it": a
+   * Bloodghast exiled and put back in the graveyard in response), nor in the
+   * "when you do" it sets up. */
+  readonly sourceLost?: true;
   /** For an activated ability of a permanent: its source's `untaps` and
    * `controlChanges` as it was activated, for the durations checked
    * continually from activation (`GameObject.untaps`). */
@@ -5953,12 +5959,6 @@ export type AwaitingDecision =
        * pays `cost` with these permanents reached for last, and only while
        * that many are left to sacrifice (rule 118.3). */
       readonly costSacrifice?: ModesCostSacrifice;
-      /** The ability's source had become a new object by the time it
-       * resolved (rule 400.7 — `ResolutionContext.sourceLost`), so "~" in
-       * the modes finds nothing: a Bloodghast exiled and put back in the
-       * graveyard in response isn't returned by the "you may" of its first
-       * self. */
-      readonly sourceLost?: true;
       /** When the choosing ability was put on the stack (a delayed one:
        * created) — `ResolutionContext.transformSince` — so a mode that
        * transforms or converts its source still does so only if the source
@@ -6837,8 +6837,6 @@ export interface ParkedSteps {
   readonly stackMultiplier: number;
   readonly resolutionCount: number;
   readonly lastKnownRefs: LastKnownRefs;
-  /** See `ResolutionContext.sourceLost`. */
-  readonly sourceLost?: boolean;
   /** See `ResolutionContext.abilityKey`. */
   readonly abilityKey?: string;
   /** The `eventSeq` after which its source transforming stops the ability

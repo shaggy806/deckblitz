@@ -621,6 +621,33 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
       expect([zone(game, form), game.state.objects[form].attachedTo]).toEqual(["battlefield", again ? null : top]);
     }
   });
+
+  // What each does to its own permanent once somebody has chosen something as
+  // it resolves, or in the "when you do" that sets up.
+  const chosen: readonly [card: string, read: (game: Game, id: ObjectId) => unknown, own: unknown, another: unknown][] = [
+    ["Terrapact Intimidator", (game, id) => counters(game, id), 2, 0],
+    ["Torrent Sculptor", (game, id) => counters(game, id), 1, 0],
+    ["Bloodthirsty Adversary", (game, id) => counters(game, id), 1, 0],
+    ["Puca's Eye", (game, id) => [...game.characteristics(id).colors].length, 1, 0],
+    ["Conductive Machete", (game, id) => game.state.objects[id].attachedTo !== null, true, false],
+  ];
+  for (const [card, read, own, another] of chosen) {
+    it(`${card}, after a choice made as its ability resolves`, () => {
+      for (const again of [false, true]) {
+        const { game, a, b } = table();
+        lands(game, "Mountain", 3);
+        toGraveyard(game, "Shock");
+        a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
+        pickModes(a, 0);
+        pickModes(b, 1);
+        const source = enter(game, card, A, { settle: false });
+        withItsAbility(game, source);
+        if (again) asNewObject(game, source);
+        settle(game);
+        expect(read(game, source)).toEqual(again ? another : own);
+      }
+    });
+  }
 });
 
 describe("an ability asks what its source was attached to, or had chosen, of the permanent it came from (rule 608.2h)", () => {
