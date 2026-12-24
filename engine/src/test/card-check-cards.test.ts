@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { TriggeredAbility } from "../abilities.js";
-import { BUILTIN_CARDS } from "../cards/generated.js";
+import { BUILTIN_CARDS, TOKEN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, attack, cast, checkStateBased, controller, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
+import { A, B, activate, attack, cast, checkStateBased, controller, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, registryOf, settle, spawn, table, toGraveyard, toHand, tokensNamed, zone } from "./harness.js";
 
 /**
  * Faults in cards' own definitions, found when the most played cards were read
@@ -527,5 +527,20 @@ describe("\"An Elemental you control\" is any permanent with the type, not only 
       return asks;
     }).map(({ card }) => card);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"Each player puts a vow counter on a creature they control\" is each player's to put", () => {
+  it("Promise of Loyalty beside Vorinclex: alice's counter doubled, half of bob's one rounded down to none", () => {
+    const vows = (vorinclex: boolean): readonly number[] => {
+      const { game } = table();
+      const mine = spawn(game, vorinclex ? "Vorinclex, Monstrous Raider" : "Grizzly Bears");
+      const theirs = spawn(game, "Grizzly Bears", B);
+      lands(game, "Plains", 5);
+      cast(game, toHand(game, "Promise of Loyalty"));
+      return [counters(game, mine, "vow"), counters(game, theirs, "vow")];
+    };
+    expect(vows(false)).toEqual([1, 1]);
+    expect(vows(true)).toEqual([2, 0]);
   });
 });
