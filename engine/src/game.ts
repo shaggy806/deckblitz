@@ -26092,6 +26092,10 @@ export class Game {
           : "that card isn't being offered to cast now"
         : this.whyCannotAct(player);
     if (blocked !== null) return blocked;
+    // A token that has left the battlefield can't move to another zone, the
+    // stack among them (rule 111.8): a token copy of a Siege, defeated and
+    // exiled, "can't be cast as its triggered ability resolves" (the ruling).
+    if (this.state.objects[cardId]?.isToken === true) return "a token that has left the battlefield can't be cast";
     const def = this.faceDef(cardId, face);
     // "Of an opponent's choice" (rules 601.2c, 700.2e): cast naming the
     // opponent who chooses (the cast's `otherChooser`).

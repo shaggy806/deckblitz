@@ -586,3 +586,30 @@ it("the life Reanimate and its like cost is the card's mana value in the graveya
   expect(moved("Phyrexian Delver", (game) => enter(game, "Phyrexian Delver"))).toBe(-4);
   expect(moved("Sister Hospitaller", (game) => enter(game, "Sister Hospitaller"))).toBe(4);
 });
+
+it("a token copy of a Siege that is defeated can't be cast, and nobody is asked (the Sieges' ruling, rule 111.8)", () => {
+  const { game, a } = table();
+  a.chooseModesFn = () => [1];
+  const siege = enter(game, "Invasion of Ikoria");
+  // "Whenever you cast a spell, you gain 1 life for each spell you've cast this turn."
+  spawn(game, "Aetherflux Reservoir");
+  game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1, who: "you" }, [ref(siege)]);
+  settle(game);
+  const token = game.battlefield.find((id) => game.state.objects[id].isToken)!;
+  const asked: ObjectId[] = [];
+  a.chooseCastNowFn = (_view, offer) => {
+    const [way] = offer.casts;
+    asked.push(way.card);
+    return { type: "cast-spell", player: A, card: way.card, targets: [], via: way.via, ...(way.face !== undefined ? { face: way.face } : {}), free: true };
+  };
+  const defeat = (id: ObjectId): void => {
+    game.debugApplyEffect(A, { kind: "damage", amount: 6, target: 0 }, [ref(id)]);
+    checkStateBased(game);
+    settle(game);
+  };
+  defeat(token);
+  expect([game.battlefield.includes(token), asked, life(game)]).toEqual([false, [], 20]);
+  // The card itself is.
+  defeat(siege);
+  expect([zone(game, siege), asked, life(game)]).toEqual(["battlefield", [siege], 21]);
+});
