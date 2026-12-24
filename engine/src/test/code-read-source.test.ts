@@ -663,6 +663,20 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
     }
   });
 
+  it("Phelia, Exuberant Shepherd: the counter at the end step isn't for the one that came back", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const phelia = spawn(game, "Phelia, Exuberant Shepherd");
+      const memnite = spawn(game, "Memnite");
+      pickTargets(a, memnite);
+      a.declareAttackersFn = () => [{ attacker: phelia, defender: B }];
+      withItsAbility(game, phelia);
+      if (again) asNewObject(game, phelia);
+      toStep(game, "upkeep", B);
+      expect([zone(game, memnite), counters(game, phelia)]).toEqual(["battlefield", again ? 0 : 1]);
+    }
+  });
+
   it("Wolverine, Best There Is: the one that came back hasn't dealt the damage the one before did", () => {
     for (const again of [false, true]) {
       const { game } = table();

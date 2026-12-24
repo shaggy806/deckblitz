@@ -51038,7 +51038,7 @@ export class Game {
           ),
         ),
       oneTokenEvent: (fn) => this.withTokenCopyEvent(fn),
-      flicker: (flickered, options) => this.flickerByEffect(source, controller, flickered, options),
+      flicker: (flickered, options) => this.flickerByEffect(source, controller, flickered, options, refs),
       meld: (self, partnerFilter, into, partner, entry) =>
         this.meldByEffect(controller, x, self, partnerFilter, into, partner, entry),
       returnFlickered: (link, thenCounters, underYourControl, transformed, tapped, under, attachTo, arms, attacking, noted) =>
@@ -70997,6 +70997,8 @@ controlledBy,
     controller: PlayerId,
     targets: readonly TargetRef[],
     options: FlickerOptions,
+    /** What the ability knew, for its delayed return ("put a +1/+1 counter on Phelia"). */
+    refs?: LastKnownRefs,
   ): EffectSpec | null {
     const returnUnder = options.returnUnder ?? (options.underYourControl === true ? controller : undefined);
     const delayed = options.returnAt;
@@ -71192,6 +71194,8 @@ controlledBy,
         steps.length === 1 ? returns : { kind: "sequence", effects: steps },
         options.returnText ?? "Return the exiled card to the battlefield.",
         [],
+        [],
+        refs !== undefined ? { refs } : {},
       );
     }
     return null;
