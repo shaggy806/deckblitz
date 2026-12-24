@@ -6,8 +6,7 @@ const STATION_TEXT =
 const CAST_TEXT = "Whenever you cast an artifact spell, draw a card. Put a charge counter on this Spacecraft.";
 const PUMP_TEXT = "This Spacecraft gets +1/+0 for each artifact you control.";
 
-// Hearthhull's shape. The +1/+0 is printed outside the bands, but only a
-// creature has power to change.
+// Hearthhull's shape: the +1/+0 is in the 12+ symbol's striation (rule 721.2).
 export default defineCard({
   name: "Uthros Research Craft",
   manaCost: "{2}{U}",
@@ -41,12 +40,8 @@ export default defineCard({
       addTypes: ["creature"],
       setBasePt: { power: 0, toughness: 8 },
       grantKeywords: ["flying"],
-      text: "12+ | Flying",
-    }),
-    {
-      affects: { scope: "self" },
       grantPtPerCount: { filter: { type: "artifact", controlledBy: "you" }, pt: [1, 0] },
-      text: PUMP_TEXT,
-    },
+      text: `12+ | Flying\n${PUMP_TEXT}`,
+    }),
   ],
 });

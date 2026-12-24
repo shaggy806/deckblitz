@@ -37,32 +37,6 @@ export default defineCard({
       resolve: null,
       text: ENTER_TEXT,
     },
-    {
-      trigger: { on: "deals-combat-damage-to-player", who: "self" },
-      targets: [],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1 },
-          {
-            kind: "conditional",
-            condition: {
-              kind: "all",
-              of: [
-                { kind: "controls", filter: { subtype: "Whale" }, atLeast: 1 },
-                {
-                  kind: "not",
-                  of: { kind: "turn-history", what: "extra-turn-began", who: "you", window: "this-game", atLeast: 1 },
-                },
-              ],
-            },
-            then: { kind: "take-extra-turn" },
-          },
-        ],
-      },
-      resolve: null,
-      text: DAMAGE_TEXT,
-    },
   ],
   activated: [station(STATION_TEXT)],
   static: [
@@ -70,7 +44,35 @@ export default defineCard({
       addTypes: ["creature"],
       setBasePt: { power: 3, toughness: 4 },
       grantKeywords: ["flying"],
-      text: BAND_TEXT,
+      grantsTriggered: [
+        {
+          trigger: { on: "deals-combat-damage-to-player", who: "self" },
+          targets: [],
+          effect: {
+            kind: "sequence",
+            effects: [
+              { kind: "draw", amount: 1 },
+              {
+                kind: "conditional",
+                condition: {
+                  kind: "all",
+                  of: [
+                    { kind: "controls", filter: { subtype: "Whale" }, atLeast: 1 },
+                    {
+                      kind: "not",
+                      of: { kind: "turn-history", what: "extra-turn-began", who: "you", window: "this-game", atLeast: 1 },
+                    },
+                  ],
+                },
+                then: { kind: "take-extra-turn" },
+              },
+            ],
+          },
+          resolve: null,
+          text: DAMAGE_TEXT,
+        },
+      ],
+      text: `${BAND_TEXT}\n${DAMAGE_TEXT}`,
     }),
   ],
 });

@@ -1,9 +1,8 @@
 import { defineCard } from "../define.js";
 import { station, stationBand } from "../helpers.js";
 
-// EDHREC rank 17486. Station (rule 702.184) with one station symbol (rule
-// 721.2). The pump has no symbol, so it works at any number of counters —
-// on the noncreature Spacecraft too.
+// EDHREC rank 17486. Station (rule 702.184) with one station symbol, whose
+// striation holds the pump too (rule 721.2).
 
 const ENTER_TEXT = "When this Spacecraft enters, it deals 3 damage to any target.";
 const STATION_TEXT =
@@ -29,22 +28,22 @@ export default defineCard({
       text: ENTER_TEXT,
     },
   ],
-  activated: [
-    station(STATION_TEXT),
-    {
-      cost: { mana: "{1}{R}", tap: false },
-      targets: [],
-      effect: { kind: "modify-pt", target: "source", power: 2, toughness: 0, duration: "end-of-turn" },
-      resolve: null,
-      text: PUMP_TEXT,
-    },
-  ],
+  activated: [station(STATION_TEXT)],
   static: [
     stationBand(8, {
       addTypes: ["creature"],
       setBasePt: { power: 1, toughness: 5 },
       grantKeywords: ["flying"],
-      text: "8+ | Flying",
+      grantsActivated: [
+        {
+          cost: { mana: "{1}{R}", tap: false },
+          targets: [],
+          effect: { kind: "modify-pt", target: "source", power: 2, toughness: 0, duration: "end-of-turn" },
+          resolve: null,
+          text: PUMP_TEXT,
+        },
+      ],
+      text: `8+ | Flying\n${PUMP_TEXT}`,
     }),
   ],
 });

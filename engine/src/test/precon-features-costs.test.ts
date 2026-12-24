@@ -254,7 +254,8 @@ describe("Exploration Broodship — a graveyard cast that sacrifices a land", ()
   const board = (forests: number) => {
     const game = setUp();
     lands(game, "Forest", forests);
-    spawn(game, "Exploration Broodship");
+    // Its 8+ ability (rule 721.2).
+    game.state.objects[spawn(game, "Exploration Broodship")].counters.charge = 8;
     const bears = game.debugSpawn("Grizzly Bears", A, "graveyard");
     const bolt = game.debugSpawn("Lightning Bolt", A, "graveyard");
     return { game, bears, bolt };
@@ -297,7 +298,7 @@ describe("Exploration Broodship — a graveyard cast that sacrifices a land", ()
 
   it("isn't offered without a land to sacrifice", () => {
     const game = setUp();
-    spawn(game, "Exploration Broodship");
+    game.state.objects[spawn(game, "Exploration Broodship")].counters.charge = 8;
     const thopter = game.debugSpawn("Ornithopter", A, "graveyard");
     expect(graveyardCasts(game, thopter)).toEqual([]);
     expect(() =>

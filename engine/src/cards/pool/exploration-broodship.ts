@@ -1,11 +1,10 @@
 import { defineCard } from "../define.js";
 import { station, stationBand } from "../helpers.js";
 
-// Station (rule 702.184) and two station symbols (rule 721.2). The last line
-// has no symbol, so it works at any number of counters: a graveyard-cast
-// permission whose land sacrifice is paid after the mana, so the land may tap
-// for the spell first (rule 601.2g–h). The spell keeps its own timing (the
-// ruling).
+// Station (rule 702.184) and two station symbols (rule 721.2), the last line
+// in the 8+ one's striation: a graveyard-cast permission whose land sacrifice
+// is paid after the mana, so the land may tap for the spell first (rule
+// 601.2g–h). The spell keeps its own timing (the ruling).
 const STATION_TEXT =
   "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. " +
   "Station only as a sorcery. It's an artifact creature at 8+.)";
@@ -30,12 +29,8 @@ export default defineCard({
       addTypes: ["creature"],
       setBasePt: { power: 4, toughness: 4 },
       grantKeywords: ["flying"],
-      text: "8+ | Flying",
-    }),
-    {
-      affects: { scope: "self" },
       mayPlay: { from: "graveyard", filter: { typesAnyOf: ["artifact", "creature", "enchantment", "land", "planeswalker", "battle"] }, oncePerTurn: true, yourTurnOnly: true, sacrifice: { type: "land" } },
-      text: GRAVEYARD_TEXT,
-    },
+      text: `8+ | Flying\n${GRAVEYARD_TEXT}`,
+    }),
   ],
 });
