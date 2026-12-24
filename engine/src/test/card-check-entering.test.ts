@@ -216,6 +216,27 @@ describe("a token copy of a double-faced permanent has both its faces (rule 707.
     expect(board(null)).toEqual({ up: "Village Watch", dayNight: "day" });
   });
 
+  it("a Clone of a back face has mana value 0, which a copy with both faces hasn't (rule 202.3b)", () => {
+    const { game, a } = table();
+    const delver = spawn(game, "Delver of Secrets");
+    transform(game, delver);
+    a.chooseCopyFn = () => delver;
+    lands(game, "Island", 4);
+    const clone = toHand(game, "Clone");
+    cast(game, clone);
+    expect([delver, clone, copyOf(game, delver)].map((id) => [shown(game, id), manaValue(game, id)])).toEqual([
+      ["Insectile Aberration", 1],
+      ["Insectile Aberration", 0],
+      ["Insectile Aberration", 1],
+    ]);
+    // The rule's own example: a back face that becomes a copy of another card's.
+    const ravager = spawn(game, "Huntmaster of the Fells");
+    transform(game, ravager);
+    expect(manaValue(game, ravager)).toBe(4);
+    game.debugApplyEffect(A, { kind: "become-copy", target: 0, of: 1 }, [ref(delver), ref(ravager)]);
+    expect([shown(game, delver), manaValue(game, delver)]).toEqual(["Ravager of the Fells", 0]);
+  });
+
   it("Jin-Gitaxias: the copy of a double-faced spell becomes a double-faced token (rule 707.10g)", () => {
     const { game } = table();
     spawn(game, "Jin-Gitaxias, Progress Tyrant");
