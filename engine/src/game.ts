@@ -40870,8 +40870,8 @@ export class Game {
       }
     }
     // "Whenever this Vehicle becomes crewed": whenever its crew ability
-    // resolves (rule 702.122e).
-    if (object.crewedWith !== undefined && this.state.objects[source]?.zone === "battlefield") {
+    // resolves (rule 702.122e), not that of the object it was before (400.7).
+    if (object.crewedWith !== undefined && !sourceLost && this.state.objects[source]?.zone === "battlefield") {
       this.journal({ kind: "crewed", player: object.controller, object: source, stint: this.state.objects[source].zoneChangeCount ?? 0 });
       this.emit({ type: "became-crewed", object: source, player: object.controller, crew: object.crewedWith });
     }
@@ -53582,6 +53582,9 @@ controlledBy,
         };
         const host = to === "attached" ? attachedHost() : null;
         if (to === "attached" && host === null) return;
+        // "To this creature", which has left or is back as a new object (400.7):
+        // the targets remain unchanged (Spellskite's and Mizzium Meddler's rulings).
+        if (to === "source" && !sourceStillOn()) return;
         const only = to === "source" ? source : host;
         return this.changeStackTargets(
           (byItsController && target.kind === "object" ? this.state.objects[target.object]?.controller : undefined) ??
@@ -54401,7 +54404,9 @@ controlledBy,
         this.unattachNow(target.object);
       },
       swapEnchant: (enchant, becomeAura) => {
-        const object = this.state.objects[source];
+        // Only the permanent this ability refers to (rule 400.7): a Cloudform
+        // that came back isn't the one that "becomes an Aura".
+        const object = sourceStillOn() ? this.state.objects[source] : undefined;
         if (object === undefined || object.zone !== "battlefield") return;
         // A layer-4 effect (becoming an Aura) and a layer-6 one (the enchant
         // ability swapped) from now (rule 613.7).
@@ -54569,7 +54574,7 @@ controlledBy,
           pairedPartner(this.state, o) === undefined &&
           effectiveTypes(this.state, this.registry, o).includes("creature");
         const self = this.state.objects[source];
-        if (id === source || !fits(self) || !fits(this.state.objects[id])) return;
+        if (id === source || !sourceStillOn() || !fits(self) || !fits(this.state.objects[id])) return;
         // A token in a stack is paired by itself.
         const one = this.splitOneFromStack(source);
         const other = this.splitOneFromStack(id);

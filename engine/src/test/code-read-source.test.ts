@@ -565,3 +565,60 @@ describe("what is exiled until a permanent leaves (rule 610.3)", () => {
     expect(game.viewFor(B).objects[freebooter]?.holding).toEqual([card]);
   });
 });
+
+describe("an ability does nothing to the permanent that came back (rule 400.7)", () => {
+  it("Spellskite: no targets are changed (its ruling)", () => {
+    for (const again of [false, true]) {
+      const { game } = table();
+      lands(game, "Mountain", 1);
+      lands(game, "Island", 1);
+      const bears = spawn(game, "Grizzly Bears");
+      const skite = spawn(game, "Spellskite");
+      const bolt = toHand(game, "Lightning Bolt");
+      cast(game, bolt, { targets: [ref(bears)], settle: false });
+      activate(game, skite, 0, { targets: [ref(bolt)], settle: false });
+      if (again) asNewObject(game, skite);
+      settle(game);
+      expect([zone(game, bears), game.state.objects[skite].damageMarked]).toEqual(again ? ["graveyard", 0] : ["battlefield", 3]);
+    }
+  });
+
+  it("Silverblade Paladin: neither creature becomes paired (rule 702.95c)", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const bears = spawn(game, "Grizzly Bears");
+      pickPermanents(a, bears);
+      const paladin = enter(game, "Silverblade Paladin", A, { settle: false });
+      withItsAbility(game, paladin);
+      if (again) asNewObject(game, paladin);
+      settle(game);
+      expect(game.state.objects[bears].pairedWith ?? null).toBe(again ? null : paladin);
+    }
+  });
+
+  it("Mobilizer Mech: it hasn't become crewed (rule 702.122e)", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const [mech, other] = [spawn(game, "Mobilizer Mech"), spawn(game, "Mobilizer Mech")];
+      const crew = spawn(game, "Hill Giant");
+      pickTargets(a, other);
+      game.dispatch({ type: "activate-ability", player: A, source: mech, abilityIndex: 0, targets: [], tap: [crew] });
+      if (again) asNewObject(game, mech);
+      settle(game);
+      expect([mech, other].map((id) => types(game, id).includes("creature"))).toEqual([!again, !again]);
+    }
+  });
+
+  it("Cloudform: it doesn't become an Aura, though the card is manifested (its ruling)", () => {
+    for (const again of [false, true]) {
+      const { game } = table();
+      const top = toLibrary(game, "Hill Giant");
+      const form = enter(game, "Cloudform", A, { settle: false });
+      withItsAbility(game, form);
+      if (again) asNewObject(game, form);
+      settle(game);
+      expect(zone(game, top)).toBe("battlefield");
+      expect([zone(game, form), game.state.objects[form].attachedTo]).toEqual(["battlefield", again ? null : top]);
+    }
+  });
+});
