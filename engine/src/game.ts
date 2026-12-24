@@ -36255,7 +36255,7 @@ export class Game {
     const out: ManaSource[] = [];
     const givenUp = new Map<ObjectId, ManaOption[]>();
     const add = (use: string, options: readonly ManaOption[]): void => {
-      out.push({ id: `${HAND_MANA_PREFIX}${use}` as ObjectId, isLand: false, options, sacrificeSelf: false });
+      out.push({ id: `${HAND_MANA_PREFIX}${use}` as ObjectId, isLand: false, options });
     };
     const counting = this.countingHandMana;
     this.countingHandMana = false;
