@@ -752,7 +752,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
     case 'attacker-blocked':
       return `${name(event.attacker)} is blocked`
     case 'permanent-entered-battlefield':
-      return `${name(event.object)} enters the battlefield`
+      return `${name(event.object)} enters the battlefield${
+        event.under !== undefined ? ` under ${possessive(who(event.under))} control` : ''
+      }`
     case 'permanent-left-battlefield':
       return `${name(event.object)} leaves the battlefield → ${event.toZone}${libraryPlace(event.libraryAt)}`
     case 'permanent-attached':

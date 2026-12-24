@@ -87305,6 +87305,12 @@ controlledBy,
     const seq = this.state.eventSeq;
     this.state.eventSeq += 1;
     let full = { ...event, seq } as GameEvent;
+    // Whatever put it there, the log is told whose control it entered under
+    // where that isn't its owner's (rule 110.2).
+    if (full.type === "permanent-entered-battlefield") {
+      const entered = this.state.objects[full.object];
+      if (entered !== undefined && entered.controller !== entered.owner) full = { ...full, under: entered.controller };
+    }
     if (full.type === "permanent-tapped") {
       // A new tapping, unless it follows straight on from the last or an attack
       // is holding them together: `becomes-tapped`'s `batched`.

@@ -1710,6 +1710,10 @@ export type GameEvent =
   | (Base & {
       readonly type: "permanent-entered-battlefield";
       readonly object: ObjectId;
+      /** The player it entered under, where that isn't its owner (rule 110.2):
+       * an opponent's card reanimated, or cast. No control changed, so this is
+       * all the log has to say it by. */
+      readonly under?: PlayerId;
       /** How many real permanents this one event stands for — set > 1 only
        * when a batch of otherwise-identical fresh tokens was minted as one
        * compacted `stackCount` object (a pure engine resource-safety

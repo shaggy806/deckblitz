@@ -242,7 +242,7 @@ export const makeFormatter = (game) => {
       case "card-name-chosen":
         return `${e.player} names ${e.name} for ${name(e.object)}`;
       case "permanent-entered-battlefield":
-        return `${name(e.object)} enters the battlefield`;
+        return `${name(e.object)} enters the battlefield${e.under !== undefined ? ` under ${e.under}'s control` : ""}`;
       case "permanent-left-battlefield":
         return `${name(e.object)} leaves the battlefield → ${e.toZone}`;
       case "permanent-attached":

@@ -43,6 +43,14 @@ describe('describeEvent', () => {
     ).toBe('Toby gains control of card:o1')
   })
 
+  it("says under whose control a permanent enters where that isn't its owner's (rule 110.2)", () => {
+    const enters = (fields: Record<string, unknown> = {}) =>
+      describeEvent(event({ type: 'permanent-entered-battlefield', object: 'o1', ...fields }), nameOf, seats)
+    expect(enters({ under: p1 })).toBe("card:o1 enters the battlefield under Toby's control")
+    expect(enters({ under: p2 })).toBe("card:o1 enters the battlefield under P2's control")
+    expect(enters()).toBe('card:o1 enters the battlefield')
+  })
+
   it("says a random act in words, in the detailed history only (not as the event's JSON)", () => {
     const acted = event({ type: 'acted-at-random', player: p1, act: 'dice' })
     expect(describeEvent(acted, nameOf, seats)).toBe('Toby rolls dice at random')
