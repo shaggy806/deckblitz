@@ -17,5 +17,6 @@ export default defineCard({
     destination: "battlefield",
     enterTapped: true,
     restDestination: "hand",
+    reveal: true,
   },
 });

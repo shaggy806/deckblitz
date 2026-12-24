@@ -2,8 +2,9 @@ import { defineCard } from "../define.js";
 
 const YOURS = { type: "creature", controlledBy: "you" } as const;
 
-// X is read once, as the pump applies (rule 608.2h) — the trample grant
-// before it changes no creature's power, so it can't move X.
+// X is read once, before the effect changes anything (rule 608.2h), so the pump
+// goes first: trample takes away a bonus for creatures with no abilities
+// (Muraganda Petroglyphs).
 export default defineCard({
   name: "Overwhelming Stampede",
   manaCost: "{3}{G}{G}",
@@ -14,7 +15,6 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "grant-keyword-all", filter: YOURS, keyword: "trample", duration: "end-of-turn" },
       {
         kind: "modify-pt-all",
         filter: YOURS,
@@ -22,6 +22,7 @@ export default defineCard({
         toughness: { aggregate: "max", of: "power", filter: YOURS },
         duration: "end-of-turn",
       },
+      { kind: "grant-keyword-all", filter: YOURS, keyword: "trample", duration: "end-of-turn" },
     ],
   },
 });

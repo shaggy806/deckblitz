@@ -12,9 +12,8 @@ const YOURS = { type: "creature", controlledBy: "you" } as const;
 const TEXT =
   "Whenever this creature attacks, creatures you control gain trample and get +X/+X until end of turn, where X is the greatest power among creatures you control.";
 
-// Overwhelming Stampede's effect on an attack trigger. X is read once, as
-// the pump applies (an aggregate amount is clamped at 0 — the rulings); the
-// trample grant before it moves no creature's power.
+// Overwhelming Stampede's effect on an attack trigger, the pump first for the
+// reason given there. An aggregate amount is clamped at 0 (the rulings).
 export default defineCard({
   name: "Pathbreaker Ibex",
   manaCost: "{4}{G}{G}",
@@ -31,7 +30,6 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "grant-keyword-all", filter: YOURS, keyword: "trample", duration: "end-of-turn" },
           {
             kind: "modify-pt-all",
             filter: YOURS,
@@ -39,6 +37,7 @@ export default defineCard({
             toughness: { aggregate: "max", of: "power", filter: YOURS },
             duration: "end-of-turn",
           },
+          { kind: "grant-keyword-all", filter: YOURS, keyword: "trample", duration: "end-of-turn" },
         ],
       },
       resolve: null,

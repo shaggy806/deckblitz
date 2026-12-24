@@ -27,17 +27,17 @@ export default defineCard({
             kind: "sequence",
             effects: [
               {
-                kind: "grant-keyword-all",
-                filter: { type: "creature", controlledBy: "you" },
-                keyword: "trample",
-                duration: "end-of-turn",
-                exceptSource: true,
-              },
-              {
                 kind: "modify-pt-all",
                 filter: { type: "creature", controlledBy: "you" },
                 power: { powerOf: "source" },
                 toughness: { powerOf: "source" },
+                duration: "end-of-turn",
+                exceptSource: true,
+              },
+              {
+                kind: "grant-keyword-all",
+                filter: { type: "creature", controlledBy: "you" },
+                keyword: "trample",
                 duration: "end-of-turn",
                 exceptSource: true,
               },

@@ -26,7 +26,6 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "grant-keyword", target: 0, keyword: "flying", duration: "end-of-turn" },
           {
             kind: "modify-pt",
             target: 0,
@@ -34,6 +33,7 @@ export default defineCard({
             toughness: { powerOf: 0 },
             duration: "end-of-turn",
           },
+          { kind: "grant-keyword", target: 0, keyword: "flying", duration: "end-of-turn" },
         ],
       },
       resolve: null,

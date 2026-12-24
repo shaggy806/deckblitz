@@ -29,7 +29,6 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "grant-keyword", target: 0, keyword: "trample", duration: "end-of-turn" },
           {
             kind: "modify-pt",
             target: 0,
@@ -37,6 +36,7 @@ export default defineCard({
             toughness: { powerOf: "source" },
             duration: "end-of-turn",
           },
+          { kind: "grant-keyword", target: 0, keyword: "trample", duration: "end-of-turn" },
         ],
       },
       resolve: null,

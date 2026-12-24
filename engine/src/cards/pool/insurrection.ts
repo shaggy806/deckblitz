@@ -2,7 +2,8 @@ import { defineCard } from "../define.js";
 
 const ALL = { type: "creature" } as const;
 
-// The creatures are fixed as it resolves (rule 611.2c).
+// "They" are the creatures taken, your own among them, whatever changing hands
+// has made of one since (a God that is a creature under one player only).
 export default defineCard({
   name: "Insurrection",
   manaCost: "{5}{R}{R}{R}",
@@ -14,7 +15,7 @@ export default defineCard({
     effects: [
       { kind: "untap-all", filter: ALL },
       { kind: "gain-control-all", filter: ALL, untilEndOfTurn: true },
-      { kind: "grant-keyword-all", filter: ALL, keyword: "haste", duration: "end-of-turn" },
+      { kind: "grant-keyword-all", filter: { thisWay: "control-effect" }, keyword: "haste", duration: "end-of-turn" },
     ],
   },
 });

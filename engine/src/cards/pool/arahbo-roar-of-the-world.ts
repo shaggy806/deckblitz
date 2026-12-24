@@ -44,7 +44,6 @@ export default defineCard({
         effect: {
           kind: "sequence",
           effects: [
-            { kind: "grant-keyword", target: "trigger-object", keyword: "trample", duration: "end-of-turn" },
             {
               kind: "modify-pt",
               target: "trigger-object",
@@ -52,6 +51,7 @@ export default defineCard({
               toughness: { powerOf: "trigger-object" },
               duration: "end-of-turn",
             },
+            { kind: "grant-keyword", target: "trigger-object", keyword: "trample", duration: "end-of-turn" },
           ],
         },
       },
