@@ -202,6 +202,15 @@ describe("whom a tap-cost mana ability taps, where something else would pay with
     expect(horn("Grizzly Bears", "Llanowar Elves")).toBe(true);
   });
 
+  it("waterbend {X}: Springleaf Drum taps for it, the creature it would tap too, and Gilded Lotus makes its three", () => {
+    // Katara, the Drum and two Copters are {4}, the Lotus {3}.
+    const { game } = table();
+    for (const name of ["Gilded Lotus", "Springleaf Drum", "Smuggler's Copter", "Smuggler's Copter"]) spawn(game, name);
+    const katara = spawn(game, "Katara, Water Tribe's Hope");
+    const offer = game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === katara);
+    expect(offer?.kind === "activate-ability" ? offer.xCost?.maxX : null).toBe(7);
+  });
+
   it("two Springleaf Drums beside improvise: one pays {1}, the other taps the creature", () => {
     // {3}{R}: Ancient Tomb's {C}{C}, a Drum for {1}, the other Drum and the Corpse for {R}.
     const { game } = table();

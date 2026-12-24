@@ -28425,8 +28425,9 @@ export class Game {
    * engine taps them for a driver that doesn't choose: artifacts that aren't
    * creatures, then creatures, then `avoidLast` (an ability's own source),
    * and anything that makes mana last of all — tapped for waterbend, it can't
-   * tap for mana as well (the rulings). `kinds: "creature"`: creatures alone
-   * (Heirloom Epic).
+   * tap for mana as well (the rulings) — the least first, and one that needs a
+   * creature or mana for it (Springleaf Drum, a Signet) ahead of a Myr. `kinds:
+   * "creature"`: creatures alone (Heirloom Epic).
    */
   private waterbendCandidates(
     player: PlayerId,
@@ -28434,7 +28435,13 @@ export class Game {
     avoidLast?: ObjectId,
     kinds: TapToPay = "artifact-or-creature",
   ): ObjectId[] {
-    const makesMana = new Set(this.manaSources(player).map((s) => s.id));
+    const costs = (o: ManaOption): number => o.genericCost + (o.hybridCost?.length ?? 0);
+    const makesMana = new Map(
+      this.manaSources(player).map((s) => {
+        const needs = s.options.every((o) => o.tapsOthers !== undefined || costs(o) > 0);
+        return [s.id, Math.max(...s.options.map((o) => o.fixed.length + o.anyColor - costs(o))) - (needs ? 0.5 : 0)];
+      }),
+    );
     const eligible: { id: ObjectId; rank: number }[] = [];
     for (const id of this.state.zones.shared.battlefield) {
       if (id === except) continue;
@@ -28443,7 +28450,8 @@ export class Game {
       const types = computeCharacteristics(this.state, this.registry, id).types;
       const creature = types.includes("creature");
       if (!creature && (kinds === "creature" || !types.includes("artifact"))) continue;
-      eligible.push({ id, rank: makesMana.has(id) ? 3 : id === avoidLast ? 2 : creature ? 1 : 0 });
+      const makes = makesMana.get(id);
+      eligible.push({ id, rank: makes !== undefined ? 3 + makes : id === avoidLast ? 2 : creature ? 1 : 0 });
     }
     return eligible.sort((a, b) => a.rank - b.rank).map((e) => e.id);
   }
