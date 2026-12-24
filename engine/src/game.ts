@@ -20795,7 +20795,7 @@ export class Game {
       // (714.2d).
       if (
         becoming.chapters !== null &&
-        enteringKeywordInstances(this.state, this.registry, object, "read-ahead", under ?? object.controller) > 0
+        this.keywordGivenAsItEnters(id, "read-ahead", under ?? object.controller) > 0
       ) {
         const final = Math.max(0, ...becoming.chapters.flatMap((chapter) => chapter.at));
         if (final > 0) return { kind: "choose", options: Array.from({ length: final }, (_, i) => String(i + 1)) };
@@ -20924,8 +20924,7 @@ export class Game {
     // have there or gained as a spell (614.12), each instance apart (702.136b).
     if (
       (answered?.riot?.length ?? 0) <
-      (becoming.keywords.includes("riot") ? 1 : 0) +
-        enteringKeywordInstances(this.state, this.registry, object, "riot", under ?? object.controller)
+      (becoming.keywords.includes("riot") ? 1 : 0) + this.keywordGivenAsItEnters(id, "riot", under ?? object.controller)
     ) {
       return { kind: "riot" };
     }
@@ -20935,8 +20934,7 @@ export class Game {
     // unleash"), as riot; each instance is its own replacement effect.
     if (
       (answered?.unleash?.length ?? 0) <
-      (becoming.keywords.includes("unleash") ? 1 : 0) +
-        enteringKeywordInstances(this.state, this.registry, object, "unleash", under ?? object.controller)
+      (becoming.keywords.includes("unleash") ? 1 : 0) + this.keywordGivenAsItEnters(id, "unleash", under ?? object.controller)
     ) {
       return { kind: "unleash" };
     }
@@ -21528,6 +21526,25 @@ export class Game {
       }
     });
     return gone;
+  }
+
+  /** Whether a permanent on the battlefield has a static that gives `keyword`. */
+  private someStaticGives(keyword: Keyword): boolean {
+    return this.state.zones.shared.battlefield.some((id) => {
+      const source = this.state.objects[id];
+      return source !== undefined && this.ownStatics(source).some((ability) => ability.grantKeywords?.includes(keyword) === true);
+    });
+  }
+
+  /** How many instances of `keyword` the card or token `id`, about to enter
+   * under `under`, will have that its own text doesn't give it: asked of the
+   * permanent it will be (rule 614.12), so under Rhythm of the Wild a God short
+   * of devotion has no riot, and Rusted Relic beside three other artifacts has
+   * it (its ruling). */
+  private keywordGivenAsItEnters(id: ObjectId, keyword: Keyword, under: PlayerId): number {
+    const given = (): number =>
+      enteringKeywordInstances(this.state, this.registry, this.state.objects[id], keyword, under, this.enterBatch);
+    return this.someStaticGives(keyword) ? this.judgedAsEntering(id, under, {}, given) : given();
   }
 
   /**
@@ -61706,21 +61723,10 @@ controlledBy,
     const asked: readonly Keyword[] = ["riot", "unleash"];
     const own = this.registry.get(planned.copyName).keywords;
     if (asked.some((keyword) => own.includes(keyword))) return true;
-    const granted = asked.filter((keyword) =>
-      this.state.zones.shared.battlefield.some((id) => {
-        const source = this.state.objects[id];
-        return (
-          source !== undefined &&
-          this.ownStatics(source).some((ability) => ability.grantKeywords?.includes(keyword) === true)
-        );
-      }),
-    );
+    const granted = asked.filter((keyword) => this.someStaticGives(keyword));
     if (granted.length === 0) return false;
     const probe = this.mintEnteringToken(planned);
-    const instances = granted.reduce(
-      (n, keyword) => n + enteringKeywordInstances(this.state, this.registry, this.state.objects[probe], keyword, planned.controller),
-      0,
-    );
+    const instances = granted.reduce((n, keyword) => n + this.keywordGivenAsItEnters(probe, keyword, planned.controller), 0);
     delete this.state.objects[probe];
     return instances > 0;
   }
@@ -85160,7 +85166,7 @@ controlledBy,
       !ownLost &&
       (riot !== undefined ||
         def.keywords.includes("riot") ||
-        enteringKeywordInstances(this.state, this.registry, object, "riot", object.controller) > 0)
+        enteringKeywordInstances(this.state, this.registry, object, "riot", object.controller, this.enterBatch) > 0)
     ) {
       const asCounters = riot?.filter((pick) => pick === "counter").length ?? 0;
       if (asCounters > 0) addCounters("+1/+1", asCounters);

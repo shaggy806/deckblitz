@@ -4090,7 +4090,9 @@ export function entersWithoutAbilities(state: GameState, registry: CardRegistry,
  * `under` will have that its own text doesn't give it (rule 614.12): one for
  * each time it gained the keyword as a spell, which the permanent keeps (rule
  * 400.7a), and one for each static that will reach it there. Matched as
- * {@link entersWithoutAbilities} matches: as it is now, under that player.
+ * {@link entersWithoutAbilities} matches: as it is now, under that player, so
+ * `Game.keywordGivenAsItEnters` asks it of the permanent it will be. What
+ * enters `beside` it gives it nothing.
  */
 export function enteringKeywordInstances(
   state: GameState,
@@ -4098,6 +4100,7 @@ export function enteringKeywordInstances(
   object: GameObject,
   keyword: Keyword,
   under: PlayerId,
+  beside?: ReadonlySet<ObjectId> | null,
 ): number {
   let instances = 0;
   for (const modifier of object.modifiers) {
@@ -4106,6 +4109,7 @@ export function enteringKeywordInstances(
   for (const id of state.zones.shared.battlefield) {
     const source = state.objects[id];
     if (source === undefined || source.id === object.id || state.players[source.controller]?.hasLost === true) continue;
+    if (beside?.has(source.id) === true) continue;
     for (const ability of registry.get(rulesTextName(source)).static) {
       if (ability.grantKeywords?.includes(keyword) !== true) continue;
       if (hasLostAbilities(state, registry, source)) continue;

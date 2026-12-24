@@ -5,7 +5,7 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, cast, counters, enter, grant, hand, lands, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, types, zone,
+  A, B, cast, counters, enter, grant, hand, keywords, lands, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, types, zone,
 } from "./harness.js";
 
 /**
@@ -151,5 +151,74 @@ describe("Time Wipe: the creature returned is chosen as the spell resolves, neve
         .map((it) => `${def.name}: ${it.text}`),
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("riot a static gives is the permanent's as it enters, not the card's (rule 614.12, Rhythm of the Wild's ruling)", () => {
+  /** Alice answers every riot with the +1/+1 counter: how often she was asked, and what it did. */
+  const rhythm = (): { game: Game; did: (id: ObjectId) => { asked: number; counters: number; haste: boolean } } => {
+    const { game, a } = table();
+    let asked = 0;
+    a.chooseCreatureTypeFn = (_view, _source, options) => {
+      if (options.includes("Haste")) asked += 1;
+      return options.find((o) => o.includes("counter")) ?? options[0];
+    };
+    spawn(game, "Rhythm of the Wild");
+    return { game, did: (id) => ({ asked, counters: counters(game, id), haste: keywords(game, id).has("haste") }) };
+  };
+  const NONE = { asked: 0, counters: 0, haste: false };
+  const COUNTER = { asked: 1, counters: 1, haste: false };
+
+  it("a God short of devotion enters as no creature, and has none (Thassa)", () => {
+    const thassa = (others: number): unknown => {
+      const { game, did } = rhythm();
+      // {2}{U}: one blue devotion each. Hers doesn't count as she enters.
+      for (let i = 0; i < others; i += 1) spawn(game, "Propaganda");
+      lands(game, "Island", 3);
+      const god = toHand(game, "Thassa, God of the Sea");
+      cast(game, god);
+      return did(god);
+    };
+    expect([thassa(5), thassa(4), thassa(0)]).toEqual([COUNTER, NONE, NONE]);
+  });
+
+  it("a noncreature card that enters as a creature has it, its choice asked (Rusted Relic)", () => {
+    const relic = (artifacts: number): unknown => {
+      const { game, did } = rhythm();
+      for (let i = 0; i < artifacts; i += 1) spawn(game, "Sol Ring");
+      lands(game, "Island", 4);
+      const card = toHand(game, "Rusted Relic");
+      cast(game, card);
+      expect(types(game, card).includes("creature")).toBe(artifacts >= 3);
+      return did(card);
+    };
+    expect([relic(1), relic(3)]).toEqual([NONE, COUNTER]);
+  });
+
+  it("a copy has it as what it copies: Phyrexian Metamorph as a Sol Ring none, as a creature one", () => {
+    const metamorph = (copied: string): unknown => {
+      const { game, did } = rhythm();
+      spawn(game, copied);
+      lands(game, "Island", 4);
+      const card = toHand(game, "Phyrexian Metamorph");
+      cast(game, card);
+      return did(card);
+    };
+    expect([metamorph("Sol Ring"), metamorph("Ornithopter")]).toEqual([NONE, COUNTER]);
+  });
+
+  it("what enters together with Rhythm of the Wild has none, whichever is moved first", () => {
+    const together = (first: string, second: string): unknown => {
+      const { game } = table();
+      const ids = [first, second].map((name) => toGraveyard(game, name));
+      lands(game, "Plains", 4);
+      cast(game, toHand(game, "Replenish"));
+      expect(ids.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+      const courser = ids[first === "Courser of Kruphix" ? 0 : 1];
+      return { counters: counters(game, courser), haste: keywords(game, courser).has("haste") };
+    };
+    const neither = { counters: 0, haste: false };
+    expect(together("Courser of Kruphix", "Rhythm of the Wild")).toEqual(neither);
+    expect(together("Rhythm of the Wild", "Courser of Kruphix")).toEqual(neither);
   });
 });
