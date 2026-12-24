@@ -27365,7 +27365,16 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
                   return p === undefined ? [] : [p];
                 })(ctx.targets[0])
               : ctx.playersInScope(spec.who);
-        const times = investigators.map((p) => amountValue(spec.count, ctx, p) * ctx.stackMultiplier);
+        // "If you're instructed to investigate multiple times, those actions are
+        // sequential, meaning you'll create that many Clue tokens one at a
+        // time" (Tamiyo Meets the Story Circle's ruling).
+        const each = investigators.map((p) => amountValue(spec.count, ctx, p));
+        const many = each[0] ?? 0;
+        if (many > 1 && many <= MAX_REPEATS && each.every((n) => n === many)) {
+          applyEffectSpec({ kind: "sequence", effects: Array.from({ length: many }, () => ({ ...spec, count: 1 })) }, ctx);
+          return;
+        }
+        const times = each.map((n) => n * ctx.stackMultiplier);
         applyEffectSpec(clues, ctx);
         investigators.forEach((p, i) => ctx.investigated(p, times[i]));
         return;

@@ -581,6 +581,17 @@ describe("'create a Clue token and a Food token', 'put a +1/+1 counter on it and
   });
 });
 
+describe("investigating several times is done one at a time (Tamiyo Meets the Story Circle's ruling)", () => {
+  it("Confirm Suspicions: three Clues, three entries for Kambal, Profiteering Mayor", () => {
+    const { game } = table();
+    spawn(game, "Kambal, Profiteering Mayor");
+    apply(game, A, { kind: "create-token", token: "Clue Token", investigate: true, count: 3 });
+    expect(tokensNamed(game, "Clue Token", A)).toBe(3);
+    expect([life(game), life(game, B)]).toEqual([23, 17]);
+    expect(game.eventsOfType("investigated").length).toBe(3);
+  });
+});
+
 describe("'one or more …' that triggers once each turn is caused by every one of them (rule 603.2d)", () => {
   // Gandalf the White: "If a legendary permanent or an artifact entering or
   // leaving the battlefield causes a triggered ability of a permanent you
