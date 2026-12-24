@@ -225,6 +225,19 @@ describe("what an opponent's spell or ability can't cause you to do", () => {
     }
   });
 
+  it("each player who can't: one it can't make do it is one (Cruel Grimnarch, Plaguecrafter)", () => {
+    // "For each opponent who can't, you gain 4 life."
+    const { game } = table();
+    spawn(game, TAMIYO, B);
+    enter(game, "Cruel Grimnarch");
+    expect([life(game), hand(game, B).length]).toEqual([24, 7]);
+    // "Each player who can't discards a card."
+    const t = table();
+    const sigarda = spawn(t.game, SIGARDA, B);
+    enter(t.game, "Plaguecrafter");
+    expect([zone(t.game, sigarda), hand(t.game, B).length]).toEqual(["battlefield", 6]);
+  });
+
   it("whoever is told to do it, the opponent's spell or ability causes it (Feast of Worms, Tariff, Soul Ransom)", () => {
     const { game } = table();
     const sigarda = spawn(game, SIGARDA, B);

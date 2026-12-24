@@ -10962,9 +10962,10 @@ export type EffectSpec =
        * life" (Entropic Battlecruiser), "for each opponent who can't, you gain
        * 4 life" (Cruel Grimnarch), "each player sacrifices a creature or
        * planeswalker of their choice. Each player who can't discards a card"
-       * (Plaguecrafter). `whoIf` says who can't as this begins, then this is
-       * done, then `effect` for each of them: a player who discards their last
-       * card could, and isn't one. */
+       * (Plaguecrafter). `whoIf` says who can't as this begins, and so does
+       * what keeps this from making them (Sigarda, Host of Herons); then this
+       * is done, then `effect` for each of them: a player who discards their
+       * last card could, and isn't one. */
       readonly before?: EffectSpec;
       /** Set by the engine once `before` has been done: the players found. */
       readonly found?: readonly PlayerId[];
@@ -27231,10 +27232,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         spec.remaining === undefined && spec.found === undefined && spec.except !== undefined
           ? resolvePlayerRef(spec.except, ctx)
           : undefined;
+      // Nor can a player do what `before` can't make them do (Tamiyo, Collector
+      // of Tales; Sigarda, Host of Herons).
+      const barred = (p: PlayerId): boolean =>
+        (spec.before?.kind === "discard" && ctx.cantCauseDiscard(p)) || (spec.before?.kind === "sacrifice" && ctx.cantCauseSacrifice(p));
       const players = (
         spec.remaining !== undefined || spec.found !== undefined || whoIf === undefined
           ? scope
-          : scope.filter((p) => ctx.aboutPlayer(p).conditionMet(whoIf))
+          : scope.filter((p) => ctx.aboutPlayer(p).conditionMet(whoIf) || barred(p))
       ).filter(
         (p) =>
           p !== excepted &&
