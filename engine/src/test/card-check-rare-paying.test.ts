@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
-import { B, cast, counters, life, spawn, table, toHand } from "./harness.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, zone } from "./harness.js";
 
 /**
  * Rare slips in casting and paying: faults found when the most played cards were
@@ -49,5 +49,69 @@ describe("a land's mana that comes at a price is taken only where its other mana
     const { game, id } = board("Timberline Ridge", "Dryad of the Ilysian Grove");
     pays(game, "Llanowar Elves");
     expect(counters(game, id, "depletion")).toBe(0);
+  });
+});
+
+describe("hexproof from a quality is hexproof to what targets as though there were none (rule 702.11e)", () => {
+  /** Priority passed until `player` has it. */
+  const give = (game: Game, player: PlayerId): void => {
+    for (let i = 0; i < 8; i += 1) {
+      const { holder } = game.state.priority;
+      if (holder === null || holder === player) return;
+      game.dispatch({ type: "pass-priority", player: holder });
+    }
+  };
+  /** Bob's Murder at alice's creature, which has hexproof from blue and from black (Veil of Summer), with bob's `permanent` out. */
+  const murder = (permanent: string | null): { game: Game; bears: ObjectId; at: Parameters<Game["dispatch"]>[0] } => {
+    const { game } = table();
+    lands(game, "Forest", 1);
+    lands(game, "Swamp", 4, B);
+    const bears = spawn(game, "Grizzly Bears");
+    const other = permanent === null ? null : spawn(game, permanent, B);
+    cast(game, toHand(game, "Veil of Summer"));
+    give(game, B);
+    if (other !== null && permanent === "Detection Tower") {
+      activate(game, other, 1, { player: B });
+      give(game, B);
+    }
+    return { game, bears, at: { type: "cast-spell", player: B, card: toHand(game, "Murder", B), targets: [ref(bears)] } };
+  };
+
+  it("Veil of Summer: Murder may be aimed at the creature by an opponent with Nowhere to Run, Kaya, Glaring Spotlight or a used Detection Tower", () => {
+    for (const permanent of ["Nowhere to Run", "Kaya, Bane of the Dead", "Glaring Spotlight", "Detection Tower"]) {
+      const { game, bears, at } = murder(permanent);
+      expect([permanent, game.canDispatch(at)]).toEqual([permanent, null]);
+      game.dispatch(at);
+      settle(game);
+      expect(zone(game, bears)).toBe("graveyard");
+    }
+    const without = murder(null);
+    expect(without.game.canDispatch(without.at)).not.toBeNull();
+  });
+
+  it("Veil of Summer: Vampire's Kiss may be aimed at the player by an opponent with Kaya, and Knight of Grace is no safer than with hexproof", () => {
+    const { game } = table();
+    nextTurn(game);
+    lands(game, "Forest", 1);
+    lands(game, "Swamp", 6, B);
+    const knight = spawn(game, "Knight of Grace");
+    const kill = { type: "cast-spell", player: B, card: toHand(game, "Murder", B), targets: [ref(knight)] } as const;
+    expect(game.canDispatch(kill)).not.toBeNull();
+    spawn(game, "Kaya, Bane of the Dead", B);
+    expect(game.canDispatch(kill)).toBeNull();
+    give(game, A);
+    cast(game, toHand(game, "Veil of Summer"));
+    give(game, B);
+    cast(game, toHand(game, "Vampire's Kiss", B), { player: B, targets: [ref(A)] });
+    expect(life(game, A)).toBe(18);
+  });
+
+  it("but what can't be the target of blue or black spells isn't hexproof: Kaya changes nothing there", () => {
+    const { game } = table();
+    nextTurn(game);
+    lands(game, "Swamp", 6, B);
+    const spider = spawn(game, "Karplusan Strider");
+    spawn(game, "Kaya, Bane of the Dead", B);
+    expect(game.canDispatch({ type: "cast-spell", player: B, card: toHand(game, "Murder", B), targets: [ref(spider)] })).not.toBeNull();
   });
 });

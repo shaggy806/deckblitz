@@ -320,7 +320,15 @@ export function hexproofFromBlocks(
   const object = state.objects[target];
   if (object === undefined || object.zone !== "battlefield") return false;
   const hexproof = computeCharacteristics(state, registry, target).hexproofFrom;
-  if (object.controller !== forPlayer && qualityMatches(state, registry, object.controller, hexproof, source)) return true;
+  if (
+    object.controller !== forPlayer &&
+    qualityMatches(state, registry, object.controller, hexproof, source) &&
+    // "As though it didn't have hexproof" covers "hexproof from [quality]" too
+    // (rule 702.11e), and not a printed "can't be the target of ..." below.
+    !targetsIgnoreHexproof(state, registry, { kind: "object", object: target }, forPlayer)
+  ) {
+    return true;
+  }
   for (const q of hexproof.qualified) {
     if (q.anyController !== true && object.controller === forPlayer) continue;
     if (q.spellsOnly === true && source.spell !== true) continue;
@@ -849,7 +857,12 @@ function mayBeTargeted(
     !targetsIgnoreHexproof(state, registry, ref, forPlayer)
   ) {
     return false;
-  } else if (ref.player !== forPlayer && source !== undefined && playerHexproofFromBlocks(state, registry, ref.player, source)) {
+  } else if (
+    ref.player !== forPlayer &&
+    source !== undefined &&
+    playerHexproofFromBlocks(state, registry, ref.player, source) &&
+    !targetsIgnoreHexproof(state, registry, ref, forPlayer)
+  ) {
     return false;
   } else if (playerHasProtectionFromEverything(state, ref.player)) {
     // Protection from everything: no spell or ability targets them, their
