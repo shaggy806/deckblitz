@@ -1805,7 +1805,7 @@ function damageStepText(step: DamageStep): string {
     case "shield":
       return step.shield.redirect !== undefined || step.shield.redirectToSource !== undefined
         ? "redirects it"
-        : shieldLeft(step.shield) === Infinity
+        : shieldTakesAll(step.shield) || step.shield.next === true
           ? "prevents all of it"
           : `prevents ${shieldLeft(step.shield)} of it`;
     case "shield-counter":

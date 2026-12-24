@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { ReplacementOrderOffer } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
@@ -20,6 +21,7 @@ import {
   life,
   pickFromZone,
   pickModes,
+  pickPermanents,
   pickTargets,
   pt,
   ref,
@@ -446,5 +448,43 @@ describe("who puts a land onto the battlefield under Land Equilibrium (rule 614.
       expect([equilibrium, plains].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
       expect(landsOf(game, B)).toBe(4);
     }
+  });
+});
+
+describe("what a prevention shield does, in the question of which effect applies first (rule 616.1)", () => {
+  const recorded = (a: ReturnType<typeof table>["a"]): ReplacementOrderOffer[] => {
+    const asked: ReplacementOrderOffer[] = [];
+    a.chooseReplacementOrderFn = (_view, offer) => {
+      asked.push(offer);
+      return offer.best;
+    };
+    return asked;
+  };
+  const wordsOf = (asked: readonly ReplacementOrderOffer[], name: string): string[] =>
+    asked.flatMap((offer) => offer.options.filter((o) => o.name === name).map((o) => o.text));
+
+  it('"the next time": all of it (Reverse Damage, under Furnace of Rath)', () => {
+    const { game, a } = table();
+    spawn(game, "Furnace of Rath", B);
+    const sorcerer = spawn(game, "Prodigal Sorcerer");
+    lands(game, "Plains", 3);
+    pickPermanents(a, sorcerer);
+    cast(game, toHand(game, "Reverse Damage"));
+    const asked = recorded(a);
+    activate(game, sorcerer, 0, { targets: [ref(A)] });
+    expect(wordsOf(asked, "Reverse Damage")).toEqual(["prevents all of it"]);
+  });
+
+  it('"all damage this turn": all of it (Shielded Passage, on Phantom Centaur)', () => {
+    const { game, a } = table();
+    lands(game, "Forest", 4);
+    lands(game, "Plains", 1);
+    lands(game, "Mountain", 1);
+    const centaur = toHand(game, "Phantom Centaur");
+    cast(game, centaur);
+    cast(game, toHand(game, "Shielded Passage"), { targets: [ref(centaur)] });
+    const asked = recorded(a);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(centaur)] });
+    expect(wordsOf(asked, "Shielded Passage")).toEqual(["prevents all of it"]);
   });
 });
