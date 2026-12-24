@@ -197,6 +197,9 @@ export class WorkerRoomHost implements RoomHost {
   private tableReaper: ReturnType<typeof setInterval> | null = null;
   /** The shard each connection last spectated on. */
   private readonly watching = new Map<ConnId, ShardIndex>();
+  /** The room each connection last left, until it is back in it: its shard
+   * may have started it as a table before it heard (`openTable`). */
+  private readonly left = new Map<ConnId, string>();
   private nextRequest = 1;
   private readonly statusRequests = new Map<number, (index: ShardIndex, reply: Extract<FromShard, { t: "status" }>) => void>();
   private readonly imports = new Map<number, ImportSink>();
@@ -343,6 +346,8 @@ export class WorkerRoomHost implements RoomHost {
       if (was !== undefined && was !== route.shard) this.post(was, { t: "unspectate", conn });
       this.watching.set(conn, route.shard);
     }
+    if (message.type === "leave-room") this.left.set(conn, message.roomId);
+    else if (this.left.get(conn) === roomId) this.left.delete(conn);
     this.forward(route.shard, conn, raw);
   }
 
@@ -355,6 +360,7 @@ export class WorkerRoomHost implements RoomHost {
     this.deltas.delete(conn);
     this.capable.delete(conn);
     this.watching.delete(conn);
+    this.left.delete(conn);
   }
 
   async status(): Promise<StatusParts> {
@@ -574,15 +580,17 @@ export class WorkerRoomHost implements RoomHost {
    * shard (so its shard's `gone` for the waiting room leaves the route be),
    * still counted against the address that opened it, weighing nothing. A
    * socket that closed since the shard sent this has been told of already
-   * (`close`): its player is gone as the game is dealt. */
+   * (`close`), and so has one whose page left the room: its player is gone
+   * as the game is dealt. */
   private openTable(opening: TableOpening): void {
     const was = this.routes.get(opening.id);
     this.routes.set(opening.id, { shard: -1, kind: "table", stage: "playing", bots: 0, ip: was?.ip ?? null });
-    const open = (conn: ConnId | null): boolean => conn !== null && this.links.has(conn);
+    const here = (conn: ConnId | null): boolean =>
+      conn !== null && this.links.has(conn) && this.left.get(conn) !== opening.id;
     this.tables.open({
       ...opening,
-      people: opening.people.map((person) => (open(person.conn) ? person : { ...person, conn: null })),
-      watchers: opening.watchers.filter(open),
+      people: opening.people.map((person) => (here(person.conn) ? person : { ...person, conn: null })),
+      watchers: opening.watchers.filter(here),
     });
   }
 

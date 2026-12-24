@@ -462,11 +462,14 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
 // can close in between: whoever it was had been told of already. Seated by
 // that connection, they were connected for good: no stand-in bot, none of
 // their empty windows passed, and nobody else given the bots if they hosted.
-describe("a table opened as a socket at it closes: rooms on worker threads", () => {
+// So was a player who left the waiting room in between, their page open yet.
+describe("a table opened as a player at it goes: rooms on worker threads", () => {
   it.each([
-    ["a guest's", 2, { host: ALICE, standIns: [BOB] }],
-    ["the host's", 1, { host: BOB, standIns: [ALICE] }],
-  ] as const)("takes its player for gone: %s", async (_whose, closing, told) => {
+    ["a guest's socket closing", 2, "closes", { host: ALICE, standIns: [BOB] }],
+    ["the host's socket closing", 1, "closes", { host: BOB, standIns: [ALICE] }],
+    ["a guest leaving", 2, "leaves", { host: ALICE, standIns: [BOB] }],
+    ["the host leaving", 1, "leaves", { host: BOB, standIns: [ALICE] }],
+  ] as const)("takes them for gone: %s", async (_who, going, how, told) => {
     const host = new WorkerRoomHost({
       shards: 1,
       tables: { hostGraceMs: 0 },
@@ -505,10 +508,13 @@ describe("a table opened as a socket at it closes: rooms on worker threads", () 
     bob.send({ type: "join-room", roomId });
     bob.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "bob-token", ready: true });
     alice.send({ type: "start-game", roomId });
-    const [gone, there] = closing === 1 ? [alice, bob] : [bob, alice];
-    host.close(gone.link);
+    const [gone, there] = going === 1 ? [alice, bob] : [bob, alice];
+    if (how === "closes") host.close(gone.link);
+    else gone.send({ type: "leave-room", roomId });
     expect(await next(there, "table-start")).toMatchObject({ ...told, online: [told.host] });
     expect(host.tableSummaries()).toMatchObject([{ id: roomId, people: 2, connected: 1, host: told.host }]);
+    // It was dealt nothing, nor told of the game.
+    expect(gone.got.filter((m) => m.type.startsWith("table-"))).toEqual([]);
     await host.stop();
   });
 });
