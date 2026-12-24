@@ -1517,11 +1517,11 @@ export const dethrone = (): TriggeredAbility => ({
  * other than defending player, you may create a token that's a copy of this
  * creature that's tapped and attacking that player or a planeswalker they
  * control. If one or more tokens are created this way, exile the tokens at
- * end of combat." The defending player is the trigger's `"trigger-player"`
- * (the one it attacks, or who controls the planeswalker it attacks), so the
- * opponents are `"each-other-opponent"`; the "you may" is asked once for each,
- * naming them. Each copy's own target is chosen as it enters where that
- * player has a planeswalker (rule 508.4). The copies were never declared, so
+ * end of combat." The defending player is whom it is attacking as this
+ * resolves, the attack reselected since or not (508.5, the 2025-04-04 ruling);
+ * the "you may" is asked once for each other opponent, naming them, and then
+ * the copies are created together. Each copy's own target is chosen as it
+ * enters where that player has a planeswalker (rule 508.4). The copies were never declared, so
  * their own myriad doesn't trigger (508.3a). A triggered ability, so a static
  * can grant it (Legion Loyalty) and each instance triggers on its own
  * (702.116b). Put the printed line in the card's `text` as well.
@@ -1531,19 +1531,16 @@ export const myriad = (): TriggeredAbility => ({
   targets: [],
   effect: {
     kind: "for-each-player",
-    who: "each-other-opponent",
+    who: "each-opponent",
+    except: { defendingPlayerOf: "source" },
+    mayEach: "Myriad: create a token copy attacking this player?",
     effect: {
-      kind: "may",
-      prompt: "Myriad: create a token copy attacking this player?",
-      aboutThatPlayer: true,
-      effect: {
-        kind: "create-token-copy",
-        of: "source",
-        count: 1,
-        tapped: true,
-        attacking: { player: "that-player", orTheirPlaneswalker: true },
-        exileAtEndOfCombat: true,
-      },
+      kind: "create-token-copy",
+      of: "source",
+      count: 1,
+      tapped: true,
+      attacking: { player: "that-player", orTheirPlaneswalker: true },
+      exileAtEndOfCombat: true,
     },
   },
   resolve: null,

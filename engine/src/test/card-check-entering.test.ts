@@ -632,4 +632,56 @@ describe("a token created attacking that player or a planeswalker they control",
       expect(attacking).toBe(jace);
     }
   });
+
+  it("myriad: its tokens all enter at the same time, once each opponent has been asked about (its ruling)", () => {
+    const { game, a } = table({ players: 4 });
+    const triad = spawn(game, "Goldlust Triad");
+    spawn(game, "Mister Fantastic, Reed Richards"); // "Whenever one or more tokens you control enter, you may draw a card."
+    const asked: (PlayerId | "draw")[] = [];
+    const there: number[] = [];
+    a.chooseModesFn = (view) => {
+      const { awaiting } = view.state;
+      asked.push(awaiting?.kind === "choose-modes" && awaiting.about !== undefined ? awaiting.about : "draw");
+      there.push(tokensNamed(game, "Goldlust Triad"));
+      return [0];
+    };
+    attackAt(game, a, triad, B);
+    expect(asked).toEqual([C, D, "draw"]);
+    expect(there).toEqual([0, 0, 2]);
+    expect(
+      tokens(game)
+        .map((id) => game.state.objects[id].attacking)
+        .sort(),
+    ).toEqual([C, D]);
+    game.advanceUntil((s) => s.turn.step === "postcombat-main" && s.priority.holder === A && s.zones.shared.stack.length === 0);
+    expect(tokensNamed(game, "Goldlust Triad")).toBe(0);
+  });
+
+  it("myriad: the defending player is whom it is attacking as the ability resolves (rule 508.5)", () => {
+    const { game, a, b } = table({ players: 4 });
+    const triad = spawn(game, "Goldlust Triad");
+    lands(game, "Island", 3, B);
+    const signpost = toHand(game, "Misleading Signpost", B);
+    a.declareAttackersFn = () => [{ attacker: triad, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.priority.holder === B && s.awaiting === null);
+    expect(game.state.zones.shared.stack).toHaveLength(1); // myriad
+    pickTargets(b, triad);
+    b.chooseAttackTargetsFn = (_view, creatures) => creatures.map((c) => ({ object: c.object, target: C }));
+    const about: PlayerId[] = [];
+    a.chooseModesFn = (view) => {
+      const { awaiting } = view.state;
+      if (awaiting?.kind !== "choose-modes" || awaiting.about === undefined) return [];
+      about.push(awaiting.about);
+      return [0];
+    };
+    cast(game, signpost, { player: B });
+    expect(game.state.objects[triad].attacking).toBe(C);
+    settle(game);
+    expect(about).toEqual([B, D]);
+    expect(
+      tokens(game)
+        .map((id) => game.state.objects[id].attacking)
+        .sort(),
+    ).toEqual([B, D]);
+  });
 });

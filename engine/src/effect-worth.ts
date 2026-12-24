@@ -734,6 +734,10 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
         untargetedWorth(effect.effect, ctx) +
         (effect.then !== undefined ? untargetedWorth(effect.then, ctx) : 0)
       );
+    case "for-each-player":
+      // Myriad's "you may" for one more opponent: what it does for each said
+      // yes to so far, this one among them, against the same without.
+      return effect.mayEach === undefined ? 0 : (effect.saidYes?.length ?? 0) * untargetedWorth(effect.effect, ctx);
     case "grant-protection":
       return "choose" in effect.from ? 0 : protectionWorth(effect.target, effect.from, ctx, effect.asHexproof === true);
     case "return-to-hand-all":

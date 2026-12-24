@@ -11019,9 +11019,17 @@ export type EffectSpec =
        * then shuffles" (Field of Ruin), the shuffles after the entries. */
       readonly choicesHeld?: true;
       /** Set by the engine on the copy it parks when one player's `effect`
-       * stops to ask something (myriad's "you may"): the players still to
-       * go, fixed when it began. */
+       * stops to ask something: the players still to go, fixed when it
+       * began. */
       readonly remaining?: readonly PlayerId[];
+      /** "For each opponent other than defending player, **you may** …"
+       * (myriad): this effect's controller is asked this about each of them in
+       * turn, and then `effect` is done for all they said yes to as one
+       * instruction (`simultaneous`): "the tokens created by a single instance
+       * of myriad all enter at the same time" (its ruling). */
+      readonly mayEach?: string;
+      /** Set by the engine as `mayEach` is asked: those said yes to so far. */
+      readonly saidYes?: readonly PlayerId[];
     }
   | {
       /**
@@ -27363,6 +27371,25 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.before !== undefined) {
         const { before, ...rest } = spec;
         applyEffectSpec({ kind: "sequence", effects: [before, { ...rest, found: players }] }, ctx);
+        return;
+      }
+      if (spec.mayEach !== undefined) {
+        const { mayEach, saidYes = [], remaining: _asked, ...each } = spec;
+        if (players.length === 0) {
+          if (saidYes.length > 0) applyEffectSpec({ ...each, found: saidYes, simultaneous: true }, ctx);
+          return;
+        }
+        const [player, ...remaining] = players;
+        applyEffectSpec(
+          {
+            kind: "may",
+            prompt: mayEach,
+            aboutThatPlayer: true,
+            effect: { ...spec, remaining, saidYes: [...saidYes, player] },
+            else: { ...spec, remaining, saidYes },
+          },
+          ctx.aboutPlayer(player),
+        );
         return;
       }
       if (spec.simultaneous === true) {
