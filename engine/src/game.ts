@@ -48286,6 +48286,9 @@ export class Game {
         trigger.triggerObject,
       );
       this.state.objects[id].delayedTrigger = trigger.delayed;
+      // What it's about, its creator's targets, was chosen for it by nobody
+      // (rule 115.1d): Sneak Attack's "sacrifice the creature" has no target.
+      if (trigger.delayed.targets.length > 0) this.state.objects[id].autoTargetSlots = trigger.delayed.targets.map((_, slot) => slot);
       // A leave-keyed delayed trigger: which stint "it" was, and where it
       // went. Its targets are where they were when the creating effect
       // targeted them, as for a step-keyed one.

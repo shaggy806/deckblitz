@@ -1835,7 +1835,8 @@ export interface GameObject {
   assistedBy?: PlayerId;
   /** For a triggered ability object: the target slots its triggering event
    * filled rather than its controller choosing — a saboteur's "that player"
-   * (Hypnotic Specter's discard). Those aren't targets (rule 115.1), so
+   * (Hypnotic Specter's discard) — and all a delayed ability brings of its
+   * creator's (Sneak Attack's). Those aren't targets (rule 115.1), so
    * hexproof and protection don't stop them; resolution still checks that
    * the slot can hold what's in it. */
   autoTargetSlots?: number[];

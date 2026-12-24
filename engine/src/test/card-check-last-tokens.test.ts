@@ -8,8 +8,15 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, cast, counters, keywords, lands, named, nextTurn, pickModes, pickPermanents, pt, ref, settle, spawn, table, toHand, tokensNamed, toStep,
+  A, activate, B, cast, counters, keywords, lands, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toHand, tokensNamed, toStep,
 } from "./harness.js";
+
+const top = (game: Game): ObjectId => game.state.zones.shared.stack.at(-1)!;
+/** What alice may aim `card`'s mode `mode` at. */
+const aims = (game: Game, card: ObjectId, mode: number): string[] => {
+  const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === card) as any;
+  return offer.castModal.modes[mode].targetOptions[0].map((t: any) => t.object ?? t.player);
+};
 
 describe("\"create that many tokens\" of a `create-token-copy` of `{ each }`", () => {
   it("Second Harvest over three Goblins under Moonlit Meditation makes three copies of the enchanted creature", () => {
@@ -103,5 +110,33 @@ describe("a copy another player's effect has you create is your token event (rul
 
   it("Saw in Half on bob's creature: bob creates them, so alice isn't asked", () => {
     expect(beside("Saw in Half", B)).toEqual({ asked: 0, copies: 0 });
+  });
+});
+
+describe("Return the Favor: \"Change the target of target spell or ability with a single target.\"", () => {
+  it("Sneak Attack's \"sacrifice it at the beginning of the next end step\" has no target, so it can't be aimed at", () => {
+    const { game, a } = table();
+    lands(game, "Mountain", 4);
+    const giant = toHand(game, "Hill Giant");
+    pickFromZone(a, giant);
+    pickModes(a, 0);
+    activate(game, spawn(game, "Sneak Attack"), 0);
+    const favor = toHand(game, "Return the Favor");
+    game.advanceUntil((s) => s.turn.step === "end" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    expect(aims(game, favor, 0)).toContain(top(game)); // the first mode may copy it
+    expect(aims(game, favor, 1)).not.toContain(top(game));
+  });
+
+  it("(the same cause) Great Train Heist's Treasure ability has none either: Siren Stormtamer can't counter it as one that targets bob", () => {
+    const { game, a } = table();
+    lands(game, "Mountain", 2);
+    lands(game, "Island", 1, B);
+    const siren = spawn(game, "Siren Stormtamer", B);
+    const bears = spawn(game, "Grizzly Bears");
+    cast(game, toHand(game, "Great Train Heist"), { modes: [2], targets: [ref(B)] });
+    a.declareAttackersFn = () => [{ attacker: bears, defender: B }] as any;
+    // The Bears have hit bob, and the ability is on the stack.
+    game.advanceUntil((s) => s.turn.step === "combat-damage" && s.zones.shared.stack.length === 1 && s.priority.holder === B && s.awaiting === null);
+    expect(game.legalActions(B).filter((o: any) => o.kind === "activate-ability" && o.source === siren)).toHaveLength(0);
   });
 });
