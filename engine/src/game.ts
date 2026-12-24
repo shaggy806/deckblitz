@@ -221,6 +221,7 @@ import {
   hasLayerFourPart,
   abilitiesLostAt,
   abilityLostAt,
+  textSince,
   wardLostAt,
   grantOutlastsLoss,
   modifierGrantApplies,
@@ -15269,7 +15270,7 @@ export class Game {
       for (const ability of this.ownStatics(source)) {
         const type = ability.unspentManaBecomes;
         if (type === undefined || !this.staticActive(source, ability)) continue;
-        if (found === null || source.timestamp > found.timestamp) found = { type, timestamp: source.timestamp };
+        if (found === null || textSince(source) > found.timestamp) found = { type, timestamp: textSince(source) };
       }
     }
     return found?.type ?? null;
@@ -17227,7 +17228,7 @@ export class Game {
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
       for (const ability of this.staticsOfSource(source)) {
         if (ability.attackingPlayerChoosesBlocks !== true || !this.staticActive(source, ability)) continue;
-        latest = Math.max(latest ?? 0, source.timestamp ?? 0);
+        latest = Math.max(latest ?? 0, textSince(source));
       }
     }
     return latest;
@@ -31807,13 +31808,13 @@ export class Game {
       }[] = [];
       for (const { source, ability, staticIndex, abilities, granted: viaGrant, refs } of sources) {
         if (plane && source.id !== objectId) continue;
-        if (!grantOutlastsLoss(lostAt, source.timestamp)) continue;
+        if (!grantOutlastsLoss(lostAt, textSince(source))) continue;
         const keywords = (): ReadonlySet<Keyword> => this.characteristics(target.id).keywords;
         if (!staticReaches(this.state, this.registry, source, ability, target, { keywords })) continue;
         if (!this.staticActive(source, ability)) continue;
         const names = grantingNames(source);
         grants.push({
-          ts: source.timestamp,
+          ts: textSince(source),
           entries: abilities.map((grantedAbility, index) => ({
             ability: grantedAbility,
             ref: refs?.[index] ?? (viaGrant
@@ -31828,7 +31829,7 @@ export class Game {
                   granter: source.id,
                   granterStint: source.zoneChangeCount ?? 0,
                 }),
-          })).filter((entry) => !wardLost(entry.ability, source.timestamp)),
+          })).filter((entry) => !wardLost(entry.ability, textSince(source))),
         });
       }
       grants.sort((a, b) => a.ts - b.ts);
@@ -31867,7 +31868,7 @@ export class Game {
           if (ability.grantsToSpells?.triggered === undefined) return;
           const amount = this.filterAmounts({ source: source.id, controller: source.controller });
           if (spellGrantReaches(this.state, this.registry, source, ability, target, amount)) {
-            grants.push({ ts: source.timestamp, source, ability, staticIndex });
+            grants.push({ ts: textSince(source), source, ability, staticIndex });
           }
         });
       }
@@ -32003,7 +32004,7 @@ export class Game {
       refs: entries.refs,
     });
     const before = (a: CopyGrant, b: CopyGrant): boolean =>
-      a.source.timestamp !== b.source.timestamp ? a.source.timestamp < b.source.timestamp : a.staticIndex < b.staticIndex;
+      textSince(a.source) !== textSince(b.source) ? textSince(a.source) < textSince(b.source) : a.staticIndex < b.staticIndex;
     while (remaining.length > 0) {
       const now = remaining.map((copy) => this.copiedActivatedEntries(copy, applied));
       let next = 0;
@@ -32400,14 +32401,14 @@ export class Game {
     }[] = [];
     for (const { source, ability, staticIndex, abilities, refs } of sources) {
       const kept = (grantedAbility: ActivatedAbility): boolean =>
-        keeps(grantedAbility, (at) => grantOutlastsLoss(at, source.timestamp));
+        keeps(grantedAbility, (at) => grantOutlastsLoss(at, textSince(source)));
       if (!abilities.some(kept)) continue;
       const keywords = (): ReadonlySet<Keyword> => this.characteristics(target.id).keywords;
       if (!staticReaches(this.state, this.registry, source, ability, target, { keywords })) continue;
       if (!this.staticActive(source, ability)) continue;
       const names = grantingNames(source);
       grants.push({
-        ts: source.timestamp,
+        ts: textSince(source),
         entries: abilities.flatMap<{ ability: ActivatedAbility; ref: GrantedAbilityRef }>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
           ability: grantedAbility,
           ref: refs?.[index] ?? {
@@ -57774,7 +57775,7 @@ controlledBy,
     if (control === null) return;
     const all = this.state.playerControl ?? [];
     if (all.some((c) => c.during === "search" && c.controlled === player)) return;
-    const later = all.findIndex((c) => (c.createdAt ?? 0) > control.source.timestamp);
+    const later = all.findIndex((c) => (c.createdAt ?? 0) > textSince(control.source));
     const at = later === -1 ? all.length : later;
     this.state.playerControl = [
       ...all.slice(0, at),

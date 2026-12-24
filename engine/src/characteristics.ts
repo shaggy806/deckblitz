@@ -3451,7 +3451,7 @@ export function searchControlOver(
 ): { readonly controller: PlayerId; readonly source: GameObject } | null {
   const all = opposingSearchStatics(state, registry, searcher, (a) => a.controlsOpponentsSearching);
   if (all.length === 0) return null;
-  const last = all.reduce((a, b) => (b.source.timestamp > a.source.timestamp ? b : a));
+  const last = all.reduce((a, b) => (textSince(b.source) > textSince(a.source) ? b : a));
   return { controller: last.source.controller, source: last.source };
 }
 
@@ -3466,7 +3466,7 @@ export function searchExileFor(
   const all = opposingSearchStatics(state, registry, searcher, (a) => a.exilesOpponentsFinds);
   const seen = new Set<PlayerId>();
   const out: { readonly player: PlayerId; readonly source: ObjectId; readonly spendAs?: SpendAs }[] = [];
-  for (const { source, value } of [...all].sort((a, b) => b.source.timestamp - a.source.timestamp)) {
+  for (const { source, value } of [...all].sort((a, b) => textSince(b.source) - textSince(a.source))) {
     if (seen.has(source.controller)) continue;
     seen.add(source.controller);
     out.push({ player: source.controller, source: source.id, ...(value.spendAs !== undefined ? { spendAs: value.spendAs } : {}) });
@@ -4123,7 +4123,7 @@ function computeStaticAbilityLosses(state: GameState, registry: CardRegistry): S
     let mine = applied.get(p.source.id);
     if (mine === undefined) applied.set(p.source.id, (mine = new Set()));
     mine.add(p.ability);
-    const at = p.source.timestamp - 0.5;
+    const at = textSince(p.source) - 0.5;
     const keepsMana = p.ability.exceptManaAbilities === true;
     for (const id of p.reaches) {
       const was = out.get(id);
@@ -4140,7 +4140,7 @@ function computeStaticAbilityLosses(state: GameState, registry: CardRegistry): S
     q.source.id !== p.source.id && !hasLayerFourPart(p.ability) && q.reaches.has(p.source.id);
   while (pending.length > 0) {
     const free = pending.filter((p) => !pending.some((q) => takes(q, p)));
-    const round = free.length > 0 ? free : [pending.reduce((a, b) => (b.source.timestamp < a.source.timestamp ? b : a))];
+    const round = free.length > 0 ? free : [pending.reduce((a, b) => (textSince(b.source) < textSince(a.source) ? b : a))];
     for (const p of round) apply(p);
     pending = pending.filter((p) => !round.includes(p) && !round.some((q) => takes(q, p)));
   }
@@ -4268,9 +4268,16 @@ export function grantedStatics(
   return timed.length === 0 ? [] : timed.map((g) => g.ability);
 }
 
+/** When the abilities of `source`'s text began to be its, which the effects of
+ * its statics apply by (rule 613.7a): its own timestamp, or that of the copy
+ * effect that gave it them, if that's later: a Mirage Mirror made a Blood Moon
+ * now applies after what entered since the Mirror did. */
+export const textSince = (source: GameObject): number =>
+  source.copyAt === undefined ? source.timestamp : Math.max(source.timestamp, source.copyAt);
+
 /**
  * The timestamp the effects of `source`'s own static `ability` apply by (rule
- * 613.7a): the source's — or, for a static of a Room's door unlocked on the
+ * 613.7a): the source's ({@link textSince}) — or, for a static of a Room's door unlocked on the
  * battlefield (rules 709.5e, f), the time it was unlocked, when the ability
  * began to be the permanent's (`GameObject.doorUnlockedAt`). So "You have no
  * maximum hand size" on a door unlocked after a "your maximum hand size is
@@ -4281,7 +4288,7 @@ export function grantedStatics(
  */
 export function staticTimestamp(registry: CardRegistry, source: GameObject, ability: StaticAbility): number {
   const at = source.doorUnlockedAt;
-  if (at === undefined || source.doors === undefined || textBoxFrom(source) !== undefined) return source.timestamp;
+  if (at === undefined || source.doors === undefined || textBoxFrom(source) !== undefined) return textSince(source);
   const def = registry.get(rulesTextName(source));
   const index = def.static.indexOf(ability);
   if (index < 0) return source.timestamp;
@@ -4364,13 +4371,14 @@ function grantedStaticsTimed(
     staticGrantsInProgress.add(object.id);
     try {
       for (const { source, ability } of granting) {
-        if (!grantOutlastsLoss(lostAt, source.timestamp)) continue;
+        const since = textSince(source);
+        if (!grantOutlastsLoss(lostAt, since)) continue;
         if (wanted !== undefined && !(ability.grantsStatic ?? []).some(wanted)) continue;
         if (!staticReaches(state, registry, source, ability, object)) continue;
         if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
-        const timestamp = Math.max(object.timestamp, source.timestamp);
+        const timestamp = Math.max(object.timestamp, since);
         for (const granted of ability.grantsStatic ?? []) {
-          if (!staticTextLost(object, granted, source.timestamp)) out.push({ ability: granted, timestamp });
+          if (!staticTextLost(object, granted, since)) out.push({ ability: granted, timestamp });
         }
       }
     } finally {
@@ -4818,7 +4826,7 @@ function outsideLayerFour(state: GameState, registry: CardRegistry, object: Game
   if (object.exiledFaceDown !== undefined) return own;
   let { types, subtypes } = own;
   let addedSupertypes = NO_SUPERTYPES;
-  const ordered = sources.length === 1 ? sources : [...sources].sort((a, b) => a.source.timestamp - b.source.timestamp);
+  const ordered = sources.length === 1 ? sources : [...sources].sort((a, b) => textSince(a.source) - textSince(b.source));
   for (const { source, ability } of ordered) {
     const grant = ability.outsideBattlefield!;
     if (!outsideReaches(state, registry, source, ability, object, own.types)) continue;
@@ -5464,7 +5472,7 @@ function orderedOutsideColors(state: GameState, registry: CardRegistry): readonl
   if (sources.length === 0) return sources;
   return sources
     .filter((s) => s.ability.outsideBattlefield!.setColors !== undefined || s.ability.outsideBattlefield!.addColors !== undefined)
-    .sort((a, b) => a.source.timestamp - b.source.timestamp);
+    .sort((a, b) => textSince(a.source) - textSince(b.source));
 }
 
 /** `colors`, a card's or a spell's off the battlefield, with layer 5 of the
@@ -5578,7 +5586,9 @@ function scanColorSetSources(state: GameState, registry: CardRegistry): readonly
  * is a Room's (`staticTimestamp`, rule 613.7a), as the contributing scan
  * gives it. */
 function doorTimed(registry: CardRegistry, source: GameObject, ability: StaticAbility): ContributingStatic {
-  return source.doorUnlockedAt === undefined ? { source, ability } : { source, ability, timestamp: staticTimestamp(registry, source, ability) };
+  return source.doorUnlockedAt === undefined && source.copyAt === undefined
+    ? { source, ability }
+    : { source, ability, timestamp: staticTimestamp(registry, source, ability) };
 }
 
 /**
@@ -6553,7 +6563,7 @@ function hasGrantedAbility(
     return sources.some(
       ({ source, ability }) =>
         grants(ability) &&
-        grantOutlastsLoss(lostAt, source.timestamp) &&
+        grantOutlastsLoss(lostAt, textSince(source)) &&
         staticReaches(state, registry, source, ability, object, reach) &&
         (ability.condition === undefined ||
           staticConditionMet(state, registry, source, ability.condition)),
@@ -6587,7 +6597,7 @@ function grantedAbilityCount(
       const n = count(ability);
       if (
         n > 0 &&
-        grantOutlastsLoss(lostAt, source.timestamp) &&
+        grantOutlastsLoss(lostAt, textSince(source)) &&
         staticReaches(state, registry, source, ability, object, reach) &&
         (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition))
       ) {
@@ -7566,9 +7576,9 @@ function scanContributingStaticSources(state: GameState, registry: CardRegistry)
     const lost = hasLostAbilities(state, registry, source);
     for (const ability of contributing) {
       if (lost && !staticOutlivesLoss(state, registry, source, ability)) continue;
-      // A Room's door unlocked on the battlefield: its statics apply from then.
-      if (source.doorUnlockedAt === undefined) out.push({ source, ability });
-      else out.push({ source, ability, timestamp: staticTimestamp(registry, source, ability) });
+      // A Room's door unlocked on the battlefield, a copy effect's abilities:
+      // such statics apply from then.
+      out.push(doorTimed(registry, source, ability));
     }
     // What a `grant-static` gave it (Earthbind's "Enchanted creature loses
     // flying") or another permanent's static grants it (Inspiring Leader's

@@ -559,3 +559,36 @@ describe("an ability on the stack still finds what its own text exiled, its sour
     expect(nameNow(game, lazav)).toBe("Serra Angel");
   });
 });
+
+describe("a static ability had as a copy works from when the copy effect gave it (rule 613.7a)", () => {
+  it("Mirage Mirror made a Blood Moon after Dryad of the Ilysian Grove entered: nonbasic lands are Mountains alone", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Wastes", 2);
+    const mirror = spawn(game, "Mirage Mirror");
+    const moon = spawn(game, "Blood Moon", B);
+    const tundra = spawn(game, "Tundra", B);
+    toStep(game, "precombat-main");
+    spawn(game, "Dryad of the Ilysian Grove", B);
+    expect(subtypes(game, tundra)).toHaveLength(5); // the Dryad's applies after Blood Moon's
+    activate(game, mirror, 0, { targets: [ref(moon)] });
+    expect(nameNow(game, mirror)).toBe("Blood Moon");
+    expect(subtypes(game, tundra)).toEqual(["Mountain"]);
+    // Itself again: only the older Blood Moon is left.
+    toStep(game, "upkeep", B);
+    expect(subtypes(game, tundra)).toHaveLength(5);
+  });
+
+  it("what it gives others comes after an older loss of all abilities: a Cryptolith Rite under Humility", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Wastes", 2);
+    const mirror = spawn(game, "Mirage Mirror");
+    const rite = spawn(game, "Cryptolith Rite");
+    const bears = spawn(game, "Grizzly Bears");
+    const [any] = abilities(game, bears);
+    expect(any).toContain("{T}: Add one mana of any color.");
+    spawn(game, "Humility", B);
+    expect(abilities(game, bears)).toEqual([]);
+    activate(game, mirror, 0, { targets: [ref(rite)] });
+    expect(abilities(game, bears)[0]).toBe(any);
+  });
+});
