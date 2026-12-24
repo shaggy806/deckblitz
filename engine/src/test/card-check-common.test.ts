@@ -567,3 +567,18 @@ describe("a card about to be manifested is a 2/2 creature card already (rules 70
     expect(zone(game, second)).toBe("graveyard");
   });
 });
+
+describe("Clever Concealment: its targets are chosen before anything is tapped for it (rules 601.2c, 601.2h)", () => {
+  it("a token that convokes it is one of its targets all the same, one of a stack or not", () => {
+    /** Alice has `n` white Soldier tokens and no land: `pay` of them convoke it, all of them are targets. How many are left. */
+    const left = (n: number, pay: number): number => {
+      const { game } = table();
+      game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: n }, []);
+      const each = game.battlefield.flatMap((id) => Array.from({ length: game.state.objects[id].stackCount ?? 1 }, () => id));
+      expect(each).toHaveLength(n);
+      cast(game, toHand(game, "Clever Concealment"), { targets: each.map((id) => ref(id)), convoke: each.slice(0, pay).map((creature) => ({ creature })) });
+      return tokensNamed(game, "Soldier Token", A);
+    };
+    expect([left(7, 4), left(10, 4)]).toEqual([0, 0]);
+  });
+});

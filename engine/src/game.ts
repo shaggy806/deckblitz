@@ -10195,6 +10195,22 @@ export class Game {
     });
   }
 
+  /** `targets` with a token tapped to pay for the spell still one of them (rules
+   * 601.2c, 601.2h): of a stack named more times than it has tokens left, those
+   * split off it to be tapped (`tappedOff`) are the rest. */
+  private aimedAtTapped(targets: ResolvedTargets, tappedOff: ReadonlyMap<ObjectId, readonly ObjectId[]>): ResolvedTargets {
+    if (tappedOff.size === 0) return targets;
+    const named = new Map<ObjectId, number>();
+    return targets.map((ref) => {
+      const off = ref?.kind === "object" ? tappedOff.get(ref.object) : undefined;
+      if (ref?.kind !== "object" || off === undefined) return ref;
+      const times = named.get(ref.object) ?? 0;
+      named.set(ref.object, times + 1);
+      const paid = off[times - (this.state.objects[ref.object]?.stackCount ?? 1)];
+      return paid === undefined ? ref : { kind: "object", object: paid };
+    });
+  }
+
   /** Run automatic game actions until the game ends. */
   advance(): void {
     this.runUntil(() => this.state.result.over);
@@ -29959,10 +29975,13 @@ export class Game {
     // A spell with improvise too: an artifact tapped for it didn't convoke.
     const convokeKinds = this.tapPayKinds(def, cardId, player);
     const convokers: { object: ObjectId; stint: number }[] = [];
+    /** The tokens split off each stack to be tapped. */
+    const tappedOff = new Map<ObjectId, ObjectId[]>();
     for (const { creature } of convoked) {
       if (this.state.objects[creature] === undefined) continue;
       const convoking = this.convokesForColor(creature, convokeKinds);
       const id = this.splitOneFromStack(creature);
+      if (id !== creature) tappedOff.set(creature, [...(tappedOff.get(creature) ?? []), id]);
       this.state.objects[id].tapped = true;
       this.emit({ type: "permanent-tapped", object: id, by: player });
       if (convoking) convokers.push({ object: id, stint: this.state.objects[id].zoneChangeCount ?? 0 });
@@ -30430,7 +30449,7 @@ export class Game {
     }
     // The costs are paid, so a target in a token stack can be peeled off it
     // (`lockInTargets`) without taking a token a cost above had named.
-    const chosen = this.lockInTargets(targets);
+    const chosen = this.lockInTargets(this.aimedAtTapped(targets, tappedOff));
     object.targets = chosen.length > 0 ? [...chosen] : null;
     // Where each target is as the spell is cast, for last-known information.
     object.targetZones = chosen.length > 0 ? this.zonesOfTargets(chosen) : undefined;
