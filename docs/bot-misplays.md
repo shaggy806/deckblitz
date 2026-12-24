@@ -37,6 +37,9 @@ Gains are points of win chance at the turn that showed the fault.
 - **A repeatable mill isn't read as a clock** (a13 turn 29: 73 ± 13, the bot dead in 12 of 12). Folio of Fancies took a hand's size, 27 cards,
   a turn from a library of 13 with Despark and Void Rend in hand. `losesToNextDraw` waits for an empty library, the rollouts end before
   that player's turn, and neither removal was scored at the pieces. It is a term of the evaluation, so it wants measuring.
+- **Attackers tapped for mana with a kill on the board** (a03 turn 24, Jodah: about 33 ± 13 over 24 deals). With the turn's clock spent, v1's casts go out
+  unscored (`unscoredCast`), and nothing asks what the payment taps: Jodah, Reki, Yoshimaru and Kellan, beside a dozen legends that couldn't
+  attack. Refuse such a cast before combat while the attackers have a kill, and pay with creatures that can't attack first.
 - **Three combats from Moraug and an attack in none** (a14 turn 31: 37 ± 15). The first two untap the team, which the swing back doesn't see;
   taking the score on to the next combat's beginning was tried, and the attack still scored below none, since what the later combats
   add isn't in it. None in 586 kept games.
@@ -55,7 +58,11 @@ it cast the pump all the same.
 **Tried and not borne out**: Elspeth's -3 held (a03 turn 23: 22 ± 17 worse), Craterhoof held (a13 turn 26: 31 ± 14 worse), staying home at 8
 life (p05 turn 51: 49 ± 15 worse), An Offer You Can't Refuse at Contagion Engine (a09 turn 22: 4 ± 1 worse), Toxic Deluge (p04 turn 34),
 Treasures into Mr. House (a09 turn 33). Three lands kept of a five-card hand, where the bots keep two in 46 of 91: 0.8 ± 0.6.
-Nearest miss: Mystical Tutor with Yuriko (a16 turn 23: 16 ± 10 over 24 deals).
+The 44 cards Jodah's seat threw away (a03 turn 24: 42 ± 15 worse the reader's way), Nezahal (a04 turn 37), Universal Surveillance (a04 turn 36).
+Nearest misses: Mystical Tutor with Yuriko (a16 turn 23: 16 ± 10 over 24 deals), Obyra kept for an opponent's turn (a02 turn 23: 5 ± 4).
+
+In all 27 of the 120 held up. `line.mjs`'s JSON `--then` moves weren't tested for legality until the end of the day: a verdict that rests on
+one may be wrong.
 
 ## 2026-12-23 — Four games of average decks read by eye, and 15 pods of random ones
 
