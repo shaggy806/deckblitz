@@ -88,7 +88,7 @@ function journalShape(o: GameObject, state: GameState): string {
  * nothing is waiting, so the ids inside them name nothing anyone will look
  * up. Counting them kept apart every two tokens a spell had targeted. */
 const SNAPSHOT_STATE_FIELDS: ReadonlySet<string> = new Set(["ceasedTokens", "departedAbilities"]);
-const SNAPSHOT_OBJECT_FIELDS: ReadonlySet<string> = new Set(["lastOnStack", "lastKnown", "earlierLastKnown"]);
+const SNAPSHOT_OBJECT_FIELDS: ReadonlySet<string> = new Set(["lastOnStack", "earlierOnStack", "lastKnown", "earlierLastKnown"]);
 /** An object's own bookkeeping that names another only for the client
  * (`GameObject.splitFrom`): nothing in the game looks it up. */
 const CLIENT_ONLY_OBJECT_FIELDS: ReadonlySet<string> = new Set(["splitFrom"]);

@@ -31,6 +31,7 @@ import {
   pickModes,
   pickPermanents,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -580,5 +581,47 @@ describe("the copy of a permanent spell cast for an alternative cost had it paid
     expect(zone(game, uro)).toBe("battlefield");
     expect(tokensNamed(game, "Uro, Titan of Nature's Wrath")).toBe(0);
     expect(life(game)).toBe(20 + 3 + 3 - 1); // each gained 3, and Biotransference took 1
+  });
+});
+
+// "Uses the object's last known information" (rule 608.2h): of the spell an ability triggered on, whatever its card has been since.
+describe("the spell an ability triggered on, its card cast again meanwhile", () => {
+  /** Alice casts `first`, takes it back in response to what it triggered, and casts it again. */
+  const again = (t: Table, card: ObjectId, first: Parameters<typeof cast>[2], second: Parameters<typeof cast>[2]): void => {
+    const { game } = t;
+    const back = toHand(game, "Unsubstantiate");
+    cast(game, card, { ...first, settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(2);
+    cast(game, back, { targets: [ref(card)], settle: false });
+    game.advanceUntil((s) => s.priority.holder === A && !s.zones.shared.stack.includes(back));
+    expect(zone(game, card)).toBe("hand");
+    cast(game, card, second);
+  };
+
+  it("Jin-Gitaxias, Progress Tyrant copies the first one, at its own target", () => {
+    const t = table({ players: 3 });
+    spawn(t.game, "Jin-Gitaxias, Progress Tyrant");
+    lands(t.game, "Mountain", 4);
+    lands(t.game, "Island", 3);
+    again(t, toHand(t.game, "Lightning Bolt"), { targets: [ref(B)] }, { targets: [ref(C)] });
+    expect([life(t.game, B), life(t.game, C)]).toEqual([17, 17]);
+  });
+
+  it("Shark Typhoon and Aetherflux Conduit read the mana value and the mana of the first one", () => {
+    const t = table({ players: 3 });
+    const { game } = t;
+    spawn(game, "Shark Typhoon");
+    lands(game, "Mountain", 8);
+    lands(game, "Island", 2);
+    again(t, toHand(game, "Volcanic Geyser"), { targets: [ref(B)], x: 3 }, { targets: [ref(B)], x: 1 });
+    const sharks = game.battlefield.filter((id) => game.state.objects[id].isToken).map((id) => pt(game, id).power);
+    expect(sharks.sort()).toEqual([2, 3, 5]); // Unsubstantiate's among them
+
+    const u = table({ players: 3 });
+    spawn(u.game, "Aetherflux Conduit");
+    lands(u.game, "Mountain", 8);
+    lands(u.game, "Island", 2);
+    again(u, toHand(u.game, "Volcanic Geyser"), { targets: [ref(B)], x: 3 }, { targets: [ref(B)], x: 1 });
+    expect(u.game.state.players[A].energy).toBe(5 + 3 + 2);
   });
 });

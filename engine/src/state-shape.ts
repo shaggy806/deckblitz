@@ -144,7 +144,7 @@ function shared(field: object): object {
 }
 
 const isSnapshot = (key: string): boolean =>
-  key === "lastKnown" || key === "earlierLastKnown" || key === "lastOnStack" || key === "turnStarts";
+  key === "lastKnown" || key === "earlierLastKnown" || key === "lastOnStack" || key === "earlierOnStack" || key === "turnStarts";
 
 /** A deep copy of a plain tree (no class instances, `Map`/`Set`, cycles or
  * functions), each record of it built as the one it copies was. */

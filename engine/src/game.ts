@@ -683,6 +683,7 @@ import {
   printedCardName,
   playedFrom,
   spellCaster,
+  spellThatWas,
   rulesTextName,
   copyOfText,
   ownTextOf,
@@ -766,6 +767,7 @@ import type {
   PtModifier,
   SpellGrantThisTurn,
   SpellSnapshot,
+  SpellThatWas,
   TargetedBy,
   ZoneType,
   CopyEnds,
@@ -49037,6 +49039,13 @@ export class Game {
       if (now !== undefined && (now.zoneChangeCount ?? 0) === member.stint) return null;
       return this.lastKnownOfStint(id, member.stint);
     };
+    // `id` if it's the spell whose casting fired this and it has gone from the
+    // stack since, as it last was there.
+    const triggerSpellGone = (id: ObjectId): SpellThatWas | undefined => {
+      const spell = id === triggerObject && refs.triggerSpell !== undefined ? this.state.objects[id] : undefined;
+      if (spell === undefined || (spell.zone === "stack" && (spell.zoneChangeCount ?? 0) === refs.triggerSpell)) return undefined;
+      return spellThatWas(spell, refs.triggerSpell!);
+    };
     const lastKnownOf = (target: TargetRef): LastKnownInfo | undefined => {
       if (target.kind !== "object") return undefined;
       const gone = memberGone(target.object);
@@ -49650,8 +49659,9 @@ export class Game {
           spell !== undefined &&
           refs.triggerSpell !== undefined &&
           (spell.zone !== "stack" || (spell.zoneChangeCount ?? 0) !== refs.triggerSpell);
-        const spentThere = gone && manaSpent !== undefined ? spell.lastStackManaSpent : undefined;
-        const valueThere = gone && manaValueFilter !== undefined ? spell.lastStackManaValue : undefined;
+        const was = gone ? spellThatWas(spell, refs.triggerSpell!) : undefined;
+        const spentThere = manaSpent !== undefined ? was?.manaSpent : undefined;
+        const valueThere = manaValueFilter !== undefined ? was?.manaValue : undefined;
         if (spentThere !== undefined || valueThere !== undefined) {
           if (spentThere !== undefined) {
             for (const clause of manaSpent!) {
@@ -50161,15 +50171,8 @@ export class Game {
         // The spell whose casting fired this, gone from the stack since
         // (countered in response): its mana value as it last was there, its
         // {X} included (rule 608.2h).
-        const spell = target.kind === "object" && target.object === triggerObject ? this.state.objects[target.object] : undefined;
-        if (
-          spell !== undefined &&
-          refs.triggerSpell !== undefined &&
-          (spell.zone !== "stack" || (spell.zoneChangeCount ?? 0) !== refs.triggerSpell) &&
-          spell.lastStackManaValue !== undefined
-        ) {
-          return spell.lastStackManaValue;
-        }
+        const was = target.kind === "object" ? triggerSpellGone(target.object) : undefined;
+        if (was !== undefined) return was.manaValue;
         return this.manaValueOfTarget(target, expectedZoneOf(target), lastKnownOf(target));
       },
       manaSpentOf: (target) => {
@@ -50177,15 +50180,8 @@ export class Game {
         // The spell that fired a cast trigger, gone from the stack since
         // (countered in response): what was spent on it there (608.2h;
         // Magmablood Archaic's ruling).
-        const spell = target.object === triggerObject ? this.state.objects[target.object] : undefined;
-        if (
-          spell !== undefined &&
-          refs.triggerSpell !== undefined &&
-          (spell.zone !== "stack" || (spell.zoneChangeCount ?? 0) !== refs.triggerSpell) &&
-          spell.lastStackManaSpent !== undefined
-        ) {
-          return spell.lastStackManaSpent;
-        }
+        const was = triggerSpellGone(target.object);
+        if (was !== undefined) return was.manaSpent;
         const lki = lastKnownOf(target);
         if (lki !== undefined) return lki.manaSpent ?? [];
         // A spell target gone from the stack since (countered — Mana
@@ -62934,8 +62930,19 @@ controlledBy,
    * (`GameObject.lastOnStack`): a copy of it made afterwards still has them.
    */
   private forgetSpellTargets(object: GameObject): void {
-    if (object.zone === "stack" && object.kind === "card") object.lastOnStack = this.spellSnapshot(object);
+    if (object.zone === "stack" && object.kind === "card") this.rememberOnStack(object);
     object.targets = null;
+  }
+
+  /** Keep the spell `object` as it is on the stack now (`lastOnStack`), and
+   * the one its card was before it, for what that one triggered. Ahead of
+   * `lastStackManaValue` and `lastStackManaSpent`, which are that one's still. */
+  private rememberOnStack(object: GameObject): void {
+    const before = object.lastOnStack === undefined ? undefined : spellThatWas(object, object.lastOnStack.zoneChangeCount);
+    object.lastOnStack = this.spellSnapshot(object);
+    if (before !== undefined && before.spell.zoneChangeCount !== object.lastOnStack.zoneChangeCount) {
+      object.earlierOnStack = [before, ...(object.earlierOnStack ?? [])].slice(0, Game.EARLIER_LAST_KNOWN);
+    }
   }
 
   /** How many targets the spell `id` has: its filled target slots, not
@@ -63572,7 +63579,7 @@ controlledBy,
     if (spell.zone === "stack" && spell.kind === "card" && (stint === undefined || (spell.zoneChangeCount ?? 0) === stint)) {
       return this.spellSnapshot(spell);
     }
-    return stint !== undefined && spell.lastOnStack?.zoneChangeCount === stint ? spell.lastOnStack : null;
+    return stint === undefined ? null : (spellThatWas(spell, stint)?.spell ?? null);
   }
 
   /**
@@ -87661,14 +87668,12 @@ controlledBy,
     // target that was a spell, and that spell's last existence on the stack
     // doesn't change because the card was exiled from the graveyard since.
     if (object.zone === "stack" && object.kind === "card") {
+      // Already taken if its targets were cleared on the way out (see
+      // `forgetSpellTargets`).
+      if (object.lastOnStack?.zoneChangeCount !== (object.zoneChangeCount ?? 0)) this.rememberOnStack(object);
       object.lastStackManaValue = this.manaValueOnStack(object);
       object.lastStackManaSpent = object.manaSpent ?? [];
       object.lastStackController = object.controller;
-      // Already taken if its targets were cleared on the way out (see
-      // `forgetSpellTargets`).
-      if (object.lastOnStack?.zoneChangeCount !== (object.zoneChangeCount ?? 0)) {
-        object.lastOnStack = this.spellSnapshot(object);
-      }
     }
     // The mana spent to cast a spell stays with the permanent it becomes (an
     // "if N mana was spent to cast it" enters trigger reads it there) and

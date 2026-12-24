@@ -83,6 +83,7 @@ import {
   rulesTextName,
   playedFrom,
   spellCaster,
+  spellThatWas,
   speedOf,
   textBoxFrom,
   textChangesOf,
@@ -1183,7 +1184,8 @@ function evalStaticCondition(
       if (spell === undefined) return false;
       const stint = opts.triggerSpellStint;
       const onStack = spell.zone === "stack" && (stint === undefined || (spell.zoneChangeCount ?? 0) === stint);
-      const spent = (onStack ? spell.manaSpent : spell.lastStackManaSpent)?.length ?? 0;
+      const gone = onStack || stint === undefined ? undefined : spellThatWas(spell, stint);
+      const spent = (onStack ? spell.manaSpent : (gone?.manaSpent ?? spell.lastStackManaSpent))?.length ?? 0;
       const self = computeCharacteristics(state, registry, source.id);
       return self.types.includes("creature") && (spent > self.power || spent > self.toughness);
     }

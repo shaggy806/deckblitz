@@ -1803,6 +1803,11 @@ export interface GameObject {
    * response). Kept through later moves like `lastStackManaValue`; its
    * `zoneChangeCount` says which stint on the stack it describes. */
   lastOnStack?: SpellSnapshot;
+  /** The spells this card was before that one, latest first, each with what
+   * `lastStackManaValue` and `lastStackManaSpent` were of it: an ability that
+   * triggered on one still waits when the card, back in a hand in response, is
+   * cast again (Jin-Gitaxias, Progress Tyrant). Read by {@link spellThatWas}. */
+  earlierOnStack?: readonly SpellThatWas[];
   /** The mana spent to cast this spell, one entry per unit paid, read through
    * `spentManaCount` — the `{ manaSpentOf }` amount and the `manaSpent` filter
    * clause. Set as it's cast (empty for a free cast), kept by the permanent it
@@ -2096,6 +2101,22 @@ export interface DoubleFaces {
   readonly faces: readonly string[];
   readonly face: number;
   readonly copyOf?: string;
+}
+
+/** A spell that is no longer on the stack, as it last was there (rule 608.2h). */
+export interface SpellThatWas {
+  readonly spell: SpellSnapshot;
+  readonly manaValue: number;
+  readonly manaSpent: readonly SpentMana[];
+}
+
+/** What the card `object` was as a spell in its stint `stint` on the stack,
+ * which it has left: the last one it was, or one before it. */
+export function spellThatWas(object: GameObject, stint: number): SpellThatWas | undefined {
+  if (object.lastOnStack?.zoneChangeCount === stint) {
+    return { spell: object.lastOnStack, manaValue: object.lastStackManaValue ?? 0, manaSpent: object.lastStackManaSpent ?? [] };
+  }
+  return object.earlierOnStack?.find((was) => was.spell.zoneChangeCount === stint);
 }
 
 /** A permanent's copiable values as a copy effect sets them (rule 707.2):
