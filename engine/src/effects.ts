@@ -3612,9 +3612,10 @@ export type EffectSpec =
        * back as a new object (rule 400.7) — is read as it last existed and
        * not acted on: it still connives, its last controller drawing and
        * discarding, but gets no counter (rule 701.50b). They go one at a
-       * time in the order the spell's controller chooses (rule 701.50c,
-       * Lethal Scheme's ruling): with more than one left, a `choose-modes`
-       * asks which is next.
+       * time, in the order their own controllers choose (rule 701.50c,
+       * Lethal Scheme's ruling): the first player in APNAP order who controls
+       * any still to go is asked which of theirs is next, by a
+       * `choose-modes`, unless only one is.
        */
       readonly kind: "for-each-convoker";
       readonly effect: EffectSpec;
@@ -15450,6 +15451,8 @@ export interface EffectApi {
   /** Convoker `index`, named for a choice among them: its name as it is
    * now, or as it last existed on the battlefield, and when it tapped. */
   convokerLabel(index: number): string;
+  /** Who controls convoker `index`, or last did (rule 701.50b). */
+  convokerController(index: number): PlayerId | undefined;
   /** This context with convoker `index` of the resolving spell as target 0 —
    * see `for-each-convoker`: acted on only while it's the same object on
    * the battlefield that tapped (rule 400.7), read as it last existed there
@@ -23713,24 +23716,19 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "for-each-convoker": {
       const remaining = spec.remaining ?? Array.from({ length: ctx.convokerCount() }, (_, index) => index);
       if (remaining.length === 0) return;
-      const one = (index: number): EffectSpec => ({ kind: "for-convoker", index, effect: spec.effect });
-      if (remaining.length === 1) {
-        applyEffectSpec(one(remaining[0]), ctx);
-        return;
-      }
-      // One at a time, in the order the controller chooses: which next — the
-      // rest after it, asked again.
-      ctx.chooseModes(
-        1,
-        1,
-        remaining.map((index) => ({
-          text: ctx.convokerLabel(index),
-          effect: {
-            kind: "sequence",
-            effects: [one(index), { ...spec, remaining: remaining.filter((i) => i !== index) }],
-          },
-        })),
-      );
+      // One at a time: the first player in APNAP order with any of them left
+      // says which of theirs is next — the rest after it, asked again.
+      const chooser = ctx.playersInScope("each-player").find((p) => remaining.some((i) => ctx.convokerController(i) === p));
+      // Nobody still in the game has one: their controller does nothing.
+      if (chooser === undefined) return;
+      const theirs = remaining.filter((index) => ctx.convokerController(index) === chooser);
+      const next = (index: number): EffectSpec => {
+        const rest = remaining.filter((i) => i !== index);
+        const one: EffectSpec = { kind: "for-convoker", index, effect: spec.effect };
+        return rest.length === 0 ? one : { kind: "sequence", effects: [one, { ...spec, remaining: rest }] };
+      };
+      if (theirs.length === 1) applyEffectSpec(next(theirs[0]), ctx);
+      else ctx.asPlayer(chooser).chooseModes(1, 1, theirs.map((index) => ({ text: ctx.convokerLabel(index), effect: next(index) })));
       return;
     }
     case "for-convoker":

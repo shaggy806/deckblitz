@@ -51504,6 +51504,14 @@ export class Game {
         const suffix = nth % 10 === 1 && nth % 100 !== 11 ? "st" : nth % 10 === 2 && nth % 100 !== 12 ? "nd" : nth % 10 === 3 && nth % 100 !== 13 ? "rd" : "th";
         return `${name} (convoked ${nth}${suffix}${here ? "" : ", gone"})`;
       },
+      convokerController: (index) => {
+        const record = convokers().at(index);
+        if (record === undefined) return undefined;
+        const live = this.state.objects[record.object];
+        return live?.zone === "battlefield" && (live.zoneChangeCount ?? 0) === record.stint
+          ? live.controller
+          : this.lastKnownOfStint(record.object, record.stint)?.controller;
+      },
       withConvoker: (index) => {
         // The creature as the stint that tapped: acted on only while it's
         // still that object on the battlefield (rule 400.7), read as it last

@@ -413,3 +413,57 @@ describe("Hunter's Insight", () => {
     expect(hand(game, A).length - before).toBe(2);
   });
 });
+
+describe("Lethal Scheme", () => {
+  // "When multiple creatures are instructed to connive simultaneously, they connive one at a time in the order of their controller's choice."
+  // (The ruling; rule 701.50c, "the first player in APNAP order who controls … one or more of those permanents chooses one of them".)
+  it("Lethal Scheme: the order the creatures connive in is their controller's choice, not the one's whose spell it is", () => {
+    /** Who is asked which of alice's two creatures connives first, for her own spell or for bob's copy of it. */
+    const asked = (copied: boolean): string[] => {
+      const { game, a, b } = table();
+      lands(game, "Swamp", 2);
+      lands(game, "Island", 2, B);
+      const convokers = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+      const angel = spawn(game, "Serra Angel", B);
+      const scheme = toHand(game, "Lethal Scheme");
+      const twincast = toHand(game, "Twincast", B);
+      const seen: string[] = [];
+      a.chooseModesFn = () => (seen.push("alice"), [0]);
+      b.chooseModesFn = () => (seen.push("bob"), [0]);
+      b.chooseTargetsFn = () => [ref(angel)];
+      cast(game, scheme, { targets: [ref(angel)], convoke: convokers.map((creature) => ({ creature })), settle: false });
+      if (copied) {
+        game.dispatch({ type: "pass-priority", player: A });
+        cast(game, twincast, { player: B, targets: [ref(scheme)], settle: false }); // the copy kills the Angel, and the Scheme itself then does nothing
+      }
+      settle(game);
+      expect(zone(game, angel)).toBe("graveyard");
+      return seen;
+    };
+    expect(asked(false)).toEqual(["alice"]); // the board is right
+    expect(asked(true)).toEqual(["alice"]);
+  });
+
+  it("the active player's convokers connive before another player's", () => {
+    const { game, a, b } = table();
+    lands(game, "Swamp", 2);
+    lands(game, "Mountain", 4, B);
+    const convokers = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    const angel = spawn(game, "Serra Angel", B);
+    const scheme = toHand(game, "Lethal Scheme");
+    const grab = toHand(game, "Ray of Command", B);
+    lands(game, "Island", 4, B);
+    a.chooseModesFn = b.chooseModesFn = () => {
+      throw new Error("each has one, so nobody is asked");
+    };
+    toStep(game, "precombat-main", B);
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, scheme, { targets: [ref(angel)], convoke: convokers.map((creature) => ({ creature })), settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, grab, { player: B, targets: [ref(convokers[1])], settle: false });
+    settle(game);
+    expect(controller(game, convokers[1])).toBe(B);
+    const order = game.state.eventLog.flatMap((e) => (e.type === "connived" ? [e.object] : []));
+    expect(order).toEqual([convokers[1], convokers[0]]);
+  });
+});
