@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LegalAction } from 'engine/client'
-import { abilitiesBySource, foldManaCombinations } from './abilityMenu.ts'
+import { abilitiesBySource, foldManaCombinations, spentForMana } from './abilityMenu.ts'
 import type { AbilityAction } from './abilityMenu.ts'
 
 const ability = (source: string, abilityIndex: number, text: string, plainMana?: string) =>
@@ -32,6 +32,22 @@ describe('abilitiesBySource', () => {
     const m = abilitiesBySource([confluence, plain, forest])
     expect(m.get('confluence' as never)).toEqual([confluence, plain])
     expect(m.get('forest' as never)).toEqual([forest])
+  })
+})
+
+describe('spentForMana', () => {
+  it('is the mana something is given up for, not what a payment taps by itself', () => {
+    const elves = ability('elves', 0, '{T}: Add {G}.', 'G') as AbilityAction
+    const signet = ability('signet', 0, '{1}, {T}: Add {U}{R}.') as AbilityAction
+    const spawn = ability('spawn', 0, 'Sacrifice this token: Add {C}.') as AbilityAction
+    const prospector = ability('prospector', 0, 'Sacrifice a Goblin: Add {R}.') as AbilityAction
+    const thrull = ability('thrull', 0, '{T}, Sacrifice this creature: Add {B}{B}.') as AbilityAction
+    expect(spentForMana([elves, signet, spawn, prospector, thrull])).toEqual([spawn, prospector, thrull])
+  })
+
+  it('leaves out an ability that makes no mana', () => {
+    const seer = { ...(ability('seer', 0, 'Sacrifice a creature: Scry 1.') as AbilityAction), manaAbility: undefined }
+    expect(spentForMana([seer])).toEqual([])
   })
 })
 

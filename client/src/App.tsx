@@ -76,7 +76,7 @@ import { useTurnPassedNotice } from './game/turnPassedNotice.ts'
 import { cueLengthMs, playSound } from './game/sound.ts'
 import { useMusic } from './game/music.ts'
 import { mulliganLive, tableActions } from './game/tableActions.ts'
-import { abilitiesBySource as abilitiesBySourceOf } from './game/abilityMenu.ts'
+import { abilitiesBySource as abilitiesBySourceOf, spentForMana } from './game/abilityMenu.ts'
 import type { AbilityAction } from './game/abilityMenu.ts'
 import { useEscape } from './ui/useEscape.ts'
 import { useTouch } from './ui/touch.ts'
@@ -4385,8 +4385,21 @@ function Table({
     [mode, activeTargeting, pendingSac, copyChoiceAction, permanentOrPlayerAction, separatePilesAction, pileIndexOf, lastPile, pileBrush],
   )
 
+  /** The one of a tile's permanents that can be given up for mana
+   * (`spentForMana`), one `free` of the attack or block being built first. */
+  const spendable = useCallback(
+    (ids: readonly ObjectId[], free: (id: ObjectId) => boolean): ObjectId | undefined => {
+      const could = ids.filter((i) => spentForMana(abilitiesBySource.get(realId(i)) ?? []).length > 0)
+      const one = could.find(free) ?? could[0]
+      return one === undefined ? undefined : realId(one)
+    },
+    [abilitiesBySource],
+  )
+
+  /** A click on a tile. `fight`: its attack or its block, picked in the menu
+   * it shares with the mana the creature can be given up for. */
   const clickPermanent = useCallback(
-    (ids: readonly ObjectId[]) => {
+    (ids: readonly ObjectId[], fight = false) => {
       if (boardPicks !== null) {
         const click = clickTile(boardPicks, ids)
         if (click === null) return
@@ -4454,6 +4467,13 @@ function Table({
         // it (the user's ask, 2026-10-07), rather than taking one a click.
         if (members.filter((i) => attackAction.eligible.includes(i)).length > 1) {
           setAttackSplit((cur) => (cur?.anchor === id ? null : { anchor: id, members }))
+          return
+        }
+        // What it can be given up for pays for the attack only by hand, and
+        // the click is the attack's: a menu of the two.
+        const spent = spendable(members, (i) => attackAssignments[i] === undefined)
+        if (!fight && spent !== undefined) {
+          setSelectedSource((cur) => (cur === spent ? null : spent))
           return
         }
         const fresh = freeAttacker(members, attackAction.eligible, attackAssignments, attackPicks)
@@ -4542,6 +4562,15 @@ function Table({
         // and a click takes one that fits (game/blockGroups.ts). A compacted
         // stack is its members here (game/stackMembers.ts).
         const members = expandIds(ids, stackMembers)
+        // As with an attack: a menu of its block and the mana it can be given
+        // up for, where blocking costs mana.
+        const spent = members.some((i) => blockAction.eligible.some((e) => e.blocker === i))
+          ? spendable(members, (i) => blockAssign[i] === undefined)
+          : undefined
+        if (!fight && spent !== undefined) {
+          setSelectedSource((cur) => (cur === spent ? null : spent))
+          return
+        }
         // A creature that can block more than one attacker, already blocking
         // and with room left: a click picks it up for one more (Two-Headed
         // Giant of Foriys); full, it comes out of every block.
@@ -4661,6 +4690,7 @@ function Table({
     },
     [
       abilitiesBySource,
+      spendable,
       faceUpBySource,
       unlockBySource,
       licidEndBySource,
@@ -8430,6 +8460,19 @@ function Table({
   // What else a selected hand card can do from the hand, listed in its menu
   // beside the cast; its pills on the card do the same.
   const selectedHandUses = selectedInHand ? handUses(selectedSource) : []
+  // A creature that could attack or block, and be given up for the mana that
+  // costs: its attack or block, as its click would have it, heads the menu.
+  const selectedFight = ((): string | null => {
+    if (selectedSource === null || spentForMana(selectedAbilities).length === 0) return null
+    const members = tileOf(selectedSource)
+    if (mode === 'attackers' && attackAction && members.some((i) => attackAction.eligible.includes(i))) {
+      return freeAttacker(members, attackAction.eligible, attackAssignments, attackPicks) === null ? "Don't attack with it" : 'Attack with it'
+    }
+    if (mode === 'blockers' && blockAction && members.some((i) => blockAction.eligible.some((e) => e.blocker === i))) {
+      return freeBlocker(members, blockAction, blockAssign, blockFocus) === null ? "Don't block with it" : 'Block with it'
+    }
+    return null
+  })()
 
   const renderPlayerPanel = (pid: PlayerId) => (
     <PlayerPanel
@@ -8662,6 +8705,9 @@ function Table({
     const attacking = rows.reduce((n, r) => n + r.count, 0)
     const set = (row: (typeof rows)[number], n: number) =>
       setAttackAssignments((cur) => setAttackPairCount(row, n, attackPicks, defendersFor, cur))
+    // What one of them can be given up for, where attacking costs mana: one
+    // that isn't attacking, while there is one.
+    const spent = spendable(attackSplit.members, (m) => attackAssignments[m] === undefined)
     return (
       <AbilityMenu
         source={attackSplit.anchor}
@@ -8685,6 +8731,19 @@ function Table({
             </div>
           ))}
         </div>
+        {spentForMana(spent === undefined ? [] : (abilitiesBySource.get(spent) ?? [])).map((ab) => (
+          <button
+            key={abilityItemKey(ab)}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setAttackSplit(null)
+              clickAbility(ab)
+            }}
+          >
+            <Symbols text={ab.text} />
+          </button>
+        ))}
         <button type="button" className="attack-split-done" onClick={() => setAttackSplit(null)}>
           Done
         </button>
@@ -9188,6 +9247,18 @@ function Table({
           {...(selectedInHand ? { ariaLabel: `Ways to play ${nameOf(selectedSource)}` } : {})}
           title={nameOf(selectedSource)}
           items={[
+            ...(selectedFight !== null
+              ? [
+                  {
+                    key: 'fight',
+                    label: selectedFight,
+                    onSelect: () => {
+                      setSelectedSource(null)
+                      clickPermanent(tileOf(selectedSource), true)
+                    },
+                  },
+                ]
+              : []),
             // More than one way to cast it, or one that must say what it
             // costs: an item each, named as a graveyard card's ways are
             // (`castWayLabel`).

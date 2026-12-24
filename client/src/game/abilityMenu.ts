@@ -26,6 +26,21 @@ export function abilitiesBySource(actions: readonly LegalAction[]): Map<ObjectId
   return m
 }
 
+/** A cost that is symbols alone: mana, {T}, {Q}. */
+const SYMBOLS_ALONE = /^(?:\{[^{}]+\}(?:, )?)+:/
+
+/**
+ * Of a permanent's abilities on offer, the mana abilities something is given
+ * up for: their cost is more than mana and tapping it (an Eldrazi Spawn's,
+ * Skirk Prospector's). A payment taps what it needs by itself and gives
+ * nothing up, so this mana is made by hand or not at all — and while an attack
+ * or a block is being paid for (rules 508.1i, 509.1e) a creature that could
+ * join it has its click taken by that, so `App.tsx` has the click open a menu
+ * of both.
+ */
+export const spentForMana = (abilities: readonly AbilityAction[]): readonly AbilityAction[] =>
+  abilities.filter((a) => a.manaAbility === true && !SYMBOLS_ALONE.test(a.text))
+
 /** The most rows one mana ability's choices take in a menu: a colour each,
  * as "one mana of any color" has. Past it they're asked as a split. */
 const MAX_LISTED_COMBINATIONS = 5
