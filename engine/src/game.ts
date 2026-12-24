@@ -680,6 +680,7 @@ import {
   playedFrom,
   spellCaster,
   rulesTextName,
+  ownTextOf,
   textNameOf,
   nameOf,
   nameIfAny,
@@ -32093,26 +32094,39 @@ export class Game {
   /**
    * Which of `object`'s own abilities the one at `index` of its `list` is, for
    * what is remembered of it: its use this turn, the modes chosen for it. That
-   * is its index, but a merged permanent's list is each of its cards' in turn
-   * (rule 702.140e), so a creature mutated on top moves the others' along,
-   * though it is the same object with the same ability (730.2c). There it is
-   * the ability's index on its own card, after where that card lies from the
-   * permanent's first one, so nothing put over or under them changes either.
+   * is its index in the text it's of (`ownTextOf`: another copy effect's is
+   * another ability, whichever card's it is), but a merged permanent's list is
+   * each of its cards' in turn (rule 702.140e), so a creature mutated on top
+   * moves the others' along, though it is the same object with the same ability
+   * (730.2c). There it is the ability's index on its own card, after where that
+   * card lies from the permanent's first one, so nothing put over or under them
+   * changes either. A Room's is its index with both doors unlocked.
    */
-  private ownAbilityPlace(object: GameObject, list: "activated" | "triggered", index: number): number | string {
+  private ownAbilityPlace(
+    object: GameObject,
+    list: "activated" | "triggered",
+    index: number,
+    /** Of an ability it had before: the text it was of. */
+    text: string = ownTextOf(object),
+  ): number | string {
+    const own = (place: number): number | string => (text === "" ? place : `${text}${place}`);
+    const doors = object.doors;
+    if (doors?.right === true && !doors.left && object.faces?.[1] !== undefined) {
+      return own(this.registry.get(object.faces[1])[list].length + index);
+    }
     const components = object.merged?.components;
-    if (components === undefined || components.length < 2 || object.textFrom !== undefined) return index;
+    if (components === undefined || components.length < 2 || object.textFrom !== undefined) return own(index);
     const first = components.findIndex((c) => "self" in c);
     const countOf = (component: MergedComponent): number =>
       this.registry.get("self" in component ? ownComponentText(object) : component.cardName)[list].length;
     let left = index;
     for (const [i, component] of components.entries()) {
       const count = countOf(component);
-      if (left < count) return i === first ? left : `${i - first}:${left}`;
+      if (left < count) return i === first ? own(left) : `${i - first}:${left}`;
       left -= count;
     }
     // One granted to it, after them all.
-    return countOf(components[first]) + left;
+    return own(countOf(components[first]) + left);
   }
 
   /** Which of `source`'s activated abilities the one at `abilityIndex` is, for
@@ -32120,7 +32134,10 @@ export class Game {
    * index among the source's abilities shifts as grants come and go. */
   private activatedWhich(source: GameObject, abilityIndex: number): string {
     const granted = this.grantUsageKey(source, abilityIndex);
-    return granted !== undefined ? `granted:${granted}` : `activated:${this.ownAbilityPlace(source, "activated", abilityIndex)}`;
+    if (granted !== undefined) return `granted:${granted}`;
+    // One an effect gave it is none of its text's.
+    const own = abilityIndex < this.registry.get(rulesTextName(source)).activated.length;
+    return `activated:${this.ownAbilityPlace(source, "activated", abilityIndex, own ? undefined : "")}`;
   }
 
   /** The key the journal keeps the activations of `source`'s ability
@@ -36207,6 +36224,7 @@ export class Game {
     multiplier?: number,
   ): ObjectId {
     const abilityId = this.mintObjectId();
+    const sourceText = this.state.objects[sourceId] === undefined ? "" : ownTextOf(this.state.objects[sourceId]);
     this.state.objects[abilityId] = gameObjectOf({
       id: abilityId,
       cardName,
@@ -36234,6 +36252,7 @@ export class Game {
       ...(this.state.objects[sourceId] !== undefined
         ? { sourceZoneChangeCount: this.state.objects[sourceId].zoneChangeCount ?? 0 }
         : {}),
+      ...(sourceText !== "" ? { sourceText } : {}),
       ...(targets.length > 0
         ? { targetZones: this.zonesOfTargets(targets), targetStints: this.stintsOfTargets(targets) }
         : {}),
@@ -42421,7 +42440,7 @@ export class Game {
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
         : chapter
           ? `chapter:${index}`
-          : `triggered:${source === undefined ? index : this.ownAbilityPlace(source, "triggered", index)}`;
+          : `triggered:${source === undefined ? index : this.ownAbilityPlace(source, "triggered", index, granted?.kind === "modifier" ? "" : undefined)}`;
     return `${sourceId}@${source?.zoneChangeCount ?? 0}#${which}`;
   }
 
@@ -42441,7 +42460,7 @@ export class Game {
       granted?.kind === "static"
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
         : abilityIndex >= 0
-          ? `activated:${source === undefined ? abilityIndex : this.ownAbilityPlace(source, "activated", abilityIndex)}`
+          ? `activated:${source === undefined ? abilityIndex : this.ownAbilityPlace(source, "activated", abilityIndex, granted?.kind === "modifier-activated" ? "" : undefined)}`
           : undefined;
     if (which === undefined) return undefined;
     return `${sourceId}@${source?.zoneChangeCount ?? 0}#${which}`;
@@ -42475,13 +42494,16 @@ export class Game {
         : undefined;
     const own = sameAbilityIndex(same, index);
     const source = object.sourceObjectId === null ? undefined : this.state.objects[object.sourceObjectId];
+    // The text it was of as it went on the stack: its source may be a copy of
+    // something else now, or gone.
+    const text = granted?.kind === "modifier" || granted?.kind === "modifier-activated" ? "" : (object.sourceText ?? "");
     const which =
       granted?.kind === "static"
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
         : `${object.abilityKind}:${
             source !== undefined && (object.abilityKind === "triggered" || object.abilityKind === "activated")
-              ? this.ownAbilityPlace(source, object.abilityKind, own)
-              : own
+              ? this.ownAbilityPlace(source, object.abilityKind, own, text)
+              : `${object.abilityKind === "triggered" || object.abilityKind === "activated" ? text : ""}${own}`
           }`;
     // Per object, one stint in a zone (rule 400.7): not a timestamp, which an
     // Equipment becoming attached or a permanent transforming renews (613.7e, g).
@@ -43501,11 +43523,11 @@ export class Game {
           !this.enterBatchAlreadyFired(ability.trigger, `${id}#${index}`) &&
           !(
             ability.oncePerTurn === true &&
-            this.triggeredOnceThisTurn(live, this.onceWhich(ability, index, ref), lastSeen?.zoneChangeCount)
+            this.triggeredOnceThisTurn(live, this.onceWhich(live, ability, index, ref), lastSeen?.zoneChangeCount)
           ) &&
           !(
             ability.triggersOnlyOnce === true &&
-            triggeredOnceEver(this.state, this.onceKey(live, this.onceWhich(ability, index, ref), lastSeen?.zoneChangeCount))
+            triggeredOnceEver(this.state, this.onceKey(live, this.onceWhich(live, ability, index, ref), lastSeen?.zoneChangeCount))
           ) &&
           // "… Do this only once each turn" (rule 603.2h): once its controller
           // has done it this turn, the ability doesn't trigger at all.
@@ -43846,11 +43868,11 @@ export class Game {
             // "When ~ enters and whenever …, triggers only once each turn"
             // is one ability printed as two entries (`sameAbilityAs`): its
             // once a turn is shared (MACH-1, Swooping Scoundrel).
-            this.markTriggeredOnce(live, this.onceWhich(ability, index, ref), lastSeen?.zoneChangeCount);
+            this.markTriggeredOnce(live, this.onceWhich(live, ability, index, ref), lastSeen?.zoneChangeCount);
           }
           // "This ability triggers only once": this firing is its one.
           if (ability.triggersOnlyOnce === true) {
-            noteTriggeredOnceEver(this.state, this.onceKey(live, this.onceWhich(ability, index, ref), lastSeen?.zoneChangeCount));
+            noteTriggeredOnceEver(this.state, this.onceKey(live, this.onceWhich(live, ability, index, ref), lastSeen?.zoneChangeCount));
           }
           // "Whenever one or more … enter": this firing is the entry's one
           // (see `enterBatchAlreadyFired`), whatever the batch count.
@@ -44248,12 +44270,19 @@ export class Game {
    * again (rule 400.7) — is a new ability, wherever it sits in the list
    * (Cursed Wombat's rulings).
    */
-  private onceWhich(ability: TriggeredAbility, index: number, ref: GrantedAbilityRef | undefined): number | string {
+  private onceWhich(
+    object: GameObject,
+    ability: TriggeredAbility,
+    index: number,
+    ref: GrantedAbilityRef | undefined,
+  ): number | string {
     if (ref?.kind === "static" && ref.granter !== undefined) {
       const which = sameAbilityIndex(ability.sameAbilityAs, ref.index);
       return `granted:${ref.cardName}:${ref.staticIndex}:${ref.list}:${which}@${ref.granter}~${ref.granterStint ?? 0}`;
     }
-    return sameAbilityIndex(ability.sameAbilityAs, index);
+    const place = sameAbilityIndex(ability.sameAbilityAs, index);
+    // One an effect gave it is none of its text's.
+    return ref?.kind === "modifier" ? `given:${this.ownAbilityPlace(object, "triggered", place, "")}` : place;
   }
 
   private markTriggeredOnce(object: GameObject, index: number | string, stint?: number): void {
@@ -44291,7 +44320,10 @@ export class Game {
    * {@link onceWhich}) in `stint` (its battlefield stint; see
    * `triggeredOnceThisTurn`). */
   private onceKey(object: GameObject, which: number | string, stint?: number): string {
-    const place = typeof which === "number" ? this.ownAbilityPlace(object, "triggered", which) : which;
+    // One that has just left is read as it last existed (rule 603.10a).
+    const gone = stint === undefined ? undefined : this.lastKnownOfStint(object.id, stint);
+    const text = gone === undefined ? undefined : (gone.ownText ?? "");
+    const place = typeof which === "number" ? this.ownAbilityPlace(object, "triggered", which, text) : which;
     return `${object.id}~${stint ?? object.zoneChangeCount ?? 0}#triggered:${place}`;
   }
 
@@ -62232,6 +62264,7 @@ controlledBy,
       ...(exceptions !== undefined ? copyExceptionModifiers(exceptions, this.registry, copiableTypesOf(this.registry, source.copyOf ?? "", source.modifiers), copiableKeywordAbilities(this.registry, source.copyOf ?? "", source.modifiers)) : []),
     ].map((m) => ({ ...m, timestamp: -2 }));
     const changed: ObjectId[] = [];
+    const at = this.freshTimestamp();
     for (const id of ids) {
       const object = this.state.objects[id];
       if (object?.zone !== "battlefield") continue;
@@ -62243,7 +62276,7 @@ controlledBy,
       const ownColors = kept?.setColors !== undefined && kept !== exceptions
         ? [{ power: 0, toughness: 0, keywords: [], setColors: [...kept.setColors], untilEndOfTurn: false, copiable: true as const, timestamp: -2 }]
         : [];
-      this.setCopiableValues(object, { copyOf: source.copyOf, modifiers: [...copied.map((m) => ({ ...m })), ...ownColors] }, ends);
+      this.setCopiableValues(object, { copyOf: source.copyOf, modifiers: [...copied.map((m) => ({ ...m })), ...ownColors], at }, ends);
       changed.push(id);
     }
     if (changed.length === 0) return;
@@ -62327,6 +62360,10 @@ controlledBy,
         { ...values, ends },
       ];
     }
+    // The first with a duration: what's under it may be another copy effect's.
+    if (object.temporaryCopies?.length === 1 && object.copyBase !== undefined && object.copyAt !== undefined) {
+      object.copyBase = { ...object.copyBase, at: object.copyAt };
+    }
     this.applyCopiableValues(object, values);
   }
 
@@ -62350,6 +62387,8 @@ controlledBy,
     // A flipped permanent that becomes a copy of a flip card shows that
     // card's alternative half (rule 707.3's example).
     this.refreshFlippedName(object);
+    if (values.at === undefined) unset(object, "copyAt");
+    else object.copyAt = values.at;
   }
 
   /**
@@ -71947,7 +71986,7 @@ controlledBy,
       const modifiers = this.copyEffectModifiers(copied, copySpec.except, object).map((m) => ({ ...m, timestamp: -2 }));
       this.setCopiableValues(
         object,
-        { copyOf, modifiers },
+        { copyOf, modifiers, at: object.timestamp },
         copySpec.untilTurnedFaceDown === true ? "turned-face-down" : copySpec.untilEndOfTurn === true ? "end-of-turn" : undefined,
       );
     }
@@ -81288,7 +81327,7 @@ controlledBy,
     this.noteWhileSource(id);
     this.setCopiableValues(
       host,
-      { copyOf: aura.chosenCopy.copyOf, modifiers: aura.chosenCopy.modifiers.map((m) => ({ ...m })) },
+      { copyOf: aura.chosenCopy.copyOf, modifiers: aura.chosenCopy.modifiers.map((m) => ({ ...m })), at: aura.timestamp },
       { whileSource: { id, zoneChangeCount: stint, attachedTo: host.id } },
     );
     aura.staticCopyOn = { id: host.id, stint: hostStint };
@@ -86367,6 +86406,7 @@ controlledBy,
       ...(renamed !== name ? { renamed } : {}),
       ...(object.allNames !== undefined ? { allNamesOf: object.allNames.filter } : {}),
       ...(textNameOf(object) !== undefined ? { textName: textNameOf(object) } : {}),
+      ...(ownTextOf(object) !== "" ? { ownText: ownTextOf(object) } : {}),
       ...(object.merged !== undefined ? { timesMutated: object.merged.timesMutated } : {}),
       ...(object.merged !== undefined || object.modifiers.some((m) => m.copiable === true)
         ? { copiable: copiableModifiersOf(object) }
@@ -87667,6 +87707,7 @@ controlledBy,
     // permanent (rule 400.7a — `copyKeptAsItResolves`).
     if (!enteringToken && !(resolving && object.copyKeptAsItResolves === true)) object.copyOf = null;
     unset(object, "copyKeptAsItResolves");
+    unset(object, "copyAt");
     unset(object, "temporaryCopies");
     unset(object, "copyBase");
     // So does an exchange of text boxes (rule 612.5): a new object has its
@@ -87750,7 +87791,7 @@ controlledBy,
         if (ends === undefined) become(copy);
         else {
           if (enterChoice.copyUnder !== undefined) become(enterChoice.copyUnder);
-          this.setCopiableValues(object, { ...copy, modifiers: lasting(copy.modifiers) }, ends);
+          this.setCopiableValues(object, { ...copy, modifiers: lasting(copy.modifiers), at: this.freshTimestamp() }, ends);
         }
         this.emit({ type: "permanent-copied", object: id, copyOf: enterChoice.copyOf });
       }

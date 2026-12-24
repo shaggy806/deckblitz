@@ -841,6 +841,11 @@ export interface GameObject {
    * `printedCardName`, which returns this when set. Cleared on any zone change
    * (a Clone that dies and returns is a Clone again). */
   copyOf: string | null;
+  /** The timestamp of the copy effect that makes it one now (rule 613.7b), if
+   * one did since it entered: absent for what it entered as or was made as. The
+   * abilities it has as that copy are that effect's, no other's
+   * ({@link ownTextOf}), and work from then (613.7a). Cleared on any zone change. */
+  copyAt?: number;
   /** A permanent spell's `copyOf` that an effect set on the stack, which goes
    * on applying to the permanent it becomes (rule 400.7a): Ertai's Meddling
    * putting a card back as a copy of a face-down spell — a face-up 2/2 with
@@ -1823,6 +1828,10 @@ export interface GameObject {
    * creature flickered in response puts none — while a read of it ("its
    * power") uses last-known information. */
   sourceZoneChangeCount?: number;
+  /** For an ability object: which text of its source's it is of
+   * ({@link ownTextOf}), where that isn't its card's own front face. The source
+   * may be a copy of something else by the time it resolves. */
+  sourceText?: string;
   /** A crew ability on the stack (rule 702.122): the creatures tapped to pay
    * its cost, as they were tapped — "whenever this Vehicle becomes crewed"
    * (702.122e) is announced with them as it resolves. */
@@ -2080,6 +2089,9 @@ export interface DoubleFaces {
 export interface CopyValues {
   readonly copyOf: string | null;
   readonly modifiers: readonly PtModifier[];
+  /** The copy effect's timestamp (`GameObject.copyAt`); none for what a
+   * permanent entered as. */
+  readonly at?: number;
 }
 
 /** What was chosen for a permanent's abilities, as it entered or by one of
@@ -2618,6 +2630,8 @@ export interface LastKnownInfo {
    * when an exchange of text boxes gave it another's: its abilities are read
    * off this. Absent when they're `name`'s. */
   readonly textName?: string;
+  /** {@link ownTextOf} it, where that says anything. */
+  readonly ownText?: string;
   readonly owner: PlayerId;
   readonly controller: PlayerId;
   readonly power: number;
@@ -9080,6 +9094,25 @@ export const rulesTextName = (object: GameObject): string => {
   return cost === undefined ? name : gainedMutateKey(name, cost);
 };
 
+/**
+ * Which text `object`'s own abilities are of now, for what is remembered of one
+ * of them by its place there: a use this turn or once and for all, the modes
+ * chosen for it, a card exiled by it. `""` for its card's own front face, and
+ * for what it entered as a copy of. A copy effect's text is that effect's alone,
+ * so becoming a copy of the same card again gives every ability anew (rule
+ * 607.5; the rulings of Volrath, the Shapestealer and Lazav, the Multifarious),
+ * where a card turned over and back has the abilities it had (Wolfbitten
+ * Captive's). A Room's halves are told apart by place (`Game.ownAbilityPlace`).
+ */
+export const ownTextOf = (object: GameObject): string => {
+  if (object.faceDown !== undefined) return "face-down:";
+  const box = latestTextBox(object);
+  if (box !== undefined) return `text@${box.timestamp}:`;
+  if (object.copyAt !== undefined) return `copy@${object.copyAt}:`;
+  if (object.flippedName !== undefined) return "flipped:";
+  return object.copyOf === null && object.doors === undefined && (object.face ?? 0) !== 0 ? `face${object.face}:` : "";
+};
+
 /** The mutate costs effects gave `object`'s card (`PtModifier.mutateCost`). */
 export const gainedMutateCosts = (object: { readonly modifiers: readonly PtModifier[] }): readonly string[] =>
   object.modifiers.flatMap((m) => (m.mutateCost === undefined ? [] : [m.mutateCost]));
@@ -9357,6 +9390,7 @@ export function tokenFoldKey(o: GameObject): string {
     o.merged ?? null,
     o.temporaryCopies ?? null,
     o.copyBase ?? null,
+    o.copyAt ?? null,
     o.owner,
     o.controller,
     o.tapped,

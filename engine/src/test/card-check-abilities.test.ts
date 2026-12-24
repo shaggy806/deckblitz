@@ -18,6 +18,7 @@ import {
   counters,
   destroy,
   enter,
+  hand,
   keywords,
   lands,
   pt,
@@ -335,5 +336,117 @@ describe("\"creatures with no abilities\" passes by one that was given any (rule
     expect(pt(game, bears)).toEqual({ power: 3, toughness: 3 });
     activate(game, spawn(game, "Trailblazer's Boots"), 0, { targets: [ref(bears)] });
     expect(pt(game, bears)).toEqual({ power: 2, toughness: 2 });
+  });
+});
+
+/** What a permanent is called now: the card it's a copy of, or its own. */
+const nameNow = (game: Game, id: ObjectId): string => game.state.objects[id].copyOf ?? game.state.objects[id].cardName;
+/** Each player passes once: the top of the stack resolves. */
+const resolveOne = (game: Game): void => {
+  game.dispatch({ type: "pass-priority", player: A });
+  game.dispatch({ type: "pass-priority", player: B });
+};
+/** Mirage Mirror's ability twice on the stack: it's a copy of `first` until
+ * the other one resolves, then of `then`. */
+const copying = (game: Game, mirror: ObjectId, first: ObjectId, then: ObjectId): void => {
+  activate(game, mirror, 0, { targets: [ref(then)], settle: false });
+  activate(game, mirror, 0, { targets: [ref(first)], settle: false });
+  resolveOne(game);
+};
+
+describe("an ability used up is the one that was used: another copy effect's is another ability (rules 602.5c, 607.5)", () => {
+  const usable = (game: Game, id: ObjectId, index = 0): string | null =>
+    game.canDispatch({ type: "activate-ability", player: A, source: id, abilityIndex: index, targets: [] });
+
+  it("once each turn: Mirage Mirror's as Basking Rootwalla isn't Frilled Sandwalla's, nor a second Rootwalla's (Volrath's ruling)", () => {
+    const { game } = table();
+    lands(game, "Wastes", 8);
+    lands(game, "Forest", 9);
+    const mirror = spawn(game, "Mirage Mirror");
+    const rootwalla = spawn(game, "Basking Rootwalla", B);
+    copying(game, mirror, rootwalla, spawn(game, "Frilled Sandwalla", B));
+    expect(nameNow(game, mirror)).toBe("Basking Rootwalla");
+    activate(game, mirror, 0, { settle: false });
+    expect(usable(game, mirror)).not.toBeNull();
+    settle(game);
+    expect([nameNow(game, mirror), pt(game, mirror)]).toEqual(["Frilled Sandwalla", { power: 3, toughness: 3 }]);
+    expect(usable(game, mirror)).toBeNull();
+
+    const again = spawn(game, "Mirage Mirror");
+    copying(game, again, rootwalla, rootwalla);
+    activate(game, again, 0, { settle: false });
+    expect(usable(game, again)).not.toBeNull();
+    settle(game);
+    expect(usable(game, again)).toBeNull();
+  });
+
+  it("only once (exhaust): as Prowcatcher Specialist, and two turns later as Greasewrench Goblin", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Wastes", 2);
+    lands(game, "Mountain", 6);
+    const mirror = spawn(game, "Mirage Mirror");
+    const specialist = spawn(game, "Prowcatcher Specialist", B);
+    const goblin = spawn(game, "Greasewrench Goblin", B);
+    activate(game, mirror, 0, { targets: [ref(specialist)] });
+    activate(game, mirror, 0);
+    expect(usable(game, mirror)).not.toBeNull();
+    toStep(game, "precombat-main");
+    expect(nameNow(game, mirror)).toBe("Mirage Mirror");
+    activate(game, mirror, 0, { targets: [ref(goblin)] });
+    expect(usable(game, mirror)).toBeNull();
+  });
+
+  it("triggers only once each turn: as Welcoming Vampire, then as Morbid Opportunist, which dies with another creature", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Wastes", 4);
+    lands(game, "Island", 2);
+    const mirror = spawn(game, "Mirage Mirror");
+    const [giant, other] = [spawn(game, "Hill Giant"), spawn(game, "Hill Giant")];
+    copying(game, mirror, spawn(game, "Welcoming Vampire", B), spawn(game, "Morbid Opportunist", B));
+    const sprite = toHand(game, "Spellstutter Sprite");
+    const before = hand(game).length;
+    cast(game, sprite, { settle: false });
+    settle(game);
+    expect(hand(game)).toHaveLength(before); // the Sprite cast, a card drawn as Welcoming Vampire
+    expect(nameNow(game, mirror)).toBe("Morbid Opportunist");
+    destroy(game, giant);
+    expect(hand(game)).toHaveLength(before + 1);
+    // Looking back as it leaves, it's still the ability that has triggered (603.10a).
+    game.debugApplyEffect(B, { kind: "destroy-all", filter: { type: "creature", controlledBy: "opponent" } });
+    settle(game);
+    expect([zone(game, mirror), zone(game, other)]).toEqual(["graveyard", "graveyard"]);
+    expect(hand(game)).toHaveLength(before + 1);
+  });
+
+  it("each face's own: Wolfbitten Captive's, then Krallenhorde Killer's, but not the Captive's again (its rulings)", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Forest", 14);
+    const captive = spawn(game, "Wolfbitten Captive");
+    activate(game, captive, 0);
+    cast(game, toHand(game, "Moonmist"));
+    expect(pt(game, captive)).toEqual({ power: 4, toughness: 4 }); // Krallenhorde Killer, 2/2, and +2/+2
+    expect(usable(game, captive)).toBeNull();
+    activate(game, captive, 0);
+    expect(usable(game, captive)).not.toBeNull();
+    game.debugApplyEffect(A, { kind: "transform", target: 0 }, [ref(captive)]);
+    settle(game);
+    expect(pt(game, captive)).toEqual({ power: 7, toughness: 7 });
+    expect(usable(game, captive)).not.toBeNull();
+  });
+
+  it("its own stays used once it stops being a copy: a creature that was another for the rest of the turn", () => {
+    const { game } = table();
+    lands(game, "Forest", 4);
+    const rootwalla = spawn(game, "Basking Rootwalla");
+    activate(game, rootwalla, 0);
+    const bears = spawn(game, "Grizzly Bears");
+    game.debugApplyEffect(A, { kind: "become-copy", target: 0, of: 1, until: "until-next-end-step" }, [ref(rootwalla), ref(bears)]);
+    settle(game);
+    expect(nameNow(game, rootwalla)).toBe("Grizzly Bears");
+    toStep(game, "end");
+    expect(nameNow(game, rootwalla)).toBe("Basking Rootwalla");
+    expect(usable(game, rootwalla)).not.toBeNull();
+    toStep(game, "precombat-main");
+    expect(usable(game, rootwalla)).toBeNull();
   });
 });
