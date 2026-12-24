@@ -2340,7 +2340,8 @@ interface EnteringReplacement {
    * each (`Game.enterTapOrderAsked`). */
   readonly tapOrder?: { readonly tapped: ObjectId | "effect"; readonly untapped: ObjectId };
   readonly transformed: boolean;
-  readonly counters: readonly { readonly kind: string; readonly amount: number }[];
+  /** `by`: who puts them, where it isn't its controller (tribute). */
+  readonly counters: readonly { readonly kind: string; readonly amount: number; readonly by?: PlayerId }[];
   readonly painIfUntapped: number;
   /** A shock land's life, where paying it decides whether it enters tapped: 0
    * for anything else, and for one that something else has enter tapped or
@@ -84928,7 +84929,8 @@ controlledBy,
     copyEnter?: NonNullable<GameObject["enterChoice"]>["copyEnter"],
     riot?: readonly ("counter" | "haste")[],
     devoured?: number,
-    tributePaid?: boolean,
+    /** The opponent who paid its tribute, if one did. */
+    tributeBy?: PlayerId,
     unleash?: readonly boolean[],
     amplified?: number,
     asEntersDone?: number,
@@ -84951,7 +84953,7 @@ controlledBy,
         copyEnter,
         riot,
         devoured,
-        tributePaid,
+        tributeBy,
         unleash,
         amplified,
         asEntersDone,
@@ -85614,7 +85616,8 @@ controlledBy,
     copyEnter?: NonNullable<GameObject["enterChoice"]>["copyEnter"],
     riot?: readonly ("counter" | "haste")[],
     devoured?: number,
-    tributePaid?: boolean,
+    /** The opponent who paid its tribute, if one did. */
+    tributeBy?: PlayerId,
     unleash?: readonly boolean[],
     amplified?: number,
     asEntersDone?: number,
@@ -85647,16 +85650,17 @@ controlledBy,
     let mayPayLife = 0;
     let choseTappedThen: EffectSpec | undefined;
     const asEntersEffects: EffectSpec[] = [];
-    const counters: { kind: string; amount: number }[] = [];
+    const counters: { kind: string; amount: number; by?: PlayerId }[] = [];
     // What it enters with, by kind, as the replacements give it; changed by
     // the counter replacements once each kind is totalled (below).
-    const addCounters = (kind: string, amount: number): void => {
+    const addCounters = (kind: string, amount: number, by?: PlayerId): void => {
       if (amount <= 0) return;
       // One placement per kind: everything it enters with is put on at once
       // (rule 122.6), so a "whenever counters are put on" trigger fires once.
-      const same = counters.find((c) => c.kind === kind);
+      // Another player's are put by them (122.6a), and so counted apart.
+      const same = counters.find((c) => c.kind === kind && c.by === by);
       if (same !== undefined) same.amount += amount;
-      else counters.push({ kind, amount });
+      else counters.push({ kind, amount, ...(by !== undefined ? { by } : {}) });
     };
     // A copy's "enters with an additional counter if it's a creature" (Spark
     // Double): judged by what it is as it enters, copy and all (rule 707.9f).
@@ -85861,12 +85865,12 @@ controlledBy,
     // way that never asked (a token copy), nobody had it enter with one.
     const unleashed = (unleash ?? []).filter((yes) => yes).length;
     if (unleashed > 0) addCounters("+1/+1", unleashed);
-    // Tribute (rule 702.104a): the counters the chosen opponent put on it as
+    // Tribute (rule 702.104a): the counters the chosen opponent puts on it as
     // it was about to enter (`askEnterChoice`). Entering some way that never
     // asked (a token copy), nobody paid it.
     let tributeUnpaid = false;
     if (!ownLost && def.tribute !== null) {
-      if (tributePaid === true) addCounters("+1/+1", def.tribute);
+      if (tributeBy !== undefined) addCounters("+1/+1", def.tribute, tributeBy);
       else tributeUnpaid = true;
     }
     // Incubate (rule 701.53a): the Incubator enters with its counters, and so
@@ -86008,11 +86012,11 @@ controlledBy,
     const had = object.counters;
     if (counters.length > 0) {
       object.counters = { ...had };
-      for (const c of counters) object.counters[c.kind] = (had[c.kind] ?? 0) + c.amount;
+      for (const c of counters) object.counters[c.kind] = (object.counters[c.kind] ?? 0) + c.amount;
       invalidateComputedCache();
     }
     const placed = counters
-      .map((c) => ({ kind: c.kind, amount: this.counterTotal(id, c.kind, c.amount, true) }))
+      .map((c) => ({ ...c, amount: this.counterTotal(id, c.kind, c.amount, true, false, c.by) }))
       .filter((c) => c.amount > 0);
     if (counters.length > 0) {
       object.counters = had;
@@ -89330,7 +89334,7 @@ controlledBy,
         enterChoice?.copyOf !== undefined && enterChoice.copyOf !== null ? enterChoice.copyEnter : undefined,
         enterChoice?.riot,
         enterChoice?.devoured,
-        enterChoice?.tributePaid,
+        enterChoice?.tributePaid === true ? (enterChoice.tributeFrom ?? undefined) : undefined,
         enterChoice?.unleash,
         enterChoice?.amplified,
         enterChoice?.asEntersDone,
@@ -89409,14 +89413,16 @@ controlledBy,
       // put on at once, one event for "one or more counters" (rule 603.2c).
       this.withCounterBatch(() => {
         if (loreCounters !== undefined) this.addLoreCounter(id, loreCounters.amount);
-        for (const c of enteredWith) {
+        for (const [i, c] of enteredWith.entries()) {
+          // Another player's of its kind come after its controller's.
+          const later = enteredWith.slice(i + 1).reduce((n, next) => n + (next.kind === c.kind ? next.amount : 0), 0);
           const put: GameEventInput = {
             type: "counter-added",
             object: id,
             counter: c.kind,
             amount: c.amount,
-            by: enteringController,
-            after: object.counters[c.kind],
+            by: c.by ?? enteringController,
+            after: (object.counters[c.kind] ?? 0) - later,
           };
           if (this.enterAnnouncements !== null) this.enterAnnouncements.push(put);
           else this.emit(put);

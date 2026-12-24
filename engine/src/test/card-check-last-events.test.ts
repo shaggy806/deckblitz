@@ -218,4 +218,44 @@ describe("All Will Be One", () => {
     expect(game.state.objects[bears].counters).toEqual({ "+1/+1": 1, vigilance: 1 });
     expect(dealt(game)).toEqual([2]);
   });
+
+  // Rule 702.104a: "As this creature enters, choose an opponent. That player may put an additional N +1/+1 counters on it as it enters."
+  // Rule 122.6a: the effect says which player puts them, so it isn't the creature's controller.
+  it("whenever YOU put: not for the six counters an opponent puts on her creature for its tribute, and yes for his", () => {
+    const { game, b } = table({ life: 40 });
+    spawn(game, "All Will Be One", A);
+    spawn(game, "All Will Be One", B);
+    lands(game, "Forest", 6);
+    b.chooseCreatureTypeFn = (_view, _source, options) => options[0]; // "Put 6 +1/+1 counters on it"
+    const ravager = toHand(game, "Nessian Wilds Ravager");
+    cast(game, ravager);
+    expect(counters(game, ravager)).toBe(6);
+    expect({ alice: life(game, A), bob: life(game, B) }).toEqual({ alice: 40 - 6, bob: 40 }); // the other way round today
+  });
+});
+
+describe("Terrasymbiosis", () => {
+  it("whenever YOU put one or more +1/+1 counters on a creature you control: not those an opponent puts there for its tribute", () => {
+    const { game, a, b } = table();
+    spawn(game, "Terrasymbiosis");
+    lands(game, "Forest", 6);
+    a.chooseModesFn = () => [0]; // she draws whenever she's asked
+    b.chooseCreatureTypeFn = (_view, _source, options) => options[0];
+    const ravager = toHand(game, "Nessian Wilds Ravager");
+    const before = hand(game).length - 1;
+    cast(game, ravager);
+    expect(counters(game, ravager)).toBe(6);
+    expect(hand(game).length).toBe(before); // six cards drawn today
+  });
+
+  // The same cause in the count itself: "If you would put …, put twice that many. If an opponent would put …, they put half that many".
+  it("(Vorinclex, Monstrous Raider beside it: tribute's counters are halved for its controller's creature, an opponent putting them)", () => {
+    const { game, b } = table();
+    spawn(game, "Vorinclex, Monstrous Raider");
+    lands(game, "Forest", 6);
+    b.chooseCreatureTypeFn = (_view, _source, options) => options[0];
+    const ravager = toHand(game, "Nessian Wilds Ravager");
+    cast(game, ravager);
+    expect(counters(game, ravager)).toBe(3); // 12 today
+  });
 });
