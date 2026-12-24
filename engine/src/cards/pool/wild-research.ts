@@ -1,9 +1,8 @@
 import { defineCard } from "../define.js";
 
 // Apocalypse (APC). The search may find nothing (its ruling); the random
-// discard happens either way. The search's own shuffle stands for "Then
-// shuffle" — a random discard from the hand and a library shuffle don't
-// interact, so their order is moot.
+// discard happens either way. The shuffle comes after it, as printed: a card
+// discarded to the library instead (Library of Leng) is shuffled away.
 const ENCHANTMENT =
   "{1}{W}: Search your library for an enchantment card and reveal that card. Put it into your hand, then discard a card at random. Then shuffle.";
 const INSTANT =
@@ -22,8 +21,9 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "search-library", filter: { type: "enchantment" }, destination: "hand", min: 0, max: 1, reveal: true },
+          { kind: "search-library", filter: { type: "enchantment" }, destination: "hand", min: 0, max: 1, reveal: true, shufflesLater: true },
           { kind: "discard", target: "you", amount: 1, random: true },
+          { kind: "shuffle-library", searchers: true },
         ],
       },
       resolve: null,
@@ -35,8 +35,9 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "search-library", filter: { type: "instant" }, destination: "hand", min: 0, max: 1, reveal: true },
+          { kind: "search-library", filter: { type: "instant" }, destination: "hand", min: 0, max: 1, reveal: true, shufflesLater: true },
           { kind: "discard", target: "you", amount: 1, random: true },
+          { kind: "shuffle-library", searchers: true },
         ],
       },
       resolve: null,

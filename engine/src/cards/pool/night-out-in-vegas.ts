@@ -31,8 +31,9 @@ export default defineCard({
             effect: {
               kind: "sequence",
               effects: [
-                { kind: "search-library", filter: {}, destination: "hand", min: 1, max: 1 },
+                { kind: "search-library", filter: {}, destination: "hand", min: 1, max: 1, shufflesLater: true },
                 { kind: "discard", target: "you", amount: 1, random: true },
+                { kind: "shuffle-library", searchers: true },
               ],
             },
           },

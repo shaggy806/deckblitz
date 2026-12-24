@@ -28,7 +28,7 @@ export default defineCard({
         condition: {
           kind: "all",
           of: [
-            { kind: "source", filter: { cast: true } },
+            { kind: "source", filter: { cast: true, castBy: "you" } },
             { kind: "your-turn" },
             { kind: "turn-structure", steps: ["precombat-main", "postcombat-main"] },
           ],

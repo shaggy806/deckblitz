@@ -3,9 +3,8 @@ import { defineCard } from "../define.js";
 // EDHREC rank 241.
 //
 // Rulings: "You might end up discarding the card you searched for." The
-// search's own shuffle comes before the random discard here, the card's
-// "then shuffle" after it; nothing can see the difference — the discard
-// touches only the hand, and anything it triggers waits for Gamble to finish.
+// shuffle comes after the discard, as printed: one that goes to the library
+// instead (Library of Leng, Wheel of Sun and Moon) is shuffled away.
 
 export default defineCard({
   name: "Gamble",
@@ -16,8 +15,9 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "search-library", filter: {}, destination: "hand", min: 1, max: 1 },
+      { kind: "search-library", filter: {}, destination: "hand", min: 1, max: 1, shufflesLater: true },
       { kind: "discard", target: "you", amount: 1, random: true },
+      { kind: "shuffle-library", searchers: true },
     ],
   },
 });

@@ -19,7 +19,7 @@ export default defineCard({
       trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "creature" } },
       condition: {
         kind: "trigger-object",
-        filter: { power: { op: "eq", n: 1 }, toughness: { op: "eq", n: 1 } },
+        filter: { type: "creature", power: { op: "eq", n: 1 }, toughness: { op: "eq", n: 1 } },
       },
       targets: [],
       effect: { kind: "add-counter", target: "trigger-object", counter: "+1/+1", amount: 2 },

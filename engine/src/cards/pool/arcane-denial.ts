@@ -5,8 +5,8 @@ import { defineCard } from "../define.js";
  * the first is controlled by *the countered spell's controller* rather than by
  * this spell's — see the `delayed-trigger` effect's `controller`.
  *
- * Simplification: "may draw **up to** two cards" is offered as a plain "you
- * may draw two", since a `may` is one yes/no rather than a count.
+ * "May draw **up to** two cards" is one question of two, one or none: "they
+ * choose the number before drawing any cards" (its ruling).
  */
 export default defineCard({
   name: "Arcane Denial",
@@ -25,7 +25,15 @@ export default defineCard({
         kind: "delayed-trigger",
         at: { step: "upkeep", which: "next-turn" },
         controller: { controllerOf: 0 },
-        effect: { kind: "may", effect: { kind: "draw", amount: 2 }, prompt: "Draw two cards?" },
+        effect: {
+          kind: "modal",
+          minModes: 0,
+          maxModes: 1,
+          modes: [
+            { text: "Draw two cards.", effect: { kind: "draw", amount: 2 } },
+            { text: "Draw one card.", effect: { kind: "draw", amount: 1 } },
+          ],
+        },
         text: "Draw up to two cards (Arcane Denial).",
       },
       {

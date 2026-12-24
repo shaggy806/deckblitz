@@ -61,7 +61,7 @@ describe("Gamble", () => {
 
   it("can discard the very card it found", () => {
     const found = new Set<boolean>();
-    for (let seed = 1; seed <= 12; seed += 1) {
+    for (let seed = 1; seed <= 40; seed += 1) {
       const { game, a } = table({ seed });
       lands(game, "Mountain", 1);
       const bears = toLibrary(game, "Grizzly Bears");

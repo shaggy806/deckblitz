@@ -26,7 +26,8 @@ export default defineCard({
         kind: "conditional",
         condition: {
           kind: "trigger-object",
-          filter: { power: { op: "lt", n: { amount: { powerOf: "source" } } } },
+          // One that is no creature any more has a power of 0 (rule 208.3).
+          filter: { anyOf: [{ notTypes: ["creature"] }, { power: { op: "lt", n: { amount: { powerOf: "source" } } } }] },
         },
         then: { kind: "add-counter", target: "trigger-object", counter: "+1/+1", amount: 1 },
         else: { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },

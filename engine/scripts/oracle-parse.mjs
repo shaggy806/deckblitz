@@ -2538,8 +2538,10 @@ export function parseTrigger(clause) {
     const as = [...(/crews/.test(m[1]) ? ["crew"] : []), ...(/saddles/.test(m[1]) ? ["saddle"] : [])];
     return [{ on: "crews-or-saddles", who: "self", as }];
   }
-  if (/^When(?:ever)? ~ deals combat damage to a player$|^Whenever ~ deals combat damage to an opponent$/.test(c)) {
-    return self("deals-combat-damage-to-player");
+  if (/^When(?:ever)? ~ deals combat damage to a player$/.test(c)) return self("deals-combat-damage-to-player");
+  // Not its own controller, whom Mirror Strike has it deal it to (rule 614.9).
+  if (c === "Whenever ~ deals combat damage to an opponent") {
+    return [{ on: "deals-combat-damage-to-player", who: "self", toOpponent: true }];
   }
   // "Your commander" is a commander you own (Archivist of Gondor, Jocasta,
   // Automaton Avenger), whoever controls it.
@@ -14605,7 +14607,7 @@ export function parseEffect(text, outer) {
           condition: {
             kind: "all",
             of: [
-              { kind: "source", filter: { cast: true } },
+              { kind: "source", filter: { cast: true, castBy: "you" } },
               { kind: "your-turn" },
               { kind: "turn-structure", steps: ["precombat-main", "postcombat-main"] },
             ],

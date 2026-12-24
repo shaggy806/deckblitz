@@ -14,7 +14,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "conditional",
-        condition: { kind: "trigger-object", filter: { power: { op: "gte", n: 3 } } },
+        condition: { kind: "trigger-object", filter: { type: "creature", power: { op: "gte", n: 3 } } },
         then: { kind: "draw", amount: 1 },
         else: { kind: "add-counter", target: "trigger-object", counter: "+1/+1", amount: 2 },
       },

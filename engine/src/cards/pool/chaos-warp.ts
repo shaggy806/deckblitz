@@ -27,7 +27,7 @@ export default defineCard({
           condition: {
             kind: "target",
             index: 0,
-            filter: { typesAnyOf: ["artifact", "creature", "enchantment", "land", "planeswalker"] },
+            filter: { typesAnyOf: ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"] },
           },
           then: { kind: "put-onto-battlefield", target: 0 },
         },

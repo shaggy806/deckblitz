@@ -37,7 +37,7 @@ export default defineCard({
             kind: "conditional",
             condition: {
               kind: "trigger-object",
-              filter: { power: { op: "gt", n: { amount: { powerOf: "source" } } } },
+              filter: { type: "creature", power: { op: "gt", n: { amount: { powerOf: "source" } } } },
             },
             then: { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },
           },
