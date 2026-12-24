@@ -27,23 +27,27 @@ export default defineCard({
       trigger: { on: "deals-combat-damage-to-player", who: "self" },
       targets: [{ kind: "any-number", of: "land-you-control" }],
       effect: {
-        kind: "for-each-target",
-        from: 0,
+        kind: "may",
+        prompt: "Put an awakening counter on each target land?",
         effect: {
-          kind: "sequence",
-          effects: [
-            { kind: "add-counter", target: 0, counter: "awakening", amount: 1 },
-            {
-              kind: "become",
-              target: 0,
-              power: 8,
-              toughness: 8,
-              addTypes: ["creature"],
-              addSubtypes: ["Elemental"],
-              setColors: ["G"],
-              duration: { whileCounter: "awakening" },
-            },
-          ],
+          kind: "for-each-target",
+          from: 0,
+          effect: {
+            kind: "sequence",
+            effects: [
+              { kind: "add-counter", target: 0, counter: "awakening", amount: 1 },
+              {
+                kind: "become",
+                target: 0,
+                power: 8,
+                toughness: 8,
+                addTypes: ["creature"],
+                addSubtypes: ["Elemental"],
+                setColors: ["G"],
+                duration: { whileCounter: "awakening" },
+              },
+            ],
+          },
         },
       },
       resolve: null,

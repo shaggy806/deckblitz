@@ -17,8 +17,12 @@ export default defineCard({
     {
       trigger: { on: "enters-battlefield", who: "self" },
       condition: { kind: "self-alternative-cost-paid", madness: true },
-      targets: [{ kind: "optional", of: { kind: "card-in-graveyard", whose: "any", filter: { type: "creature" } } }],
-      effect: { kind: "return-to-hand", target: 0, from: "graveyard" },
+      targets: [{ kind: "card-in-graveyard", whose: "any", filter: { type: "creature" } }],
+      effect: {
+        kind: "may",
+        prompt: "Return target creature card from a graveyard to its owner's hand?",
+        effect: { kind: "return-to-hand", target: 0, from: "graveyard" },
+      },
       resolve: null,
       text: TRIGGER,
     },

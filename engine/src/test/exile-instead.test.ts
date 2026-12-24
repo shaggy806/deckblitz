@@ -271,14 +271,16 @@ describe("Admiral Brass, Unsinkable", () => {
     const bears = game.debugSpawn("Grizzly Bears", A, "graveyard");
     const plunderer = game.debugSpawn("Pitiless Plunderer", A, "graveyard");
     let offered: readonly ObjectId[] = [];
+    // Only a Pirate creature card is a legal target.
+    const swashbuckler = game.debugSpawn("Daring Saboteur", A, "graveyard");
+    a.chooseModesFn = () => [0];
     a.chooseTargetsFn = (_view, _source, _specs, options) => {
       offered = options[0].flatMap((t) => (t.kind === "object" ? [t.object] : []));
       return [{ kind: "object", object: plunderer }];
     };
     toCombatTrigger(game);
 
-    // Only a Pirate creature card is a legal target.
-    expect(offered).toContain(plunderer);
+    expect(offered).toEqual(expect.arrayContaining([plunderer, swashbuckler]));
     expect(offered).not.toContain(bears);
 
     const back = game.state.objects[plunderer];
@@ -300,7 +302,7 @@ describe("Admiral Brass, Unsinkable", () => {
     game.advanceUntil(toPrecombat);
     game.debugSpawn("Admiral Brass, Unsinkable", A, "battlefield");
     const plunderer = game.debugSpawn("Pitiless Plunderer", A, "graveyard");
-    a.chooseTargetsFn = () => [{ kind: "object", object: plunderer }];
+    a.chooseModesFn = () => [0];
     toCombatTrigger(game);
     expect(game.state.objects[plunderer].zone).toBe("battlefield");
 
@@ -320,13 +322,18 @@ describe("Admiral Brass, Unsinkable", () => {
     expect(diedThisTurn(game)).toBe(0);
   });
 
-  it("returning nothing is a choice", () => {
+  it("returning nothing is a choice, made as the ability resolves", () => {
     const { game, a } = mkGame();
     game.advanceUntil(toPrecombat);
     game.debugSpawn("Admiral Brass, Unsinkable", A, "battlefield");
     const plunderer = game.debugSpawn("Pitiless Plunderer", A, "graveyard");
-    a.chooseTargetsFn = () => [null];
+    let asked = 0;
+    a.chooseModesFn = () => {
+      asked += 1;
+      return [];
+    };
     toCombatTrigger(game);
+    expect(asked).toBe(1);
     expect(game.state.objects[plunderer].zone).toBe("graveyard");
   });
 });

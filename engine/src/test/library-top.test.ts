@@ -163,7 +163,8 @@ describe("graveyard to the top of the library (Academy Ruins)", () => {
 
 describe("Mortuary Mire — an optional graveyard-to-top on entry", () => {
   it("puts the chosen creature card on top", () => {
-    const { game } = mkGame([]);
+    const { game, a } = mkGame([]);
+    a.chooseModesFn = () => [0];
     game.advanceUntil(toPrecombat);
     const bear = game.debugSpawn("Grizzly Bears", A, "graveyard");
     game.debugSpawn("Mortuary Mire", A, "battlefield", { announceEntry: true });

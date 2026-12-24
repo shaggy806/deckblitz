@@ -6,9 +6,7 @@ const COMBAT_TEXT =
   "your graveyard to the battlefield with a finality counter on it. It has base power and " +
   "toughness 4/4. It gains haste until end of turn.";
 
-// The Lost Caverns of Ixalan Commander. "You may return target …" is an
-// optional target, the same shape Sun Titan uses: declining is choosing no
-// card, and the whole sequence then does nothing.
+// The Lost Caverns of Ixalan Commander.
 //
 // The finality counter needs no rider of its own — `moveObject` exiles any
 // permanent carrying one that would go to a graveyard from the battlefield
@@ -37,33 +35,28 @@ export default defineCard({
     },
     {
       trigger: { on: "step-begins", step: "begin-combat", who: "you" },
-      targets: [
-        {
-          kind: "optional",
-          of: {
-            kind: "card-in-graveyard",
-            whose: "you",
-            filter: { type: "creature", subtype: "Pirate" },
-          },
-        },
-      ],
+      targets: [{ kind: "card-in-graveyard", whose: "you", filter: { type: "creature", subtype: "Pirate" } }],
       effect: {
-        kind: "sequence",
-        effects: [
-          {
-            kind: "put-onto-battlefield",
-            target: 0,
-            withCounters: { kind: "finality", amount: 1 },
-          },
-          {
-            kind: "become",
-            target: 0,
-            power: 4,
-            toughness: 4,
-            duration: "permanent",
-          },
-          { kind: "grant-keyword", target: 0, keyword: "haste", duration: "end-of-turn" },
-        ],
+        kind: "may",
+        prompt: "Return target Pirate creature card from your graveyard to the battlefield with a finality counter on it?",
+        effect: {
+          kind: "sequence",
+          effects: [
+            {
+              kind: "put-onto-battlefield",
+              target: 0,
+              withCounters: { kind: "finality", amount: 1 },
+            },
+            {
+              kind: "become",
+              target: 0,
+              power: 4,
+              toughness: 4,
+              duration: "permanent",
+            },
+            { kind: "grant-keyword", target: 0, keyword: "haste", duration: "end-of-turn" },
+          ],
+        },
       },
       resolve: null,
       text: COMBAT_TEXT,

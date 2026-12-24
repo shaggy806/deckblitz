@@ -4,7 +4,7 @@ import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, destroy, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, attack, cast, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toStep, zone } from "./harness.js";
 
 /**
  * Faults in cards' own definitions, found when the most played cards were read
@@ -201,5 +201,111 @@ describe("\"When [this] dies, return it\": a commander put into the command zone
       return moves;
     }).map(({ card }) => card);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"You may … target …\": the choice is made as the ability resolves (rule 603.5)", () => {
+  /** What alice is asked, the target she chose already on the stack with its ability: she says no. */
+  const declined = (setUp: (t: ReturnType<typeof table>) => ObjectId): { readonly asked: number; readonly now: string } => {
+    const t = table();
+    let asked = 0;
+    t.a.chooseModesFn = () => {
+      asked += 1;
+      return [];
+    };
+    const target = setUp(t);
+    return { asked, now: zone(t.game, target) };
+  };
+
+  it("Mortuary Mire: she targets a creature card, then leaves it in the graveyard", () => {
+    const mire = declined(({ game, a }) => {
+      const witness = toGraveyard(game, "Eternal Witness");
+      pickTargets(a, witness);
+      enter(game, "Mortuary Mire");
+      return witness;
+    });
+    expect(mire).toEqual({ asked: 1, now: "graveyard" });
+  });
+
+  it("Mortuary Mire: with no creature card to target, nothing goes on the stack (rule 603.3d)", () => {
+    const { game } = table();
+    enter(game, "Mortuary Mire", A, { settle: false });
+    game.advanceUntil((s) => s.pendingTriggers.length === 0 && s.awaiting === null);
+    expect(game.state.zones.shared.stack).toEqual([]);
+
+    toGraveyard(game, "Grizzly Bears");
+    enter(game, "Mortuary Mire", A, { settle: false });
+    game.advanceUntil((s) => s.pendingTriggers.length === 0 && s.awaiting === null);
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+  });
+
+  it("Emeria, the Sky Ruin: no to a Sun Titan that Containment Priest would exile", () => {
+    const upkeep = (yes: boolean): string => {
+      const { game, a } = table({ step: "upkeep" });
+      spawn(game, "Emeria, the Sky Ruin");
+      lands(game, "Plains", 7);
+      const titan = toGraveyard(game, "Sun Titan");
+      a.chooseModesFn = () => (yes ? [0] : []);
+      pickTargets(a, titan);
+      game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "upkeep" && s.zones.shared.stack.length === 1);
+      spawn(game, "Containment Priest", B);
+      settle(game);
+      return zone(game, titan);
+    };
+    expect(upkeep(true)).toBe("exile");
+    expect(upkeep(false)).toBe("graveyard");
+  });
+
+  it("Sun Titan: asked as it enters and as it attacks", () => {
+    const entered = declined(({ game, a }) => {
+      const bears = toGraveyard(game, "Grizzly Bears");
+      pickTargets(a, bears);
+      enter(game, "Sun Titan");
+      return bears;
+    });
+    const attacked = declined(({ game, a }) => {
+      const bears = toGraveyard(game, "Grizzly Bears");
+      pickTargets(a, bears);
+      attack(game, a, [spawn(game, "Sun Titan")]);
+      return bears;
+    });
+    expect([entered, attacked]).toEqual([
+      { asked: 1, now: "graveyard" },
+      { asked: 1, now: "graveyard" },
+    ]);
+  });
+
+  it("Jugan, the Rising Star: the counters go as they were divided, or not at all", () => {
+    const shared = (yes: boolean): readonly number[] => {
+      const { game, a } = table();
+      const jugan = spawn(game, "Jugan, the Rising Star");
+      const [one, two] = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+      a.chooseModesFn = () => (yes ? [0] : []);
+      game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(jugan)]);
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-targets");
+      game.dispatch({ type: "choose-targets", player: A, targets: [ref(one), ref(two)], division: [4, 1] });
+      settle(game);
+      return [counters(game, one), counters(game, two)];
+    };
+    expect(shared(true)).toEqual([4, 1]);
+    expect(shared(false)).toEqual([0, 0]);
+  });
+
+  it("no card takes the yes as the target is chosen", () => {
+    const mayTarget = TRIGGERS.flatMap(({ card, ability: { effect, targets, text } }) => {
+      const words = (text ?? "").replace(/\([^)]*\)/g, "").replace(/"[^"]*"/g, "");
+      if (!/\byou may (?!cast)[^.]*\btarget\b/i.test(words)) return [];
+      return [{
+        card,
+        upTo: /\b(up to|any number of)\b/i.test(words),
+        mayBeEmpty: (targets ?? []).some(
+          (spec) => typeof spec === "object" && (spec.kind === "optional" || (spec.kind === "any-number" && (spec.min ?? 0) === 0)),
+        ),
+        asks: /"kind":"(may|each-player-may|cast-now)"|"optional":true|"min":0/.test(ownText(effect)),
+      }];
+    });
+    expect(mayTarget.length).toBeGreaterThan(400);
+    // Only "up to" and "any number of" can be aimed at nothing, and then "you may" is still asked.
+    expect(mayTarget.filter((t) => t.mayBeEmpty && !(t.upTo && t.asks)).map((t) => t.card)).toEqual([]);
   });
 });

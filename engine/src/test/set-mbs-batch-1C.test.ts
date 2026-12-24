@@ -132,6 +132,7 @@ describe("Liege of the Tangle", () => {
     const liege = spawn(game, "Liege of the Tangle");
     const [forest, other] = lands(game, "Forest", 2);
     pickTargets(a, forest);
+    pickModes(a, 0);
     attack(game, a, [liege]);
     expect(life(game, B)).toBe(12);
     expect(counters(game, forest, "awakening")).toBe(1);

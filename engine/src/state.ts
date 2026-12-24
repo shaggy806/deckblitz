@@ -5962,6 +5962,10 @@ export type AwaitingDecision =
        * hasn't since (rules 701.27f, 701.28e): Ratchet, Field Medic's "you
        * may convert Ratchet", two of them at once, converts it once. */
       readonly transformSince?: number;
+      /** How a divided amount was shared among the targets as the ability went
+       * on the stack (rule 603.3d): "you may distribute five +1/+1 counters
+       * among …" (Jugan, the Rising Star) is still shared so on a yes. */
+      readonly division?: readonly number[];
       /** Which ability is choosing (`ResolutionContext.abilityKey`), so a
        * mode's effect resolves as part of it. */
       readonly abilityKey?: string;

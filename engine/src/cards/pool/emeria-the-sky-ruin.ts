@@ -5,7 +5,7 @@ const UPKEEP_TEXT =
   "At the beginning of your upkeep, if you control seven or more Plains, you may return target creature card from your graveyard to the battlefield.";
 
 // An intervening-if (rule 603.4): seven Plains as the upkeep begins, and
-// still as it resolves. "You may" is an "up to one" target.
+// still as it resolves.
 export default defineCard({
   name: "Emeria, the Sky Ruin",
   colors: [],
@@ -22,8 +22,12 @@ export default defineCard({
     {
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       condition: { kind: "controls", filter: { subtype: "Plains" }, atLeast: 7 },
-      targets: [{ kind: "optional", of: { kind: "card-in-graveyard", whose: "you", filter: { type: "creature" } } }],
-      effect: { kind: "put-onto-battlefield", target: 0 },
+      targets: [{ kind: "card-in-graveyard", whose: "you", filter: { type: "creature" } }],
+      effect: {
+        kind: "may",
+        prompt: "Return target creature card from your graveyard to the battlefield?",
+        effect: { kind: "put-onto-battlefield", target: 0 },
+      },
       resolve: null,
       text: UPKEEP_TEXT,
     },

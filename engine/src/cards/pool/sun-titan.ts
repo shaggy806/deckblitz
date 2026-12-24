@@ -5,15 +5,16 @@ import { defineCard } from "../define.js";
 const RECURSION = {
   targets: [
     {
-      kind: "optional" as const,
-      of: {
-        kind: "card-in-graveyard" as const,
-        whose: "you" as const,
-        filter: { notTypes: ["instant", "sorcery"] as const, manaValue: { op: "lte" as const, n: 3 } },
-      },
+      kind: "card-in-graveyard" as const,
+      whose: "you" as const,
+      filter: { notTypes: ["instant", "sorcery"] as const, manaValue: { op: "lte" as const, n: 3 } },
     },
   ],
-  effect: { kind: "put-onto-battlefield" as const, target: 0, underYourControl: true },
+  effect: {
+    kind: "may" as const,
+    prompt: "Return the target card from your graveyard to the battlefield?",
+    effect: { kind: "put-onto-battlefield" as const, target: 0, underYourControl: true },
+  },
   resolve: null,
   text: "Whenever Sun Titan enters or attacks, you may return target permanent card with mana value 3 or less from your graveyard to the battlefield.",
 };

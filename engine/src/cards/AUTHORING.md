@@ -4894,7 +4894,11 @@ already guards for (that's how an out-of-range index reads). Only *required*
 slots gate castability (rule 601.2c), and the client offers a **Skip** button
 for an optional one. An optional slot is never "forced": even with exactly one
 legal option the player is asked, since leaving it empty is the other choice
-(Displacer Kitten needn't blink itself).
+(Displacer Kitten needn't blink itself). A trigger's "**you may** … target …"
+is no optional slot: it needs a target (with none, it never goes on the stack,
+rule 603.3d), and its effect is a `may`, asked as it resolves (603.5 — Reya
+Dawnbringer, Sun Titan). "You may … up to two target …" has both
+(`test/card-check-cards.test.ts` asks the pool).
 
 "**Another** target …" wraps a slot the same way: `{ kind: "other", of:
 TargetSpec, than? }` accepts what `of` does, less one thing. `than` is

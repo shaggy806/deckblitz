@@ -11469,6 +11469,8 @@ export class Game {
       readonly sourceLost?: boolean;
       /** See the `choose-modes` decision's `transformSince`. */
       readonly transformSince?: number;
+      /** See the `choose-modes` decision's `division`. */
+      readonly division?: readonly number[];
       /** The colour `cost`'s X is paid in — see `may`'s `xColor`. */
       readonly xColor?: Color;
       /** See the `choose-modes` decision's `costHasX`. */
@@ -11675,6 +11677,7 @@ export class Game {
         : {}),
       ...(ability.sourceLost === true ? { sourceLost: true } : {}),
       ...(ability.transformSince !== undefined ? { transformSince: ability.transformSince } : {}),
+      ...(ability.division !== undefined ? { division: [...ability.division] } : {}),
       ...(trigger !== undefined ? { trigger } : {}),
       ...(ability.vote?.secret === true ? { secret: true } : {}),
       ...(ability.guess !== undefined ? { guess: ability.guess } : {}),
@@ -12063,6 +12066,7 @@ export class Game {
       ...(abilityKey !== undefined ? { abilityKey } : {}),
       ...(awaiting.sourceLost === true ? { sourceLost: true } : {}),
       ...(awaiting.transformSince !== undefined ? { transformSince: awaiting.transformSince } : {}),
+      ...(awaiting.division !== undefined ? { division: awaiting.division } : {}),
     };
     if (unchosen !== undefined && abilityKey !== undefined && own.length > 0) {
       this.recordModesChosen(abilityKey, awaiting.chosenEver === true, own, player);
@@ -47158,8 +47162,8 @@ export class Game {
     const slotModes = slots.flatMap((s, i) => ("spec" in s ? [modeOfSpec[i] ?? null] : []));
     // A single forced choice (one slot, one legal option) is no decision —
     // unless the slot is "up to one", where leaving it empty is the other
-    // choice (Displacer Kitten needn't blink itself; Sun Titan needn't
-    // return the only card it could).
+    // choice (Displacer Kitten needn't blink itself). "You may" isn't that:
+    // it is asked as the ability resolves (rule 603.5).
     const forced =
       chooserSlots.length > 0 &&
       chooserSlots.every((s) => s.options.length === 1 && (atRandom || !isOptionalSpec(s.spec)));
@@ -55545,6 +55549,7 @@ controlledBy,
             key: opts.abilityKey,
             ...(opts.sourceLost === true ? { sourceLost: true } : {}),
             ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
+            ...(opts.division !== undefined ? { division: opts.division } : {}),
             ...(notChosenThisTurn === "ever" ? { notChosenEver: true } : {}),
             notChosenThisTurn: notChosenThisTurn === true || notChosenThisTurn === "ever",
             ...(otherCost?.life !== undefined ? { costLife: otherCost.life } : {}),

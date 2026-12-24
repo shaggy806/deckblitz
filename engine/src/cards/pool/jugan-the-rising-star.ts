@@ -16,10 +16,14 @@ export default defineCard({
   triggered: [
     {
       trigger: { on: "dies", who: "self" },
-      // "You may" is choosing no targets: each chosen target gets at least one counter.
+      // Each chosen target gets at least one counter (the ruling).
       targets: [{ kind: "any-number", of: "creature", min: 0, max: 5 }],
       divided: { total: 5, slot: 0, of: "+1/+1 counters" },
-      effect: { kind: "counters-divided", from: 0, counter: "+1/+1" },
+      effect: {
+        kind: "may",
+        prompt: "Put the +1/+1 counters on the target creatures?",
+        effect: { kind: "counters-divided", from: 0, counter: "+1/+1" },
+      },
       resolve: null,
       text: TEXT,
     },

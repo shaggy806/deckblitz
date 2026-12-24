@@ -206,6 +206,7 @@ describe("the other grants", () => {
     const scrabbler = toHand(game, "Grave Scrabbler");
     a.chooseDiscardsFn = () => [scrabbler];
     a.chooseTargetsFn = () => [ref(bears)];
+    a.chooseModesFn = () => [0];
     a.chooseCastNowFn = (_view, offer) => {
       const way = offer.casts[0]!;
       return { type: "cast-spell", player: A, card: way.card, targets: [], via: way.via };

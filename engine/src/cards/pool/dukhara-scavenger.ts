@@ -3,7 +3,6 @@ import { defineCard } from "../define.js";
 const TEXT =
   "When this creature enters, you may put target artifact or creature card from your graveyard on top of your library.";
 
-// Mortuary Mire's shape: "you may" is the optional target slot.
 export default defineCard({
   name: "Dukhara Scavenger",
   manaCost: "{5}{B}",
@@ -16,13 +15,12 @@ export default defineCard({
   triggered: [
     {
       trigger: { on: "enters-battlefield", who: "self" },
-      targets: [
-        {
-          kind: "optional",
-          of: { kind: "card-in-graveyard", whose: "you", filter: { typesAnyOf: ["artifact", "creature"] } },
-        },
-      ],
-      effect: { kind: "put-on-library", target: 0, position: "top" },
+      targets: [{ kind: "card-in-graveyard", whose: "you", filter: { typesAnyOf: ["artifact", "creature"] } }],
+      effect: {
+        kind: "may",
+        prompt: "Put target artifact or creature card from your graveyard on top of your library?",
+        effect: { kind: "put-on-library", target: 0, position: "top" },
+      },
       resolve: null,
       text: TEXT,
     },

@@ -97,8 +97,11 @@ describe("Bishop of Rebirth", () => {
     const bishop = spawn(game, "Bishop of Rebirth");
     const bears = toGraveyard(game, "Grizzly Bears");
     const big = toGraveyard(game, "Raging Swordtooth");
+    const elves = toGraveyard(game, "Llanowar Elves");
     const seen = watchTargets(a, () => [bears]);
+    pickModes(a, 0);
     attack(game, a, [bishop]);
+    expect(seen.offered[0]).toEqual(expect.arrayContaining([bears, elves]));
     expect(seen.offered[0]).not.toContain(big);
     expect(zone(game, bears)).toBe("battlefield");
   });

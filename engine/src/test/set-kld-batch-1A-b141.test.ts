@@ -243,6 +243,7 @@ describe("Dukhara Scavenger", () => {
     const { game, a } = table();
     const ring = toGraveyard(game, "Sol Ring");
     pickTargets(a, ring);
+    pickModes(a, 0);
     enter(game, "Dukhara Scavenger");
     expect(zone(game, ring)).toBe("library");
   });

@@ -17,8 +17,12 @@ export default defineCard({
   triggered: [
     {
       trigger: { on: "dies", who: "self" },
-      targets: [{ kind: "optional", of: { kind: "card-in-graveyard", whose: "you", filter: { subtype: "Zombie" } } }],
-      effect: { kind: "put-on-library", target: 0, position: "top" },
+      targets: [{ kind: "card-in-graveyard", whose: "you", filter: { subtype: "Zombie" } }],
+      effect: {
+        kind: "may",
+        prompt: "Put target Zombie card from your graveyard on top of your library?",
+        effect: { kind: "put-on-library", target: 0, position: "top" },
+      },
       resolve: null,
       text: TEXT,
     },

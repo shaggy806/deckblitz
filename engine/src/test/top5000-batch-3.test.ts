@@ -187,7 +187,8 @@ describe("the Verges, Castles and Radiant Summit", () => {
 
 describe("Emeria, the Sky Ruin and Rivendell", () => {
   it("Emeria returns a creature card at your upkeep only with seven Plains", () => {
-    const { game } = setUp();
+    const { game, a } = setUp();
+    a.chooseModesFn = () => [0];
     spawn(game, "Emeria, the Sky Ruin");
     const bears = game.debugSpawn("Grizzly Bears", A, "graveyard");
     for (let i = 0; i < 6; i += 1) spawn(game, "Plains");

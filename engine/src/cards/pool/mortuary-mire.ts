@@ -12,16 +12,14 @@ export default defineCard({
   triggered: [
     {
       trigger: { on: "enters-battlefield", who: "self" },
-      // "**You may** put target …" — an optional target slot rather than a
-      // `may`, so declining is just leaving the slot empty and the trigger
-      // never fizzles for want of a creature card in the graveyard.
-      targets: [
-        {
-          kind: "optional",
-          of: { kind: "card-in-graveyard", whose: "you", filter: { type: "creature" } },
-        },
-      ],
-      effect: { kind: "put-on-library", target: 0, position: "top" },
+      // A target there must be (rule 603.3d), and "you may" is asked as the
+      // ability resolves (603.5).
+      targets: [{ kind: "card-in-graveyard", whose: "you", filter: { type: "creature" } }],
+      effect: {
+        kind: "may",
+        prompt: "Put target creature card from your graveyard on top of your library?",
+        effect: { kind: "put-on-library", target: 0, position: "top" },
+      },
       resolve: null,
       text: "When Mortuary Mire enters, you may put target creature card from your graveyard on top of your library.",
     },
