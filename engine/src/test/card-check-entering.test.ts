@@ -569,3 +569,23 @@ describe("what enters as a copy of a permanent that copies as it enters is asked
     expect([shown(game, other), counters(game, other)]).toEqual(["Hill Giant", 2]);
   });
 });
+
+describe("compleated is one of the replacements of how many counters it enters with (rules 702.150a, 616.1)", () => {
+  it("Vraska, Betrayal's Sting paid for with life: doubled first, then two fewer", () => {
+    const loyalty = (swamps: number, beside: string | null, whose = A): number => {
+      const { game } = table();
+      if (beside !== null) spawn(game, beside, whose);
+      lands(game, "Swamp", swamps);
+      const vraska = toHand(game, "Vraska, Betrayal's Sting"); // {4}{B}{B/P}, loyalty 6
+      cast(game, vraska);
+      expect(life(game)).toBe(swamps === 6 ? 20 : 18);
+      return counters(game, vraska, "loyalty");
+    };
+    expect([loyalty(6, null), loyalty(5, null)]).toEqual([6, 4]);
+    // "You may double first": 6 x 2 - 2, enough for her -9 at once.
+    expect([loyalty(6, "Doubling Season"), loyalty(5, "Doubling Season")]).toEqual([12, 10]);
+    expect(loyalty(5, "Vorinclex, Monstrous Raider")).toBe(10);
+    // Halved by an opponent's, whichever way is better for her: (6 - 2) / 2.
+    expect(loyalty(5, "Vorinclex, Monstrous Raider", B)).toBe(2);
+  });
+});

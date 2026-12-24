@@ -84358,7 +84358,7 @@ controlledBy,
     asCost: boolean,
     by: PlayerId | undefined,
   ): readonly CounterStep[] {
-    return this.counterReplacementStepList(kind, asCost, by ?? target.controller, (r, source, id) =>
+    const steps = this.counterReplacementStepList(kind, asCost, by ?? target.controller, (r, source, id) =>
       !(entering && (id === target.id || this.enterBatch?.has(id) === true)) &&
       // A permanent's "enters with" counters aren't put by an ability
       // resolving (modular's static half, rule 702.43a).
@@ -84368,6 +84368,12 @@ controlledBy,
       (r.filter === undefined ||
         matchesFilter(this.state, this.registry, target.id, r.filter, { you: source.controller, source: id })),
     );
+    // Compleated (rule 702.150a), its own replacement of how many loyalty
+    // counters it enters with: "that many … minus two for each" symbol paid with
+    // life, ordered among the rest (616.1), so best after they're doubled.
+    if (!entering || kind !== "loyalty" || this.registry.get(rulesTextName(target)).compleated !== true) return steps;
+    const paid = target.phyrexianPaidWithLife ?? target.enteredPhyrexianPaidWithLife ?? 0;
+    return paid === 0 ? steps : [...steps, { key: `${target.id}:compleated`, by: target.id, change: { plus: -2 * paid } }];
   }
 
   /** The keyword (`keywordOf`) of the triggered ability resolving right now,

@@ -6778,6 +6778,11 @@ export interface CardDefinition {
    * replicate, a copy of its own) makes nothing; it's still a legal target
    * for one. An ability's is `ActivatedAbility.cantBeCopied`. */
   readonly cantBeCopied?: true;
+  /** Compleated (rule 702.150a): it enters with two fewer loyalty counters for
+   * each Phyrexian mana symbol its caster paid life for (Nahiri, the
+   * Unforgiving). A replacement of how many it enters with, ordered among the
+   * others by its controller (616.1 — `Game.counterStepsOn`). */
+  readonly compleated?: true;
   /** "~ is all colors. This ability doesn't affect its color identity"
    * (Fallaji Wayfarer): `colors` holds what its characteristic-defining
    * ability says (rule 604.3, in every zone, like Transguild Courier's), and
@@ -7761,9 +7766,7 @@ interface CardDraft {
   entersUnderChosenPlayer?: true;
   choosePermanentOnEnter?: PermanentOnEnter;
   loyalty?: number;
-  /** Compleated (rule 702.150a): it enters with two fewer loyalty counters
-   * for each Phyrexian mana symbol its caster paid life for (Nahiri, the
-   * Unforgiving). Changes the synthesized loyalty replacement only. */
+  /** See {@link CardDefinition.compleated}. */
   compleated?: true;
   defense?: number;
   mayhem?: { readonly cost?: string };
@@ -8017,13 +8020,7 @@ export function defineCard(draft: CardDraft): CardDefinition {
             affects: { scope: "self" },
             replacement: {
               event: "enters-battlefield",
-              counters: {
-                kind: "loyalty",
-                amount:
-                  draft.compleated === true
-                    ? { sum: [loyalty, { product: [{ phyrexianPaidWithLife: true }, -2] }] }
-                    : loyalty,
-              },
+              counters: { kind: "loyalty", amount: loyalty },
             },
             text: `${draft.name} enters with ${loyalty} loyalty counters.`,
           },
@@ -8210,6 +8207,7 @@ function rareCardFields(draft: CardDraft) {
     ...(draft.castWhileSearchingLibrary !== undefined ? { castWhileSearchingLibrary: draft.castWhileSearchingLibrary } : {}),
     ...(draft.moreThanMeetsTheEye !== undefined ? { moreThanMeetsTheEye: draft.moreThanMeetsTheEye } : {}),
     ...(draft.cantBeCopied !== undefined ? { cantBeCopied: draft.cantBeCopied } : {}),
+    ...(draft.compleated === true ? { compleated: true as const } : {}),
     ...(draft.colorsOutsideIdentity === true ? { colorsOutsideIdentity: true as const } : {}),
     ...(draft.chooseColorAsCommander === true ? { chooseColorAsCommander: true as const } : {}),
     ...(draft.cantSpendManaToCast === true ? { cantSpendManaToCast: true as const } : {}),
