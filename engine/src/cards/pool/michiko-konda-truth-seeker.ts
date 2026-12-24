@@ -20,7 +20,7 @@ export default defineCard({
     {
       trigger: { on: "deals-damage", who: "opponent", to: "you" },
       targets: [],
-      effect: { kind: "sacrifice", who: "trigger-controller", filter: {}, count: 1 },
+      effect: { kind: "sacrifice", who: "trigger-player", filter: {}, count: 1 },
       resolve: null,
       text: TEXT,
     },

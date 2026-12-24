@@ -1720,11 +1720,13 @@ is "that player" in a trigger that fires on someone else's step.
 `"trigger-controller"` is whoever controls the triggering object as the ability
 resolves ("its controller"), and the player who cast the spell. `"trigger-player"`
 is **the player the triggering event names** — the player dealt damage (or the
-controller of the permanent dealt damage), the defending player of an attack (a
+controller of the permanent dealt damage; of a trigger on damage dealt to *you*, whose
+source dealt it: Michiko Konda), the defending player of an attack (a
 planeswalker's controller when the attack was at it), who drew or discarded the
 card, who the permanent entered under ("whenever a land an opponent controls enters,
 … that player"), whoever has the card or permanent by then; nobody outside such a
-trigger. A pool test (`card-check-whose.test.ts`) holds draws, discards and entries to it.
+trigger. A pool test (`card-check-whose.test.ts`) holds draws, discards, entries and damage
+to you to it.
 `"each-other-opponent"` is each of your opponents **but** that one (Kediss:
 "it deals that much damage to each other opponent"). `"that-player"` is the
 player an `each-player-may`'s follow-up is about (and otherwise the same as

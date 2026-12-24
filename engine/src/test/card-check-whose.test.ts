@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { BUILTIN_CARDS } from "../cards/generated.js";
+import { PLANE_DEFINITIONS } from "../cards/planes.js";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -538,7 +539,19 @@ describe("“that player” of a trigger isn't whoever controls its card by then
     expect([life(game, A), life(game, B)]).toEqual([20, 19]);
   });
 
-  it("which no trigger on a draw, a discard or an entry says otherwise", () => {
+  it("whose source dealt you damage: Michiko Konda, Truth Seeker", () => {
+    const { game } = table({ openingHandSize: 0 });
+    spawn(game, "Michiko Konda, Truth Seeker");
+    const [mine, prodigal, giant] = [spawn(game, "Grizzly Bears"), spawn(game, "Prodigal Sorcerer", B), spawn(game, "Hill Giant", B)];
+    nextTurn(game);
+    activate(game, prodigal, 0, { player: B, targets: [ref(A)], settle: false });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && life(game) === 19 && s.awaiting === null);
+    taken(game, prodigal);
+    settle(game);
+    expect([zone(game, mine), controller(game, prodigal), zone(game, giant)]).toEqual(["battlefield", A, "graveyard"]);
+  });
+
+  it("which no trigger on a draw, a discard, an entry or damage to you says otherwise", () => {
     const wrong: string[] = [];
     const look = (x: unknown, card: string): void => {
       if (x === null || typeof x !== "object") return;
@@ -546,13 +559,18 @@ describe("“that player” of a trigger isn't whoever controls its card by then
         for (const each of x) look(each, card);
         return;
       }
-      const { trigger, effect, text } = x as { readonly trigger?: { readonly on?: string }; readonly effect?: unknown; readonly text?: string };
+      const { trigger, effect, text } = x as {
+        readonly trigger?: { readonly on?: string; readonly to?: unknown };
+        readonly effect?: unknown;
+        readonly text?: string;
+      };
       const on = trigger?.on;
-      const named = on === "draws" || on === "discards" || (on === "enters-battlefield" && /\bthat player\b/.test(text ?? ""));
+      const itself = on === "enters-battlefield" || (on === "deals-damage" && trigger?.to === "you");
+      const named = on === "draws" || on === "discards" || (itself && /\bthat player\b/.test(text ?? ""));
       if (named && JSON.stringify(effect ?? null).includes('"trigger-controller"')) wrong.push(`${card}: ${text ?? on}`);
       for (const each of Object.values(x)) look(each, card);
     };
-    for (const def of BUILTIN_CARDS) look([def.triggered, def.static, def.activated, def.effect, def.chapters], def.name);
+    for (const def of [...BUILTIN_CARDS, ...PLANE_DEFINITIONS]) look([def.triggered, def.static, def.activated, def.effect, def.chapters], def.name);
     expect(wrong).toEqual([]);
   });
 });

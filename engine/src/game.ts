@@ -43679,7 +43679,9 @@ export class Game {
       const target = event.target;
       if (target.kind === "player") {
         recipient = { target };
-        player = target.player;
+        // "Whenever a source an opponent controls deals damage to you, that
+        // player …" (Michiko Konda): whose source it was, not you.
+        player = trigger?.on === "deals-damage" && trigger.to === "you" ? event.by : target.player;
       } else {
         const hit = this.state.objects[target.object];
         if (hit?.zone === "battlefield") {

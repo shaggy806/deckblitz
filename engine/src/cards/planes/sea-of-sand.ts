@@ -19,14 +19,14 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "any", filter: { type: "land" } },
       targets: [],
-      effect: { kind: "gain-life", amount: 3, who: "trigger-controller" },
+      effect: { kind: "gain-life", amount: 3, who: "trigger-player" },
       resolve: null,
       text: LAND_TEXT,
     },
     {
       trigger: { on: "draws", who: "any", filter: { notTypes: ["land"] } },
       targets: [],
-      effect: { kind: "lose-life", amount: 3, who: "trigger-controller" },
+      effect: { kind: "lose-life", amount: 3, who: "trigger-player" },
       resolve: null,
       text: NONLAND_TEXT,
     },
