@@ -88,7 +88,7 @@ const STATE: Shape<GameState> = {
   pendingSacrifices: u, pendingSacrificeVictims: u, heldChoices: u, searchShufflesOwed: u, pendingCostSacrifice: u,
   pendingTurnFaceUp: u, pendingAsTurnedFaceUp: u, pendingAsBecomesAttached: u, pendingDayNightTransforms: u,
   deferredCommanderMove: u, pendingCommanderMoves: u, pendingOptionalGraveyardMoves: u, optionalGraveyardGroup: u,
-  commanderArrivals: u, pendingPayLifeForUntapped: u, pendingRollShifts: u, suspendedResolutions: u,
+  commanderArrivals: u, pendingRollShifts: u, suspendedResolutions: u,
   legendRuleKeeps: u, heldCheck: u, ordersOwnTriggers: u, ordersTriggersWhenItMatters: u, permanentPreferences: u,
   takeBacks: u, resolutionSince: u, namedOffSlot: u, repeatSince: u, repeatPass: u, resolvingSource: u,
   resolvingSpell: u, resolvingTargets: u, resolvingController: u, resolvingTriggered: u, endingPhase: u,

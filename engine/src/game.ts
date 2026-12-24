@@ -350,6 +350,7 @@ import { splitMana } from "./decisions/split-mana.js";
 import { timeTravel } from "./decisions/time-travel.js";
 import { removalOffer, removeCounters } from "./decisions/remove-counters.js";
 import { payLifeForUntapped } from "./decisions/pay-life-for-untapped.js";
+import { readsLife } from "./reads-life.js";
 import { revealForUntapped } from "./decisions/reveal-for-untapped.js";
 import { scry } from "./decisions/scry.js";
 import { CREATURE_TYPES } from "./creature-types.js";
@@ -2268,6 +2269,9 @@ interface EnteringReplacement {
   readonly transformed: boolean;
   readonly counters: readonly { readonly kind: string; readonly amount: number }[];
   readonly painIfUntapped: number;
+  /** A shock land's life, where paying it decides whether it enters tapped: 0
+   * for anything else, and for one that something else has enter tapped or
+   * untapped whatever is paid. */
   readonly mayPayLife: number;
   /** Its controller chose to have it enter tapped (`mayEnterTapped`): what
    * happens as it does. */
@@ -10780,29 +10784,6 @@ export class Game {
     }
   }
 
-  /**
-   * Offer the next shock land in `pendingPayLifeForUntapped` its "pay N life
-   * to untap it" choice, if nothing else is being asked. A land that has left
-   * the battlefield, changed control or been untapped since it entered has
-   * nothing left to offer, and neither does one whose controller can no
-   * longer afford the life, so those are dropped.
-   */
-  private raiseNextPayLifeOffer(): void {
-    const state = this.state;
-    if (state.awaiting !== null) return;
-    for (;;) {
-      const offer = state.pendingPayLifeForUntapped.shift();
-      if (offer === undefined) return;
-      const land = state.objects[offer.source];
-      if (land?.zone !== "battlefield" || land.controller !== offer.player || !land.tapped) {
-        continue;
-      }
-      if (!this.canPayLife(offer.player, offer.life, "not-a-cost")) continue;
-      state.awaiting = { kind: "pay-life-for-untapped", ...offer };
-      return;
-    }
-  }
-
   /** Kept because `applyCommanderChoice` validates before applying and
    * throws; the rule lives in `decisions/commander-replacement.ts`. */
   private whyCannotCommanderChoice(player: PlayerId): string | null {
@@ -10823,7 +10804,9 @@ export class Game {
     );
   }
 
-  /** Answer a `pay-life-for-untapped` decision (a shock land — rule 614.13). */
+  /** Answer a `pay-life-for-untapped` decision, raised by `askEnterChoice` as
+   * a shock land is about to enter: the life is paid now, and `moveObject` has
+   * it enter untapped or tapped by the answer waiting on it. */
   private applyPayLifeForUntapped(player: PlayerId, pay: boolean): void {
     const why = this.whyCannotPayLifeForUntapped(player);
     if (why !== null) throw new Error(why);
@@ -10833,14 +10816,27 @@ export class Game {
     }
     const { source, life } = awaiting;
     this.state.awaiting = null;
-    const object = this.state.objects[source];
-    if (pay && object !== undefined && object.zone === "battlefield" && this.canPayLife(player, life, "not-a-cost")) {
-      object.tapped = false;
-      this.emit({ type: "permanent-untapped", object: source, asItEntered: true });
-      this.payLife(player, life);
+    const land = this.state.objects[source];
+    const paidLife = pay && this.canPayLife(player, life, "not-a-cost");
+    land.enterChoice = { ...land.enterChoice, paidLife };
+    // A game saved by a build that asked once it was there, tapped.
+    if (land.zone === "battlefield" && paidLife) land.tapped = false;
+    if (paidLife) {
+      this.enteringCard = source;
+      try {
+        this.payLife(player, life);
+      } finally {
+        this.enteringCard = undefined;
+      }
     }
     this.prepareForPriority(this.activePlayer);
   }
+
+  /** The land whose "as this enters" life is being paid: cards exiled from
+   * the top of the library it is entering from in place of that payment
+   * (Ashiok, Wicked Manipulator) pass over it (rule 614.13c, whose example it
+   * is). Spans that one payment. */
+  private enteringCard: ObjectId | undefined;
 
   /** Answers a pending `reveal-for-untapped` decision — raised by
    * `askEnterChoice` as a reveal land is about to enter. The card is revealed
@@ -13808,9 +13804,6 @@ export class Game {
       // to ask for a discard is still resolving until its last step is done.
       if (this.state.suspendedResolutions.length === 0) this.runStateBasedActions(justChecked && guard === 1);
       if (this.state.result.over) return;
-      // After the SBAs rather than before: several of them read a pending
-      // decision as "my move was deferred".
-      this.raiseNextPayLifeOffer();
       // A roll held for its shift (rule 706.2a) while mana was being paid.
       if (this.raiseNextHeldRoll() && this.state.awaiting === null) continue;
       // An SBA / replacement raised a decision (e.g. a commander put into a
@@ -15584,7 +15577,9 @@ export class Game {
       ...chosen.filter((id, index) => this.chosenFromZoneTo(awaiting, index, id) === "battlefield"),
     ];
     for (const id of [...restEntering, ...along]) {
-      if (this.askEnterChoice(id, along.includes(id) ? player : this.state.objects[id].owner, false, beside)) {
+      const entersAlong = along.includes(id);
+      const tapped = !entersAlong && awaiting.searchRest?.enterTapped === true;
+      if (this.askEnterChoice(id, entersAlong ? player : this.state.objects[id].owner, false, beside, tapped)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -15600,7 +15595,8 @@ export class Game {
       const under = awaiting.enterUnder ?? this.state.objects[id].owner;
       if (host !== undefined && !this.readyToEnterAttached(id, host, under)) continue;
       this.markEnteringWithoutAbilities(id, awaiting.enterAs);
-      if (this.askEnterChoice(id, under, false, beside)) {
+      const tapped = (this.zoneChoiceSplitCase(awaiting, id) ?? awaiting).enterTapped === true;
+      if (this.askEnterChoice(id, under, false, beside, tapped)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -20310,7 +20306,7 @@ export class Game {
    */
   private finishLandPlay(entry: Extract<PendingEntry, { kind: "land" }>): void {
     const { object: cardId, player, from } = entry;
-    if (this.askEnterChoice(cardId, player)) {
+    if (this.askEnterChoice(cardId, player, false, [], entry.tapped === true)) {
       this.state.suspendedResolutions.push({ effect: null, enter: entry });
       return;
     }
@@ -20427,6 +20423,7 @@ export class Game {
     | { readonly kind: "as-enters"; readonly spec: AsEntersAction }
     | { readonly kind: "enchant"; readonly as: CardDefinition }
     | { readonly kind: "reveal"; readonly subtypes: readonly string[] }
+    | { readonly kind: "pay-life"; readonly life: number }
     | { readonly kind: "behold"; readonly spec: BeholdSpec }
     | { readonly kind: "riot" }
     | { readonly kind: "unleash" }
@@ -20735,6 +20732,14 @@ export class Game {
         if (r?.event === "enters-battlefield" && r.tappedUnlessBehold !== undefined) {
           return { kind: "behold", spec: r.tappedUnlessBehold };
         }
+      }
+    }
+    // "You may pay 2 life. If you don't, it enters tapped" (a shock land) —
+    // printed, or a copy's. Last: what else it chose may say how it enters.
+    if (answered?.paidLife === undefined) {
+      for (const ability of becoming.static) {
+        const r = ability.replacement;
+        if (r?.event === "enters-battlefield" && r.mayPayLife !== undefined) return { kind: "pay-life", life: r.mayPayLife };
       }
     }
     return null;
@@ -21308,6 +21313,8 @@ export class Game {
      * be chosen for something that moves it as this enters (rule 614.13a —
      * Sutured Ghoul's exile). */
     beside: readonly ObjectId[] = [],
+    /** The effect putting it there puts it there tapped. */
+    tapped = false,
   ): boolean {
     const object = this.state.objects[id];
     if (object === undefined) return false;
@@ -21796,6 +21803,28 @@ export class Game {
           return true;
         }
         object.enterChoice = { ...object.enterChoice, reveal: null };
+        continue;
+      }
+      if (next.kind === "pay-life") {
+        // Entering tapped or untapped whatever is paid, it's still "you may"
+        // (a shock land's ruling), and still nothing but life lost: asked only
+        // if something would notice, or every Farseek for one would ask.
+        const anyway = this.entersAnyway(id, chooser, tapped);
+        if (
+          this.canPayLife(chooser, next.life, "not-a-cost") &&
+          (anyway === undefined || this.lifePaidIsNoticed()) &&
+          !this.enterProhibited(id, () => chooser)
+        ) {
+          this.state.awaiting = {
+            kind: "pay-life-for-untapped",
+            player: chooser,
+            source: id,
+            life: next.life,
+            ...(anyway !== undefined ? { anyway } : {}),
+          };
+          return true;
+        }
+        object.enterChoice = { ...object.enterChoice, paidLife: false };
         continue;
       }
       if (next.kind === "behold") {
@@ -39477,7 +39506,6 @@ export class Game {
       s.deferredCommanderMove !== null ||
       s.pendingCommanderMoves.length > 0 ||
       (s.pendingOptionalGraveyardMoves?.length ?? 0) > 0 ||
-      s.pendingPayLifeForUntapped.length > 0 ||
       (s.pendingRollShifts?.length ?? 0) > 0
     );
   }
@@ -51039,7 +51067,7 @@ export class Game {
         // (610.3c).
         const underYou = options?.underYou === true;
         const enterer = (id: ObjectId): PlayerId => (underYou ? controller : this.state.objects[id].owner);
-        if (returning.some((id) => this.askEnterChoice(id, enterer(id), false, returning))) return true;
+        if (returning.some((id) => this.askEnterChoice(id, enterer(id), false, returning, options?.enterTapped === true))) return true;
         this.withEnterBatch(() => {
           for (const id of returning) {
             const under = enterer(id);
@@ -51165,7 +51193,7 @@ export class Game {
           return false;
         }
         const under = (id: ObjectId): PlayerId => (spec.underOwner === true ? this.state.objects[id].owner : controller);
-        if (still.some((id) => this.askEnterChoice(id, under(id), false, still))) return true;
+        if (still.some((id) => this.askEnterChoice(id, under(id), false, still, spec.enterTapped === true))) return true;
         this.withGraveyardLeaveBatch(() =>
           this.withEnterBatch(() => {
             for (const id of still) {
@@ -54305,7 +54333,7 @@ controlledBy,
       },
       putOntoBattlefieldTogether: (cards, tapped, as) => {
         const still = cards.filter((id) => this.state.objects[id] !== undefined);
-        if (still.some((id) => this.askEnterChoice(id, as?.under ?? this.state.objects[id].owner, false, still))) return true;
+        if (still.some((id) => this.askEnterChoice(id, as?.under ?? this.state.objects[id].owner, false, still, tapped === true))) return true;
         this.withEnterBatch(() => {
           for (const id of still) {
             if (as !== undefined) {
@@ -61303,8 +61331,7 @@ controlledBy,
       def.static.some(
         (s) =>
           s.replacement?.event === "enters-battlefield" &&
-          (s.replacement.mayPayLife !== undefined ||
-            s.replacement.painIfUntapped !== undefined ||
+          (s.replacement.painIfUntapped !== undefined ||
             s.replacement.asEntersEffect !== undefined),
       )
     );
@@ -61320,7 +61347,7 @@ controlledBy,
   private enterTokenCopies(entry: Extract<PendingEntry, { kind: "token-copies" }>): void {
     for (const group of entry.groups) {
       for (const id of group.tokens) {
-        if (this.askEnterChoice(id, group.controller)) {
+        if (this.askEnterChoice(id, group.controller, false, [], group.tapped)) {
           this.state.suspendedResolutions.push({ effect: null, enter: entry });
           return;
         }
@@ -63498,7 +63525,7 @@ controlledBy,
         attacking,
       );
     }
-    if (this.askEnterChoice(hit, object.owner)) return true;
+    if (this.askEnterChoice(hit, object.owner, false, [], tapped)) return true;
     if (this.moveObject(hit, "battlefield", tapped ? { tapped: true } : {})) {
       // "…tapped and attacking" (rule 508.4), as it enters.
       if (attacking !== undefined) this.putIntoAttack([hit], this.state.objects[hit].controller, attacking);
@@ -70089,7 +70116,7 @@ controlledBy,
     // copies something): nothing moves until they're made. Face down, it has
     // none (708.3: turned face down before it enters), nor with no abilities.
     this.markEnteringWithoutAbilities(target.object, types);
-    if (types?.faceDown === undefined && this.askEnterChoice(target.object, under ?? object.owner, transformed)) return true;
+    if (types?.faceDown === undefined && this.askEnterChoice(target.object, under ?? object.owner, transformed, [], enterTapped)) return true;
     this.moveObject(target.object, "battlefield", {
       tapped: enterTapped,
       // A card on the stack put there by an effect isn't a spell resolving.
@@ -71490,7 +71517,13 @@ controlledBy,
         exiled.some(
           (id) =>
             (options.transformed !== true || this.isDoubleFacedCard(id)) &&
-            this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, options.transformed === true, exiled),
+            this.askEnterChoice(
+              id,
+              returnUnder ?? this.state.objects[id].owner,
+              options.transformed === true,
+              exiled,
+              this.returnsTapped(id, options.tapped ?? false, returnUnder),
+            ),
         )
       ) {
         const returnLink = `flicker-${this.state.nextObjectSeq++}`;
@@ -71605,7 +71638,13 @@ controlledBy,
       returning.some(
         (id) =>
           (!transformed || this.isDoubleFacedCard(id)) &&
-          this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, transformed, returning),
+          this.askEnterChoice(
+            id,
+            returnUnder ?? this.state.objects[id].owner,
+            transformed,
+            returning,
+            this.returnsTapped(id, tapped, returnUnder),
+          ),
       )
     ) {
       return true;
@@ -71622,6 +71661,14 @@ controlledBy,
       }
     }
     return false;
+  }
+
+  /** Whether a flicker's `tapped` has `id` come back tapped: all it returns,
+   * or those a filter matches. */
+  private returnsTapped(id: ObjectId, tapped: boolean | CardFilter, returnUnder: PlayerId | undefined): boolean {
+    if (typeof tapped === "boolean") return tapped;
+    const object = this.state.objects[id];
+    return object !== undefined && matchesFilter(this.state, this.registry, id, tapped, { you: returnUnder ?? object.owner });
   }
 
   /** The return half of a blink: bring `ids` back from exile together,
@@ -71649,11 +71696,7 @@ controlledBy,
     const entered: ObjectId[] = [];
     this.withEnterBatch(() => {
       for (const id of ids) {
-        const tapped =
-          typeof tappedIf === "boolean"
-            ? tappedIf
-            : this.state.objects[id] !== undefined &&
-              matchesFilter(this.state, this.registry, id, tappedIf, { you: returnUnder ?? this.state.objects[id].owner });
+        const tapped = this.returnsTapped(id, tappedIf, returnUnder);
         // Rule 400.7: the object returning to the battlefield is brand new, so
         // nothing that was attached to the *old* object stays attached — unlike
         // an ordinary exile, `id` comes straight back here before a state-based
@@ -75028,7 +75071,7 @@ controlledBy,
     withCounters?: { readonly kind: string; readonly amount: number },
   ): readonly ObjectId[] {
     if (target.kind !== "player" || this.state.players[target.player] === undefined) return [];
-    const library = this.state.zones.perPlayer[target.player].library;
+    const library = this.state.zones.perPlayer[target.player].library.filter((id) => id !== this.enteringCard);
     const taking =
       "bottom" in count
         ? library.slice(Math.max(0, library.length - Math.max(0, count.bottom)))
@@ -75165,7 +75208,10 @@ controlledBy,
           ? eligible
           : eligible.filter((id) => this.readyToEnterAttached(id, attachTo, ownerOrPlayer(id)));
       for (const id of entering) this.markEnteringWithoutAbilities(id, enterAs);
-      if (destination === "battlefield" && entering.some((id) => this.askEnterChoice(id, ownerOrPlayer(id), false, entering))) {
+      if (
+        destination === "battlefield" &&
+        entering.some((id) => this.askEnterChoice(id, ownerOrPlayer(id), false, entering, enterTapped))
+      ) {
         return true;
       }
       // "Return all land cards from your graveyard" moves them at once: one
@@ -75867,7 +75913,7 @@ controlledBy,
     });
     for (const id of entering) {
       this.markEnteringWithoutAbilities(id, enterAs[id]);
-      if (this.askEnterChoice(id, under[id] ?? this.state.objects[id].owner, false, entering)) {
+      if (this.askEnterChoice(id, under[id] ?? this.state.objects[id].owner, false, entering, tapped.includes(id))) {
         this.state.suspendedResolutions.push({
           effect: null,
           enter: {
@@ -82894,6 +82940,7 @@ controlledBy,
     choseTapped?: boolean,
     rolledAsEnters?: number,
     basePtRolls?: readonly number[],
+    paidLife?: boolean,
   ): EnteringReplacement {
     // It isn't on the battlefield yet as these are judged (rule 614.12), so
     // its mana cost — and what enters with it — doesn't count toward a
@@ -82915,6 +82962,7 @@ controlledBy,
         choseTapped,
         rolledAsEnters,
         basePtRolls,
+        paidLife,
       ),
     );
     this.enterBatch?.add(id);
@@ -83473,6 +83521,35 @@ controlledBy,
     this.state.activeReplacements = this.state.activeReplacements.filter((s) => !spent.includes(s));
   }
 
+  /** How a shock land enters under `under` whatever is paid for it: "tapped"
+   * if the effect putting it there says so (`tapped`) or another permanent
+   * does, "untapped" if one has it enter untapped. `undefined` where the
+   * payment decides. */
+  private entersAnyway(id: ObjectId, under: PlayerId, tapped: boolean): "tapped" | "untapped" | undefined {
+    const choice = this.state.objects[id].enterChoice;
+    const copyEnter = choice?.copyOf !== undefined && choice.copyOf !== null ? choice.copyEnter : undefined;
+    const probing = this.probingEnter;
+    this.probingEnter = true;
+    try {
+      const entering = this.judgedAsEntering(id, under, {}, () => this.enteringReplacementOf(id, tapped, false, undefined, copyEnter));
+      return entering.mayPayLife > 0 ? undefined : entering.tapped ? "tapped" : "untapped";
+    } finally {
+      this.probingEnter = probing;
+    }
+  }
+
+  /** Whether anything on the table reads life paid or lost, or how much a
+   * player has: something on the battlefield, on the stack, in the command
+   * zone or in a graveyard. Not in a hand, which being asked would tell of. */
+  private lifePaidIsNoticed(): boolean {
+    const { battlefield, stack, command } = this.state.zones.shared;
+    const graveyards = this.state.turnOrder.flatMap((player) => this.state.zones.perPlayer[player].graveyard);
+    return [...battlefield, ...stack, ...command, ...graveyards].some((id) => {
+      const object = this.state.objects[id];
+      return object !== undefined && this.registry.has(rulesTextName(object)) && readsLife(this.registry.get(rulesTextName(object)));
+    });
+  }
+
   private enterTapOrderAsked(id: ObjectId, chooser: PlayerId): boolean {
     const answers = `enter:${id}`;
     if (this.state.awaiting !== null || this.state.replacementAnswers?.[answers] !== undefined) return false;
@@ -83526,6 +83603,8 @@ controlledBy,
     rolledBefore?: number,
     /** What its `basePtFromRolls` rolled before it moved (`askEnterChoice`). */
     basePtBefore?: readonly number[],
+    /** Its `mayPayLife` was paid before it moved (`askEnterChoice`). */
+    paidLife?: boolean,
   ): EnteringReplacement {
     const object = this.state.objects[id];
     // Its text as changed (rule 612.2), a permanent spell's change kept (400.7a).
@@ -83893,21 +83972,23 @@ controlledBy,
     }
     // Of "enters tapped" and "enters untapped", the one applied last says how
     // it enters: the entering permanent's controller orders them (rule 616.1,
-    // `enterTapOrderAsked`), and unasked, it's "untapped" that's last. With
-    // nothing left to pay for, a shock land isn't offered its life payment.
+    // `enterTapOrderAsked`), and unasked, it's "untapped" that's last.
     if (untapped && this.state.replacementAnswers?.[`enter:${id}`]?.[0] !== "untapped") tapped = false;
+    // So too of an "enters untapped" and a shock land's "if you don't, it
+    // enters tapped": what it asks of its life decides only with neither.
+    const lifeDecides = mayPayLife > 0 && !tapped && !untapped;
     // Each kind it enters with is one placement (rule 122.6), changed once:
     // Hardened Scales adds one to the total, not to each source of it.
     const placed = counters
       .map((c) => ({ kind: c.kind, amount: this.counterTotal(id, c.kind, c.amount, true) }))
       .filter((c) => c.amount > 0);
     return {
-      tapped,
+      tapped: tapped || (lifeDecides && paidLife !== true),
       ...(tappedBy !== undefined && untappedBy !== undefined ? { tapOrder: { tapped: tappedBy, untapped: untappedBy } } : {}),
       transformed,
       counters: placed,
       painIfUntapped: tapped ? 0 : painIfUntapped,
-      mayPayLife: tapped || untapped ? 0 : mayPayLife,
+      mayPayLife: lifeDecides ? mayPayLife : 0,
       ...(choseTappedThen !== undefined ? { choseTappedThen } : {}),
       ...(asEntersEffects.length > 0 ? { asEntersEffects } : {}),
       riotHaste,
@@ -87123,6 +87204,7 @@ controlledBy,
         enterChoice?.enterTapped,
         enterChoice?.rolledAsEnters,
         enterChoice?.basePtRolls,
+        enterChoice?.paidLife,
       );
       object.tapped = entering.tapped;
       for (const c of entering.counters) {
@@ -87154,24 +87236,6 @@ controlledBy,
       // "As Tibalt enters, you get an emblem with …" (rule 614.1c): the same.
       for (const effect of entering.asEntersEffects ?? []) {
         applyEffectSpec(effect, this.makeResolutionContext(id, enteringController, [], 0));
-      }
-      // A shock land (rule 614.13): "you may pay N life; if you don't, it
-      // enters tapped". It enters tapped by default; if its controller can
-      // afford the life, the `pay-life-for-untapped` decision pauses the game
-      // here (like a commander's 903.9b choice) to let them untap it. If
-      // another decision is already being answered — the search that found
-      // this land — the offer waits its turn in `pendingPayLifeForUntapped`.
-      if (entering.mayPayLife > 0) {
-        object.tapped = true;
-        this.announceChange(CHANGE.tap);
-        if (this.canPayLife(enteringController, entering.mayPayLife, "not-a-cost")) {
-          const offer = { player: enteringController, source: id, life: entering.mayPayLife };
-          if (this.state.awaiting === null) {
-            this.state.awaiting = { kind: "pay-life-for-untapped", ...offer };
-          } else {
-            this.state.pendingPayLifeForUntapped.push(offer);
-          }
-        }
       }
       // Transforming DFCs (ROADMAP Phase 10b). A daybound/nightbound permanent
       // makes the game day if it's neither (726.2); a daybound one then enters

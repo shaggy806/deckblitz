@@ -898,8 +898,8 @@ export type Action =
       readonly toCommandZone: boolean;
     }
   | {
-      /** Answers a pending shock-land decision (rule 614.13): `pay` = pay the
-       * life to have it enter untapped, otherwise leave it tapped. */
+      /** Answers a pending shock-land decision: `pay` = pay the life, so that
+       * it doesn't enter tapped for want of it. */
       readonly type: "pay-life-for-untapped";
       readonly player: PlayerId;
       readonly pay: boolean;
@@ -2476,10 +2476,12 @@ export type LegalAction =
       readonly fromCommandZone?: true;
     }
   | {
-      /** A shock land just entered tapped — pay `life` to untap it? (rule 614.13) */
+      /** A shock land is about to enter — pay `life`, or it enters tapped?
+       * `anyway`: how it enters either way (`AwaitingDecision`'s). */
       readonly kind: "pay-life-for-untapped";
       readonly source: ObjectId;
       readonly life: number;
+      readonly anyway?: "tapped" | "untapped";
     }
   | {
       /** A card with miracle was just drawn as its owner's first this turn —

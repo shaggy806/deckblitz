@@ -1109,6 +1109,9 @@ export interface GameObject {
      * for none (it enters tapped) — or what a behold land's controller
      * beheld (`tappedUnlessBehold`, rule 701.4a), a card or a permanent. */
     readonly reveal?: ObjectId | null;
+    /** Whether a shock land's controller paid the life its "you may pay 2
+     * life. If you don't, it enters tapped" asks (`mayPayLife`). */
+    readonly paidLife?: boolean;
     /** Riot's choices (rule 702.136a), one for each instance (702.136b): an
      * additional +1/+1 counter, or haste. */
     readonly riot?: readonly ("counter" | "haste")[];
@@ -4973,14 +4976,17 @@ export type AwaitingDecision =
       readonly fromCommandZone?: true;
     }
   | {
-      /** A "shock land" (rule 614.13) just entered: its controller may pay
-       * `life` life to have it enter untapped, otherwise it stays tapped. The
-       * land is already on the battlefield (tapped) — answering yes untaps it
-       * and deducts the life. */
+      /** A "shock land" is about to enter: whom it enters under may pay
+       * `life` life, and if they don't it enters tapped. Asked before it moves
+       * (rule 614.12a), as every other "as this enters" choice
+       * (`Game.askEnterChoice`); the answer waits on `enterChoice.paidLife`.
+       * `anyway`: how it enters whatever they answer (Farseek's "tapped"),
+       * asked only while something in sight would notice the life. */
       readonly kind: "pay-life-for-untapped";
       readonly player: PlayerId;
       readonly source: ObjectId;
       readonly life: number;
+      readonly anyway?: "tapped" | "untapped";
     }
   | {
       /** Miracle (rule 702.94a): `player` drew `source`, a card with
@@ -8302,22 +8308,6 @@ export interface GameState {
    */
   commanderArrivals: { readonly commander: ObjectId; readonly stint: number }[];
   /**
-   * Shock lands ("you may pay 2 life; if you don't, it enters tapped" — rule
-   * 614.13) that entered while another decision was on `awaiting`. Each is on
-   * the battlefield tapped, as if its controller had declined, until
-   * `prepareForPriority` offers the payment in turn.
-   *
-   * Without this the offer was dropped, and the tap with it: a fetch land put
-   * Watery Grave onto the battlefield while its own search was still being
-   * answered, and the land came in untapped for free.
-   */
-  pendingPayLifeForUntapped: {
-    readonly player: PlayerId;
-    /** The land that entered. */
-    readonly source: ObjectId;
-    readonly life: number;
-  }[];
-  /**
    * Die rolls thrown where their shift (rule 706.2a — `RollShift`) couldn't be
    * asked: partway through paying mana (Vexing Puzzlebox tapped for a spell's
    * cost), or with another question up. Nothing has read them yet; each is
@@ -8751,7 +8741,6 @@ export function createGameState(
     pendingTargetedTrigger: null,
     deferredCommanderMove: null,
     pendingCommanderMoves: [],
-    pendingPayLifeForUntapped: [],
     commanderArrivals: [],
     pendingDestruction: [],
     pendingDiscards: [],

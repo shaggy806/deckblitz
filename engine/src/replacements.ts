@@ -582,9 +582,9 @@ export interface EntersBattlefieldReplacement {
    * controller (Rockfall Vale: "When Rockfall Vale enters untapped, it deals
    * 1 damage to you"). */
   readonly painIfUntapped?: number;
-  /** A "shock land" (rule 614.13): as it enters, its controller may pay this
-   * much life to have it enter untapped; otherwise it enters tapped. Raised
-   * as a `pay-life-for-untapped` decision. */
+  /** A "shock land": "as this land enters, you may pay 2 life. If you don't,
+   * it enters tapped." Asked before it moves (rule 614.12a), as a
+   * `pay-life-for-untapped` decision (`Game.askEnterChoice`). */
   readonly mayPayLife?: number;
   /**
    * "You **may have this land enter tapped. If you do**, you get two rad

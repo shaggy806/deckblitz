@@ -355,22 +355,29 @@ describe("fixed multi-color mana sources (P0)", () => {
     expect(game.state.players[A].life).toBe(life0 - 1);
   });
 
-  it("a shock land raises a pay-life decision; paying untaps it for 2 life", () => {
+  /** Alice plays `name` from her hand. */
+  const playLand = (game: Game, name: string): ObjectId => {
+    const id = game.debugSpawn(name, A, "hand");
+    game.dispatch({ type: "play-land", player: A, card: id });
+    return id;
+  };
+
+  it("a shock land raises a pay-life decision before it enters; paid 2 life, it enters untapped", () => {
     const game = makeGame([]);
-    const id = game.debugSpawn("Blood Crypt", A);
+    const id = playLand(game, "Blood Crypt");
     expect(game.state.awaiting).toMatchObject({ kind: "pay-life-for-untapped", source: id, life: 2 });
-    expect(game.state.objects[id]?.tapped).toBe(true);
+    expect(game.state.objects[id]?.zone).toBe("hand");
 
     const life0 = game.state.players[A].life;
     game.dispatch({ type: "pay-life-for-untapped", player: A, pay: true });
-    expect(game.state.objects[id]?.tapped).toBe(false);
+    expect(game.state.objects[id]).toMatchObject({ zone: "battlefield", tapped: false });
     expect(game.state.players[A].life).toBe(life0 - 2);
     expect(game.state.awaiting).toBeNull();
   });
 
-  it("declining the shock leaves it tapped, no life lost", () => {
+  it("with the life not paid it enters tapped, no life lost", () => {
     const game = makeGame([]);
-    const id = game.debugSpawn("Overgrown Tomb", A);
+    const id = playLand(game, "Overgrown Tomb");
     const life0 = game.state.players[A].life;
     game.dispatch({ type: "pay-life-for-untapped", player: A, pay: false });
     expect(game.state.objects[id]?.tapped).toBe(true);
@@ -380,20 +387,18 @@ describe("fixed multi-color mana sources (P0)", () => {
   it("no shock decision when the player can't afford the life", () => {
     const game = makeGame([]);
     game.state.players[A].life = 2;
-    const id = game.debugSpawn("Stomping Ground", A);
+    playLand(game, "Stomping Ground");
     // life 2 >= 2, so still a decision
     expect(game.state.awaiting?.kind).toBe("pay-life-for-untapped");
     game.dispatch({ type: "pay-life-for-untapped", player: A, pay: false });
 
     game.state.players[A].life = 1;
-    const id2 = game.debugSpawn("Blood Crypt", A);
+    const id2 = playLand(game, "Blood Crypt");
     expect(game.state.awaiting).toBeNull();
     expect(game.state.objects[id2]?.tapped).toBe(true);
-    void id;
   });
 
-  // The land arrives while the search's own decision is still being answered,
-  // so the offer has to wait for it rather than be dropped along with the tap.
+  // Asked once the search's own decision is answered, before the find moves.
   describe("a shock land a search puts onto the battlefield", () => {
     /** Alice's opening hand and first draw are Mountains, so a search finds
      * only `library`'s cards. */

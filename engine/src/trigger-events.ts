@@ -316,7 +316,7 @@ export const TRIGGER_EVENTS = {
   "loses-coin-flip": row({ type: "coin-flipped", when: (e) => e.won === false, player: (e) => e.player }),
   /** "Whenever a permanent becomes untapped" — not one entering untapped
    * (603.2e). */
-  "becomes-untapped": row({ type: "permanent-untapped", when: (e) => e.asItEntered !== true, object: (e) => e.object }),
+  "becomes-untapped": row({ type: "permanent-untapped", object: (e) => e.object }),
   /** "Whenever ~ becomes untapped during your untap step" (The Ninth Doctor):
    * a permanent an untap step untapped (rule 502.3), `by` the player whose
    * step it was — `by: "you"` is "your untap step". */

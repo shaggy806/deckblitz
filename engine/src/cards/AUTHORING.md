@@ -8975,8 +8975,8 @@ clause (section 9):
   amount: "done-as-enters", eachDone? }` to count how many were done.
   `as-enters-actions.test.ts`, `as-enters-discard.test.ts`,
   `as-enters-others.test.ts`.
-  `mayPayLife: N` is a shock land (a `pay-life-for-untapped` decision, via the
-  `shockLand` helper); `painIfUntapped: N` deals damage if it *did* end up
+  `mayPayLife: N` is a shock land (a `pay-life-for-untapped` decision before it
+  enters, via the `shockLand` helper); `painIfUntapped: N` deals damage if it *did* end up
   entering untapped (Rockfall Vale). `mayEnterTapped: { then? }` is "you may
   have this land enter tapped. If you do, [then]" (Mariposa Military Base):
   asked before it moves ("Enter untapped" / "Enter tapped"), and `then` — an

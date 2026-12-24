@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { manaValueOfObject } from "../filter.js";
 import type { Game } from "../game.js";
-import type { ObjectId, PlayerId } from "../primitives.js";
+import type { ObjectId } from "../primitives.js";
 import { printedCardName } from "../state.js";
 import {
   A,
@@ -15,9 +15,12 @@ import {
   B,
   cast,
   destroy,
+  hand,
   lands,
+  life,
   named,
   nextTurn,
+  pickFromZone,
   pickPermanents,
   pickTargets,
   pt,
@@ -25,13 +28,16 @@ import {
   registryOf,
   settle,
   spawn,
+  subtypes,
   supertypes,
   table,
   toGraveyard,
   toHand,
   tokensNamed,
+  toLibrary,
   toStep,
   types,
+  zone,
 } from "./harness.js";
 
 const tokens = (game: Game): readonly ObjectId[] => game.battlefield.filter((id) => game.state.objects[id].isToken);
@@ -249,5 +255,150 @@ describe("a token copy of a double-faced permanent has both its faces (rule 707.
     nextTurn(game);
     expect(shown(game, compass)).toBe("Spires of Orazca");
     expect(shown(game, token)).toBe("Spires of Orazca");
+  });
+});
+
+describe("a shock land's 2 life is paid, or not, before it enters (rule 614.12a)", () => {
+  const top = (game: Game): ObjectId => game.state.zones.perPlayer[A].library[0];
+  /** Bring `land` in from Alice's hand as her land for the turn. */
+  const play = (game: Game, land: ObjectId): void => {
+    game.dispatch({ type: "play-land", player: A, card: land });
+    settle(game);
+  };
+
+  it("Multiversal Passage: paid for, it enters untapped, so Amulet of Vigor has nothing to untap", () => {
+    const board = (pay: boolean): { asked: string; stack: number; tapped: boolean; life: number } => {
+      const { game, a } = table();
+      spawn(game, "Amulet of Vigor"); // "Whenever a permanent you control enters tapped, untap it."
+      a.chooseCreatureTypeFn = () => "Forest";
+      let asked = "never";
+      a.payLifeForUntappedFn = (_view, source) => {
+        asked = zone(game, source);
+        return pay;
+      };
+      const passage = toHand(game, "Multiversal Passage");
+      game.dispatch({ type: "play-land", player: A, card: passage });
+      game.advanceUntil((s) => s.awaiting === null && zone(game, passage) === "battlefield");
+      const seen = { asked, stack: game.state.zones.shared.stack.length, tapped: game.state.objects[passage].tapped, life: life(game) };
+      settle(game);
+      expect(game.state.objects[passage].tapped).toBe(false);
+      expect(subtypes(game, passage)).toEqual(["Forest"]);
+      return seen;
+    };
+    expect(board(true)).toEqual({ asked: "hand", stack: 0, tapped: false, life: 18 });
+    expect(board(false)).toEqual({ asked: "hand", stack: 1, tapped: true, life: 20 });
+  });
+
+  it("played or fetched from a library, it's asked about before the next card is seen or the library shuffled", () => {
+    const { game, a } = table();
+    spawn(game, "Oracle of Mul Daya"); // the top card revealed, and lands played from it
+    const pool = toLibrary(game, "Breeding Pool");
+    const seen: ObjectId[] = [];
+    a.payLifeForUntappedFn = () => {
+      seen.push(top(game));
+      return true;
+    };
+    play(game, pool);
+    expect(seen).toEqual([pool]);
+    expect(zone(game, pool)).toBe("battlefield");
+    expect(game.state.objects[pool].tapped).toBe(false);
+    const tomb = toLibrary(game, "Overgrown Tomb");
+    const next = toLibrary(game, "Lightning Bolt");
+    pickFromZone(a, tomb);
+    activate(game, spawn(game, "Verdant Catacombs"), 0);
+    expect(seen).toEqual([pool, next]);
+    expect(zone(game, tomb)).toBe("battlefield");
+    expect(life(game)).toBe(20 - 2 - 1 - 2);
+  });
+
+  it("two entering together are asked about in turn, with what the first left to pay", () => {
+    const { game, a } = table({ life: 3 });
+    lands(game, "Forest", 4);
+    const found = [toLibrary(game, "Breeding Pool"), toLibrary(game, "Temple Garden")];
+    pickFromZone(a, ...found);
+    const asked: string[] = [];
+    a.payLifeForUntappedFn = () => {
+      asked.push(found.map((id) => zone(game, id)).join());
+      return true;
+    };
+    cast(game, toHand(game, "Skyshroud Claim"));
+    expect(asked).toEqual(["library,library"]);
+    expect(life(game)).toBe(1);
+    expect(found.map((id) => game.state.objects[id].tapped).sort()).toEqual([false, true]);
+  });
+
+  it("put there tapped, it may still be paid for (its ruling), and is asked about where that would be noticed", () => {
+    const farseek = (beside: string | null): { asked: number; tapped: boolean; life: number; drawn: number } => {
+      const { game, a } = table();
+      lands(game, "Forest", 2);
+      if (beside !== null) spawn(game, beside);
+      const tomb = toLibrary(game, "Overgrown Tomb");
+      pickFromZone(a, tomb);
+      let asked = 0;
+      a.payLifeForUntappedFn = (view) => {
+        asked += 1;
+        expect(view.state.awaiting).toMatchObject({ kind: "pay-life-for-untapped", anyway: "tapped" });
+        return true;
+      };
+      const spell = toHand(game, "Farseek");
+      const before = hand(game).length - 1;
+      cast(game, spell);
+      return { asked, tapped: game.state.objects[tomb].tapped, life: life(game), drawn: hand(game).length - before };
+    };
+    // "Whenever you lose life, draw that many cards."
+    expect(farseek("Vilis, Broker of Blood")).toEqual({ asked: 1, tapped: true, life: 18, drawn: 2 });
+    // With nothing to notice, nobody would: it isn't asked.
+    expect(farseek(null)).toEqual({ asked: 0, tapped: true, life: 20, drawn: 0 });
+    expect(farseek("Amulet of Vigor")).toEqual({ asked: 0, tapped: false, life: 20, drawn: 0 });
+  });
+
+  it("another permanent's \"enters untapped\" asks nothing for it, and Vesuva enters tapped as one", () => {
+    const { game, a } = table();
+    const crypt = spawn(game, "Blood Crypt");
+    let asked = 0;
+    a.payLifeForUntappedFn = () => {
+      asked += 1;
+      return true;
+    };
+    a.chooseCopyFn = () => crypt;
+    const vesuva = toHand(game, "Vesuva"); // "You may have this land enter tapped as a copy of any land"
+    play(game, vesuva);
+    expect([shown(game, vesuva), game.state.objects[vesuva].tapped]).toEqual(["Blood Crypt", true]);
+    // As a copy that nothing has enter tapped, it is asked.
+    lands(game, "Island", 3);
+    const copy = toHand(game, "Copy Land");
+    cast(game, copy);
+    expect([shown(game, copy), game.state.objects[copy].tapped, asked]).toEqual(["Blood Crypt", false, 1]);
+    spawn(game, "Spelunking"); // "Lands you control enter untapped."
+    const foundry = toHand(game, "Sacred Foundry");
+    play(game, foundry);
+    expect([game.state.objects[foundry].tapped, asked, life(game)]).toEqual([false, 1, 18]);
+  });
+
+  it("one that can't enter isn't paid for", () => {
+    const { game, a } = table();
+    spawn(game, "Worms of the Earth", B); // "Lands can't enter the battlefield."
+    const vents = toHand(game, "Steam Vents");
+    let asked = 0;
+    a.payLifeForUntappedFn = () => {
+      asked += 1;
+      return true;
+    };
+    game.debugApplyEffect(A, { kind: "put-onto-battlefield", target: 0 }, [ref(vents)]);
+    settle(game);
+    expect([asked, zone(game, vents), life(game)]).toEqual([0, "hand", 20]);
+  });
+
+  it("Ashiok, Wicked Manipulator: the two cards exiled instead aren't the land being played (rule 614.13c's example)", () => {
+    const { game, a } = table();
+    spawn(game, "Ashiok, Wicked Manipulator");
+    spawn(game, "Oracle of Mul Daya");
+    const under = [toLibrary(game, "Hill Giant"), toLibrary(game, "Grizzly Bears")];
+    const pool = toLibrary(game, "Breeding Pool");
+    a.payLifeForUntappedFn = () => true;
+    play(game, pool);
+    expect([zone(game, pool), ...under.map((id) => zone(game, id))]).toEqual(["battlefield", "exile", "exile"]);
+    expect(game.state.objects[pool].tapped).toBe(false);
+    expect(life(game)).toBe(20);
   });
 });

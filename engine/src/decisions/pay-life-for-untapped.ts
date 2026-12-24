@@ -1,17 +1,15 @@
 /**
- * A shock land's "you may pay N life" (rule 614.13) — Steam Vents and friends
- * enter tapped unless their controller pays.
+ * A shock land's "you may pay N life. If you don't, it enters tapped" — Steam
+ * Vents and friends.
  *
- * **The one kind with no `begin*` method.** Every other decision is raised by
- * a `Game.beginX`; this one's raise is inlined in `moveObject`, inside the
- * enters-battlefield replacement that made the land tapped in the first place,
- * behind an `&& this.state.awaiting === null` guard that simply drops the
- * offer when another decision is already pending. That is worth knowing before
- * going looking: a search for the raise by naming convention will not find it,
- * and the guard means the choice is genuinely skippable rather than queued.
+ * Raised by `Game.askEnterChoice` as the land is about to enter, before it
+ * moves (rule 614.12a), as every other "as this enters" choice is: the next
+ * card of the library it leaves hasn't been seen, and nothing has seen it
+ * arrive. The answer waits on the land (`enterChoice.paidLife`), and
+ * `moveObject` has it enter by it.
  *
- * The answer half is as small as a decision gets — the offer is two fields
- * echoed back, and the only thing to validate is that the player was asked.
+ * The answer half is as small as a decision gets — the offer is echoed back,
+ * and the only thing to validate is that the player was asked.
  */
 
 import type { Action, LegalAction } from "../actions.js";
@@ -20,11 +18,16 @@ import { defineDecision } from "./define.js";
 export const payLifeForUntapped = defineDecision({
   kind: "pay-life-for-untapped",
 
-  // The land that entered is the source, and the prompt names it.
+  // The land about to enter is the source, and the prompt names it.
   hasSource: true,
 
   legal: (_ctx, awaiting): LegalAction[] => [
-    { kind: "pay-life-for-untapped", source: awaiting.source, life: awaiting.life },
+    {
+      kind: "pay-life-for-untapped",
+      source: awaiting.source,
+      life: awaiting.life,
+      ...(awaiting.anyway !== undefined ? { anyway: awaiting.anyway } : {}),
+    },
   ],
 
   whyCannot: (ctx, action, player): string | null => {
@@ -38,10 +41,8 @@ export const payLifeForUntapped = defineDecision({
     ) {
       return asked;
     }
-    // Nothing else to check: both answers are always legal. Whether the land
-    // is still on the battlefield, and whether the life can be afforded, are
-    // decided when the answer is applied — the land can leave between the
-    // offer and the reply.
+    // Nothing else to check: both answers are always legal (it's asked only
+    // of a player who can pay).
     return null;
   },
 

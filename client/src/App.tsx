@@ -7226,8 +7226,10 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {nameOf(shockChoiceAction.source)} — pay {shockChoiceAction.life} life to have
-          it enter untapped?
+          {askerName(shockChoiceAction.source)} — pay {shockChoiceAction.life} life
+          {shockChoiceAction.anyway === undefined
+            ? ' to have it enter untapped?'
+            : `? It enters ${shockChoiceAction.anyway} either way.`}
         </span>
         <button
           type="button"
@@ -7243,7 +7245,7 @@ function Table({
             game.dispatch({ type: 'pay-life-for-untapped', player: seat, pay: false })
           }
         >
-          Enter tapped
+          {shockChoiceAction.anyway === undefined ? 'Enter tapped' : "Don't pay"}
         </button>
       </div>
     )
@@ -7284,7 +7286,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {nameOf(revealChoiceAction.source)} — click a card in your hand to reveal it, and
+          {askerName(revealChoiceAction.source)} — click a card in your hand to reveal it, and
           it enters untapped
         </span>
         <button

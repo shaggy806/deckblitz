@@ -393,8 +393,9 @@ export interface PlayerController {
     movedTo: "graveyard" | "exile" | "hand" | "library",
   ): boolean;
   /**
-   * A shock land (`source`) just entered tapped — return `true` to pay `life`
-   * life to have it enter untapped, `false` to leave it tapped (rule 614.13).
+   * A shock land (`source`) is about to enter — return `true` to pay `life`
+   * life, `false` to have it enter tapped. (`view.state.awaiting`'s `anyway`
+   * says when it enters one way whatever is paid.)
    */
   payLifeForUntapped(view: ControllerView, source: ObjectId, life: number): boolean;
   /**
@@ -9356,6 +9357,9 @@ export class HeuristicBotController extends AutomaticController {
    */
   payLifeForUntapped(view: ControllerView, source: ObjectId, life: number): boolean {
     this.paidForByHand = null;
+    // It enters as it will whatever is paid (a Farseek's): nothing for the life.
+    const asked = view.state.awaiting;
+    if (asked?.kind === "pay-life-for-untapped" && asked.anyway !== undefined) return false;
     const have = view.state.players[this.playerId]?.life ?? 0;
     if (have - life <= SHOCK_LIFE_FLOOR) return false;
     const answer = (pay: boolean): Action => ({ type: "pay-life-for-untapped", player: this.playerId, pay });
