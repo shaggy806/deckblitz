@@ -18846,9 +18846,13 @@ function applyEachPlayerMay(
     spec.progress?.toAsk ??
     (() => {
       const whoIf = spec.whoIf;
-      const players = eachPlayerMayAsks(spec.who, ctx, spec.startingWithYou === true).filter(
-        (player) => whoIf === undefined || ctx.aboutPlayer(player).conditionMet(whoIf),
-      );
+      const fits = (player: PlayerId): boolean => whoIf === undefined || ctx.aboutPlayer(player).conditionMet(whoIf);
+      const inGame = eachPlayerMayAsks(spec.who, ctx, spec.startingWithYou === true);
+      const players = inGame.filter(fits);
+      // "They may tap that permanent. If they don't, …" of a player who has
+      // left the game: they can't, so they don't (rules 800.4f, 800.4g), as
+      // an `unless` says of its chooser.
+      if (inGame.length === 0 && isPlayerRef(spec.who as PlayerRef)) asked = playersRead(spec.who, ctx).filter(fits);
       // A villainous choice faced more times over: each of a player's
       // faced one after another, before the next player's (rule 701.55c).
       if (spec.villainous === true && spec.choices !== undefined) {

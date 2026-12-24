@@ -208,6 +208,23 @@ describe("what a player did before they left the game stays done (rule 800.4i)",
 // "If an object requires a player who has left the game to pay a cost or choose whether to pay a cost, that cost is not
 // paid" (800.4f); any other choice another player makes (800.4g).
 describe("what 'that player' may do, once they have left the game", () => {
+  it("Charismatic Conqueror: they don't tap the permanent, so the Vampire comes", () => {
+    const vampires = (how: "the Bears die" | "bob leaves"): number => {
+      const { game, b, c } = table({ players: 3 });
+      spawn(game, "Charismatic Conqueror");
+      pickModes(b, 0); // he would tap it
+      pickModes(c, 0);
+      const bears = enter(game, "Grizzly Bears", B, { settle: false });
+      expect(game.state.zones.shared.stack).toHaveLength(1);
+      if (how === "bob leaves") game.concede(B);
+      else game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(bears)]);
+      settle(game);
+      return tokensNamed(game, "Lifelink Vampire Token", A);
+    };
+    expect(vampires("the Bears die")).toBe(1); // its ruling
+    expect(vampires("bob leaves")).toBe(1);
+  });
+
   it("Smothering Tithe: they don't pay, and nobody else is asked to", () => {
     const { game, c } = table({ players: 3 });
     spawn(game, "Smothering Tithe");
