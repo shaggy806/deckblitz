@@ -16,9 +16,10 @@ import { A, B, C, lands, spawn, table } from "./harness.js";
  * ahead of Carol: nine Forests to her three, `tapped` Craw Wurms that attacked
  * last turn, and `home` to block with. She has nothing, and on 8 is dead to
  * all three. */
-function behindBob(home: readonly string[], opts: { tapped?: number; players?: 3 | 4; bob?: number; carol?: number } = {}): Game {
+function behindBob(home: readonly string[], opts: { tapped?: number; players?: 3 | 4; bob?: number; carol?: number; with?: readonly string[] } = {}): Game {
   const { game } = table({ players: opts.players ?? 3, deck: "Forest" });
   for (let i = 0; i < 3; i += 1) spawn(game, "Hill Giant");
+  for (const name of opts.with ?? []) spawn(game, name);
   lands(game, "Forest", 4);
   lands(game, "Forest", 9, B);
   for (let i = 0; i < (opts.tapped ?? 4); i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
@@ -61,6 +62,20 @@ describe("a kill on the weaker of two opponents, with the other well ahead", () 
   it("is made where it wins the game", () => {
     // Two at Carol and one at Bob, and both are dead.
     expect(attacked(behindBob([], { bob: 3, carol: 6 }))).toEqual({ [B]: 1, [C]: 2 });
+  });
+
+  it("is made beside it by a creature that attack can spare", () => {
+    // Two Memnites for Carol's last two, where the kill as it's first found
+    // takes a Giant along and most of the power with it.
+    const game = behindBob(["Llanowar Elves"], { carol: 2, with: ["Memnite", "Memnite"] });
+    const at = attacked(game);
+    expect(at[C]).toBeGreaterThan(0);
+    expect(at[B]).toBe(3);
+  });
+
+  it("still waits where it would take the heart of that attack", () => {
+    const game = behindBob(["Llanowar Elves"], { carol: 4, with: ["Memnite"] });
+    expect(attacked(game)[C]).toBeUndefined();
   });
 
   it("is made with a third opponent still in", () => {

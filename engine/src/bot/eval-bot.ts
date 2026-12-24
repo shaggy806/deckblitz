@@ -851,6 +851,11 @@ const SPREAD_BONUS = 1;
  * leader instead was 4.5 ± 3.0 worse. */
 const LEADER_FIRST = 20;
 
+/** How much of the damage of an attack at the leader may be sent at the weaker
+ * of the two instead, where it kills them (`finishedBeside`). Taking all of it
+ * is the kill that waits. */
+const FINISH_SHARE = 0.25;
+
 /** The life and the library an exploit for cards is taken above, unsearched
  * (`exploitsForCards`): the payoffs cost up to 2 life and draw two. */
 const EXPLOIT_LIFE = 10;
@@ -6389,7 +6394,8 @@ export class EvalBotController extends HeuristicBotController {
    * can still win. The evaluation has it the other way round: the kill that
    * leaves one opponent counts for fifty points and half their board whatever
    * the other one has (`LEAVES_ONE`), and `alphaStrike` takes a kill before
-   * any other attack is looked at.
+   * any other attack is looked at. Where the attack at the leader can spare
+   * what kills the weaker one, it does both ({@link finishedBeside}).
    */
   private atTheLeader(view: ControllerView, usual: readonly AttackerDeclaration[]): readonly AttackerDeclaration[] {
     if (this.leaderFirst === Infinity || usual.length === 0) return usual;
@@ -6435,7 +6441,112 @@ export class EvalBotController extends HeuristicBotController {
               },
         ),
     });
-    return found.some((d) => atThem(d.defender)) ? found : usual;
+    if (!found.some((d) => atThem(d.defender))) return usual;
+    return this.finishedBeside(state, legal, found, second.player) ?? found;
+  }
+
+  /**
+   * `attack`, the one at the leader, with the kill on `weaker` made beside it:
+   * by creatures it leaves home, then by its own weakest, up to
+   * {@link FINISH_SHARE} of its damage. `null` where that doesn't kill them
+   * however they block, or leaves us dead to a swing `attack` lives through.
+   * Without it K'rrik's 62 power all went at a player on 32, and the one on 4
+   * with no creature lived (2026-12-24, `docs/bot-misplays.md`).
+   */
+  private finishedBeside(
+    state: GameState,
+    legal: DeclareAttackersLegal,
+    attack: readonly AttackerDeclaration[],
+    weaker: PlayerId,
+  ): readonly AttackerDeclaration[] | null {
+    const me = this.playerId;
+    const sizeOf = (id: ObjectId): number => state.objects[id]?.stackCount ?? 1;
+    const sent = new Map<ObjectId, number>();
+    for (const d of attack) sent.set(d.attacker, (sent.get(d.attacker) ?? 0) + (d.count ?? sizeOf(d.attacker)));
+    // A token of a stack each; the first of each stack are those that go.
+    const seen = new Map<ObjectId, number>();
+    const mine = combatCreatures(state, this.cards, me, false, false, true)
+      .filter((c) => c.damage > 0 && legal.eligible.includes(c.id))
+      .map((c) => {
+        const nth = seen.get(c.id) ?? 0;
+        seen.set(c.id, nth + 1);
+        return { c: { ...c }, goes: nth < (sent.get(c.id) ?? 0) };
+      });
+    const spendable = FINISH_SHARE * mine.reduce((sum, { c, goes }) => sum + (goes ? c.damage : 0), 0);
+    const able = mine.filter(({ c }) => (legal.defendersFor[c.id] ?? []).includes(weaker));
+    const blockers = combatCreatures(state, this.cards, weaker, true, false, true);
+    const kills = (units: typeof able): boolean =>
+      attackKills(state, this.cards, weaker, units.map(({ c }) => c), blockers);
+    const taken = (units: typeof able): number => units.reduce((sum, { c, goes }) => sum + (goes ? c.damage : 0), 0);
+    const weakest = (a: (typeof able)[number], z: (typeof able)[number]): number => a.c.damage - z.c.damage;
+    const home = able.filter(({ goes }) => !goes).sort(weakest);
+    const theirs = able.filter(({ goes }) => goes).sort(weakest);
+    // The board an attack leaves: played out, or, on a board so wide that the
+    // two searches before this took the decision's time, as it stands with
+    // those that attack tapped. The kill is the arithmetic's either way.
+    const after = (attackers: AttackerDeclaration[], dead?: PlayerId): GameState | null => {
+      const sent = withRequiredAttackers(attackers, legal);
+      const played = simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: sent });
+      if (played !== null || !rolloutAborted()) return played;
+      const objects = { ...state.objects };
+      for (const { attacker } of sent) {
+        if (computeCharacteristics(state, this.cards, attacker).keywords.has("vigilance")) continue;
+        objects[attacker] = { ...objects[attacker], tapped: true };
+      }
+      const players = dead === undefined ? state.players : { ...state.players, [dead]: { ...state.players[dead], hasLost: true } };
+      return { ...state, objects, players };
+    };
+    let best: { readonly declared: AttackerDeclaration[]; readonly value: number } | null = null;
+    let safe: boolean | undefined;
+    // Each creature at home first in turn, as which one goes says who is left
+    // to block: Phyrexian Delver could be spared where Primeval Herald couldn't.
+    const kinds = home.filter(({ c }, i) => home.findIndex((u) => u.c.id === c.id) === i).slice(0, 8);
+    const orders = kinds.length < 2 ? [[...home, ...theirs]] : kinds.map((first) => [first, ...home.filter((u) => u !== first), ...theirs]);
+    const tried = new Set<string>();
+    for (const order of orders) {
+      const chosen: typeof able = [];
+      for (const unit of order) {
+        if (kills(chosen)) break;
+        chosen.push(unit);
+      }
+      if (!kills(chosen)) return null;
+      // Without each it can spare: the leader's first, then the biggest.
+      for (const unit of [...chosen].sort((a, z) => Number(z.goes) - Number(a.goes) || z.c.damage - a.c.damage)) {
+        const without = chosen.filter((u) => u !== unit);
+        if (without.length > 0 && kills(without)) chosen.splice(chosen.indexOf(unit), 1);
+      }
+      const key = chosen.map(({ c }) => c.id).sort().join();
+      if (taken(chosen) > spendable || tried.has(key)) continue;
+      tried.add(key);
+      const moved = new Map<ObjectId, number>();
+      const at = new Map<ObjectId, number>();
+      for (const { c, goes } of chosen) {
+        at.set(c.id, (at.get(c.id) ?? 0) + 1);
+        if (goes) moved.set(c.id, (moved.get(c.id) ?? 0) + 1);
+      }
+      const some = (attacker: ObjectId, defender: PlayerId | ObjectId, count: number): AttackerDeclaration =>
+        count >= sizeOf(attacker) ? { attacker, defender } : { attacker, defender, count };
+      const declared: AttackerDeclaration[] = [];
+      for (const d of attack) {
+        const count = d.count ?? sizeOf(d.attacker);
+        const less = Math.min(count, moved.get(d.attacker) ?? 0);
+        moved.set(d.attacker, (moved.get(d.attacker) ?? 0) - less);
+        if (count > less) declared.push(less === 0 ? d : some(d.attacker, d.defender, count - less));
+      }
+      for (const [id, count] of at) declared.push(some(id, weaker, count));
+      const board = after(declared, weaker);
+      if (board === null || board.players[weaker]?.hasLost !== true || board.players[me]?.hasLost === true) continue;
+      if (!board.result.over && this.crackbackLethal(board)) {
+        if (safe === undefined) {
+          const plain = after([...attack]);
+          safe = plain !== null && !this.crackbackLethal(plain);
+        }
+        if (safe) continue;
+      }
+      const value = evaluateState(board, this.cards, me, this.weights);
+      if (best === null || value > best.value) best = { declared, value };
+    }
+    return best?.declared ?? null;
   }
 
   private attackClimbed(view: ControllerView): readonly AttackerDeclaration[] {

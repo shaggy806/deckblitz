@@ -87,7 +87,6 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
-- **An attack that is the leader's and also kills the weaker of two opponents** isn't weighed (`atTheLeader`): three of five games read (`docs/bot-misplays.md`, 2026-12-24).
 - **The misplay hunt of 24 December**: 17 of its 25 games to read, some 40 claims to check (`docs/bot-misplays.md`).
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**

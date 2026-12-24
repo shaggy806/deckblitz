@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-24 — Twenty-five games played for reading, the first eight read
 
-Status: **one fault shown, with its cause; one claim tried and not borne out; the rest nobody has checked; none fixed**. The user: "Yes" to
+Status: **the first fault fixed the same day; one claim tried and not borne out; the rest nobody has checked**. The user: "Yes" to
 a hunt for misplays once the code read's findings were done; wrapped up early at their word. Four seats of today's bot on the
 work clock, at `35e2478c4`: sixteen games of EDHREC's average decks (`decks:average`), five of decks people brought to kept
 games, four of `random:397` to `random:412`. All 25 are played, each with its board at every turn (`logs`, `boards` and
@@ -25,10 +25,13 @@ leader as the only one to attack, so an attack that does both is never a candida
   untapped creatures and died; Phyrexian Delver, Henzie and five more stayed home, any one of them the kill.
 - a05 turn 35 (Arcades against Zinnia and Kraum): Kraum at 3 with every creature tapped. Arcades went at Zinnia for 5.
 
-The waiting itself is measured and right (`docs/bot-methods.md`, "Tried"). What is missing is a third attack to weigh: the
-leader's, with the fewest and weakest of the others, or of its own, sent to kill the weaker one. To judge it: the fresh and
-kept games' kills that wait, played on as the rule's own test was. a04 turn 41 (Aesi leaves Kilo on 2 with Mossborn Hydra and
-Nezahal at home) is a kill two points short, not this.
+**Fixed** (`finishedBeside`, `FINISH_SHARE`; `bot-leader-first.test.ts`): the attack at the leader is kept, and creatures it leaves
+home, then its own weakest up to a quarter of its damage, kill the other where they do so however they are blocked and it
+opens us to no swing the plain attack lives through. a01 and a04 now make both; in a05 there is one attacker, and the choice is
+the rule's. Of 1,405 attacks with two opponents left (617 kept games and this hunt's), the kill waited in 65 and 12 can have
+both: 16 deals each played on, 4.5 ± 3.0 points of win chance better, seven better and one worse (twelve blockers tapped for
+it), deaths the same. a01 itself came to 2 over those deals, where its first twelve had said 9.8. a04 turn 41 (Aesi leaves Kilo
+on 2 with Mossborn Hydra and Nezahal at home) is a kill two points short, not this.
 
 **2. Tried and not borne out: a one-sided wipe held.** a03 turn 23 (Esika against Jodah, five legends of 7 to 14 power, Jodah's player
 tapped out): Elspeth, Sun's Champion was castable for exactly the mana there was, and her −3 destroys all five and nothing of
