@@ -45,6 +45,13 @@ const at = take("--at");
 process.env.QUICK_TREE = tree;
 process.env.QUICK_AT = at === undefined ? "" : execFileSync("git", ["rev-parse", "--verify", `${at}^{commit}`], { cwd: tree, encoding: "utf8" }).trim();
 const preload = pathToFileURL(path.join(here, "from-source.mjs")).href;
+// Behind whatever the person at this machine is doing, a game of theirs above
+// all; what it starts takes the same place.
+try {
+  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+} catch {
+  // Not allowed here: at the usual one.
+}
 if (!args.includes("--all")) {
   const held = await takeQuickTurn(script !== undefined);
   process.on("exit", () => release(held));
