@@ -60,3 +60,20 @@ describe("N267: the owner of a copied spell that shuffles itself into its librar
     expect(counters(game, trickster)).toBe(2);
   });
 });
+
+describe("N265: a storm ability counts the spells cast before the spell it is of (rules 702.40a, 400.7)", () => {
+  it("Brain Freeze, returned to hand by Remand and cast again: one copy for the first cast, three for the second", () => {
+    const { game, a } = table();
+    mana(game);
+    a.chooseTargetsFn = (_view, _source, specs) => specs.map(() => ref(B));
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    const freeze = toHand(game, "Brain Freeze");
+    cast(game, freeze, { targets: [ref(B)], settle: false });
+    cast(game, toHand(game, "Remand"), { targets: [ref(freeze)], settle: false });
+    pass(game);
+    pass(game, B);
+    expect(zone(game, freeze)).toBe("hand");
+    cast(game, freeze, { targets: [ref(B)] });
+    expect(game.eventsOfType("spell-copied")).toHaveLength(3 + 1);
+  });
+});

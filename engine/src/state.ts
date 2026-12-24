@@ -2040,6 +2040,8 @@ export interface SpellSnapshot {
   readonly targetStints?: readonly (number | null)[];
   readonly autoTargetSlots?: readonly number[];
   readonly xValue: number | null;
+  /** `GameObject.stormCount`, for a storm ability of this spell: no copy has it. */
+  readonly stormCount?: number;
   readonly chosenModes?: readonly number[];
   /** See `GameObject.otherChooser` — a copy's targets were chosen by them too. */
   readonly otherChooser?: PlayerId;

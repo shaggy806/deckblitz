@@ -54882,7 +54882,7 @@ controlledBy,
         };
       },
       gameOver: () => this.state.result.over,
-      storm: (sourceId) => this.stormCopy(sourceId, controller),
+      storm: (sourceId) => this.stormCopy(sourceId, controller, sourceId === triggerObject ? refs.triggerSpell : undefined),
       cascade: (player, sourceId) => this.cascade(player, sourceId),
       asYouCascade: (player) =>
         this.activeStaticsOf(player, "asYouCascade", (a) => a.asYouCascade !== undefined).flatMap(({ ability }) =>
@@ -63482,6 +63482,7 @@ controlledBy,
         .map((m) => ({ ...m })),
       ...(object.withoutEpic === true ? { withoutEpic: true } : {}),
       ...(object.castVia !== undefined && object.castVia !== null ? { castVia: object.castVia } : {}),
+      ...(object.stormCount !== undefined ? { stormCount: object.stormCount } : {}),
     };
   }
 
@@ -64722,14 +64723,20 @@ controlledBy,
    * for `controller`, the ability's own (rule 109.5: "you" is whoever controls a
    * copy of it), who may choose new targets for each copy. The spell as it
    * last was on the stack if it has gone since: countering the spell doesn't
-   * stop its storm trigger (the Tempest Technique rulings). */
-  private stormCopy(sourceId: ObjectId, controller: PlayerId): void {
+   * stop its storm trigger (the Tempest Technique rulings). `stint` is which
+   * of the card's stays on the stack that was: cast again since, it's another
+   * spell with a count of its own (rule 400.7). */
+  private stormCopy(sourceId: ObjectId, controller: PlayerId, stint?: number): void {
     const source = this.state.objects[sourceId];
     if (source === undefined) return;
-    const n = Math.max(0, source.stormCount ?? 0);
     const spell =
-      source.zone === "stack" && source.kind === "card" ? this.spellSnapshot(source) : source.lastOnStack;
-    if (spell === undefined) return;
+      stint !== undefined
+        ? this.triggerSpellOf(sourceId, stint)
+        : source.zone === "stack" && source.kind === "card"
+          ? this.spellSnapshot(source)
+          : source.lastOnStack;
+    if (spell === null || spell === undefined) return;
+    const n = Math.max(0, spell.stormCount ?? 0);
     this.withSpellCopyEvent(() => {
       for (let i = 0; i < n; i += 1) this.copySpellFrom(spell, sourceId, controller, true);
     });
