@@ -53632,7 +53632,7 @@ controlledBy,
         );
       },
       stintOfSource: ownExileStint,
-      putExiledIntoGraveyard: (cards) => this.putExiledIntoGraveyard(cards),
+      putExiledIntoGraveyard: (cards, uncast) => this.putExiledIntoGraveyard(cards, uncast),
       stillExiled: (card, zoneChangeCount) => {
         const object = this.state.objects[card];
         return object?.zone === "exile" && (object.zoneChangeCount ?? 0) === zoneChangeCount ? [card] : [];
@@ -75191,16 +75191,47 @@ controlledBy,
     }
   }
 
-  /** Those of `cards` still in exile (rule 702.35a — the madness card not cast)
-   * or a library (Wand of Denial's looked-at card), into their owners'
+  /** Those of `cards` still in exile (rule 702.35a — the madness card not cast,
+   * `uncast`) or a library (Wand of Denial's looked-at card), into their owners'
    * graveyards, as one event. */
-  private putExiledIntoGraveyard(cards: readonly ObjectId[]): void {
+  private putExiledIntoGraveyard(cards: readonly ObjectId[], uncast = false): void {
     this.withGraveyardEnterBatch(() => {
       for (const card of cards) {
-        const zone = this.state.objects[card]?.zone;
-        if (zone === "exile" || zone === "library") this.moveObject(card, "graveyard");
+        const object = this.state.objects[card];
+        if (object?.zone !== "exile" && object?.zone !== "library") continue;
+        const from = object.zoneChangeCount ?? 0;
+        this.moveObject(card, "graveyard");
+        if (uncast) this.followDiscarded(card, from);
       }
     });
+  }
+
+  /**
+   * Rule 400.7k: a discarded card that madness exiled and its owner didn't cast
+   * is still that card to what refers to it, which recorded it in exile (stint
+   * `from`): a "whenever you discard a card" on the stack or waiting for it. So
+   * Necropotence exiles it from the graveyard, or not, as its controller orders
+   * the two abilities (its ruling).
+   */
+  private followDiscarded(card: ObjectId, from: number): void {
+    const to = this.state.objects[card]?.zoneChangeCount ?? 0;
+    const follow = (refs: LastKnownRefs, triggerObject: ObjectId | undefined): LastKnownRefs => {
+      const batch = refs.sets?.batch;
+      return {
+        ...refs,
+        ...(triggerObject === card && refs.triggerObjectAfterLeaving === from ? { triggerObjectAfterLeaving: to } : {}),
+        ...(batch?.some((m) => m.object === card && m.stint === from) === true
+          ? { sets: { ...refs.sets, batch: batch.map((m) => (m.object === card && m.stint === from ? { ...m, stint: to } : m)) } }
+          : {}),
+      };
+    };
+    this.state.pendingTriggers = this.state.pendingTriggers.map((t) =>
+      t.lastKnownRefs === undefined ? t : { ...t, lastKnownRefs: follow(t.lastKnownRefs, t.triggerObject) },
+    );
+    for (const id of this.state.zones.shared.stack) {
+      const ability = this.state.objects[id];
+      if (ability?.lastKnownRefs !== undefined) ability.lastKnownRefs = follow(ability.lastKnownRefs, ability.triggerObject);
+    }
   }
 
   /** A discard chosen while an `each-player-may` holds its players' actions

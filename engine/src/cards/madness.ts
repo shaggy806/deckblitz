@@ -19,5 +19,5 @@ export const MADNESS_EFFECT: EffectSpec = {
   kind: "cast-now",
   target: "source",
   madness: true,
-  else: { kind: "put-into-graveyard", target: "source" },
+  else: { kind: "put-into-graveyard", target: "source", uncast: true },
 };

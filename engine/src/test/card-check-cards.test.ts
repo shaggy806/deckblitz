@@ -394,6 +394,41 @@ describe("\"That card from your graveyard\": a card that went anywhere else is l
     expect([cycled(1, ["Rest in Peace"]), cycled(4, ["Rest in Peace"])]).toEqual(["exile", "exile"]);
   });
 
+  describe("a card with madness, not cast, is still the card discarded (rule 400.7k)", () => {
+    /** Bob discards Fiery Temper to Mind Rot and doesn't cast it, madness's ability or `watcher`'s resolving first. */
+    const uncast = (watcher: string, first: "madness" | "watcher"): string => {
+      const { game, b } = table();
+      spawn(game, watcher, B);
+      lands(game, "Swamp", 3);
+      game.state.zones.perPlayer[B].hand = [];
+      const temper = toHand(game, "Fiery Temper", B);
+      pickModes(b, 0);
+      b.chooseFromZoneFn = (_view, eligible, _min, max) => eligible.slice(0, max);
+      game.setOrdersOwnTriggers(B, true);
+      let ordered = 0;
+      b.orderTriggersFn = (_view, triggers) => {
+        ordered += 1;
+        const madness = triggers.findIndex((t) => t.text.startsWith("Madness"));
+        return first === "madness" ? [madness, 1 - madness] : [1 - madness, madness];
+      };
+      cast(game, toHand(game, "Mind Rot"), { targets: [ref(B)] });
+      expect(ordered).toBe(1);
+      return zone(game, temper);
+    };
+
+    for (const watcher of ["Necropotence", "Bag of Holding", "Containment Construct", "Conspiracy Theorist", "Toluz, Clever Conductor"]) {
+      it(`${watcher}: its controller chooses whether it ends up exiled or in the graveyard (Necropotence's ruling)`, () => {
+        expect(uncast(watcher, "madness")).toBe("exile");
+        expect(uncast(watcher, "watcher")).toBe("graveyard");
+      });
+    }
+
+    it("Tergrid takes a Basking Rootwalla from the graveyard", () => {
+      const { game, card } = discarded("Tergrid, God of Fright", A, "Basking Rootwalla");
+      expect([zone(game, card), controller(game, card)]).toEqual(["battlefield", A]);
+    });
+  });
+
   it("no trigger that says \"from … graveyard\" of a card takes it from anywhere else", () => {
     const wrong = TRIGGERS.filter(({ ability: { trigger, effect, text } }) => {
       if (trigger.on !== "discards" && trigger.on !== "sacrifice" && trigger.on !== "this-cycled") return false;

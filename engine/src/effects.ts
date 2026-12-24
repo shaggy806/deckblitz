@@ -4658,6 +4658,9 @@ export type EffectSpec =
        */
       readonly kind: "put-into-graveyard";
       readonly target: ObjectRef;
+      /** Madness's card, not cast: what refers to the discarded card can
+       * still find it there (rule 400.7k). */
+      readonly uncast?: true;
     }
   | {
       /**
@@ -15673,8 +15676,9 @@ export interface EffectApi {
    * those still in their hand — the `reveal-drawn` effect. */
   revealDrawn(): void;
   /** Put those of `cards` still in exile into their owners' graveyards, as
-   * one event — the `put-into-graveyard` effect. */
-  putExiledIntoGraveyard(cards: readonly ObjectId[]): void;
+   * one event — the `put-into-graveyard` effect; `uncast`, madness's (rule
+   * 400.7k). */
+  putExiledIntoGraveyard(cards: readonly ObjectId[], uncast?: boolean): void;
   /** The source, if this resolution exiled it (from the battlefield too) and
    * it's still in exile — a `cast-now`'s `"source-exiled-this-way"`. */
   sourceExiledThisWay(): readonly ObjectId[];
@@ -24131,7 +24135,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     case "put-into-graveyard": {
       const target = objectRefAct(spec.target, ctx);
-      if (target?.kind === "object") ctx.putExiledIntoGraveyard([target.object]);
+      if (target?.kind === "object") ctx.putExiledIntoGraveyard([target.object], spec.uncast === true);
       return;
     }
     case "foraged":
