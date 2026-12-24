@@ -4408,13 +4408,6 @@ export type EffectSpec =
       readonly filter: CardFilter;
     }
   | {
-      /** Put a permanent on the bottom of its **owner's** library (Condemn).
-       * Not a shuffle and not a bounce: the card is buried, which is why this
-       * is its own effect rather than a `return-to-hand` variant. */
-      readonly kind: "put-on-bottom-of-library";
-      readonly target: number;
-    }
-  | {
       /**
        * Adapt N (rule 701.46a): "If this permanent has no +1/+1 counters on
        * it, put N +1/+1 counters on it" — the ability's own permanent, as
@@ -7078,7 +7071,8 @@ export type EffectSpec =
        * Put a targeted card on top of (or on the bottom of) its owner's
        * library — Academy Ruins, Mortuary Mire, Hall of Heliod's Generosity,
        * all of which recur a graveyard card by putting it back on the deck
-       * rather than into a hand.
+       * rather than into a hand. A permanent goes the same way (Griptide,
+       * Condemn), every card a merged one was in its owner's order (730.3a).
        *
        * Distinct from `return-from-graveyard`, which is filter-driven and
        * only reaches the effect's own controller's graveyard: this takes a
@@ -15148,8 +15142,6 @@ export interface EffectApi {
   stickerTallyOf(target: TargetRef, tally: StickerTally): number;
   /** See the `{ stickerPtTotal }` {@link EffectAmount}. */
   stickerPtTotalOf(player: PlayerId, which: "power" | "toughness"): number;
-  /** See the `"put-on-bottom-of-library"` {@link EffectSpec}. */
-  putOnBottomOfLibrary(target: TargetRef): void;
   /** See the `"exile-if-dies-this-turn"` {@link EffectSpec}. */
   exileIfDiesThisTurn(target: TargetRef): void;
   /** See the `"adapt-as-though-no-counters"` {@link EffectSpec}: mark it. */
@@ -23920,11 +23912,6 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.target === undefined) return;
       const target = objectRefAct(spec.target, ctx);
       if (target !== undefined) ctx.exileIfDiesThisTurn(target);
-      return;
-    }
-    case "put-on-bottom-of-library": {
-      const target = ctx.targets[spec.target];
-      if (target !== undefined) ctx.putOnBottomOfLibrary(target);
       return;
     }
     case "destroy": {

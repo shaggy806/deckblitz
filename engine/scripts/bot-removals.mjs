@@ -102,7 +102,7 @@ if (args.includes("--report")) {
   const ownTurns = (s, p) => { const seatsN = s.turnOrder.length; const round = Math.ceil(s.turn.number / seatsN); const offset = (s.turnOrder.indexOf(p) - s.turn.activePlayerIndex + seatsN) % seatsN; if (offset === 0) return round; return ((s.turn.number - 1) % seatsN) + offset >= seatsN ? round : Math.max(0, round - 1); };
 
   // What a source does to a permanent it targets, read off its definition.
-  const REMOVES = new Set(["destroy", "exile", "return-to-hand", "gain-control", "damage", "sacrifice-target", "put-on-library", "put-on-bottom-of-library", "shuffle-into-library", "fight"]);
+  const REMOVES = new Set(["destroy", "exile", "return-to-hand", "gain-control", "damage", "sacrifice-target", "put-on-library", "shuffle-into-library", "fight"]);
   const walk = (node, found) => {
     if (node === null || typeof node !== "object") return;
     if (Array.isArray(node)) return node.forEach((n) => walk(n, found));
@@ -228,7 +228,7 @@ function report(file, examples) {
   const q = (list, p) => { if (list.length === 0) return NaN; const s = [...list].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
   const spell = (r) => r.how === "cast" && (r.sourceTypes.includes("instant") || r.sourceTypes.includes("sorcery"));
   const creature = (r) => r.types.includes("creature");
-  const hard = (r) => r.kinds.some((k) => ["destroy", "exile", "return-to-hand", "gain-control", "sacrifice-target", "put-on-library", "put-on-bottom-of-library", "shuffle-into-library"].includes(k));
+  const hard = (r) => r.kinds.some((k) => ["destroy", "exile", "return-to-hand", "gain-control", "sacrifice-target", "put-on-library", "shuffle-into-library"].includes(k));
 
   console.log(`${games.length} games (${[...new Set(games.map((g) => g.pool))].map((p) => `${p} ${count(games, (g) => g.pool === p)}`).join(", ")}), ${all.length} removals aimed at opponents' permanents: ${(all.length / games.length).toFixed(1)} a game, ${(all.length / games.length / 4).toFixed(2)} a seat`);
   console.log(`  by a spell (instant or sorcery) ${count(all, spell)}, another cast (a creature or permanent's own) ${count(all, (r) => r.how === "cast" && !spell(r))}, an activated ability ${count(all, (r) => r.how === "ability")}, a trigger's target ${count(all, (r) => r.how === "trigger")}`);

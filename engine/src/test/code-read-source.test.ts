@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { answersAPermanent, isRemoval } from "../bot/features.js";
 import type { ReplacementOrderOffer } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -505,4 +506,36 @@ it('"that many" is how many there were, those that can\'t cause a trigger among 
   cast(game, toHand(game, "Creeping Corrosion"));
   expect([blades, thopter].map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
   expect(counters(game, brood) - before).toBe(2);
+});
+
+describe("a permanent put on the bottom of its owner's library", () => {
+  it("is several cards if it was mutated, in their owner's order (Condemn; rules 730.3a, 401.4)", () => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Forest", 4);
+    lands(game, "Plains", 1);
+    pickModes(a, 0);
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(bears)] });
+    const { toughness } = pt(game, bears);
+    a.declareAttackersFn = () => [{ attacker: bears, defender: B }];
+    game.advanceUntil((s) => s.objects[bears].attacking !== null && s.priority.holder === A);
+    const nameOf = (id: ObjectId): string => game.state.objects[id].cardName;
+    let offered: readonly string[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      offered = eligible.map(nameOf).sort();
+      return eligible;
+    };
+    cast(game, toHand(game, "Condemn"), { targets: [ref(bears)] });
+    expect(offered).toEqual(["Glowstone Recluse", "Grizzly Bears"]);
+    expect(game.state.zones.perPlayer[A].library.slice(-2).map(nameOf).sort()).toEqual(["Glowstone Recluse", "Grizzly Bears"]);
+    expect(life(game, A)).toBe(20 + toughness);
+  });
+
+  it("is removed, to the bots, as if it had been destroyed", () => {
+    const { registry } = table().game;
+    for (const name of ["Condemn", "Bant Charm", "Eternal Isolation"]) expect(isRemoval(registry.get(name)), name).toBe(true);
+    expect(answersAPermanent(registry.get("Mystic Repeal"))).toBe(true);
+    // "Target permanent you own" is no opponent's.
+    expect([isRemoval, answersAPermanent].map((is) => is(registry.get("Reality Scramble")))).toEqual([false, false]);
+  });
 });

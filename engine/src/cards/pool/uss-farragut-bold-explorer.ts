@@ -46,10 +46,10 @@ export default defineCard({
               effect: {
                 kind: "sequence",
                 effects: [
-                  { kind: "put-on-bottom-of-library", target: 0 },
+                  { kind: "put-on-library", target: 0, position: "bottom" },
                   {
                     kind: "conditional",
-                    condition: { kind: "this-way", what: "put-on-bottom", atLeast: 1 },
+                    condition: { kind: "this-way", what: "put-into-library", atLeast: 1 },
                     then: {
                       kind: "reflexive-trigger",
                       targets: [],

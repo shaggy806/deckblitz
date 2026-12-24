@@ -4,7 +4,7 @@ import { defineCard } from "../define.js";
 //
 // Rulings: it may target a permanent you own but don't control, and a token you
 // own (which then ceases to exist). "Your library" is the owner's library, so
-// `put-on-bottom-of-library` (the owner's) is the same place.
+// the bottom of its owner's is the same place.
 
 export default defineCard({
   name: "Tel-Jilad Stylus",
@@ -16,7 +16,7 @@ export default defineCard({
     {
       cost: { mana: null, tap: true },
       targets: [{ kind: "permanent", filter: { ownedBy: "you" } }],
-      effect: { kind: "put-on-bottom-of-library", target: 0 },
+      effect: { kind: "put-on-library", target: 0, position: "bottom" },
       resolve: null,
       text: "{T}: Put target permanent you own on the bottom of your library.",
     },

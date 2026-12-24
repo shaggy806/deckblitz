@@ -9,5 +9,5 @@ export default defineCard({
   types: ["instant"],
   text: "Put target creature with flying on the bottom of its owner's library.",
   targets: [{ kind: "permanent", whose: "any", filter: { type: "creature", keyword: "flying" } }],
-  effect: { kind: "put-on-bottom-of-library", target: 0 },
+  effect: { kind: "put-on-library", target: 0, position: "bottom" },
 });

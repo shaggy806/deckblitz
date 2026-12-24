@@ -7,7 +7,7 @@
  *   count (Skycat Sovereign) — distinct from `setBasePtFromCount`, which is a
  *   CDA that replaces the printed P/T.
  * - `StaticAbility.noMaxHandSize` (Thought Vessel).
- * - `put-on-bottom-of-library` and `{ toughnessOf }` (Condemn).
+ * - `put-on-library` on the bottom and `{ toughnessOf }` (Condemn).
  * - `AbilityCost.exileSelf` (Hanged Executioner) — not a sacrifice, so
  *   nothing watching for a death sees one.
  * - `attack-with { attackingYou }` (Ever-Watching Threshold), which fires

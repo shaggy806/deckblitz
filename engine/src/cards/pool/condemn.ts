@@ -12,7 +12,7 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "put-on-bottom-of-library", target: 0 },
+      { kind: "put-on-library", target: 0, position: "bottom" },
       // The printed order: `toughnessOf` and "its controller" read the
       // creature as it last existed on the battlefield (rule 608.2h).
       { kind: "gain-life", amount: { toughnessOf: 0 }, toControllerOfTarget: 0 },

@@ -34,7 +34,7 @@ export default defineCard({
           {
             text: "Put target noncreature permanent on the bottom of its owner's library.",
             targets: [{ kind: "permanent", filter: { notTypes: ["creature"] } }],
-            effect: { kind: "put-on-bottom-of-library", target: 0 },
+            effect: { kind: "put-on-library", target: 0, position: "bottom" },
           },
         ],
       },

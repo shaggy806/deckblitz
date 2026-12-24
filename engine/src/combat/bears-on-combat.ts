@@ -100,7 +100,6 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "return-to-hand-all",
   "put-on-library",
   "put-on-libraries",
-  "put-on-bottom-of-library",
   "shuffle-into-library",
   "flicker",
   "phase-out",

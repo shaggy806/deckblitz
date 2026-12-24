@@ -13,7 +13,7 @@ export default defineCard({
     {
       cost: { mana: "{3}", tap: false },
       targets: [{ kind: "permanent", filter: { subtype: "Rebel", token: false } }],
-      effect: { kind: "put-on-bottom-of-library", target: 0 },
+      effect: { kind: "put-on-library", target: 0, position: "bottom" },
       resolve: null,
       text: "{3}: Put target nontoken Rebel on the bottom of its owner's library.",
     },

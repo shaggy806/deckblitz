@@ -1058,6 +1058,10 @@ function removes(effect: unknown): boolean {
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && removes(value));
 }
 
+/** Whether a target spec, written out, can only name something of ours. */
+const oursAlone = (text: string): boolean =>
+  text.includes("you-control") || text.includes('"whose":"you"') || text.includes('"ownedBy":"you"');
+
 /** Target specs that can name an opponent's creature: one that says
  * creature, any target, or a permanent of no type named (Beast Within's
  * "target permanent", Despark's of mana value four or more, Assassin's
@@ -1066,7 +1070,7 @@ function removes(effect: unknown): boolean {
 function aimsAtCreatures(specs: readonly unknown[]): boolean {
   return specs.some((spec) => {
     const text = JSON.stringify(spec);
-    if (text.includes("you-control") || text.includes('"whose":"you"')) return false;
+    if (oursAlone(text)) return false;
     if (text.includes("any-target")) return true;
     if (text.includes("creature")) return !text.includes("noncreature") && !text.includes("spell");
     if (!text.includes("permanent")) return false;
@@ -1121,8 +1125,11 @@ export function answersAPermanent(def: CardDefinition): boolean {
   return ways.some(
     (way) =>
       removes(way.effect) &&
-      // Not "nonartifact" (Go for the Throat), "noncreature" or the like.
-      way.targets.some((spec) => /(?<!non)(?:permanent|artifact|enchantment|planeswalker)/.test(JSON.stringify(spec))),
+      way.targets.some((spec) => {
+        const text = JSON.stringify(spec);
+        // Not "nonartifact" (Go for the Throat), "noncreature" or the like.
+        return !oursAlone(text) && /(?<!non)(?:permanent|artifact|enchantment|planeswalker)/.test(text);
+      }),
   );
 }
 

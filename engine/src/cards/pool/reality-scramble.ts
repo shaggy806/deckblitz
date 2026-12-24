@@ -13,7 +13,7 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "put-on-bottom-of-library", target: 0 },
+      { kind: "put-on-library", target: 0, position: "bottom" },
       { kind: "reveal-until", filter: { sharesCardTypeWith: 0 }, put: "battlefield", rest: "bottom-random" },
     ],
   },

@@ -20,7 +20,7 @@ export default defineCard({
     {
       cost: { mana: "{2}{W}", tap: false },
       targets: [{ kind: "permanent", filter: { subtype: "Mercenary", token: false } }],
-      effect: { kind: "put-on-bottom-of-library", target: 0 },
+      effect: { kind: "put-on-library", target: 0, position: "bottom" },
       resolve: null,
       text: BOTTOM_TEXT,
     },
