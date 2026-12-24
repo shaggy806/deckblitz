@@ -48848,6 +48848,7 @@ export class Game {
       },
       draw: (player, count) => this.drawInstruction(player, count),
       cantDrawMore: (player, more) => this.cantDrawMore(player, more),
+      cantLoseLife: (player) => playerCantLoseLife(this.state, this.registry, player),
       playersInScope(who) {
         if (typeof who !== "object") return scoped(who);
         // Any `PlayerRef` is a scope of one, resolved in the context that

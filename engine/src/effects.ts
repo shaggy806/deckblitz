@@ -14867,6 +14867,9 @@ export interface EffectApi {
   /** Whether a "can't draw more than" stops `player` drawing `more` cards now
    * (`prohibits`'s `drawsPerTurn`). */
   cantDrawMore(player: PlayerId, more: number): boolean;
+  /** Whether `player` can't lose life, or their life total can't change (rule
+   * 119.8). */
+  cantLoseLife(player: PlayerId): boolean;
   /** How many cards are in `player`'s graveyard — see `{ graveyardSize }`. */
   graveyardSizeOf(player: PlayerId): number;
   /** See the `"double-counters"` {@link EffectSpec}. */
@@ -22447,6 +22450,16 @@ function scopedOrTargetedPlayers(
   return ctx.playersInScope(target).map((player) => ({ kind: "player", player }));
 }
 
+/** Whose life a `lose-life` takes: a target slot's player, or its
+ * controller, or those its scope names. */
+function losingLife(spec: Extract<EffectSpec, { kind: "lose-life" }>, ctx: ResolutionContext): readonly PlayerId[] {
+  const slot = spec.target ?? spec.toControllerOfTarget;
+  if (slot === undefined) return ctx.playersInScope(spec.who ?? "you");
+  const ref = ctx.targets[slot];
+  const player = ref?.kind === "player" ? ref.player : ref === undefined ? undefined : ctx.controllerOf(ref);
+  return player === undefined ? [] : [player];
+}
+
 /**
  * Whether a `may`'s action can be done in full, which is the only way it is
  * offered. A player can't mill more cards than their library holds, and if
@@ -22455,8 +22468,12 @@ function scopedOrTargetedPlayers(
  * draw a card" with an empty hand is the same, or it would draw for nothing
  * (Rydia, Summoner of Mist). Only the action chosen is asked about, a
  * sequence's first step: "draw, then discard" is possible from an empty hand.
+ *
+ * `forACost`: what is chosen is to pay something, and `effect` is what comes of
+ * it — "you may pay {W/B}. If you do, each opponent loses 1 life" (extort) can
+ * be paid whoever can't lose life.
  */
-export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext): boolean {
+export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost = false): boolean {
   const action = effect.kind === "sequence" ? effect.effects[0] : effect;
   if (action === undefined) return true;
   // "You may search your library … then shuffle" under "players can't search
@@ -22479,6 +22496,12 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext): boolean {
         ? ((ref) => (ref?.kind === "player" ? [ref.player] : []))(ctx.targets[action.target])
         : ctx.playersInScope(action.who ?? "you");
     return players.every((player) => !ctx.cantDrawMore(player, amountValue(action.amount, ctx, player)));
+  }
+  // "You may have target player lose 3 life": impossible, so not a choice to
+  // make, where nobody it names can lose life (rules 119.8, 608.2d).
+  if (action.kind === "lose-life" && !forACost) {
+    const losers = losingLife(action, ctx);
+    return losers.length === 0 || losers.some((player) => !ctx.cantLoseLife(player));
   }
   if (action.kind === "mill" || action.kind === "discard") {
     return scopedOrTargetedPlayers(action.target, ctx).every((ref) => {
@@ -28015,15 +28038,16 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       );
       return;
     case "may": {
-      // An action that can't be done in full isn't offered: it is as though
-      // the player declined (see `mayBeDone`).
-      if (!mayBeDone(spec.effect, ctx)) {
-        if (spec.else !== undefined) applyEffectSpec(spec.else, ctx);
-        return;
-      }
       // A sacrifice in the cost is the first thing saying yes does, once the
       // mana is paid (`costSacrifice`).
       const costSacrifice = spec.costSacrifice;
+      const forACost = (spec.cost ?? spec.costLife ?? spec.costEnergy ?? spec.costEnergyX ?? costSacrifice) !== undefined;
+      // An action that can't be done in full isn't offered: it is as though
+      // the player declined (see `mayBeDone`).
+      if (!mayBeDone(spec.effect, ctx, forACost)) {
+        if (spec.else !== undefined) applyEffectSpec(spec.else, ctx);
+        return;
+      }
       const chosenSteps: readonly EffectSpec[] = [
         ...(costSacrifice === undefined
           ? []

@@ -19,7 +19,10 @@ import {
   enter,
   hand,
   lands,
+  life,
   named,
+  pickModes,
+  pickTargets,
   pt,
   ref,
   setTurnTotal,
@@ -453,4 +456,69 @@ describe("a creature connives: the discard waits for what a draw asks (rule 701.
     expect(counters(game, bears)).toBe(1);
     expect(hand(game).map((id) => game.state.objects[id].cardName)).toEqual(["Wastes"]);
   });
+});
+
+describe("\"you may have that player lose life. If you do, …\", said of one who can't (rules 119.8, 608.2d)", () => {
+  it("isn't a choice to make, so there is no \"if you do\" (Ob Nixilis, the Fallen; Flare of Fortitude in answer)", () => {
+    const landfall = (flare: boolean): { asked: number; counters: number; bob: number } => {
+      const { game, a } = table();
+      const ob = spawn(game, "Ob Nixilis, the Fallen");
+      lands(game, "Plains", 4, B);
+      const spell = toHand(game, "Flare of Fortitude", B);
+      pickTargets(a, B);
+      let asked = 0;
+      a.chooseModesFn = () => {
+        asked += 1;
+        return [0];
+      };
+      enter(game, "Swamp", A, { settle: false });
+      game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.awaiting === null && s.priority.holder === B);
+      if (flare) cast(game, spell, { player: B });
+      settle(game);
+      return { asked, counters: counters(game, ob), bob: life(game, B) };
+    };
+    expect(landfall(false)).toEqual({ asked: 1, counters: 3, bob: 17 });
+    expect(landfall(true)).toEqual({ asked: 0, counters: 0, bob: 20 });
+  });
+
+  it("nor is there life gained for it (Bloodchief Ascension under Platinum Emperion)", () => {
+    const gained = (emperion: boolean): number => {
+      const { game, a } = table();
+      game.state.objects[spawn(game, "Bloodchief Ascension")].counters.quest = 3;
+      if (emperion) spawn(game, "Platinum Emperion", B);
+      pickModes(a, 0);
+      destroy(game, spawn(game, "Grizzly Bears", B));
+      settle(game);
+      return life(game) - 20;
+    };
+    expect(gained(false)).toBe(2);
+    expect(gained(true)).toBe(0);
+  });
+
+  it("but what is chosen to be paid can still be paid (extort)", () => {
+    const { game, a } = table({ players: 3 });
+    spawn(game, "Basilica Guards");
+    for (const player of [B, C]) spawn(game, "Platinum Emperion", player);
+    const [land] = lands(game, "Swamp", 1);
+    pickModes(a, 0);
+    cast(game, toHand(game, "Memnite"));
+    expect(game.state.objects[land].tapped).toBe(true);
+    expect(life(game)).toBe(20);
+  });
+});
+
+it("the option to sacrifice isn't one for a player an opponent can't cause to (Braids, Arisen Nightmare; Sigarda, Host of Herons's ruling)", () => {
+  const { game, a, b } = table();
+  spawn(game, "Sigarda, Host of Herons", B);
+  const theirs = spawn(game, "Grizzly Bears", B);
+  spawn(game, "Braids, Arisen Nightmare");
+  const mine = spawn(game, "Grizzly Bears");
+  pickModes(a, 0);
+  a.chooseSacrificesFn = () => [mine];
+  pickModes(b, 0);
+  b.chooseSacrificesFn = () => [theirs];
+  toStep(game, "end");
+  settle(game);
+  expect(zone(game, mine)).toBe("graveyard");
+  expect([zone(game, theirs), life(game, B)]).toEqual(["battlefield", 18]);
 });
