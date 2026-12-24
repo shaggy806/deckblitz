@@ -4331,7 +4331,10 @@ function lostAfter(losses: readonly KeywordLoss[], keyword: LosableKeyword, time
  * the modifier that itself took the abilities away ("loses all abilities and
  * has flying"), comes after that loss, as the one effect says. A keyword
  * ability of `object`'s own (`PtModifier.ownKeyword` — blitz's haste) is no
- * grant: it's there while its rules text is and nothing took its abilities. */
+ * grant: it's there while its rules text is and nothing took its abilities.
+ * Nor is what a copy effect's exceptions gave it, for a land that lost its
+ * text (`-Infinity`, {@link landTextLost}): rule 305.7 takes the abilities of
+ * "any copiable effects affecting that land" too. */
 export function modifierGrantApplies(
   registry: CardRegistry,
   object: GameObject,
@@ -4341,6 +4344,7 @@ export function modifierGrantApplies(
   if (modifier.ownKeyword !== undefined) {
     return lostAt === null && registry.get(rulesTextName(object))[modifier.ownKeyword] !== null;
   }
+  if (modifier.copiable === true && lostAt === Number.NEGATIVE_INFINITY) return false;
   if (grantOutlastsLoss(lostAt, modifier.timestamp)) return true;
   return modifier.loseAbilities === true && (modifier.timestamp ?? Infinity) === lostAt;
 }

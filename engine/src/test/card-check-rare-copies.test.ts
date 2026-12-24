@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, cast, checkStateBased, keywords, lands, pt, ref, settle, spawn, subtypes, table, toHand, zone,
+  A, activate, cast, checkStateBased, keywords, lands, pt, ref, settle, spawn, subtypes, table, toHand, zone,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -76,5 +76,30 @@ describe("a copy effect's exceptions, once the permanent is turned face down (ru
     expect([pt(game, mock), subtypes(game, mock)]).toEqual([{ power: 2, toughness: 2 }, []]);
     apply({ kind: "turn-face-up", target: 0 }, mock);
     expect([pt(game, mock), [...keywords(game, mock)], subtypes(game, mock)]).toEqual([{ power: 3, toughness: 3 }, [], ["Giant", "Bird"]]);
+  });
+});
+
+describe("a copy effect's exceptions, once the permanent is a basic Forest (rule 305.7: 'any copiable effects affecting that land')", () => {
+  it("Sakashima of a Thousand Faces: a copy under Song of the Dryads has lost her ability, so the legend rule sees both Krenkos", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    lands(game, "Forest", 3);
+    const krenko = spawn(game, "Krenko, Mob Boss");
+    const sakashima = copyOf(game, a, "Sakashima of a Thousand Faces", krenko);
+    expect(zone(game, krenko)).toBe("battlefield");
+    cast(game, toHand(game, "Song of the Dryads"), { targets: [ref(sakashima)] });
+    expect([krenko, sakashima].filter((id) => zone(game, id) === "battlefield")).toHaveLength(1);
+  });
+
+  it("Thespian's Stage: a copy of another land under Blood Moon has lost \"this ability\" too", () => {
+    const { game } = table();
+    lands(game, "Island", 4);
+    const stage = spawn(game, "Thespian's Stage");
+    const copies = (): number => game.legalActions(A).filter((x) => x.kind === "activate-ability" && x.source === stage && x.text.includes("copy")).length;
+    activate(game, stage, 1, { targets: [ref(spawn(game, "Temple of Mystery"))] });
+    game.state.objects[stage].tapped = false;
+    expect(copies()).toBeGreaterThan(0);
+    spawn(game, "Blood Moon");
+    expect(copies()).toBe(0);
   });
 });
