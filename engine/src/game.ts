@@ -56829,8 +56829,12 @@ controlledBy,
           const ability = this.state.objects[id];
           const from = ability?.kind === "ability" ? (ability.sourceObjectId ?? undefined) : undefined;
           const object = from === undefined ? undefined : this.state.objects[from];
-          if (from === undefined || object === undefined || object.zone === "battlefield" || object.zone === "stack") return [];
-          return matchesFilter(this.state, this.registry, from, filter, { you: controller }) ? [from] : [];
+          if (from === undefined || object?.zone === "battlefield" || object?.zone === "stack") return [];
+          // A token that has died is nowhere (rule 111.7), and may be chosen.
+          const snapshot = object === undefined ? this.state.ceasedTokens?.[from] : undefined;
+          if (object === undefined && snapshot === undefined) return [];
+          const about = { you: controller, ...(snapshot !== undefined ? { snapshot } : {}) };
+          return matchesFilter(this.state, this.registry, from, filter, about) ? [from] : [];
         });
         const objectsOf = (refs: readonly (TargetRef | null | undefined)[]): ObjectId[] =>
           refs.flatMap((ref) => (ref?.kind === "object" ? [ref.object] : []));
@@ -56876,7 +56880,9 @@ controlledBy,
       preventDamageFrom: (from, protect, amount, filter, gainLifePrevented, redirectTo, more) => {
         if (from.kind !== "object") return;
         const chosen = this.state.objects[from.object];
-        if (chosen === undefined) return;
+        // A token that has ceased to exist: the permanent it last was.
+        const chosenStint = chosen !== undefined ? (chosen.zoneChangeCount ?? 0) : this.state.ceasedTokens?.[from.object]?.zoneChangeCount;
+        if (chosenStint === undefined) return;
         const stint =
           typeof protect === "object" && protect.kind === "object"
             ? { zoneChangeCount: this.state.objects[protect.object]?.zoneChangeCount ?? 0 }
@@ -56917,8 +56923,8 @@ controlledBy,
           ...stint,
           from: {
             object: from.object,
-            zoneChangeCount: chosen.zoneChangeCount ?? 0,
-            ...(chosen.zone === "stack" ? { orBecomes: true as const } : {}),
+            zoneChangeCount: chosenStint,
+            ...(chosen?.zone === "stack" ? { orBecomes: true as const } : {}),
             // A chosen colour is fixed as the shield is made (608.2h).
             ...(filter !== undefined ? { filter: fixChosenColor(this.state, filter, source) } : {}),
             you: controller,
@@ -69758,7 +69764,7 @@ controlledBy,
           // A source of damage may be a spell on the stack, or what an
           // ability on the stack refers to wherever it now is (rule 609.7a).
           const zone = this.state.objects[id]?.zone;
-          if (zone === undefined || (zone !== "battlefield" && awaiting.damageSource !== true)) continue;
+          if (awaiting.damageSource === true ? zone === undefined && this.state.ceasedTokens?.[id] === undefined : zone !== "battlefield") continue;
           // A chosen permanent is read as it last existed there once it
           // has left (rule 608.2h) — "return it, then put counters equal to
           // its power" reads the power it had (First Responder).

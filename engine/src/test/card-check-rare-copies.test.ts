@@ -471,3 +471,42 @@ describe("Deflecting Palm: the controller of a source that has left (rule 608.2h
     expect([hand(game, B).length, hand(game, C).length]).toEqual([before[0] + 1, before[1]]);
   });
 });
+
+describe("Deflecting Palm: a source that has ceased to exist (rule 609.7a)", () => {
+  it("\"a source of your choice\": a token that has died, its trigger on the stack (rule 609.7a)", () => {
+    const { game, a, b } = table();
+    mana(game);
+    // "When this token dies, it deals 1 damage to any target."
+    game.debugApplyEffect(B, { kind: "create-token", token: "Devil Token", count: 1 } as never, []);
+    const devil = named(game, "Devil Token", B)[0];
+    pickTargets(b, A);
+    game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(devil)]);
+    checkStateBased(game);
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.priority.holder === A && s.awaiting === null);
+    const seen = chooseSource(a, devil);
+    cast(game, toHand(game, "Deflecting Palm"), { settle: false });
+    settle(game);
+    expect(seen.offered).toContain(devil);
+    expect([life(game, A), life(game, B)]).toEqual([20, 19]);
+  });
+
+  it("Circle of Protection: Red asks about it as the red source it was, Circle of Protection: White doesn't", () => {
+    for (const [name, offered] of [["Circle of Protection: Red", true], ["Circle of Protection: White", false]] as const) {
+      const { game, a, b } = table();
+      mana(game);
+      const circle = spawn(game, name);
+      spawn(game, "Savannah Lions", B);
+      game.debugApplyEffect(B, { kind: "create-token", token: "Devil Token", count: 1 } as never, []);
+      const devil = named(game, "Devil Token", B)[0];
+      pickTargets(b, A);
+      game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(devil)]);
+      checkStateBased(game);
+      game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.priority.holder === A && s.awaiting === null);
+      const seen = chooseSource(a, devil);
+      activate(game, circle, 0, { settle: false });
+      settle(game);
+      expect(seen.offered.includes(devil), name).toBe(offered);
+      expect(life(game, A), name).toBe(offered ? 20 : 19);
+    }
+  });
+});
