@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { matchesFilter } from "../filter.js";
 import type { Game } from "../game.js";
-import { poolCounts } from "../mana.js";
+import { MANA_TYPES, poolCounts } from "../mana.js";
 import type { ManaType } from "../mana.js";
 import type { ObjectId } from "../primitives.js";
 import { A, activate, B, cast, lands, life, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
@@ -183,5 +184,32 @@ describe("pips paid with life by choice, under a discount past the generic mana"
     const { game, swamps } = beseeched(undefined);
     expect(life(game)).toBe(20);
     expect(tapped(game, swamps)).toBe(3);
+  });
+});
+
+describe("lands that read what other lands could produce (rule 106.7)", () => {
+  /** The types `land` could produce. */
+  const could = (game: Game, land: ObjectId): string =>
+    MANA_TYPES.filter((type) => matchesFilter(game.state, game.registry, land, { couldProduce: type }, { you: A })).join("");
+
+  it("don't help each other until another land lets one of them make mana (the Exotic Orchard ruling)", () => {
+    const { game } = table();
+    const reading = [spawn(game, "Exotic Orchard"), spawn(game, "Exotic Orchard", B), spawn(game, "Reflecting Pool", B)];
+    expect(reading.map((land) => could(game, land))).toEqual(["", "", ""]);
+    spawn(game, "Forest");
+    expect(reading.map((land) => could(game, land))).toEqual(["G", "G", "G"]);
+    // Colorless is no color to an Orchard, and a type to a Pool.
+    spawn(game, "Wastes", B);
+    expect(reading.map((land) => could(game, land))).toEqual(["G", "G", "GC"]);
+  });
+
+  it("are asked in a moment at a table full of them, where each path from one to another was a question", () => {
+    const { game, players } = table({ players: 4 });
+    const reading = players.flatMap((player) =>
+      ["Exotic Orchard", "Reflecting Pool", "Horizon of Progress", "Cactus Preserve"].map((name) => spawn(game, name, player)),
+    );
+    spawn(game, "Swamp");
+    for (const land of reading) expect(could(game, land)).toBe("B");
+    cast(game, toHand(game, "Bad Moon"));
   });
 });

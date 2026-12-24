@@ -1515,6 +1515,10 @@ function chosenManaType(holder: GameObject): ManaType | undefined {
   return MANA_TYPES.includes(chosen as ManaType) ? (chosen as ManaType) : undefined;
 }
 
+/** What the lands that read other lands could produce, as far as it's worked
+ * out, the one asking at nothing: see `Game.readingLands`. */
+type LandMana = Map<ObjectId, readonly ManaType[]>;
+
 /** What `Game.landManaInsteadFor` says a tapped land makes instead: the type
  * half of a {@link ManaProductionRule} (`times` is the other). */
 type LandManaChange = Pick<ManaProductionRule, "one"> & {
@@ -3701,7 +3705,7 @@ export class Game {
     this.controllers = controllers;
     this.rng = rng;
     // A `couldProduce` filter clause (rule 106.7) asks this game.
-    setCouldProduceReader(this.state, (id) => this.couldProduce(id, new Set()));
+    setCouldProduceReader(this.state, (id) => this.couldProduce(id));
     // So does a `couldEnchant` one (rule 303.4).
     setCouldEnchantReader(this.state, (aura, host, controller) => this.couldEnchantFor(aura, host, controller));
     // And "has cumulative upkeep" (702.24a): its triggered abilities now, granted included.
@@ -30468,7 +30472,7 @@ export class Game {
     }
     const pick = manaColors?.[0];
     return candidates.filter((id) => {
-      const makes = this.couldProduce(id, new Set());
+      const makes = this.couldProduce(id);
       return pick === undefined ? makes.length === 0 : makes.includes(pick);
     });
   }
@@ -30495,7 +30499,7 @@ export class Game {
     }
     const pick = manaColors?.[0];
     return candidates.filter((id) => {
-      const makes = this.couldProduce(id, new Set());
+      const makes = this.couldProduce(id);
       return pick === undefined ? makes.length === 0 : makes.includes(pick);
     });
   }
@@ -33491,7 +33495,7 @@ export class Game {
       ability.effect?.kind === "add-mana" &&
       typeof ability.effect.mana === "object" &&
       "sacrificedCouldProduce" in ability.effect.mana
-        ? this.couldProduce(sacrificeVictim, new Set())
+        ? this.couldProduce(sacrificeVictim)
         : // "Any type that land could produce" of the land its cost untaps
           // (Benthic Explorers): the same read, tapped or not (106.7 ignores
           // costs).
@@ -33499,7 +33503,7 @@ export class Game {
             ability.effect?.kind === "add-mana" &&
             typeof ability.effect.mana === "object" &&
             "untappedCouldProduce" in ability.effect.mana
-          ? this.couldProduce(untapVictim, new Set())
+          ? this.couldProduce(untapVictim)
           : undefined;
 
     // Pay the cost. The secret first: a sacrifice beside it clears the choice.
@@ -40332,22 +40336,19 @@ export class Game {
     mana: ManaListSpec,
     player: PlayerId,
     source?: ObjectId,
-    /** The lands already being asked what they could produce, further up a
-     * chain of "could produce" lands (rule 106.7) — never asked again. */
-    visiting: ReadonlySet<ObjectId> = new Set(),
+    /** For another land's "could produce" (rule 106.7): see {@link LandMana}. */
+    lands?: LandMana,
   ): readonly ManaType[] {
     if ("oneOf" in mana) return mana.oneOf;
     // "Its colors" names a resolving effect's target (Omnath, Locus of All),
     // which a mana ability — all this reads for — never has: nothing.
     if ("colorsOfTarget" in mana || "manaCostOf" in mana) return [];
+    if (lands !== undefined) return this.manaListTypes(mana, player, source, lands);
     // Read off the whole board, and asked for every offer and payment plan:
     // once per cache region for a list asked from the top.
-    if (visiting.size === 0) {
-      return computedCacheMemo(`manaOneOf:${player}:${source ?? ""}:${JSON.stringify(mana)}`, () =>
-        this.manaListTypes(mana, player, source, visiting),
-      );
-    }
-    return this.manaListTypes(mana, player, source, visiting);
+    return computedCacheMemo(`manaOneOf:${player}:${source ?? ""}:${JSON.stringify(mana)}`, () =>
+      this.manaListTypes(mana, player, source),
+    );
   }
 
   /** {@link manaOneOf} for a {@link BoardManaList}, worked out. */
@@ -40355,7 +40356,7 @@ export class Game {
     mana: BoardManaList,
     player: PlayerId,
     source: ObjectId | undefined,
-    visiting: ReadonlySet<ObjectId>,
+    lands?: LandMana,
   ): readonly ManaType[] {
     // "If this has a luck counter on it, instead add one mana of any color"
     // (Gemstone Caverns): which list, by the source as it is now.
@@ -40371,12 +40372,12 @@ export class Game {
       // What the offer can name: any type a land it could sacrifice could
       // produce. Nothing, as another land's "could produce" asks: which land
       // is sacrificed isn't defined until it's activated (rule 106.7).
-      if (visiting.size > 0) return [];
+      if (lands !== undefined) return [];
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
         if (object === undefined || object.controller !== player) continue;
         if (!matchesFilter(this.state, this.registry, id, mana.sacrificedCouldProduce, { you: player })) continue;
-        for (const type of this.couldProduce(id, new Set())) types.add(type);
+        for (const type of this.couldProduce(id)) types.add(type);
       }
       return MANA_TYPES.filter((t) => types.has(t));
     }
@@ -40384,17 +40385,17 @@ export class Game {
       // Any type a permanent its untap cost could untap could produce
       // (Benthic Explorers): undefined until it's activated, so nothing to
       // another "could produce" (106.7), as above.
-      if (visiting.size > 0) return [];
+      if (lands !== undefined) return [];
       for (const id of this.untapCostCandidates(player, mana.untappedCouldProduce)) {
-        for (const type of this.couldProduce(id, new Set())) types.add(type);
+        for (const type of this.couldProduce(id)) types.add(type);
       }
       return MANA_TYPES.filter((t) => types.has(t));
     }
     if ("producedBy" in mana) {
-      const asking = source === undefined ? visiting : new Set([...visiting, source]);
+      if (lands === undefined) return this.readingLands(source, (read) => this.manaListTypes(mana, player, source, read));
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
-        if (object === undefined || asking.has(id)) continue;
+        if (object === undefined || id === source) continue;
         if ((object.controller === player) !== (mana.producedBy === "your-lands")) continue;
         if (!effectiveTypes(this.state, this.registry, object).includes("land")) continue;
         if (
@@ -40403,7 +40404,7 @@ export class Game {
         ) {
           continue;
         }
-        for (const type of this.couldProduce(id, asking)) types.add(type);
+        for (const type of this.couldProduce(id, lands)) types.add(type);
       }
       if (mana.anyType !== true) types.delete("C");
       return MANA_TYPES.filter((t) => types.has(t));
@@ -40450,36 +40451,93 @@ export class Game {
    * type one of its mana abilities would make if it resolved now — its costs
    * and timing ignored (the Reflecting Pool and Horizon of Progress rulings:
    * a tapped land counts, so does a Vivid land with no counters), an amount
-   * that would make nothing making no type. A "could produce" land asks
-   * through to the lands it reads, never back to one already asking
-   * (`visiting`): two Reflecting Pools alone produce nothing.
+   * that would make nothing making no type. `lands`: asked for another land's
+   * "could produce" ({@link readingLands}).
    */
-  private couldProduce(id: ObjectId, visiting: ReadonlySet<ObjectId>): readonly ManaType[] {
+  private couldProduce(id: ObjectId, lands?: LandMana): readonly ManaType[] {
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "battlefield") return [];
-    const printedCount = this.registry.get(rulesTextName(object)).activated.length;
-    // A loss "except mana abilities" (Blood Sun) leaves the printed mana ones.
-    const lost = (mana: boolean): boolean => abilityLostAt(this.state, this.registry, object, mana) !== null;
-    const abilities = this.effectiveActivated(id).filter(
-      (ability, index) =>
-        (index >= printedCount || !lost(isManaAbility(ability))) && !inactiveStandIn(this.state, this.registry, object, index),
-    );
-    // A land that reads no other land answers the same whoever asks: once
-    // per cache region.
-    const readsLands = abilities.some((ability) => JSON.stringify(ability.effect).includes('"producedBy"'));
-    return readsLands
-      ? this.couldProduceUncached(id, object, abilities, visiting)
-      : computedCacheMemo(`couldProduce:${id}`, () => this.couldProduceUncached(id, object, abilities, visiting));
+    const found = lands?.get(id);
+    if (found !== undefined) return found;
+    const { abilities, makes } = this.couldProduceAlone(id, object);
+    if (makes !== null) return makes;
+    if (lands === undefined) return this.readingLands(id, (read) => this.couldProduceUncached(id, object, abilities, read));
+    // One more to work out with the rest, from nothing.
+    lands.set(id, []);
+    return [];
   }
+
+  /**
+   * What `read` finds: the types the land `asking` could produce, or a list of
+   * its names. Of the lands it comes to, those that read other lands in turn
+   * (Exotic Orchard, Reflecting Pool) are worked out together, from nothing up
+   * until none of them adds a type: such lands don't help each other unless
+   * some other land lets one of them make mana (the Exotic Orchard ruling), so
+   * two Reflecting Pools alone produce nothing. `asking` counts for nothing to
+   * them. Asked one from another along every path instead, an Orchard and a
+   * Pool for each of four players were worked out 257 times for one question.
+   */
+  private readingLands(asking: ObjectId | undefined, read: (lands: LandMana) => readonly ManaType[]): readonly ManaType[] {
+    const lands: LandMana = new Map();
+    if (asking !== undefined) lands.set(asking, []);
+    for (;;) {
+      const types = read(lands);
+      let more = false;
+      for (const [id, known] of lands) {
+        if (id === asking) continue;
+        const object = this.state.objects[id];
+        const makes = this.couldProduceUncached(id, object, this.couldProduceAlone(id, object).abilities, lands);
+        if (makes.length === known.length) continue;
+        lands.set(id, makes);
+        more = true;
+      }
+      if (!more) return types;
+    }
+  }
+
+  /** The abilities the permanent `id` has, and what they make if none of them
+   * reads other lands (`null` if one does), which is the same whoever asks:
+   * once per cache region. */
+  private couldProduceAlone(
+    id: ObjectId,
+    object: GameObject,
+  ): { readonly abilities: readonly ActivatedAbility[]; readonly makes: readonly ManaType[] | null } {
+    return computedCacheMemo(`couldProduce:${id}`, () => {
+      const printedCount = this.registry.get(rulesTextName(object)).activated.length;
+      // A loss "except mana abilities" (Blood Sun) leaves the printed mana ones.
+      const lost = (mana: boolean): boolean => abilityLostAt(this.state, this.registry, object, mana) !== null;
+      const abilities = this.effectiveActivated(id).filter(
+        (ability, index) =>
+          (index >= printedCount || !lost(isManaAbility(ability))) && !inactiveStandIn(this.state, this.registry, object, index),
+      );
+      const makes = abilities.some((ability) => this.readsOtherLands(ability))
+        ? null
+        : this.couldProduceUncached(id, object, abilities, new Map());
+      return { abilities, makes };
+    });
+  }
+
+  /** Whether an activated ability's mana reads what other lands could produce
+   * (Exotic Orchard, Reflecting Pool). Cached per definition object, as
+   * `readsActivationCount` is. */
+  private readsOtherLands(ability: ActivatedAbility): boolean {
+    let known = this.landReaders.get(ability);
+    if (known === undefined) {
+      known = ability.effect !== null && JSON.stringify(ability.effect).includes('"producedBy"');
+      this.landReaders.set(ability, known);
+    }
+    return known;
+  }
+
+  private readonly landReaders = new WeakMap<ActivatedAbility, boolean>();
 
   private couldProduceUncached(
     id: ObjectId,
     object: GameObject,
     abilities: readonly ActivatedAbility[],
-    visiting: ReadonlySet<ObjectId>,
+    lands: LandMana,
   ): readonly ManaType[] {
     const types = new Set<ManaType>();
-    const asking = new Set([...visiting, id]);
     const player = object.controller;
     // Whether the amount makes any mana — read only when a type it would add
     // isn't already known, since a live amount is dear to read.
@@ -40524,7 +40582,7 @@ export class Game {
       } else if ("all" in m) {
         addAll(m.all, effect.amount);
       } else {
-        addAll(this.manaOneOf(m, player, id, asking), effect.amount);
+        addAll(this.manaOneOf(m, player, id, lands), effect.amount);
       }
     };
     // "Taking into account any applicable replacement effects" (rule 106.7):
@@ -48842,7 +48900,7 @@ export class Game {
         if (target.kind !== "object") return [];
         const lki = lastKnownOf(target);
         if (lki !== undefined) return lki.couldProduce ?? [];
-        return this.couldProduce(target.object, new Set());
+        return this.couldProduce(target.object);
       },
       colorsAmong: (filter, except, andSpellsCastThisTurn) => {
         if (andSpellsCastThisTurn !== true) {
@@ -84200,7 +84258,7 @@ controlledBy,
       hasAbilities: hasAnyAbility(this.state, this.registry, object),
       // What a land could produce as it last existed (rule 106.7, 608.2h —
       // Mana Web's "that land"): lands only, the one reference this has.
-      ...(object.zone === "battlefield" && c.types.includes("land") ? { couldProduce: [...this.couldProduce(id, new Set())] } : {}),
+      ...(object.zone === "battlefield" && c.types.includes("land") ? { couldProduce: [...this.couldProduce(id)] } : {}),
       counters: { ...object.counters },
       // Read before the move ends a copy effect (rule 707.2): a Clone that
       // entered as a Craw Wurm and died was a mana value 6 creature. A spell
