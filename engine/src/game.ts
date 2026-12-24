@@ -3068,9 +3068,6 @@ interface ManaSourceArrangement {
    * painland's damage or a Phyrexian symbol can't take as well (rules 601.2g,
    * 119.4). A fact too. An ability's own is read off its purpose. */
   readonly life?: number;
-  /** Permanents a mana ability that taps others as its cost (Springleaf Drum)
-   * leaves alone: they could be tapped toward the cost being paid. */
-  readonly sparing?: ReadonlySet<ObjectId>;
   /** `Game.payMana` has already tried without the permanents the player
    * protects from the auto-payer: plan with what's given. */
   readonly protecting?: boolean;
@@ -3084,19 +3081,28 @@ function arrangeManaSources(
   // rules out its `{T}` options — an untapped ability (Vivi Ornitier's
   // "{0}: Add …") never needed it untapped in the first place.
   // Nor may an option tap one as its cost (Springleaf Drum's creature —
-  // `ManaOption.tapsOthers`).
-  const tapsWithheld = (o: ManaOption): boolean => o.tapsOthers?.some((id) => withheld?.has(id) === true) === true;
+  // `ManaOption.tapsOthers`): another, where the last try chooses.
+  const barred = (id: ObjectId): boolean => withheld?.has(id) === true;
+  const others = new Map<readonly ObjectId[], readonly ObjectId[]>();
+  const around = (o: ManaOption): readonly ManaOption[] => {
+    if (o.tapsOthers === undefined || o.tapsFrom?.some(barred) !== true) return [o];
+    const tapsFrom = others.get(o.tapsFrom) ?? o.tapsFrom.filter((id) => !barred(id));
+    others.set(o.tapsFrom, tapsFrom);
+    if (tapsFrom.length === 0) return [];
+    return [{ ...o, tapsFrom, ...(o.tapsOthers.some(barred) ? { lastTry: true as const } : {}) }];
+  };
   const usable =
     withheld === undefined && kept === undefined
       ? [...sources]
       : sources.flatMap((s) => {
-          const options = s.options.filter(
-            (o) =>
-              !tapsWithheld(o) &&
-              (withheld?.has(s.id) !== true || (o.untapped === true && o.sacrifices !== true)) &&
-              (kept?.has(s.id) !== true || o.sacrifices !== true),
-          );
-          if (options.length === s.options.length) return [s];
+          const options = s.options
+            .filter(
+              (o) =>
+                (withheld?.has(s.id) !== true || (o.untapped === true && o.sacrifices !== true)) &&
+                (kept?.has(s.id) !== true || o.sacrifices !== true),
+            )
+            .flatMap(around);
+          if (options.length === s.options.length && options.every((o, i) => o === s.options[i])) return [s];
           return options.length === 0 ? [] : [{ ...s, options }];
         });
   const ordered =
@@ -9276,21 +9282,11 @@ export class Game {
     tappers: readonly CostTapper[],
     named = false,
   ): PaidConvoke[] | null {
-    const ids = new Set(tappers.map((t) => t.id));
-    const search = (arrange?: ManaSourceArrangement): PaidConvoke[] | null => {
-      const view = this.manaPlanningView(player, purpose, arrange);
-      // "You can't spend mana to cast this spell" (Hogaak, Arisen Necropolis).
-      const spending = def.cantSpendManaToCast === true ? { ...view, sources: [], pool: [] } : view;
-      const taps = searchPayment(spending, cost, purpose, { tappers, ...(named ? { all: true } : {}) })?.taps;
-      return taps === undefined ? null : taps.map(({ id, pays }) => ({ creature: id, pays }));
-    };
-    if (named) return search({ withheld: ids });
-    const found = search();
-    if (found !== null) return found;
-    // Springleaf Drum's mana was listed with a creature that could be tapped
-    // toward the cost itself: once more with it tapping one that couldn't.
-    const lent = Game.tapsAmong(this.manaSources(player), ids);
-    return lent.length === 0 ? null : search({ sparing: new Set([...ids].filter((id) => !lent.some((s) => s.id === id))) });
+    const view = this.manaPlanningView(player, purpose, named ? { withheld: new Set(tappers.map((t) => t.id)) } : undefined);
+    // "You can't spend mana to cast this spell" (Hogaak, Arisen Necropolis).
+    const spending = def.cantSpendManaToCast === true ? { ...view, sources: [], pool: [] } : view;
+    const taps = searchPayment(spending, cost, purpose, { tappers, ...(named ? { all: true } : {}) })?.taps;
+    return taps === undefined ? null : taps.map(({ id, pays }) => ({ creature: id, pays }));
   }
 
   /** Whether `player`'s mana pays what `taps` leave of `cost`, none of them
@@ -36556,7 +36552,7 @@ export class Game {
     return this.handManaSources(player).length === 0 || this.withHandMana(() => this.offersFor(player)).every(idle);
   }
 
-  private manaSourcesUncached(player: PlayerId, spokenFor?: ReadonlySet<ObjectId>): ManaSource[] {
+  private manaSourcesUncached(player: PlayerId): ManaSource[] {
     noteWork(WORK.manaSources);
     const out: ManaSource[] = [];
     // The mana abilities that tap other permanents, planned once every other
@@ -36930,7 +36926,7 @@ export class Game {
       if (options.length === 0) continue;
       out.push(this.manaSourceEntry(id, options));
     }
-    out.push(...this.tapCostManaSources(player, out, tapCosts, spokenFor));
+    out.push(...this.tapCostManaSources(player, out, tapCosts));
     const flexibility = (s: ManaSource): number =>
       new Set(s.options.flatMap((o) => [...o.fixed])).size +
       (s.options.some((o) => o.anyColor > 0) ? 5 : 0);
@@ -37021,19 +37017,13 @@ export class Game {
    *   of its own for each set of permanents it can tap, under an id
    *   `useManaSource` reads back (`tapCostSourceId`).
    *
-   * `spokenFor` is what the cost being paid taps beside its mana (the
-   * creatures a spell convokes, an ability's own `{T}` source): none of them
-   * is picked, so the Drum taps the Bears when the Druid's own ability taps
-   * the Druid. The list every payment shares is made without it
-   * (`manaSources`); `manaPlanningView` asks again with it for a payment
-   * whose own taps that list had picked.
+   * Those picks are for the planner's passes. Its last try chooses for itself
+   * among all each could tap (`ManaOption.tapsFrom`), so an ability left with
+   * nobody to pick is listed for that alone (`ManaOption.lastTry`): a second
+   * Drum, whose fellow may be tapped for {1}, improvising; Urza, for what the
+   * Drum had picked.
    */
-  private tapCostManaSources(
-    player: PlayerId,
-    sources: ManaSource[],
-    abilities: readonly TapCostManaAbility[],
-    spokenFor?: ReadonlySet<ObjectId>,
-  ): ManaSource[] {
+  private tapCostManaSources(player: PlayerId, sources: ManaSource[], abilities: readonly TapCostManaAbility[]): ManaSource[] {
     if (abilities.length === 0) return [];
     // What's spoken for: anything a listed option taps, and the source of
     // every `{T}` one. A token stack is used one token at a time.
@@ -37056,14 +37046,18 @@ export class Game {
     for (const ability of abilities) {
       if (ability.tapsSelf) used.set(ability.id, capacity(ability.id));
     }
-    for (const id of spokenFor ?? []) {
-      used.set(id, capacity(id));
-      ownMana.delete(id);
-    }
     const isCreature = (id: ObjectId): boolean =>
       effectiveTypes(this.state, this.registry, this.state.objects[id]).includes("creature");
     const rank = (id: ObjectId): number =>
       !isCreature(id) ? 0 : this.state.objects[id].summoningSick ? 1 : 2;
+    const could = new Map(
+      abilities.map((ability) => [
+        ability,
+        this.tapOthersCandidates(player, ability.id, ability.spec)
+          .filter((id) => !(ability.tapsSelf && id === ability.id))
+          .sort((a, b) => rank(a) - rank(b)),
+      ]),
+    );
     // How often the second look has picked each, so that two Springleaf Drums
     // tap two Llanowar Elves.
     const again = new Map<ObjectId, number>();
@@ -37073,9 +37067,8 @@ export class Game {
       const left = (id: ObjectId): number =>
         capacity(id) - (mine?.get(id) ?? 0) - (mine !== undefined && ownMana.has(id) ? 0 : (used.get(id) ?? 0));
       const order = (id: ObjectId): number => (ownMana.has(id) ? 1000 * (again.get(id) ?? 0) + (ownMana.get(id) ?? 0) : -1);
-      const candidates = this.tapOthersCandidates(player, ability.id, ability.spec)
-        .filter((id) => !(ability.tapsSelf && id === ability.id))
-        .sort((a, b) => (mine === undefined ? 0 : order(a) - order(b)) || rank(a) - rank(b));
+      const all = could.get(ability) ?? [];
+      const candidates = mine === undefined ? all : [...all].sort((a, b) => order(a) - order(b));
       const picked: ObjectId[] = [];
       for (const id of candidates) {
         const n = left(id);
@@ -37094,8 +37087,16 @@ export class Game {
     };
     const withTaps = (ability: TapCostManaAbility, taps: readonly ObjectId[]): ManaOption[] => {
       const tapsSource = taps.some((id) => (ownMana.get(id) ?? 0) > 0);
-      return ability.options.map((o) => ({ ...o, tapsOthers: taps, ...(tapsSource ? { tapsSource: true as const } : {}) }));
+      const tapsFrom = could.get(ability) ?? [];
+      return ability.options.map((o) => ({ ...o, tapsOthers: taps, tapsFrom, ...(tapsSource ? { tapsSource: true as const } : {}) }));
     };
+    /** Any it could tap, for the planner's last try; null where there are too few. */
+    const anyTaps = (ability: TapCostManaAbility): ObjectId[] | null => {
+      const tokens = (could.get(ability) ?? []).flatMap((id) => Array<ObjectId>(Math.min(ability.count, capacity(id))).fill(id));
+      return tokens.length < ability.count ? null : tokens.slice(0, ability.count);
+    };
+    const lastTries = (ability: TapCostManaAbility, taps: readonly ObjectId[]): ManaOption[] =>
+      withTaps(ability, taps).map((o) => ({ ...o, lastTry: true as const }));
     const out: ManaSource[] = [];
     /** `ManaSource.adds` for a use that taps `taps`, some of them sources. */
     const adding = (entry: ManaSource, taps: readonly ObjectId[]): { readonly adds?: number } => {
@@ -37108,37 +37109,38 @@ export class Game {
     // `{T}` ones first: each is one activation at most.
     for (const ability of abilities) {
       if (!ability.tapsSelf) continue;
-      // Its own {T} is already this payment's: it picks nothing another could.
-      if (spokenFor?.has(ability.id) === true) continue;
-      const taps = pick(ability) ?? pick(ability, new Map());
-      if (taps === null) {
-        // With no use of its own it's there to be tapped for another's.
-        if (!ownMana.has(ability.id)) used.delete(ability.id);
-        continue;
-      }
-      const options = withTaps(ability, taps);
+      const picked = pick(ability) ?? pick(ability, new Map());
+      const taps = picked ?? anyTaps(ability);
+      // With no use of its own it's there to be tapped for another's.
+      if (picked === null && !ownMana.has(ability.id)) used.delete(ability.id);
+      if (taps === null) continue;
+      const options = picked === null ? lastTries(ability, taps) : withTaps(ability, taps);
       const own = sources.find((s) => s.id === ability.id) ?? out.find((s) => s.id === ability.id);
       const alone = this.manaSourceEntry(ability.id, options);
-      const entry: ManaSource = own !== undefined ? { ...own, options: [...own.options, ...options] } : { ...alone, ...adding(alone, taps) };
+      const entry: ManaSource =
+        own !== undefined ? { ...own, options: [...own.options, ...options] } : { ...alone, ...(picked === null ? { adds: 0 } : adding(alone, taps)) };
       if (own === undefined) out.push(entry);
       else {
         const list = sources.includes(own) ? sources : out;
         list[list.indexOf(own)] = entry;
       }
-      notes(entry);
+      if (picked !== null) notes(entry);
     }
     // Then one source per set of permanents for the ones without `{T}`,
     // capped: a payment is never as large as a board of Elf tokens.
     for (const ability of abilities) {
       if (ability.tapsSelf) continue;
+      const tokens = (could.get(ability) ?? []).reduce((n, id) => n + capacity(id), 0);
+      const most = Math.min(Game.MAX_TAP_COST_MANA_USES, Math.floor(tokens / ability.count));
       let mine: Map<ObjectId, number> | undefined;
-      for (let use = 0; use < Game.MAX_TAP_COST_MANA_USES; use += 1) {
-        const taps = (mine === undefined ? pick(ability) : null) ?? pick(ability, (mine ??= new Map()));
+      for (let use = 0; use < most; use += 1) {
+        const picked = (mine === undefined ? pick(ability) : null) ?? pick(ability, (mine ??= new Map()));
+        const taps = picked ?? anyTaps(ability);
         if (taps === null) break;
-        const { count: _tokens, ...entry } = this.manaSourceEntry(ability.id, withTaps(ability, taps));
+        const { count: _tokens, ...entry } = this.manaSourceEntry(ability.id, picked === null ? lastTries(ability, taps) : withTaps(ability, taps));
         out.push({
           ...entry,
-          ...adding(entry, taps),
+          ...(picked === null ? { adds: 0 } : adding(entry, taps)),
           id: tapCostSourceId(ability.id, ability.abilityIndex, use),
           isLand: false,
           // Tapping a creature costs it an attack or a block, so generic
@@ -37590,12 +37592,6 @@ export class Game {
     );
   }
 
-  /** The sources of `sources` that tap one of `ids` as the cost of their mana
-   * (`ManaOption.tapsOthers`). */
-  private static tapsAmong(sources: readonly ManaSource[], ids: ReadonlySet<ObjectId>): readonly ManaSource[] {
-    return sources.filter((s) => s.options.some((o) => o.tapsOthers?.some((id) => ids.has(id)) === true));
-  }
-
   /** The four facts {@link planPayment} may read off the board (see
    * {@link ManaPlanningView}). `sources` is resolved here, once per payment,
    * rather than inside the planner, where a hybrid cost used to re-ask for it
@@ -37628,22 +37624,10 @@ export class Game {
       return is;
     };
     const onlyType = this.spendOnlyManaTypeFor(purpose);
-    // What this cost taps itself (`withheld`) may be what a mana ability's
-    // cost was to tap (`ManaOption.tapsOthers`, picked before anything was
-    // known of this payment): those are picked again around it, rather than
-    // the ability dropped — Springleaf Drum taps the Bears when the Druid's
-    // own {T} is being paid. Rare, so the shared list stays the cached one.
-    const shared = this.manaSources(player);
-    const spoken = arrange?.sparing ?? arrange?.withheld;
-    // Urza's use of the Signet whose own ability is being paid for is only left
-    // out (`arrangeManaSources`): each source has a use of its own to be tapped
-    // for him, so there is none to pick in its place.
-    const oneOfItsOwn = (s: ManaSource): boolean =>
-      s.adds !== undefined && tapCostSourceOf(s.id) !== undefined && s.options.every((o) => o.tapsOthers?.length === 1);
-    const listed =
-      spoken !== undefined && spoken.size > 0 && Game.tapsAmong(shared, spoken).some((s) => arrange?.sparing !== undefined || !oneOfItsOwn(s))
-        ? withComputedCache(() => this.manaSourcesUncached(player, spoken), this.state)
-        : shared;
+    // What this cost taps itself (`withheld`) may be what a mana ability's cost
+    // was to tap (`ManaOption.tapsOthers`, picked before anything was known of
+    // this payment): the planner's last try picks another (`arrangeManaSources`).
+    const listed = this.manaSources(player);
     // Nearly every payment: nothing limits where its mana comes from or what
     // type it is, and no source carries extra units. The list then is the one
     // `manaSources` made, as it stands — which the passes below would come to
@@ -60822,7 +60806,8 @@ controlledBy,
       last: new Set(candidates),
     });
     if (plan === null) return null;
-    const used = new Set(plan.steps.map((step) => step.source));
+    // What makes the mana, and what a Springleaf Drum taps for it.
+    const used = new Set(plan.steps.flatMap((step) => [step.source, ...(step.tapsOthers ?? [])]));
     const unused = [...candidates.filter((id) => !used.has(id))];
     // Rule 601.2h: the parts of a cost are paid in any order, so a candidate
     // the plan taps is a choice too, if the mana can be paid with whatever

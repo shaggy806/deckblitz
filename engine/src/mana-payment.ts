@@ -120,6 +120,13 @@ export interface ManaOption {
    * mana or for Urza's), which a plan taps once. A token stack's id appears once
    * per token it gives. Tapped when the payment uses it. */
   readonly tapsOthers?: readonly ObjectId[];
+  /** All that `tapsOthers` could be instead, the least useful first, what
+   * another option picked and what has mana of its own to make with the rest:
+   * {@link searchPayment} chooses for itself. */
+  readonly tapsFrom?: readonly ObjectId[];
+  /** Nobody was left to pick for `tapsOthers`, or the one picked is tapped for
+   * the cost being paid: for {@link searchPayment} alone, which picks another. */
+  readonly lastTry?: true;
   /** One of `tapsOthers` would make mana by its own tap: used after what gives
    * nothing up ({@link priceOf}). A Treasure isn't one, which its own mana
    * would use up. */
@@ -2435,10 +2442,11 @@ export function planPayment(
     const { onlyAsColorless, spendAs, spendUnits: _units, spendAsWithin: _within, ...rest } = view;
     return planPayment(rest, costAsOnlyColorless(cost, onlyAsColorless, spendAs === "any-type"), purpose, avoid, exclude);
   }
-  const resolved = resolveHybridCost(view, withLifeForPips(pipsAsSpendable(cost, view.spendUnits), view.lifeForPips), avoid, exclude);
+  const plain = withoutLastTries(view);
+  const resolved = resolveHybridCost(plain, withLifeForPips(pipsAsSpendable(cost, view.spendUnits), view.lifeForPips), avoid, exclude);
   // The life the pips take comes out of what the tolls may spend.
   const steps =
-    resolved === null ? null : planManaPayment({ ...view, life: view.life - resolved.life }, resolved.concrete, avoid, exclude);
+    resolved === null ? null : planManaPayment({ ...plain, life: view.life - resolved.life }, resolved.concrete, avoid, exclude);
   if (resolved === null || steps === null) {
     const found = searchPayment(view, cost, purpose, { avoid, exclude });
     if (found !== null) return found;
@@ -2459,6 +2467,19 @@ export function planPayment(
     ...(resolved.lifeRather !== undefined && resolved.lifeRather > 0 ? { lifeRather: resolved.lifeRather } : {}),
     resolved: costAsSpendableWithin(resolved.concrete, view),
     purpose,
+  };
+}
+
+/** `view` as the passes read it: no option that is {@link searchPayment}'s
+ * alone (`ManaOption.lastTry`). */
+function withoutLastTries(view: ManaPlanningView): ManaPlanningView {
+  if (!view.sources.some((s) => s.options.some((o) => o.lastTry === true))) return view;
+  return {
+    ...view,
+    sources: view.sources.flatMap((s) => {
+      const options = s.options.filter((o) => o.lastTry !== true);
+      return options.length === 0 ? [] : [options.length === s.options.length ? s : { ...s, options }];
+    }),
   };
 }
 
@@ -2531,11 +2552,22 @@ function makingOf(option: ManaOption): Making {
  * making leaves it untapped (Vivi Ornitier's). */
 const bestOf = (makings: readonly Making[], of: (making: Making) => number, uses: number, tapped: number): number =>
   makings.reduce((best, m) => Math.max(best, of(m) * uses + (m.option.untapped === true ? tapped : 0)), tapped);
-/** One text for the sources that make the same, kept with their options. */
+/** Whom an option taps that taps nobody else: one way to. */
+const NOBODY: readonly (readonly ObjectId[])[] = [[]];
+/** How many other permanents `option` taps as its cost, and which it may. */
+const tapsHowMany = (option: ManaOption): number => option.tapsOthers?.length ?? 0;
+const lendersOf = (option: ManaOption): readonly ObjectId[] => option.tapsFrom ?? option.tapsOthers ?? [];
+/** One text for the sources that make the same, kept with their options:
+ * whichever permanent each was to tap as its cost, which is chosen here. */
 const optionTexts = new WeakMap<readonly ManaOption[], string>();
 function optionsText(options: readonly ManaOption[]): string {
   let text = optionTexts.get(options);
-  if (text === undefined) optionTexts.set(options, (text = JSON.stringify(options)));
+  if (text === undefined) {
+    text = JSON.stringify(
+      options.map((o) => (o.tapsOthers === undefined ? o : { ...o, tapsOthers: tapsHowMany(o), tapsFrom: lendersOf(o), tapsSource: undefined, lastTry: undefined })),
+    );
+    optionTexts.set(options, text);
+  }
   return text;
 }
 
@@ -2543,6 +2575,7 @@ function optionsText(options: readonly ManaOption[]): string {
  * used. */
 interface AlikeMember {
   readonly id: ObjectId;
+  readonly kind: Alike;
   readonly source: ManaSource | undefined;
   /** Its own options, in the order of the kind's `makings`. */
   readonly makings: readonly Making[];
@@ -2581,6 +2614,8 @@ const RANK = { otherUse: 1, creature: 2, converter: 4, tapsSource: 5, life: 8, l
 interface Used {
   readonly source: ManaSource;
   readonly making: Making;
+  /** What it taps as its cost, beside itself. */
+  readonly lent: readonly ObjectId[];
   readonly as: (ManaType | undefined)[];
   readonly spends: ManaType[];
   readonly funders: Used[];
@@ -2597,50 +2632,37 @@ type Way =
  * `resolveHybridCost` settles one. */
 const WAY_ORDER: Readonly<Record<Way["by"], number>> = { unit: 0, generic: 1, life: 2 };
 
-/** The sources of `view` this payment may use, `tappers`, and whatever a source
- * would tap as its cost, by what they do. */
+/** The sources of `view` this payment may use, `tappers`, and what a mana
+ * ability could tap as its cost (`lendable`: which of them could), by what they
+ * do. */
 function alikesFor(
   view: ManaPlanningView,
   usable: readonly { readonly source: ManaSource; readonly makings: readonly Making[] }[],
   tappers: ReadonlyMap<ObjectId, CostTapper>,
+  lendable: ReadonlyMap<ObjectId, string>,
   avoid: ObjectId | undefined,
 ): Alike[] {
   const kinds = new Map<string, Alike>();
   const add = (id: ObjectId, source: ManaSource | undefined, makings: readonly Making[], rank: number, text: string): void => {
     const tapper = tappers.get(id);
     const taps = tapper === undefined ? 0 : typeBits(tapper.colors) | ANY_TAPPER;
-    const key = `${rank}|${taps}|${source?.snow === true}|${text}`;
+    const key = `${rank}|${taps}|${source?.snow === true}|${lendable.get(id) ?? ""}|${text}`;
     let kind = kinds.get(key);
     if (kind === undefined) kinds.set(key, (kind = { members: [], makings, snow: source?.snow === true, taps, rank }));
-    kind.members.push({ id, source, makings, count: source?.count ?? 1, used: 0, tokens: Math.max(tapper?.count ?? 1, tokensOf(view, id)), tapped: 0, toward: tapper?.count ?? 0, helping: 0 });
+    kind.members.push({ id, kind, source, makings, count: source?.count ?? 1, used: 0, tokens: Math.max(tapper?.count ?? 1, tokensOf(view, id)), tapped: 0, toward: tapper?.count ?? 0, helping: 0 });
   };
-  const sources = new Map(usable.map(({ source }) => [source.id, source]));
-  // Two of Urza's uses are alike where what they tap is: which of five Treasures
-  // he taps makes no difference.
-  const tapped = new Set<ObjectId>();
-  const textOf = (source: ManaSource): string => {
-    if (source.options.every((o) => o.tapsOthers === undefined)) return optionsText(source.options);
-    return JSON.stringify(
-      source.options.map((o) => ({
-        ...o,
-        tapsOthers: o.tapsOthers?.map((id) => {
-          tapped.add(id);
-          const own = sources.get(id);
-          return own === undefined ? `${tappers.has(id)}` : optionsText(own.options);
-        }),
-      })),
-    );
-  };
+  const sources = new Set<ObjectId>();
   for (const { source, makings } of usable) {
+    sources.add(source.id);
     const rank =
       (source.reserved === true ? RANK.reserved : 0) +
       (source.id === avoid ? RANK.avoided : 0) +
       (makings.every((m) => usesUp(m.option)) ? RANK.lastResort : 0) +
       (source.isCreature === true ? RANK.creature : 0) +
       (source.otherUse === true ? RANK.otherUse : 0);
-    add(source.id, source, makings, rank, `${makings.length}${textOf(source)}`);
+    add(source.id, source, makings, rank, `${makings.length}${optionsText(source.options)}`);
   }
-  for (const id of new Set([...tappers.keys(), ...tapped])) if (!sources.has(id)) add(id, undefined, [], 0, "");
+  for (const id of new Set([...tappers.keys(), ...lendable.keys()])) if (!sources.has(id)) add(id, undefined, [], 0, "");
   return [...kinds.values()].sort((a, b) => a.rank - b.rank);
 }
 
@@ -2690,7 +2712,7 @@ export function searchPayment(
   });
   const tapperOf = new Map(tappers.map((t) => [t.id, t]));
   const making = new Set(usable.map(({ source }) => source.id));
-  const idle = tappers.filter((t) => !making.has(t.id));
+  const onlyTapped = tappers.filter((t) => !making.has(t.id));
   const floating = view.pool.filter((unit) => view.canPay(unit)).map((unit) => ({
     can: TYPE_BIT[unit.type],
     type: unit.type,
@@ -2742,17 +2764,52 @@ export function searchPayment(
       const tapper = tapperOf.get(source.id);
       n += bestOf(makings, of, source.count ?? 1, tapper !== undefined && tapped(tapper) ? tapper.count : 0);
     }
-    for (const t of idle) if (tapped(t)) n += t.count;
+    for (const t of onlyTapped) if (tapped(t)) n += t.count;
     return n;
   };
-  // What a permanent makes or pays by itself, for the total: tapped for
-  // another's ability instead, it isn't there to do it.
-  const byItself = new Map([
-    ...tappers.map((t) => [t.id, 1] as const),
-    ...usable.map(({ source, makings }) => [source.id, bestOf(makings, (m) => m.units.length - m.price.length, 1, tapperOf.has(source.id) ? 1 : 0)] as const),
-  ]);
-  const net = (making: Making): number =>
-    making.units.length - making.price.length - (making.option.tapsOthers ?? []).reduce((n, id) => n + (byItself.get(id) ?? 0), 0);
+  // What a mana ability could tap as its cost (Springleaf Drum), and which of
+  // them could; what does nothing else for this payment is idle.
+  const lendings = [...new Set(usable.flatMap(({ makings }) => makings.flatMap((m) => (tapsHowMany(m.option) === 0 ? [] : [lendersOf(m.option)]))))];
+  const lendable = new Map<ObjectId, string>();
+  lendings.forEach((from, i) => {
+    for (const id of new Set(from)) lendable.set(id, `${lendable.get(id) ?? ""}${i},`);
+  });
+  const idle = [...lendable.keys()].filter((id) => !making.has(id) && !tapperOf.has(id));
+  /** What a source brings: its mana, less what that costs. */
+  const brings = (making: Making): number => making.units.length - making.price.length;
+  /** The most `open` could come to, each at its best. What a mana ability taps
+   * as its cost isn't there for itself then, but for the `idle` ones (so many
+   * tokens of each) — and one that would have tapped another itself (a Springleaf
+   * Drum's, for Urza, Lord High Artificer), which is only missed once. */
+  const reach = (
+    open: readonly { readonly id: ObjectId; readonly makings: readonly Making[]; readonly uses: number; readonly toward: number }[],
+    idleOnes: ReadonlyMap<ObjectId, number>,
+  ): number => {
+    let n = 0;
+    // The mana there is only for tapping something that is missed nowhere.
+    let owing = 0;
+    let ofTurned = 0;
+    let swapped = 0;
+    const by = new Map<readonly ObjectId[], number>();
+    for (const { id, makings, uses: times, toward } of open) {
+      const best = bestOf(makings, brings, times, toward);
+      n += best;
+      const lending = makings.filter((m) => tapsHowMany(m.option) > 0);
+      if (lending.length === 0) continue;
+      const alone = bestOf(makings.filter((m) => tapsHowMany(m.option) === 0), brings, times, toward);
+      const some = Math.min(best - alone, ...lending.map((m) => tapsHowMany(m.option) * times));
+      if (some <= 0) continue;
+      owing += some;
+      if (lendable.has(id)) swapped += 1;
+      const from = lendersOf(lending[0].option);
+      if (lending.every(({ option }) => option.untapped === true && lendersOf(option) === from)) by.set(from, (by.get(from) ?? 0) + some);
+      else ofTurned += some;
+    }
+    if (owing === 0) return n;
+    const idleOf = (from: Iterable<ObjectId>): number => [...from].reduce((k, id) => k + (idleOnes.get(id) ?? 0), 0);
+    const apart = [...by].reduce((k, [from, some]) => k + Math.min(some, idleOf(new Set(from))), 0);
+    return n - owing + Math.min(owing, idleOf(idleOnes.keys()) + swapped, ofTurned + apart);
+  };
   const supplyOf = (way: Way): number =>
     way.by !== "unit"
       ? Infinity
@@ -2763,7 +2820,15 @@ export function searchPayment(
         );
   const spared = (ways: readonly Way[]): boolean =>
     ways.some((way) => way.by === "life" || (way.by === "generic" && (cost.twobridReduction ?? 0) > 0));
-  const units = floating.reduce((n, f) => n + f.left, 0) + most(net, () => true);
+  const units =
+    floating.reduce((n, f) => n + f.left, 0) +
+    reach(
+      [
+        ...usable.map(({ source, makings }) => ({ id: source.id, makings, uses: source.count ?? 1, toward: tapperOf.get(source.id)?.count ?? 0 })),
+        ...onlyTapped.map((t) => ({ id: t.id, makings: [], uses: 0, toward: t.count })),
+      ],
+      new Map(idle.map((id) => [id, tokensOf(view, id)])),
+    );
   if (units < cost.generic + symbols.reduce((n, ways) => n + (spared(ways) ? 0 : 1), 0)) return null;
   const supplies = new Map(symbols.map((ways) => [ways, ways.reduce((n, way) => n + supplyOf(way), 0)]));
   const wanted = new Map<string, number>();
@@ -2777,25 +2842,40 @@ export function searchPayment(
 
   // The search. Whatever takes something puts it back before anything else is
   // tried, so what is here is always what the choices made so far come to.
-  const kinds = alikesFor(view, usable, tapperOf, avoid);
+  const kinds = alikesFor(view, usable, tapperOf, lendable, avoid);
+  /** The kinds of permanent each mana ability that taps others as its cost may
+   * tap (Springleaf Drum, Urza, Lord High Artificer), what each brings
+   * otherwise with it, the least first. */
+  const lentTo = new Map(
+    lendings.map((from) => {
+      const ids = new Set(from);
+      const worth = kinds.flatMap((kind) =>
+        ids.has(kind.members[0].id) ? [{ kind, worth: bestOf(kind.makings, brings, 1, kind.taps === 0 ? 0 : 1) }] : [],
+      );
+      return [from, worth.sort((a, b) => a.worth - b.worth)] as const;
+    }),
+  );
+  const lendersFor = (option: ManaOption): readonly { readonly kind: Alike; readonly worth: number }[] =>
+    tapsHowMany(option) === 0 ? [] : (lentTo.get(lendersOf(option)) ?? []);
   const rankOf = (kind: Alike, making: Making): number =>
     kind.rank +
     (making.price.length > 0 ? RANK.converter : 0) +
-    (making.option.tapsSource === true ? RANK.tapsSource : 0) +
+    ((lendersFor(making.option)[0]?.worth ?? 0) > 0 ? RANK.tapsSource : 0) +
     (usesUp(making.option) && !kind.makings.every((m) => usesUp(m.option)) ? RANK.lastResort : 0) +
     (making.toll === 0 ? 0 : view.lowLife === true ? RANK.lifeWhenLow : RANK.life);
   const uses = kinds
     .flatMap((kind) => kind.makings.map((making) => ({ kind, making, rank: rankOf(kind, making) })))
     .sort((a, b) => a.rank - b.rank || b.making.units.length - a.making.units.length);
-  // Crystal Vein sacrificed for {C}{C} rather than tapped for {C}, or three Elves
-  // tapped for Heritage Druid's {G}{G}{G}, one of which would make {G} alone.
+  // Crystal Vein sacrificed for {C}{C} rather than tapped for {C}.
   const dearer = uses.filter(
     ({ kind, making }) =>
       making.price.length === 0 &&
-      (making.option.tapsSource === true
-        ? net(making) > 0
-        : usesUp(making.option) && kind.makings.some((m) => m.price.length === 0 && !usesUp(m.option) && m.units.length < making.units.length)),
+      usesUp(making.option) &&
+      kind.makings.some((m) => m.price.length === 0 && !usesUp(m.option) && m.units.length < making.units.length),
   );
+  const tappingOthers = uses
+    .filter(({ making }) => tapsHowMany(making.option) > 0)
+    .sort((a, b) => b.making.units.length - a.making.units.length);
   const dearerCount = dearer.reduce((n, { kind }) => n + kind.members.reduce((k, m) => k + m.count, 0), 0);
   const members = new Map(kinds.flatMap((kind) => kind.members.map((m) => [m.id, m] as const)));
   const owed: { readonly ways: readonly Way[]; readonly by: Used | null }[] = symbols
@@ -2817,27 +2897,57 @@ export function searchPayment(
     view.preferred.find((m) => (can & TYPE_BIT[m]) !== 0) ?? MANA_TYPES.find((m) => (can & TYPE_BIT[m]) !== 0) ?? "C";
   const restsOn = (used: Used, on: Used): boolean => used === on || used.funders.some((f) => restsOn(f, on));
 
-  /** Put one of `kind` to use for `making`, what it costs still to be paid.
-   * Null where none is left, or its life can't be spent. */
-  const use = (kind: Alike, making: Making): { readonly used: Used; undo(): void } | null => {
+  const untappedOf = (kind: Alike): AlikeMember | undefined => kind.members.find((m) => m.tapped < m.tokens);
+  /** What one more permanent of `kind` brings where no mana ability taps it. */
+  const otherwise = (kind: Alike): number =>
+    bestOf(
+      kind.makings.filter(({ option, price }) => price.length === 0 && (tapsHowMany(option) === 0 || lendersFor(option).some((k) => untappedOf(k.kind) !== undefined))),
+      brings,
+      1,
+      kind.taps === 0 ? 0 : 1,
+    );
+  /** Whom `making` may tap as its cost: one of each kind, or where it taps
+   * several, those of least use. Nobody, once, for one that taps nobody. */
+  const lenders = ({ option }: Making): readonly (readonly ObjectId[])[] => {
+    const many = tapsHowMany(option);
+    if (many === 0) return NOBODY;
+    if (many === 1) return lendersFor(option).flatMap(({ kind }) => untappedOf(kind)?.id ?? []).map((id) => [id]);
+    const picked = lendersFor(option)
+      .flatMap(({ kind }) => kind.members.flatMap((m) => Array<ObjectId>(Math.min(many, m.tokens - m.tapped)).fill(m.id)))
+      .slice(0, many);
+    return picked.length < many ? [] : [picked];
+  };
+  /** The first of them that bring less themselves than `making` makes. */
+  const gainful = (making: Making): readonly ObjectId[] | undefined => {
+    if (tapsHowMany(making.option) === 1) {
+      for (const { kind } of lendersFor(making.option)) {
+        const m = untappedOf(kind);
+        if (m !== undefined && otherwise(kind) < making.units.length) return [m.id];
+      }
+      return undefined;
+    }
+    const [lent] = lenders(making);
+    const lost = lent?.flatMap((id) => members.get(id) ?? []).reduce((n, { kind }) => n + otherwise(kind), 0) ?? 0;
+    return lost < making.units.length ? lent : undefined;
+  };
+
+  /** Put one of `kind` to use for `making`, tapping `lent` as its cost, what
+   * mana it costs still to be paid. Null where none is left, or its life can't
+   * be spent. */
+  const use = (kind: Alike, making: Making, lent: readonly ObjectId[]): { readonly used: Used; undo(): void } | null => {
     if (making.toll > 0 && spentLife + making.toll >= view.life) return null;
     const at = kind.makings.indexOf(making);
     for (const member of kind.members) {
       if (member.source === undefined || member.used >= member.count) continue;
       const own = member.makings[at];
-      // What it taps: itself, and what its cost names (Springleaf Drum), which
-      // could make mana or be tapped toward the cost instead.
-      const taps = [
-        ...(own.option.untapped === true ? [] : [member]),
-        ...(own.option.tapsOthers ?? []).flatMap((id) => members.get(id) ?? []),
-      ];
+      const taps = [...(own.option.untapped === true ? [] : [member]), ...lent.flatMap((id) => members.get(id) ?? [])];
       taps.forEach((m) => (m.tapped += 1));
       const untap = (): void => taps.forEach((m) => (m.tapped -= 1));
       if (taps.some((m) => m.tapped > m.tokens)) {
         untap();
         continue;
       }
-      const used: Used = { source: member.source, making: own, as: own.units.map(() => undefined), spends: [], funders: [] };
+      const used: Used = { source: member.source, making: own, lent, as: own.units.map(() => undefined), spends: [], funders: [] };
       member.used += 1;
       spentLife += own.toll;
       inUse.push(used);
@@ -2855,15 +2965,17 @@ export function searchPayment(
   /** Put one of `kind` to use for `making`, what that costs owed next, and go
    * on with `then`: false, and all as it was, where that pays nothing. */
   const putToUse = (kind: Alike, making: Making, then: (used: Used) => boolean): boolean => {
-    const put = use(kind, making);
-    if (put === null) return false;
     const typed = making.price.filter((price) => price !== ANY_TYPE);
-    for (const price of typed) owed.push({ ways: [{ by: "unit", can: price, snow: false, taps: 0, as: "C" }], by: put.used });
-    for (let n = typed.length; n < making.price.length; n += 1) unfunded.push(put.used);
-    if (then(put.used)) return true;
-    unfunded.length -= making.price.length - typed.length;
-    owed.length -= typed.length;
-    put.undo();
+    for (const lent of lenders(making)) {
+      const put = use(kind, making, lent);
+      if (put === null) continue;
+      for (const price of typed) owed.push({ ways: [{ by: "unit", can: price, snow: false, taps: 0, as: "C" }], by: put.used });
+      for (let n = typed.length; n < making.price.length; n += 1) unfunded.push(put.used);
+      if (then(put.used)) return true;
+      unfunded.length -= making.price.length - typed.length;
+      owed.length -= typed.length;
+      put.undo();
+    }
     return false;
   };
 
@@ -2990,11 +3102,19 @@ export function searchPayment(
       generic -
       floating.reduce((n, f) => n + (f.generic ? f.left : 0), 0) -
       inUse.reduce((n, used) => n + used.as.reduce((k, m) => k + (m === undefined ? 1 : 0), 0), 0);
-    for (let n = 0; n <= dearerCount; n += 1) if (countOut(missing, n)) return true;
+    for (let n = 0; n <= dearerCount; n += 1) {
+      if (countOut(missing, n, [])) return true;
+      // A permanent tapped as a mana ability's cost may bring more so than
+      // tapped toward the cost, or for another's: {C}{C} for Grand Architect.
+      if (tappingOthers.length > 0 && countOut(missing, n, tappingOthers)) return true;
+    }
     return missing > 0 && withConverter(missing);
   }
 
-  function countOut(missing: number, dear: number): boolean {
+  /** Whether the sources that cost no mana and what may be tapped toward the
+   * cost come to `missing` more generic mana, `dear` of the dearer uses among
+   * them and those of `first` ahead of the rest. */
+  function countOut(missing: number, dear: number, first: typeof uses): boolean {
     const undo: (() => void)[] = [];
     let short = missing;
     const tapped = genericTapped;
@@ -3008,27 +3128,33 @@ export function searchPayment(
         short -= 1;
       }
     };
+    const makeOne = (kind: Alike, making: Making): boolean => {
+      const lent = gainful(making);
+      const put = lent === undefined ? null : use(kind, making, lent);
+      if (put === null) return false;
+      undo.push(put.undo);
+      short -= making.units.length;
+      return true;
+    };
+    // Once more while that brings anything: what a mana ability taps as its cost
+    // may have been worth as much itself, until another was tapped.
+    const makeMore = (of: typeof uses): void => {
+      for (let before = short + 1; short > 0 && short < before; ) {
+        before = short;
+        for (const { kind, making, rank } of of) {
+          // For one mana a tap toward the cost does as well, and uses nothing up.
+          const worth = kind.taps === 0 || making.units.length > 1 || rank < RANK.life;
+          while (short > 0 && worth && making.price.length === 0 && makeOne(kind, making)) {
+            // Another of the same.
+          }
+        }
+      }
+    };
+    makeMore(first);
     for (const kind of kinds) if (kind.makings.length === 0) tapAll(kind);
     let left = dear;
-    for (const { kind, making } of dearer) {
-      while (short > 0 && left > 0) {
-        const put = use(kind, making);
-        if (put === null) break;
-        undo.push(put.undo);
-        short -= making.units.length;
-        left -= 1;
-      }
-    }
-    for (const { kind, making, rank } of uses) {
-      // For one mana a tap toward the cost does as well, and uses nothing up.
-      const worth = kind.taps === 0 || making.units.length > 1 || rank < RANK.life;
-      while (short > 0 && worth && making.price.length === 0) {
-        const put = use(kind, making);
-        if (put === null) break;
-        undo.push(put.undo);
-        short -= making.units.length;
-      }
-    }
+    for (const { kind, making } of dearer) while (short > 0 && left > 0 && makeOne(kind, making)) left -= 1;
+    makeMore(uses);
     for (const kind of kinds) tapAll(kind);
     if (short <= 0 && (how.all !== true || taps.length === mustTap)) return true;
     for (const back of undo.reverse()) back();
@@ -3042,18 +3168,18 @@ export function searchPayment(
    * `uses`, so that no two are tried both ways round. */
   function withConverter(missing: number): boolean {
     // What nothing has used yet could bring at most.
-    let left = 0;
-    for (const m of members.values()) {
+    const idleOnes = new Map(idle.map((id) => [id, tokensOf(view, id) - (members.get(id)?.tapped ?? 0)]));
+    const open = [...members.values()].map((m) => {
       const untapped = m.tokens - m.tapped;
-      const open = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
-      left += bestOf(open, net, m.count - m.used, Math.min(untapped, m.toward - m.helping));
-    }
-    if (left < missing) return false;
+      const makings = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
+      return { id: m.id, makings, uses: m.count - m.used, toward: Math.min(untapped, m.toward - m.helping) };
+    });
+    if (reach(open, idleOnes) < missing) return false;
     const from = nextConverter;
     for (let i = from; i < uses.length; i += 1) {
       const { kind, making } = uses[i];
       const free = kind.makings.filter(({ price }) => price.length === 0);
-      if (making.price.length === 0 || net(making) <= bestOf(free, net, 1, kind.taps === 0 ? 0 : 1)) continue;
+      if (making.price.length === 0 || brings(making) <= bestOf(free, brings, 1, kind.taps === 0 ? 0 : 1)) continue;
       nextConverter = i;
       if (putToUse(kind, making, settle)) return true;
     }
@@ -3077,8 +3203,13 @@ export function searchPayment(
   const inLife = settled.filter((way) => way.by === "life");
   const lifeRather = 2 * inLife.filter((way) => way.by === "life" && way.rather).length;
   return {
-    steps: steps.map(({ source, making, as, spends }) =>
-      planStep(source, making.option, making.units.map((u, i) => ({ m: as[i] ?? typeOf(u.can), extra: u.extra })), spends),
+    steps: steps.map(({ source, making, lent, as, spends }) =>
+      planStep(
+        source,
+        lent.length === 0 ? making.option : { ...making.option, tapsOthers: lent },
+        making.units.map((u, i) => ({ m: as[i] ?? typeOf(u.can), extra: u.extra })),
+        spends,
+      ),
     ),
     life: 2 * inLife.length,
     ...(lifeRather > 0 ? { lifeRather } : {}),

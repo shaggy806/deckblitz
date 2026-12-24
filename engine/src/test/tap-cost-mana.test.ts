@@ -159,3 +159,56 @@ describe("what a tap-cost mana ability taps, beside the rest of the payment", ()
     expect(() => cast(game, stoke, { targets: [ref(B)], convoke: [{ creature: only }] })).toThrow(/cannot pay/);
   });
 });
+
+describe("whom a tap-cost mana ability taps, where something else would pay with them (rules 601.2g, 702.51a)", () => {
+  /** Whether `card` is offered off `names` alone; then cast, and which of them it tapped. */
+  const castOff = (names: readonly string[], card: string): readonly string[] | null => {
+    const { game } = table();
+    const ids = names.map((name) => spawn(game, name));
+    const spell = toHand(game, card);
+    if (!offered(game, card)) return null;
+    cast(game, spell);
+    expect(game.state.players[A].manaPool).toEqual([]);
+    return names.filter((_, i) => tapped(game, ids[i]));
+  };
+
+  it("Springleaf Drum beside convoke: it taps a creature whose color isn't wanted, not the green one that has just arrived", () => {
+    // {X}{G}{W}: the Elves convoke for {G}, the Drum taps the Corpse for {W}; the lands and the Merfolk pay for X.
+    const { game } = table();
+    for (const name of ["Springleaf Drum", "Walking Corpse", "Swamp", "Mountain", "Coral Merfolk"]) spawn(game, name);
+    spawn(game, "Llanowar Elves", A, { sick: true });
+    const colossus = toHand(game, "Worldsoul Colossus");
+    const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === colossus);
+    expect(offer?.kind === "cast-spell" ? offer.xCost?.maxX : null).toBe(3);
+  });
+
+  it("Grand Architect: two blue creatures make {C}{C} each for an artifact spell, rather than one of them the Drum's one", () => {
+    // Iron Myr and Alloy Myr make the other two; the Drum has nobody left to tap.
+    expect(castOff(["Springleaf Drum", "Coral Merfolk", "Iron Myr", "Alloy Myr", "Grand Architect"], "Wurmcoil Engine")).toEqual([
+      "Coral Merfolk",
+      "Iron Myr",
+      "Alloy Myr",
+      "Grand Architect",
+    ]);
+  });
+
+  it("Revelsong Horn: the creature Springleaf Drum taps for its {1} isn't there to be tapped as its cost too", () => {
+    const horn = (...names: readonly string[]): boolean => {
+      const { game } = table();
+      const [id] = ["Revelsong Horn", "Springleaf Drum", ...names].map((name) => spawn(game, name));
+      return game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === id);
+    };
+    expect(horn("Grizzly Bears")).toBe(false);
+    expect(horn("Grizzly Bears", "Llanowar Elves")).toBe(true);
+  });
+
+  it("two Springleaf Drums beside improvise: one pays {1}, the other taps the creature", () => {
+    // {3}{R}: Ancient Tomb's {C}{C}, a Drum for {1}, the other Drum and the Corpse for {R}.
+    const { game } = table();
+    const ids = ["Walking Corpse", "Springleaf Drum", "Springleaf Drum", "Ancient Tomb"].map((name) => spawn(game, name));
+    const brawler = toHand(game, "Sweatworks Brawler");
+    expect(offered(game, "Sweatworks Brawler")).toBe(true);
+    cast(game, brawler, { convoke: [{ creature: ids[1] }], settle: false });
+    expect(ids.every((id) => tapped(game, id))).toBe(true);
+  });
+});
