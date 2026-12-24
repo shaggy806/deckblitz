@@ -31,7 +31,10 @@ Read a file's entry before changing that file; you don't need the rest.
 - **`moveObject` is the single zone-transition function** and returns whether the move
   happened. It can defer a commander's move (903.9b) or refuse a card that can't enter. Its
   `under` is all an entry under another player's control needs: handing the permanent over after
-  the move announces a change of control that never happened.
+  the move announces a change of control that never happened. Nor is anything else about how a
+  permanent enters done after it: each choice is asked before the move (`askEnterChoice`, rule
+  614.12a), and every counter it enters with goes in with it (`EnterOptions.counters`, 614.12),
+  never by an `addCounter` once it's there.
 - **A player who has left the game still has permanents on the battlefield list.** Rule 800.4a
   removes what they own; the engine leaves it where it was, to be seen, and inert (`Game.inGame`:
   state-based actions skip it, `matchesFilter` finds none of it). So no scan may read a
