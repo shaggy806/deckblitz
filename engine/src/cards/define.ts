@@ -7455,6 +7455,7 @@ const PRINTED_ABILITY: {
   castWhileSearchingLibrary: (def) => def.castWhileSearchingLibrary !== undefined,
   moreThanMeetsTheEye: (def) => def.moreThanMeetsTheEye !== undefined,
   cantBeCopied: (def) => def.cantBeCopied !== undefined,
+  compleated: (def) => def.compleated !== undefined,
   colorsOutsideIdentity: (def) => def.colorsOutsideIdentity === true,
   chooseColorAsCommander: (def) => def.chooseColorAsCommander === true,
   // A static ability that functions on the stack (rule 604.5).
