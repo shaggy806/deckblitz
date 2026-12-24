@@ -144,3 +144,38 @@ describe("N276: Essence Flux's counter is put there by whoever cast it", () => {
     expect(life(game, B)).toBe(19);
   });
 });
+
+describe("N280: a spell with rebound that was bought back goes where its caster chooses (rule 616.1; Cast Through Time's ruling)", () => {
+  /** Alice's Capsize, bought back, under Cast Through Time: her answer, what she was offered, and where it went. */
+  const capsized = (answer: "hand" | "exile") => {
+    const { game, a } = table();
+    spawn(game, "Cast Through Time");
+    const bears = spawn(game, "Grizzly Bears", B);
+    lands(game, "Island", 6);
+    const capsize = toHand(game, "Capsize");
+    let offered: readonly string[] = [];
+    a.chooseReplacementOrderFn = (_view, offer) => {
+      offered = offer.options.map((option) => option.name);
+      return offer.options.findIndex((option) => option.key === answer);
+    };
+    let again = 0;
+    a.chooseCastNowFn = () => {
+      again += 1;
+      return null;
+    };
+    cast(game, capsize, { kicked: true, targets: [ref(bears)] });
+    expect(zone(game, bears)).toBe("hand");
+    const went = zone(game, capsize);
+    nextTurn(game);
+    nextTurn(game);
+    return { offered, went, again };
+  };
+
+  it("back to her hand, and not offered again at her upkeep", () => {
+    expect(capsized("hand")).toEqual({ offered: ["Buyback", "Rebound"], went: "hand", again: 0 });
+  });
+
+  it("or exiled, and offered again", () => {
+    expect(capsized("exile")).toEqual({ offered: ["Buyback", "Rebound"], went: "exile", again: 1 });
+  });
+});

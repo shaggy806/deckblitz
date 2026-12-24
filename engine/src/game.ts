@@ -41565,9 +41565,16 @@ export class Game {
         this.moveObject(id, "library", { libraryPlacement: "shuffle" });
         this.shuffleLibraryOf(object.owner);
         this.noteShuffledIn(object.owner, [id]);
-      } else if (!def.exileOnResolve && object.returnToHandAsItResolves !== true && this.rebounds(object)) {
+      } else if (
+        !def.exileOnResolve &&
+        object.returnToHandAsItResolves !== true &&
+        this.rebounds(object) &&
+        !(this.boughtBack(object) && this.state.replacementAnswers?.[`leave-stack:${id}`]?.[0] === "hand")
+      ) {
         // A spell that moves itself as part of its own resolution has left
-        // before rebound could apply (Cast Through Time's ruling).
+        // before rebound could apply (Cast Through Time's ruling); one bought
+        // back goes where its caster chooses.
+        if (this.boughtBack(object) && this.buybackAgainstExileAsked(id)) return;
         this.reboundAsItResolves(id);
       } else if (this.boughtBack(object) || object.returnToHandAsItResolves === true) {
         // Buyback (rule 702.27a), or the spell's own "return ~ to its
@@ -41654,10 +41661,11 @@ export class Game {
   }
 
   /**
-   * Buyback beside "exile it instead" (rule 616.1; Yawgmoth's Will's ruling):
-   * each replaces the bought-back spell going to the graveyard, and its owner
-   * chooses which applies. Asked as it leaves the stack, it waiting there for
-   * the answer; says whether it asked.
+   * Buyback beside "exile it instead" (rule 616.1; Yawgmoth's Will's ruling)
+   * or beside rebound (Cast Through Time's): each replaces the bought-back
+   * spell going to the graveyard, and its owner chooses which applies. Asked
+   * as it leaves the stack, it waiting there for the answer; says whether it
+   * asked.
    */
   private buybackAgainstExileAsked(id: ObjectId): boolean {
     const answers = `leave-stack:${id}`;
@@ -41665,20 +41673,23 @@ export class Game {
     const object = this.state.objects[id];
     if (this.exiledOffStack(object)) return false;
     const exile = this.graveyardExileReplacements(id, false, true)[0];
-    if (exile === undefined) return false;
-    const by = exile.source === undefined ? undefined : this.state.objects[exile.source];
+    const rebound = this.rebounds(object);
+    if (exile === undefined && !rebound) return false;
+    const by = exile?.source === undefined ? undefined : this.state.objects[exile.source];
     this.state.awaiting = {
       kind: "replacement-order",
       player: object.owner,
       event: `${object.cardName} would leave the stack`,
       options: [
         { key: "hand", name: "Buyback", text: "put it into your hand" },
-        {
-          key: "exile",
-          name: by?.cardName ?? "An effect",
-          text: "exile it instead",
-          ...(exile.source !== undefined ? { object: exile.source } : {}),
-        },
+        rebound
+          ? { key: "exile", name: "Rebound", text: "exile it, to cast again at your next upkeep" }
+          : {
+              key: "exile",
+              name: by?.cardName ?? "An effect",
+              text: "exile it instead",
+              ...(exile?.source !== undefined ? { object: exile.source } : {}),
+            },
       ],
       best: 0,
       answers,
