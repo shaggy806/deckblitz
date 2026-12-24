@@ -32074,13 +32074,16 @@ export class Game {
         const object = this.state.objects[id];
         if (object === undefined || !matchesFilter(this.state, this.registry, id, spec.filter, ctx)) continue;
         const instances = object.stackCount ?? 1;
-        // Its printed abilities and its basic land types' (rule 305.6) — none
-        // once it lost them, or face down (rule 708.2) — then those granted
-        // to it, a grant applied before this one included.
-        if (object.faceDown === undefined && !hasLostAbilities(this.state, this.registry, object)) {
+        // Its printed abilities, but what it has lost of them (Blood Sun leaves
+        // the mana ones), and its basic land types' (rule 305.6), which a land
+        // Blood Moon has made a Mountain has for all it lost (305.7) — none face
+        // down (rule 708.2) — then those granted to it, a grant applied before
+        // this one included. As `couldProduceAlone` reads a land.
+        if (object.faceDown === undefined) {
           const textName = rulesTextName(object);
+          const lost = (mana: boolean): boolean => abilityLostAt(this.state, this.registry, object, mana) !== null;
           this.registry.get(textName).activated.forEach((ability, index) => {
-            if (inactiveStandIn(this.state, this.registry, object, index)) return;
+            if (lost(isManaAbility(ability)) || inactiveStandIn(this.state, this.registry, object, index)) return;
             if (ability.licid === true && object.licid !== undefined) return;
             take(ability, { kind: "card-activated", cardName: textName, index, from: id }, instances, object);
           });

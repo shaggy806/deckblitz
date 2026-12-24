@@ -483,3 +483,19 @@ describe('Damping Sphere: "if a land is tapped for two or more mana, it produces
     expect([colors(false), colors(true)]).toEqual([2, 0]);
   });
 });
+
+describe("the mana another land has or could make", () => {
+  const manaOf = (game: Game, id: ObjectId): string[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === id ? [(o.manaColors ?? [o.text]).join("")] : [])).sort();
+
+  it("Manascape Refractor has a Blood Moon's Mountain's {R}, and what Blood Sun leaves a land", () => {
+    const has = (...bobs: string[]): string[] => {
+      const game = bare();
+      const refractor = spawn(game, "Manascape Refractor", A);
+      game.state.objects[refractor].tapped = false;
+      for (const name of ["Canyon Slough", ...bobs]) spawn(game, name, B);
+      return manaOf(game, refractor);
+    };
+    expect([has(), has("Blood Moon"), has("Blood Sun")]).toEqual([["{T}: Add {B}.", "{T}: Add {R}."], ["{T}: Add {R}."], ["{T}: Add {B}.", "{T}: Add {R}."]]);
+  });
+});
