@@ -17357,7 +17357,9 @@ export class Game {
    * itself wakes as blockers are asked for: "each creature blocks this turn if
    * able" binds every token of it, and "must be blocked by exactly one creature
    * if able" (rule 509.1c) wants them one to an attacker, which a stack, offered
-   * as one entry, can't say. A stack changes no result (`materializeStack`).
+   * as one entry, can't say; and so does one whose tokens can each block
+   * several attackers (Brave the Sands, rule 509.1a), for an entry's count is
+   * of tokens blocking once. A stack changes no result (`materializeStack`).
    */
   private wakeStacksBoundToBlock(defender: PlayerId, attackers: readonly ObjectId[]): void {
     const stacks = this.state.zones.shared.battlefield.filter(
@@ -17376,7 +17378,8 @@ export class Game {
         allOfThem ||
         restrictionsOf(this.state, this.registry, id).has("must-block") ||
         named.some((combat) => playerEffectCovers(this.state, this.registry, id, combat)) ||
-        wanted.some((w) => w.by.includes(id))
+        wanted.some((w) => w.by.includes(id)) ||
+        (attackers.length > 1 && blockLimitOf(this.state, this.registry, id) > 1)
       ) {
         this.materializeStack(id, undefined, Game.MAX_BLOCKERS_WOKEN);
       }

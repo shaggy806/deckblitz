@@ -4,6 +4,7 @@ import {
   A, B, activate, attack, cast, counters, enter, graveyard, hand, keywords, lands, life, named, pickModes, pickPermanents, pickTargets, quiet, ref,
   settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, types, zone,
 } from "./harness.js";
+import { POOL_CARDS } from "../cards/generated.js";
 
 type Game = ReturnType<typeof table>["game"];
 type Seat = ReturnType<typeof table>["a"];
@@ -120,6 +121,30 @@ describe("a card that can't enter the battlefield", () => {
     const wave = toHand(game, "Genesis Wave");
     cast(game, wave, { x: 2 } as any);
     expect([zone(game, wurm), zone(game, ring)]).toEqual(["graveyard", "battlefield"]);
+  });
+});
+
+describe("Brave the Sands", () => {
+  it("Brave the Sands: each of eight tokens made at once can block an additional creature", () => {
+    const blocked = (tokens: number, attackers: number): number => {
+      const { game, a, b } = table();
+      spawn(game, "Brave the Sands", B);
+      game.debugApplyEffect(B, { kind: "create-token", token: "Soldier Token", count: tokens } as any);
+      settle(game);
+      const attacking = Array.from({ length: attackers }, () => spawn(game, "Grizzly Bears"));
+      // One Soldier for each attacker, going round again once each has one.
+      b.declareBlockersFn = () => {
+        const soldiers = named(game, "Soldier Token", B);
+        return attacking.map((attacker, i) => ({ attacker, blocker: soldiers[i % soldiers.length] }));
+      };
+      attack(game, a, attacking);
+      return life(game, B);
+    };
+    // Three Soldiers, each an object of its own, block six; eight are one stack, and nine attackers are one too many.
+    expect(blocked(3, 6)).toBe(20);
+    expect(blocked(8, 8)).toBe(20);
+    expect(blocked(8, 9)).toBe(20);
+    expect(blocked(8, 16)).toBe(20);
   });
 });
 
