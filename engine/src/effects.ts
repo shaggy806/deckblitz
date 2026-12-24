@@ -18490,11 +18490,54 @@ function restWaits(effect: EffectSpec): boolean {
 type OwnTokens = Extract<EffectSpec, { kind: "create-token" | "create-token-copy" }>;
 function createsOwnTokens(step: EffectSpec): step is OwnTokens {
   return (
-    ((step.kind === "create-token" && step.investigate !== true && step.ofChosenColorAndType !== true) ||
-      (step.kind === "create-token-copy" && (typeof step.of !== "object" || isObjectSetRef(step.of) === false))) &&
+    ((step.kind === "create-token" && step.investigate !== true && step.ofChosenColorAndType !== true) || step.kind === "create-token-copy") &&
     (step.who === undefined || step.who === "you") &&
     step.replacementAsked !== true
   );
+}
+
+/** Whether a `create-token-copy` copies the set's members as permanents; a
+ * remembered set is what it was remembered out of (`SetMember.permanent`). */
+function copiedAsPermanents(of: ObjectSetRef, ctx: ResolutionContext): boolean {
+  if (!isCardSet(of)) return true;
+  if (typeof of !== "object" || !("remembered" in of)) return false;
+  const members = ctx.objectSet(of);
+  return members.length > 0 && members.every((m) => m.permanent === true);
+}
+
+/** The cards a `create-token-copy` of a set of cards copies. "For each
+ * creature card revealed this way" (Haunting Imitation): only the cards
+ * matching, read as they are now. */
+function cardsToCopy(of: ObjectSetRef, matching: CardFilter | undefined, ctx: ResolutionContext): readonly ObjectId[] {
+  const all =
+    of === "exiled-with-source"
+      ? ctx.cardsExiledWithSource(true)
+      : typeof of === "object" && "thisWay" in of && of.thisWay === "exiled" && of.who === undefined
+        ? ctx.cardsExiledThisWay()
+        : ctx.objectSet(of).map((m) => m.object);
+  return matching === undefined ? all : all.filter((card) => ctx.cardMatches(card, matching));
+}
+
+/** How many tokens a `create-token-copy` has created as it resolves: its
+ * `count` for each permanent or card it copies. None of several cards one is
+ * still to be chosen from: it's asked once that is (`chooseOne`). */
+function copiesToCreate(spec: Extract<EffectSpec, { kind: "create-token-copy" }>, ctx: ResolutionContext): number {
+  const each = amountValue(spec.count, ctx);
+  const { of, ofMatching } = spec;
+  if (isObjectSetRef(of)) {
+    if (copiedAsPermanents(of, ctx)) {
+      const copied = ctx.objectSet(of).filter((m) => ofMatching === undefined || ctx.memberMatches(m, ofMatching));
+      return copied.reduce((n, m) => n + each * memberCount(m), 0);
+    }
+    const cards = cardsToCopy(of, ofMatching, ctx).length;
+    return (spec.chooseOne === true && cards > 1 ? 0 : cards) * each * ctx.stackMultiplier;
+  }
+  if (typeof of === "object") {
+    if ("eachExiled" in of) return ctx.exiledCardsMatching(of.eachExiled).length * each;
+    if ("eachInGraveyard" in of) return ctx.graveyardCardsMatching(of.eachInGraveyard).length * each;
+    return ctx.permanentsMatching(of.each).reduce((n, { count }) => n + each * count, 0);
+  }
+  return each * (spec.perTimeKicked === true ? ctx.sourceTimesKicked() : 1) * ctx.stackMultiplier;
 }
 
 /** The tokens an instruction has the effect's controller create: one of the
@@ -18511,7 +18554,7 @@ interface OwnTokensMade {
  * (`for-target`, `for-permanent`, a `for-each-player` of one). */
 function ownTokensOf(step: EffectSpec, ctx: ResolutionContext): OwnTokensMade | undefined {
   if (createsOwnTokens(step)) {
-    const total = amountValue(step.count, ctx) * ctx.stackMultiplier;
+    const total = step.kind === "create-token-copy" ? copiesToCreate(step, ctx) : amountValue(step.count, ctx) * ctx.stackMultiplier;
     return { first: step, total, all: (become) => become(step, total) };
   }
   if (step.kind === "sequence") {
@@ -27864,13 +27907,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "create-token-copy": {
-      // One copy of one named permanent: a token event a replacement can
-      // take (Moonlit Meditation). A batch's copies are many events' worth.
+      // One token event, of every copy it makes (Second Harvest), which a
+      // replacement can take (Moonlit Meditation).
       if (
         spec.replacementAsked !== true &&
         (spec.who === undefined || spec.who === "you") &&
-        (typeof spec.of !== "object" || isObjectSetRef(spec.of) === false) &&
-        ctx.tokenEventReplaced(spec, amountValue(spec.count, ctx) * ctx.stackMultiplier)
+        ctx.tokenEventReplaced(spec, copiesToCreate(spec, ctx))
       ) {
         return;
       }
@@ -27880,12 +27922,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // A set of permanents (a trigger's batch, what's attached, a target
       // group) is copied as permanents; every other set is of cards.
       const ofSet = isObjectSetRef(spec.of) ? spec.of : undefined;
-      // A remembered set is what it was remembered out of (`SetMember.permanent`).
-      const rememberedPermanents =
-        typeof ofSet === "object" && "remembered" in ofSet
-          ? ((members) => members.length > 0 && members.every((m) => m.permanent === true))(ctx.objectSet(ofSet))
-          : false;
-      const permanentSet = ofSet !== undefined && (!isCardSet(ofSet) || rememberedPermanents);
+      const permanentSet = ofSet !== undefined && copiedAsPermanents(ofSet, ctx);
       const ofCards =
         (ofSet !== undefined && !permanentSet) || (typeof spec.of === "object" && ("eachExiled" in spec.of || "eachInGraveyard" in spec.of));
       const handedTo = spec.who === undefined || spec.who === "you" || spec.who === "its-controller" ? undefined : spec.who;
@@ -27955,17 +27992,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         return;
       }
       if (ofCards) {
-        const all =
-          ofSet === "exiled-with-source"
-            ? ctx.cardsExiledWithSource(true)
-            : typeof ofSet === "object" && "thisWay" in ofSet && ofSet.thisWay === "exiled" && ofSet.who === undefined
-              ? ctx.cardsExiledThisWay()
-              : ofSet === undefined
-                ? []
-                : ctx.objectSet(ofSet).map((m) => m.object);
-        // "For each creature card revealed this way" (Haunting Imitation):
-        // only the cards matching, read as they are now.
-        const cards = spec.ofMatching === undefined ? all : all.filter((card) => ctx.cardMatches(card, spec.ofMatching!));
+        const cards = ofSet === undefined ? [] : cardsToCopy(ofSet, spec.ofMatching, ctx);
         if (spec.chooseOne === true && cards.length > 1) {
           // "A card exiled with this": which is chosen now, and the copy is
           // of that one wherever `then` finds it (it doesn't move).
