@@ -6569,7 +6569,10 @@ describe("templates for features built since the parser began (2026-10-11)", () 
     });
     const grounds = face("{1}, {T}: Move a counter from target permanent you control onto a second target permanent.", "Land");
     expect(grounds.activated[0].effect).toEqual({ kind: "move-counters", from: 0, to: 1 });
-    expect(grounds.activated[0].targets).toEqual([{ kind: "permanent", whose: "you", filter: {} }, "permanent"]);
+    expect(grounds.activated[0].targets).toEqual([
+      { kind: "permanent", whose: "you", filter: {} },
+      { kind: "other", of: "permanent", than: { slot: 0 } },
+    ]);
     const defense = face(
       "{4}{W}: Move any number of counters from target permanent you control onto a second target permanent you control.",
       "Enchantment",

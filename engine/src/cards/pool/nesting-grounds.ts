@@ -31,9 +31,10 @@ export default defineCard({
     },
     {
       // The kind is chosen as it resolves (the ruling). Either target gone,
-      // nothing is removed or put (rule 122.5).
+      // nothing is removed or put (rule 122.5). "A second" is another one
+      // (Daghatar the Adamant's ruling on the same words).
       cost: { mana: "{1}", tap: true },
-      targets: [{ kind: "permanent", whose: "you", filter: {} }, "permanent"],
+      targets: [{ kind: "permanent", whose: "you", filter: {} }, { kind: "other", of: "permanent", than: { slot: 0 } }],
       effect: { kind: "move-counters", from: 0, to: 1 },
       resolve: null,
       text: "{1}, {T}: Move a counter from target permanent you control onto a second target permanent. Activate only as a sorcery.",

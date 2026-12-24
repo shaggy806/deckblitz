@@ -75,15 +75,14 @@ describe("Tidus, Yuna's Guardian", () => {
     const tidus = spawn(game, "Tidus, Yuna's Guardian");
     const bears = spawn(game, "Grizzly Bears");
     setCounters(game, bears, { "+1/+1": 1 });
-    // The same creature both targets: no move is possible (rule 122.5), so
-    // the combat "may" isn't asked at all. Yes to the cheer.
-    pickTargets(a, bears, bears);
-    const asked = pickModeTexts(a, "Draw");
+    // No to moving the counter, yes to the cheer.
+    pickTargets(a, bears, tidus);
+    const asked = pickModeTexts(a, "(no)", "Draw");
     a.chooseProliferateFn = (_view, eligible) => eligible.filter((t) => t.kind === "object" && t.object === bears);
     const before = hand(game).length;
     attack(game, a, [bears, tidus]);
     settle(game);
-    expect(asked.asked).toEqual([["Draw a card and proliferate?"]]);
+    expect(asked.asked).toEqual([["Move a counter from the first target creature onto the second?"], ["Draw a card and proliferate?"]]);
     expect(hand(game).length).toBe(before + 1);
     expect(counters(game, bears)).toBe(2);
   });

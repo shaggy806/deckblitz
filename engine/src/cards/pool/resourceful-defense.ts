@@ -10,13 +10,13 @@ export default defineCard({
   text: "Whenever a permanent you control leaves the battlefield, if it had counters on it, put those counters on target permanent you control.\n{4}{W}: Move any number of counters from target permanent you control onto a second target permanent you control.",
   activated: [
     {
-      // How many of each kind is chosen as it resolves, none included. Two
-      // instances of "target" (rule 115.3): one permanent may be both, and
-      // then nothing moves (rule 122.5).
+      // How many of each kind is chosen as it resolves, none included. "A
+      // second" is another one (Daghatar the Adamant's ruling on the same
+      // words).
       cost: { mana: "{4}{W}", tap: false },
       targets: [
         { kind: "permanent", whose: "you", filter: {} },
-        { kind: "permanent", whose: "you", filter: {} },
+        { kind: "other", of: { kind: "permanent", whose: "you", filter: {} }, than: { slot: 0 } },
       ],
       effect: { kind: "move-counters", from: 0, to: 1, amount: "any" },
       resolve: null,

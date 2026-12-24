@@ -32,11 +32,10 @@ export default defineCard({
   text: "At the beginning of combat on your turn, you may move a counter from target creature you control onto a second target creature you control.\nCheer — Whenever one or more creatures you control with counters on them deal combat damage to a player, you may draw a card and proliferate. Do this only once each turn.",
   triggered: [
     {
-      // Two instances of "target" (rule 115.3): one creature may be both,
-      // and then nothing moves (rule 122.5). The kind is chosen as it
-      // resolves, among those on the first.
+      // "A second" is another one (Daghatar the Adamant's ruling on the same
+      // words). The kind is chosen as it resolves, among those on the first.
       trigger: { on: "step-begins", step: "begin-combat", who: "you" },
-      targets: ["creature-you-control", "creature-you-control"],
+      targets: ["creature-you-control", { kind: "other", of: "creature-you-control", than: { slot: 0 } }],
       effect: {
         kind: "may",
         prompt: "Move a counter from the first target creature onto the second?",

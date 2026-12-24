@@ -12,6 +12,7 @@ import {
   attack,
   cast,
   controller,
+  counters,
   destroy,
   enter,
   lands,
@@ -154,6 +155,33 @@ describe("earthbend: 'when it dies or is exiled, return it to the battlefield ta
     expect(pt(game, mind)).toEqual({ power: 2, toughness: 2 });
     destroy(game, mind);
     expectHers(game, mind);
+  });
+});
+
+describe("'… onto a second target creature' names two different ones (Daghatar the Adamant's ruling)", () => {
+  it("Nesting Grounds can't move a counter from a permanent onto itself", () => {
+    const { game } = table();
+    const grounds = spawn(game, "Nesting Grounds");
+    lands(game, "Wastes", 1);
+    const [bears, other] = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears", B)];
+    game.state.objects[bears].counters = { "+1/+1": 1 };
+    const move = (to: ObjectId) =>
+      game.canDispatch({ type: "activate-ability", player: A, source: grounds, abilityIndex: 1, targets: [ref(bears), ref(to)] });
+    expect(move(bears)).not.toBeNull();
+    expect(move(other)).toBeNull();
+    activate(game, grounds, 1, { targets: [ref(bears), ref(other)] });
+    expect([counters(game, bears), counters(game, other)]).toEqual([0, 1]);
+  });
+
+  it("no card takes its first target again as the second or the third", () => {
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      [...(def.triggered ?? []), ...(def.activated ?? []), { text: def.text, targets: def.targets ?? [] }].flatMap(({ text, targets }) => {
+        const more = targets.length < 2 ? 0 : (text?.match(/\ba (second|third) target\b/g) ?? []).length;
+        const apart = targets.filter((t) => typeof t === "object" && t.kind === "other").length;
+        return apart < more ? [def.name] : [];
+      }),
+    );
+    expect(wrong).toEqual([]);
   });
 });
 

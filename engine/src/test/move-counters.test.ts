@@ -131,13 +131,14 @@ describe("move a counter (Nesting Grounds)", () => {
 
   it("moves nothing between a permanent and itself (rule 122.5)", () => {
     const { game } = table();
-    const grounds = spawn(game, "Nesting Grounds");
-    lands(game, "Wastes", 1);
-    const bears = spawn(game, "Grizzly Bears");
-    setCounters(game, bears, { "+1/+1": 1 });
+    // "Move a +1/+1 counter from this creature onto target creature": itself, say.
+    const fluxmage = spawn(game, "Simic Fluxmage");
+    lands(game, "Island", 2);
+    setCounters(game, fluxmage, { "+1/+1": 1 });
     const removedBefore = eventsOf(game, "counter-removed");
-    activate(game, grounds, 1, { targets: [ref(bears), ref(bears)] });
-    expect(counters(game, bears)).toBe(1);
+    activate(game, fluxmage, 0, { targets: [ref(fluxmage)] });
+    expect(game.state.objects[fluxmage].tapped).toBe(true);
+    expect(counters(game, fluxmage)).toBe(1);
     expect(eventsOf(game, "counter-removed")).toBe(removedBefore);
   });
 

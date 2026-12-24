@@ -6726,12 +6726,15 @@ export function parseSentence(sentence, ctx) {
       ? null
       : { kind: "move-counters", from, to, counter: m[1].toLowerCase(), amount: "all" };
   }
-  if ((m = re(`move (a counter|any number of counters) from (${TARGET}) onto (?:a second )?(${TARGET})`).exec(s))) {
+  if ((m = re(`move (a counter|any number of counters) from (${TARGET}) onto (a second )?(${TARGET})`).exec(s))) {
     const from = slot(m[2]);
+    const onto = targetOf(m[4]);
+    if (from === undefined || onto === undefined) return null;
     return {
       kind: "move-counters",
       from,
-      to: slot(m[3]),
+      // "A second" is another one (Daghatar the Adamant's ruling).
+      to: ctx.target(m[3] === undefined ? onto : { kind: "other", of: onto, than: { slot: from } }),
       ...(/^any/i.test(m[1]) ? { amount: "any" } : {}),
     };
   }
