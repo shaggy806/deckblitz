@@ -5734,8 +5734,7 @@ export class HeuristicBotController extends AutomaticController {
    * lost the game it was winning (a live game, 2026-11-21).
    */
   protected runsLibraryOut(state: GameState, offer: LegalAction): boolean {
-    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || offer.face !== undefined) return false;
-    if (!this.registry.has(offer.cardName)) return false;
+    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || !this.registry.has(offer.cardName)) return false;
     const zones = state.zones.perPlayer[this.playerId];
     // What the stack as it stands leaves of it: a free cast offered while
     // the triggers of the casts before it wait to resolve (Kellan, the Kid's,
@@ -5766,8 +5765,7 @@ export class HeuristicBotController extends AutomaticController {
    * loss.
    */
   protected drawsTooDear(state: GameState, offer: LegalAction): boolean {
-    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || offer.face !== undefined) return false;
-    if (!this.registry.has(offer.cardName)) return false;
+    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || !this.registry.has(offer.cardName)) return false;
     const toll = drawToll(state, this.registry, this.playerId);
     if (toll === 0) return false;
     const def = this.registry.get(offer.cardName);
@@ -7057,9 +7055,7 @@ export class HeuristicBotController extends AutomaticController {
    * control (Teferi's Protection). What `holdsOwnPhaseOut` holds for the
    * moment there is something to save them from. */
   protected savesOurBoard(offer: LegalAction): boolean {
-    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || offer.face !== undefined) return false;
-    if (!this.registry.has(offer.cardName)) return false;
-    return phasesOutOurs(this.registry.get(offer.cardName).effect);
+    return offer.kind === "cast-spell" && phasesOutOurs(this.offerEffect(offer));
   }
 
   /**
@@ -7643,13 +7639,14 @@ export class HeuristicBotController extends AutomaticController {
    * Aura). Anything at all on the stack used to let it go, so two of the
    * three Rifts in eight games went at a Land Tax over its own upkeep trigger
    * and at a Thought Vessel over another player's creature spell (read by eye,
-   * 2026-12-22). An overloaded cast takes no targets, so it's never this.
+   * 2026-12-22). An overloaded cast takes no targets, so it's never this, nor
+   * is a kicked Into the Roil, which draws the card it costs.
    */
   private bouncesTooLittle(state: GameState, offer: LegalAction, action: Action, def: CardDefinition): boolean {
-    if (offer.kind !== "cast-spell" || action.type !== "cast-spell" || action.overload === true) return false;
-    if (offer.castModal !== undefined) return false;
-    const effect = def.effect;
-    if (effect === null || effect.kind !== "return-to-hand" || typeof effect.target !== "number") return false;
+    if (offer.kind !== "cast-spell" || action.type !== "cast-spell" || offer.castModal !== undefined) return false;
+    const [text, ...more] = actionTexts(state, this.registry, action);
+    const effect = text?.effect;
+    if (more.length > 0 || effect?.kind !== "return-to-hand" || typeof effect.target !== "number") return false;
     const target = action.targets?.[effect.target];
     if (target === null || target === undefined || target.kind !== "object") return false;
     const aimedAt = (id: ObjectId): boolean =>

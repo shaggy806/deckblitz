@@ -146,6 +146,35 @@ describe("a spell does what it says as it is cast", () => {
     expect(pendingLibraryLoss(game.state, game.registry, A)).toBe(1);
   });
 
+  it("kicked, a bounce that draws its card isn't kept from a small permanent", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Island", 4);
+    const stone = spawn(game, "Mind Stone", B);
+    const roil = toHand(game, "Into the Roil");
+    const kept = (way: { kicked?: true }): boolean =>
+      asked(game).tooLittle(game.state, offerOf(game, roil, way), { type: "cast-spell", player: A, card: roil, targets: [ref(stone)], ...way });
+    expect([kept({}), kept({ kicked: true })]).toEqual([true, false]);
+  });
+
+  it("kicked, Perch Protection waits for a danger to our board, and its birds don't", () => {
+    // Its gift is an extra turn for an opponent, and all we have phases out.
+    const { game } = table({ life: 40 });
+    lands(game, "Plains", 6);
+    const perch = toHand(game, "Perch Protection");
+    const waits = (way: { kicked?: true }): boolean => asked(game).forDanger(game.state, offerOf(game, perch, way));
+    expect([waits({}), waits({ kicked: true })]).toEqual([false, true]);
+  });
+
+  it("an Adventure that mills our last cards isn't cast (rule 104.3c)", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Forest", 5);
+    const manual = toHand(game, "Monster Manual");
+    game.state.zones.perPlayer[A].library.splice(5);
+    expect(asked(game).runsOut(game.state, offerOf(game, manual, { face: 1 }))).toBe(true);
+    game.state.zones.perPlayer[A].library.push(...lands(game, "Forest", 1));
+    expect(asked(game).runsOut(game.state, offerOf(game, manual, { face: 1 }))).toBe(false);
+  });
+
   it("overloaded, an X spell is cast for the X that takes the most (rule 702.96a)", () => {
     const { game } = table({ life: 40 });
     lands(game, "Mountain", 12);
