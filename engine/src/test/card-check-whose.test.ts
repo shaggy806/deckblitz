@@ -806,6 +806,7 @@ it("no spell's or ability's condition in game.ts is asked without naming its pla
   expect(direct.map((call) => call.replace("staticConditionMet(this.state,this.registry,", ""))).toEqual([
     "source,ability.condition",
     "source,condition",
+    "of,printed.condition",
     "this.state.objects[id],c.condition",
     "self,spec.toPlayerIf",
     "object,printed.if",
