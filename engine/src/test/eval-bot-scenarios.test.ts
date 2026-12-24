@@ -38,6 +38,9 @@ describe("the land-drop invariant", () => {
     const fixed = normalizeWeights(broken);
     expect(fixed.lands).toBeGreaterThan(fixed.hand);
     expect(fixed.extraLands).toBeGreaterThan(fixed.hand);
+    // Exactly even isn't enough either.
+    const tied = normalizeWeights({ ...DEFAULT_WEIGHTS, hand: 2, lands: 3, extraLands: 2 });
+    expect(tied.extraLands).toBeGreaterThan(tied.hand);
   });
 
   it("leaves a vector that already satisfies it untouched", () => {
