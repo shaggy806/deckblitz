@@ -3253,10 +3253,12 @@ export function parseTrigger(clause) {
     if (filter === null) return null;
     return [{ on: "cast-spell", who, filter: { ...filter, sameNameWith: "exiled-with-source" } }];
   }
-  // "Whenever you cast an instant spell from your hand" (Ojer Pakpatiq).
-  if ((m = /^Whenever you cast an? (?:(.+?) )?spell from your (hand|graveyard)$/.exec(c))) {
-    const filter = m[1] === undefined ? undefined : parseTypePhrase(m[1]);
-    if (filter === null) return null;
+  // "Whenever you cast an instant spell from your hand" (Ojer Pakpatiq). A card
+  // cast from an opponent's graveyard isn't cast from yours (Burning Vengeance).
+  if ((m = /^Whenever you cast an? (?:(.+?) )?spell from your (hand|graveyard|library)$/.exec(c))) {
+    const typed = m[1] === undefined ? undefined : parseTypePhrase(m[1]);
+    if (typed === null) return null;
+    const filter = m[2] === "hand" ? typed : { ...typed, ownedBy: "you" };
     return [{ on: "cast-spell", who: "you", from: m[2], ...(filter !== undefined ? { filter } : {}) }];
   }
   if ((m = /^When(?:ever)? (you|an opponent|a player) casts? (a|an|your first|their first) (?:(.+?) )?spell(?: each turn)?$/.exec(c))) {
