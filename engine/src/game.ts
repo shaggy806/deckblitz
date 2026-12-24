@@ -12209,37 +12209,38 @@ export class Game {
       return;
     }
     // A would-create-token replacement's "you may instead" (Moonlit
-    // Meditation): the first mode makes the tokens as the effect said, under
-    // its own source; the other is the replacement's effect.
+    // Meditation): the first mode makes the tokens as the effect said, going
+    // on as the spell or ability it is part of; the other is the
+    // replacement's effect.
     if (awaiting.replacedFor !== undefined) {
-      const { source: from, controller: by, targets, x, copyHost, tokensInstead } = awaiting.replacedFor;
+      const { steps, copyHost, tokensInstead } = awaiting.replacedFor;
       // The replacement's option is the creating player's ("you … create
       // that many tokens"): another player's when the effect named them.
-      const creator = awaiting.replacedFor.creator ?? by;
-      // The replaced effect's own refs: "that player" for a token made inside
-      // a `for-each-player` (a myriad copy "attacking that player").
-      const refs = awaiting.replacedFor.refs ?? {};
-      const asEffect = (slots: ResolvedTargets, as: PlayerId = by): ResolutionContext =>
-        this.makeResolutionContext(from, as, slots, x, 0, undefined, 1, 0, [], refs);
-      const chosen = awaiting.modes[modeIndices[0] ?? 0];
+      const creator = awaiting.replacedFor.creator ?? steps.controller;
+      const pick = modeIndices[0] ?? 0;
+      const chosen = awaiting.modes[pick];
       this.state.awaiting = null;
-      const insteadToken = tokensInstead?.[modeIndices[0] ?? 0] ?? null;
-      if (chosen !== undefined && tokensInstead !== undefined) {
+      const goOn = (as: Partial<ParkedSteps> = {}): void =>
+        this.resumeParkedSteps({ ...steps, effect: chosen.effect, ...as }, this.state.suspendedResolutions.length);
+      if (pick === 0 || tokensInstead !== undefined) {
         // Jinnie Fay: the effect makes its tokens, as the one taken.
         const outer = this.chosenTokensInstead;
-        this.chosenTokensInstead = insteadToken;
+        this.chosenTokensInstead = tokensInstead?.[pick] ?? null;
         try {
-          applyEffectSpec(chosen.effect, asEffect(targets));
+          goOn();
         } finally {
           this.chosenTokensInstead = outer;
         }
-      } else if (chosen !== undefined) {
-        const ctx = (modeIndices[0] ?? 0) === 0
-          ? asEffect(targets)
-          : copyHost !== undefined
-            ? asEffect([...targets, { kind: "object", object: copyHost }], creator)
-            : this.makeResolutionContext(awaiting.source, creator, [], awaiting.x);
-        applyEffectSpec(chosen.effect, ctx);
+      } else if (copyHost !== undefined) {
+        // How many there are counts every firing already (`stackMultiplier`).
+        goOn({
+          controller: creator,
+          targets: [...steps.targets, { kind: "object", object: copyHost }],
+          targetZones: [...steps.targets.map((_, slot) => steps.targetZones[slot] ?? null), "battlefield"],
+          stackMultiplier: 1,
+        });
+      } else {
+        applyEffectSpec(chosen.effect, this.makeResolutionContext(awaiting.source, creator, [], awaiting.x));
       }
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
       return;
@@ -50169,6 +50170,38 @@ export class Game {
           }
         : {}),
     } satisfies Partial<ResolutionContext>;
+    /** `effect` as part of this resolution, to be carried out later as the
+     * same spell or ability (`resumeParkedSteps`). */
+    const parkedAs = (effect: EffectSpec): ParkedSteps => {
+      const stackedStint = this.resolvingSourceStint;
+      return {
+        effect,
+        source,
+        controller,
+        targets: [...targets],
+        targetZones: [...targetZones],
+        ...(opts.illegalTargets !== undefined ? { illegalTargets: [...opts.illegalTargets] } : {}),
+        ...(opts.illegalHeld !== undefined ? { illegalHeld: [...opts.illegalHeld] } : {}),
+        x,
+        triggerValue,
+        ...(triggerObject !== undefined ? { triggerObject } : {}),
+        stackMultiplier,
+        resolutionCount,
+        lastKnownRefs: refs,
+        ...(opts.abilityKey !== undefined ? { abilityKey: opts.abilityKey } : {}),
+        ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
+        ...(opts.division !== undefined ? { division: [...opts.division] } : {}),
+        ...(stackedStint !== null ? { sourceStackedStint: stackedStint } : {}),
+        decisionSource: this.state.decisionSource,
+        ...(this.resolvingTrigger !== null ? { resolvingTrigger: this.resolvingTrigger } : {}),
+        // The rest of a replacement's effect is still that replacement's
+        // (rule 614.5), and its "this way" its own.
+        ...(this.applyingReplacements.size > 0 ? { replacing: [...this.applyingReplacements] } : {}),
+        ...(this.applyingReplacements.size > 0 && this.state.resolutionSince !== undefined
+          ? { thisWaySince: this.state.resolutionSince }
+          : {}),
+      };
+    };
     const context: ResolutionContext = {
       controller,
       source,
@@ -50191,35 +50224,8 @@ export class Game {
       decisionPending: () => this.decisionOutstanding(),
       parkedCount: () => this.state.suspendedResolutions.length,
       resumeAfterDecisions: (rest, below) => {
-        const stackedStint = this.resolvingSourceStint;
         const parked = this.state.suspendedResolutions;
-        parked.splice(below === undefined ? parked.length : Math.min(below, parked.length), 0, {
-          effect: rest,
-          source,
-          controller,
-          targets: [...targets],
-          targetZones: [...targetZones],
-          ...(opts.illegalTargets !== undefined ? { illegalTargets: [...opts.illegalTargets] } : {}),
-          ...(opts.illegalHeld !== undefined ? { illegalHeld: [...opts.illegalHeld] } : {}),
-          x,
-          triggerValue,
-          ...(triggerObject !== undefined ? { triggerObject } : {}),
-          stackMultiplier,
-          resolutionCount,
-          lastKnownRefs: refs,
-          ...(opts.abilityKey !== undefined ? { abilityKey: opts.abilityKey } : {}),
-          ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
-          ...(opts.division !== undefined ? { division: [...opts.division] } : {}),
-          ...(stackedStint !== null ? { sourceStackedStint: stackedStint } : {}),
-          decisionSource: this.state.decisionSource,
-          ...(this.resolvingTrigger !== null ? { resolvingTrigger: this.resolvingTrigger } : {}),
-          // The rest of a replacement's effect is still that replacement's
-          // (rule 614.5), and its "this way" its own.
-          ...(this.applyingReplacements.size > 0 ? { replacing: [...this.applyingReplacements] } : {}),
-          ...(this.applyingReplacements.size > 0 && this.state.resolutionSince !== undefined
-            ? { thisWaySince: this.state.resolutionSince }
-            : {}),
-        });
+        parked.splice(below === undefined ? parked.length : Math.min(below, parked.length), 0, parkedAs(rest));
       },
       // A source that has left the battlefield deals its damage as it last
       // existed there: its colours, lifelink, deathtouch and controller.
@@ -56525,7 +56531,7 @@ controlledBy,
         unset(object, "damageMarkedBy");
         invalidateComputedCache();
       },
-      tokenEventReplaced: (spec, count, opts) => this.tokenEventReplaced(spec, count, controller, source, targets, x, opts, refs),
+      tokenEventReplaced: (spec, count, opts) => this.tokenEventReplaced(spec, count, controller, parkedAs, opts),
       addReplacementEffect: ({ fromObject, ...record }) => {
         const object = record.target?.kind === "object" ? this.state.objects[record.target.object] : undefined;
         const from = fromObject === undefined ? undefined : this.state.objects[fromObject];
@@ -62093,13 +62099,6 @@ controlledBy,
   }
 
   /**
-   * Carry out `fn` as one token-creation event: one instruction that makes
-   * several kinds of token ("create a Treasure token and a Clue token") or
-   * copies of several permanents. `Game` makes them a kind at a time, but
-   * "those tokens plus an additional Food token" gets its one opportunity
-   * at all of them (rule 614.5). Nested calls join the outer event.
-   */
-  /**
    * A `would-create-token` replacement's `becomes` (Moonlit Meditation), for
    * `count` tokens of `spec` that `controller` would create. One that says
    * `may` is asked first, by a `choose-modes` question; declined, the
@@ -62109,14 +62108,10 @@ controlledBy,
     spec: Extract<EffectSpec, { kind: "create-token" | "create-token-copy" | "populate" | "amass" | "incubate" | "encore" }>,
     count: number,
     controller: PlayerId,
-    source: ObjectId,
-    targets: ResolvedTargets,
-    x: number,
+    /** An effect as part of the resolution creating them, to go on with once
+     * the question is answered. */
+    parkedAs: (effect: EffectSpec) => ParkedSteps,
     opts: Parameters<ResolutionContext["tokenEventReplaced"]>[2] = {},
-    /** The resolution's refs, "that player" among them (a myriad copy inside
-     * its `for-each-player`): the effect run once the question is answered
-     * reads them as it would have. */
-    refs: LastKnownRefs = {},
   ): boolean {
     if (count <= 0) return false;
     // Several an instruction creates, one for each opponent or of several
@@ -62151,7 +62146,7 @@ controlledBy,
             ],
             x: total,
             targets: [],
-            replacedFor: { source, controller, targets: [...targets], x, refs, ...other, tokensInstead: [null, ...r.mayTokensInsteadOneOf.map((o) => o.token)] },
+            replacedFor: { steps: parkedAs(keep), ...other, tokensInstead: [null, ...r.mayTokensInsteadOneOf.map((o) => o.token)] },
           };
           return true;
         }
@@ -62172,15 +62167,14 @@ controlledBy,
         const copiesHost =
           r.becomes.effect.kind === "create-token-copy" && (r.becomes.effect.of === "enchanted" || r.becomes.effect.of === "equipped");
         const copyHost = copiesHost && by.attachedTo !== null ? by.attachedTo : undefined;
+        const steps = parkedAs(whole((part) => ({ ...part, replacementAsked: true })));
         let instead = becomes;
         if (copyHost !== undefined) {
           const copies = r.becomes.effect;
+          const slot = steps.targets.length;
           const made =
-            opts?.copying?.(targets.length) ??
-            whole(
-              (part, n) =>
-                ({ ...copies, ...tokenRiders(part), ...opts?.riders, of: targets.length, count: n, replacementAsked: true }) as EffectSpec,
-            );
+            opts?.copying?.(slot) ??
+            whole((part, n) => ({ ...copies, ...tokenRiders(part), ...opts?.riders, of: slot, count: n, replacementAsked: true }) as EffectSpec);
           instead = after === undefined ? made : { kind: "sequence", effects: [made, after] };
         }
         this.state.awaiting = {
@@ -62190,12 +62184,12 @@ controlledBy,
           minModes: 1,
           maxModes: 1,
           modes: [
-            { text: "Create the tokens", effect: whole((part) => ({ ...part, replacementAsked: true })) },
+            { text: "Create the tokens", effect: steps.effect },
             { text: r.becomes.text ?? `${printedCardName(by)}'s replacement`, effect: instead },
           ],
           x: total,
           targets: [],
-          replacedFor: { source, controller, targets: [...targets], x, refs, ...other, ...(copyHost !== undefined ? { copyHost } : {}) },
+          replacedFor: { steps, ...other, ...(copyHost !== undefined ? { copyHost } : {}) },
         };
         return true;
       }
@@ -62203,6 +62197,13 @@ controlledBy,
     return false;
   }
 
+  /**
+   * Carry out `fn` as one token-creation event: one instruction that makes
+   * several kinds of token ("create a Treasure token and a Clue token") or
+   * copies of several permanents. `Game` makes them a kind at a time, but
+   * "those tokens plus an additional Food token" gets its one opportunity
+   * at all of them (rule 614.5). Nested calls join the outer event.
+   */
   private withTokenEvent<T>(fn: () => T): T {
     if (this.tokenEventUsed !== null) return fn();
     this.tokenEventUsed = new Set();

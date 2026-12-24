@@ -5882,23 +5882,20 @@ export type AwaitingDecision =
        * `event` is the draw. Answered by the engine itself; the modes'
        * effects are unused. */
       /** A would-create-token replacement's "you may instead": the first mode
-       * is the original effect, under this source, controller, targets and
-       * X; the other the replacement's. Answered by the engine itself. */
+       * is the original effect; the other the replacement's. Answered by the
+       * engine itself. */
       readonly replacedFor?: {
-        readonly source: ObjectId;
-        readonly controller: PlayerId;
-        readonly targets: readonly (TargetRef | undefined)[];
-        readonly x: number;
-        /** The replaced effect's refs as it was asked — "that player" inside
-         * a `for-each-player` (a myriad copy attacking that player). */
-        readonly refs?: LastKnownRefs;
+        /** The original effect as it was being carried out: it goes on as the
+         * same spell or ability once it's answered, its trigger's object and
+         * value and "that player" among what it reads. */
+        readonly steps: ParkedSteps;
         /** What the replacement's tokens copy: the replacement's option runs
          * as the replaced effect, with this after its targets, so what that
          * effect says of its tokens still reads as it did. */
         readonly copyHost?: ObjectId;
-        /** The player creating the tokens, when not `controller` ("its
-         * controller creates" — Beast Within): the one asked, and the one
-         * the replacement's option runs for. */
+        /** The player creating the tokens, when not the effect's controller
+         * ("its controller creates" — Beast Within): the one asked, and the
+         * one the replacement's option runs for. */
         readonly creator?: PlayerId;
         /** Per mode, a token the effect's own tokens are made as instead
          * (Jinnie Fay's Cats or Dogs): that mode is the original effect, run
