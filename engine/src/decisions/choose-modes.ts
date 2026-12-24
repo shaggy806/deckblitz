@@ -57,6 +57,7 @@ export const chooseModes = defineDecision({
       ...(awaiting.costWaterbend === true && awaiting.cost !== undefined
         ? { waterbend: ctx.modesWaterbendOffer(awaiting.player, awaiting.cost) }
         : {}),
+      ...(ctx.modesCostNeedsMana() ? { payFirst: true as const } : {}),
       // "You may pay one or more {E}" / "any amount of {E}": X in energy,
       // up to what the chooser has (the raise capped `maxX` at it).
       ...(awaiting.energyX !== undefined
@@ -126,6 +127,7 @@ export const chooseModes = defineDecision({
         return `${i} is not a valid mode index`;
       }
     }
+    if (chosen.length > 0 && ctx.modesCostNeedsMana()) return `${player} must make the mana for that first`;
     // "X can't be greater than —".
     if (awaiting.maxX !== undefined && (action.xValue ?? 0) > awaiting.maxX) {
       return `X can't be greater than ${awaiting.maxX}`;
@@ -162,6 +164,11 @@ export const chooseModes = defineDecision({
   },
 
   ask: (controller, view, awaiting, player): Action => {
+    // A yes for mana only to be made by hand waits for that mana, which a
+    // controller asked for its modes alone doesn't make.
+    if (awaiting.costByHand === true && view.legalActions().some((l) => l.kind === "choose-modes" && l.payFirst === true)) {
+      return { type: "choose-modes", player, modes: [] };
+    }
     const modes = controller.chooseModes(
       view,
       awaiting.minModes,
@@ -195,6 +202,7 @@ export const chooseModes = defineDecision({
    */
   candidates: (legal, player, limit): Action[] => {
     if (legal.kind !== "choose-modes") return [];
+    if (legal.payFirst === true) return [{ type: "choose-modes", player, modes: [] }];
     const indices = legal.modeTexts.map((_, i) => i);
     const xValues =
       legal.xCost === undefined
@@ -216,6 +224,7 @@ export const chooseModes = defineDecision({
   },
 
   randomAnswer: (legal, player, rng): Action => {
+    if (legal.payFirst === true) return { type: "choose-modes", player, modes: [] };
     // "You may choose two": none, now and then.
     if (legal.orNone === true && legal.minModes > 0 && rng.pickIndex(4) === 0) {
       return { type: "choose-modes", player, modes: [] };

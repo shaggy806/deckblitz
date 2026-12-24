@@ -5898,6 +5898,10 @@ export type AwaitingDecision =
       readonly costHasX?: true;
       /** What "spend this mana only to …" reads `cost` as: `UnlessOption.paysFor`. */
       readonly costFor?: "cumulative-upkeep";
+      /** The automatic payment couldn't pay `cost` as this was asked, and mana
+       * the chooser makes by hand could (`Game.payableByHand`): saying yes
+       * waits for that mana — see the offer's `payFirst`. */
+      readonly costByHand?: true;
       /** `cost` is a waterbend cost (rule 701.67a — an `"unless"` option's
        * `waterbend`): each generic mana in it may be paid by tapping an
        * untapped artifact or creature the chooser controls. */

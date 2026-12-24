@@ -17,8 +17,8 @@ const chord = {
 
 describe('convokeStart', () => {
   it('starts from the payment proved for the X chosen', () => {
-    expect(convokeStart(chord, { x: 4, targets: 0, delved: 0 })).toEqual({ picks: ids, most: 7 })
-    expect(convokeStart(chord, { x: 2, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 5 })
+    expect(convokeStart(chord, { x: 4, targets: 0, delved: 0 })).toEqual({ picks: ids, most: 7, manaPays: true })
+    expect(convokeStart(chord, { x: 2, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 5, manaPays: true })
   })
 
   it('starts from the payment for as many targets as were chosen, where the cost turns on them', () => {
@@ -36,20 +36,20 @@ describe('convokeStart', () => {
         byTargetCount: { 1: { atX: 3, payments: ids.slice(0, 2).map(generic) }, 4: { atX: 0, payments: ids.slice(0, 2).map(generic) } },
       },
     } as unknown as ConvokeOffer
-    expect(convokeStart(fireball, { x: 3, targets: 1, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3 })
-    expect(convokeStart(fireball, { x: 1, targets: 1, delved: 0 })).toEqual({ picks: [], most: 1 })
-    expect(convokeStart(fireball, { x: 0, targets: 1, delved: 0 })).toEqual({ picks: [], most: 0 })
-    expect(convokeStart(fireball, { x: 0, targets: 4, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3 })
+    expect(convokeStart(fireball, { x: 3, targets: 1, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3, manaPays: false })
+    expect(convokeStart(fireball, { x: 1, targets: 1, delved: 0 })).toEqual({ picks: [], most: 1, manaPays: true })
+    expect(convokeStart(fireball, { x: 0, targets: 1, delved: 0 })).toEqual({ picks: [], most: 0, manaPays: true })
+    expect(convokeStart(fireball, { x: 0, targets: 4, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3, manaPays: false })
   })
 
   it('starts with nobody where mana pays, and offers no more than the cost has room for', () => {
-    expect(convokeStart(chord, { x: 0, targets: 0, delved: 0 })).toEqual({ picks: [], most: 3 })
+    expect(convokeStart(chord, { x: 0, targets: 0, delved: 0 })).toEqual({ picks: [], most: 3, manaPays: true })
   })
 
   it('leaves a spell with no X as it was, less what delve paid', () => {
     const spell = { candidates: ids, proof: [generic(ids[0])], manaAffordable: false, maxCreatures: 6 } as unknown as ConvokeOffer
-    expect(convokeStart(spell, { targets: 0, delved: 0 })).toEqual({ picks: [ids[0]], most: 6 })
-    expect(convokeStart(spell, { targets: 0, delved: 2 })).toEqual({ picks: [ids[0]], most: 4 })
-    expect(convokeStart({ ...spell, manaAffordable: true }, { targets: 0, delved: 0 })).toEqual({ picks: [], most: 6 })
+    expect(convokeStart(spell, { targets: 0, delved: 0 })).toEqual({ picks: [ids[0]], most: 6, manaPays: false })
+    expect(convokeStart(spell, { targets: 0, delved: 2 })).toEqual({ picks: [ids[0]], most: 4, manaPays: false })
+    expect(convokeStart({ ...spell, manaAffordable: true }, { targets: 0, delved: 0 })).toEqual({ picks: [], most: 6, manaPays: true })
   })
 })

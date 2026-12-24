@@ -217,6 +217,9 @@ export interface DecisionReadCtx {
    * `cost` an effect asks for (rule 701.67a — "unless you waterbend {2}").
    * A capability because it runs the mana solver over the live board. */
   readonly modesWaterbendOffer: (player: PlayerId, cost: string) => WaterbendOffer;
+  /** Whether the pending `choose-modes` was asked for mana its player would
+   * have to make by hand (`costByHand`), and it isn't there yet. */
+  readonly modesCostNeedsMana: () => boolean;
   /** Why tapping `taps` (with mana for the rest) can't pay that waterbend
    * `cost`, or `null` when it can. */
   readonly whyModesWaterbendIsWrong: (player: PlayerId, cost: string, taps: readonly ObjectId[]) => string | null;

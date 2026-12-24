@@ -2729,6 +2729,11 @@ export type LegalAction =
        * card unless you waterbend {2}" — rule 701.67a): what may tap for it.
        * See {@link WaterbendOffer}. */
       readonly waterbend?: WaterbendOffer;
+      /** Only mana the chooser makes by hand would pay for a yes (a Goblin
+       * sacrificed to Skirk Prospector for a Rhystic Study's {1}), and it isn't
+       * there yet: a yes is refused until it is. The mana abilities that make
+       * it are offered beside this (rule 605.3a). */
+      readonly payFirst?: true;
       /** Rules text of each mode, in order — index into this is what the
        * `choose-modes` action submits. */
       readonly modeTexts: readonly string[];

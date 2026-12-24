@@ -3273,6 +3273,9 @@ function Table({
         // "Unless you waterbend {2}": which tap, once the player says yes.
         : pendingWaterbend !== null && modesChoiceAction
           ? 'choose-waterbend'
+        // Mana made by hand to pay for a yes: which creature goes to the altar.
+        : pendingSac !== null && modesChoiceAction
+          ? 'choose-sacrifice'
         : modesChoiceAction
           ? 'choose-modes'
         : sacrificeAction
@@ -3530,7 +3533,11 @@ function Table({
           targets: targets.filter((picked) => picked !== null).length,
           delved: action.delve?.length ?? 0,
         })
-        setPendingConvoke({ action, offer: { ...convoke, maxCreatures: start.most }, picks: start.picks })
+        setPendingConvoke({
+          action,
+          offer: { ...convoke, maxCreatures: start.most, manaAffordable: start.manaPays },
+          picks: start.picks,
+        })
         return
       }
       // Waterbend (rule 701.67a): which artifacts and creatures tap for the
@@ -4057,7 +4064,11 @@ function Table({
    * menu's rows all read, in the pills' order. */
   const handUses = useCallback(
     (id: ObjectId): readonly HandUse[] => {
-      if (mode !== 'priority') return []
+      // Asked to pay for a choice, an attack or a block, a card may still be
+      // exiled from the hand for mana (Simian Spirit Guide, rule 605.3a): the
+      // engine offers nothing else of it then.
+      const paying = (mode === 'choose-modes' || mode === 'attackers' || mode === 'blockers') && abilitiesBySource.has(id)
+      if (mode !== 'priority' && !paying) return []
       const uses: HandUse[] = []
       const add = (use: Omit<HandUse, 'run'>, run: () => void): void => {
         uses.push({
@@ -5988,7 +5999,7 @@ function Table({
       </div>
     )
   } else if (mode === 'choose-modes' && modesChoiceAction) {
-    const { minModes, maxModes, modeTexts, modePlayers, source, ward, about, aboutCard, sameForAll, orNone, xCost, context } = modesChoiceAction
+    const { minModes, maxModes, modeTexts, modePlayers, source, ward, about, aboutCard, sameForAll, orNone, xCost, context, payFirst } = modesChoiceAction
     // "You may pay {X}" / "one or more {E}" / "any amount of {E}": the X
     // sent with a yes, from `minX` (0 unless one or more) to `maxX`.
     const xMin = xCost?.minX ?? 0
@@ -6070,6 +6081,7 @@ function Table({
             <Symbols text={context} />
           </span>
         ) : null}
+        {payFirst === true ? <span className="modes-context">Make the mana for it first: a permanent or a card that can is lit.</span> : null}
         {offerForAll ? (
           <label
             className="modes-for-all"
@@ -6108,6 +6120,9 @@ function Table({
             )}
             <button
               type="button"
+              // Only mana made by hand pays for it, and none is there yet.
+              disabled={payFirst === true}
+              title={payFirst === true ? 'Make the mana first, with what lights up: it takes what you give up for it' : undefined}
               onClick={() => {
                 setModeX(null)
                 askLifeThen(modesChoiceAction,(life) =>
@@ -6132,6 +6147,7 @@ function Table({
               <>
                 <button
                   type="button"
+                  disabled={payFirst === true}
                   title={`The same answer for this trigger and the ${sameForAll} identical ${sameForAll === 1 ? 'one' : 'ones'} under it on the stack`}
                   onClick={() => {
                     setModeX(null)

@@ -8,9 +8,10 @@ import { describe, expect, it } from "vitest";
 import { convokeProofFor } from "../actions.js";
 import type { LegalAction } from "../actions.js";
 import { candidateActions } from "../bot/candidates.js";
+import { decisionFor } from "../decisions/registry.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, cast, enter, keywords, lands, life, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, activate, cast, enter, hand, keywords, lands, life, named, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -329,6 +330,94 @@ describe("mana a player makes by hand", () => {
     expect(game.isDeadButForAbilities(A)).toBe(false);
     expect(JSON.stringify(game.snapshot())).toBe(before);
     expect(JSON.stringify(game.legalActions(A))).toBe(offers);
+  });
+});
+
+describe("mana a player makes by hand while something is being paid for (rules 605.3a, 608.2g, 508.1i)", () => {
+  /** Bob's Rhystic Study asks about alice's Llanowar Elves, cast off her only land, with `names` on her side. */
+  const studied = (...names: readonly string[]): Game => {
+    const { game } = table();
+    spawn(game, "Rhystic Study", B);
+    board(game, "Forest", ...names);
+    cast(game, toHand(game, "Llanowar Elves"), { settle: false });
+    game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+    return game;
+  };
+  const asked = (game: Game) => {
+    const offer = game.legalActions(A).find((o) => o.kind === "choose-modes");
+    return offer?.kind === "choose-modes" ? offer : undefined;
+  };
+
+  it("Skirk Prospector: a Goblin sacrificed pays the {1} Rhystic Study asks for as its ability resolves", () => {
+    const game = studied("Skirk Prospector", "Raging Goblin");
+    const [prospector, goblin] = ["Skirk Prospector", "Raging Goblin"].map((name) => named(game, name)[0]);
+    expect(asked(game)?.payFirst).toBe(true);
+    // A yes waits for the mana; a bot, which makes none by hand, says no.
+    const yes = { type: "choose-modes", player: A, modes: [0] } as const;
+    expect(game.canDispatch(yes)).toMatch(/must make the mana/);
+    expect(decisionFor("choose-modes").candidates?.(asked(game) as never, A, 8)).toEqual([{ type: "choose-modes", player: A, modes: [] }]);
+    game.dispatch({ type: "activate-ability", player: A, source: prospector, abilityIndex: 0, targets: [], sacrifice: goblin });
+    expect(zone(game, goblin)).toBe("graveyard");
+    expect(asked(game)?.payFirst).toBeUndefined();
+    const before = hand(game, B).length;
+    game.dispatch(yes);
+    settle(game);
+    expect(hand(game, B).length).toBe(before);
+    expect(game.state.players[A].manaPool).toEqual([]);
+  });
+
+  it("an Eldrazi Spawn or a creature to Phyrexian Altar pays it as well, a commander among them", () => {
+    for (const names of [["Eldrazi Spawn Token"], ["Phyrexian Altar", "Grizzly Bears"]]) {
+      const game = studied(...names);
+      expect(asked(game)?.payFirst, names.join(", ")).toBe(true);
+    }
+    const { game } = table({ commanders: ["Krenko, Mob Boss"] });
+    const [, altar] = board(game, "Forest", "Phyrexian Altar");
+    const krenko = game.state.zones.shared.command[0];
+    game.debugApplyEffect(A, { kind: "add-mana", mana: "R", amount: 4 });
+    cast(game, krenko);
+    expect(zone(game, krenko)).toBe("battlefield");
+    spawn(game, "Rhystic Study", B);
+    cast(game, toHand(game, "Llanowar Elves"), { settle: false });
+    game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+    expect(asked(game)?.payFirst).toBe(true);
+    game.dispatch({ type: "activate-ability", player: A, source: altar, abilityIndex: 0, targets: [], sacrifice: krenko, manaColors: ["R"] });
+    expect(zone(game, krenko)).not.toBe("battlefield");
+    game.dispatch({ type: "choose-modes", player: A, modes: [0] });
+    settle(game);
+    expect(game.state.players[A].manaPool).toEqual([]);
+    expect(["command", "graveyard"]).toContain(zone(game, krenko));
+  });
+
+  it("nothing is asked where nothing by hand would pay it", () => {
+    // The Prospector is a Goblin itself; the Altar has no creature to take.
+    expect(asked(studied("Phyrexian Altar"))).toBeUndefined();
+    expect(asked(studied("Skirk Prospector"))?.payFirst).toBe(true);
+  });
+
+  it("Simian Spirit Guide: exiled for mana as an attack's cost is paid under Propaganda", () => {
+    for (const taxed of [true, false]) {
+      const { game } = table();
+      if (taxed) spawn(game, "Propaganda", B);
+      const bears = spawn(game, "Grizzly Bears");
+      const guides = [toHand(game, "Simian Spirit Guide"), toHand(game, "Simian Spirit Guide")];
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+      const attack = { type: "declare-attackers", player: A, attackers: [{ attacker: bears, defender: B }] } as const;
+      const exile = (source: ObjectId) => ({ type: "activate-ability", player: A, source, abilityIndex: 0, targets: [] }) as const;
+      if (!taxed) {
+        // No cost, no chance to make mana for it (rule 508.1i).
+        expect(game.canDispatch(exile(guides[0]))).not.toBeNull();
+        expect(game.canDispatch(attack)).toBeNull();
+        continue;
+      }
+      expect(game.canDispatch(attack)).not.toBeNull();
+      expect(game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === guides[0])).toBe(true);
+      for (const guide of guides) game.dispatch(exile(guide));
+      expect(game.state.awaiting?.kind).toBe("attackers");
+      game.dispatch(attack);
+      expect(game.state.objects[bears].attacking).toBe(B);
+      expect(game.state.players[A].manaPool).toEqual([]);
+    }
   });
 });
 

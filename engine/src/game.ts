@@ -3820,6 +3820,12 @@ export class Game {
       registry: this.registry,
       phyrexianPipsOffer: (player, cost) => this.phyrexianPipsOffer(player, cost),
       modesWaterbendOffer: (player, cost) => this.modesWaterbendOffer(player, cost),
+      modesCostNeedsMana: () => {
+        const awaiting = this.state.awaiting;
+        if (awaiting?.kind !== "choose-modes" || awaiting.costByHand !== true || awaiting.cost === undefined) return false;
+        const purpose = otherCostPurpose(awaiting.cost, awaiting.costHasX === true, awaiting.costFor);
+        return this.payMana(awaiting.player, { ...parseManaCost(awaiting.cost), x: 0 }, undefined, undefined, purpose) === null;
+      },
       whyModesWaterbendIsWrong: (player, cost, taps) =>
         this.whyWaterbendIsWrong(player, taps, parseManaCost(cost).generic) ??
         (this.modesWaterbendPayment(player, cost, taps) === null ? `${player} cannot pay the rest of that waterbend cost` : null),
@@ -5221,7 +5227,7 @@ export class Game {
       // phase is parallel — any player still in `hands` may act.
       if (!mayActOn(awaiting, player)) return [];
       const answers = decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player);
-      if (!this.manaWindowFor(player)) return answers;
+      if (!this.manaWindowFor(player, answers)) return answers;
       // Asked to pay mana for a choice: the mana abilities that ask nothing
       // more, to pick the sources by hand (`manaWindowFor`).
       const mana: LegalAction[] = [];
@@ -5233,7 +5239,6 @@ export class Game {
             offer.kind === "activate-ability" &&
             offer.manaAbility === true &&
             offer.manaFor === undefined &&
-            offer.sacrifice === undefined &&
             offer.manaSplit === undefined,
         ),
       ];
@@ -11537,12 +11542,15 @@ export class Game {
     // Asked if the player could pay it naming their life (rule 119.4); a bot
     // that says yes without naming it declines as it pays (`applyModesChoice`).
     // A waterbend cost (rule 701.67a) with mana and taps together.
-    if (
-      baseline !== null &&
+    // And if only mana they make by hand would pay it (`costByHand`): a Goblin
+    // sacrificed to Skirk Prospector for a Rhystic Study's {1}.
+    const costPurpose = otherCostPurpose(cost ?? null, ability.costHasX === true, ability.costFor);
+    const costPaid =
+      baseline === null ||
       (ability.costWaterbend === true && cost !== undefined
-        ? this.modesWaterbendPayment(controller, cost) === null
-        : this.withLifeChoice(Number.MAX_SAFE_INTEGER, () => this.payMana(controller, baseline, undefined, undefined, otherCostPurpose(cost ?? null, ability.costHasX === true, ability.costFor))) === null)
-    ) {
+        ? this.modesWaterbendPayment(controller, cost) !== null
+        : this.withLifeChoice(Number.MAX_SAFE_INTEGER, () => this.payMana(controller, baseline, undefined, undefined, costPurpose)) !== null);
+    if (!costPaid && (ability.costWaterbend === true || baseline === null || !this.payableByHand(controller, baseline, costPurpose))) {
       decline();
       return;
     }
@@ -11551,7 +11559,7 @@ export class Game {
     // left to sacrifice once the mana is paid.
     if (
       ability.costSacrifice !== undefined &&
-      this.modesCostSacrificePlan(controller, source, ability.costSacrifice, baseline, otherCostPurpose(cost ?? null, ability.costHasX === true, ability.costFor), true) === null
+      this.modesCostSacrificePlan(controller, source, ability.costSacrifice, baseline, costPurpose, true) === null
     ) {
       decline();
       return;
@@ -11638,6 +11646,7 @@ export class Game {
         ? { declineController }
         : {}),
       ...(cost !== undefined ? { cost } : {}),
+      ...(costPaid ? {} : { costByHand: true as const }),
       ...(ability.xColor !== undefined ? { xColor: ability.xColor } : {}),
       ...(ability.costHasX === true ? { costHasX: true as const } : {}),
       ...(ability.costFor !== undefined ? { costFor: ability.costFor } : {}),
@@ -19159,12 +19168,22 @@ export class Game {
   /**
    * Whether `player` is being asked to pay mana as a choice is made — Mana
    * Leak's "unless its controller pays {3}", a rhystic spell's, a punisher's
-   * or a ward's option with a mana cost. They may activate mana abilities
-   * then (rules 117.1d, 605.3a, 608.2g), to pick the sources themselves:
-   * what they make goes to their pool, which the payment spends first.
+   * or a ward's option with a mana cost — or as they declare attackers or
+   * blockers that cost mana (508.1i, 509.1e: Propaganda, War Cadence). They
+   * may activate mana abilities then (rules 117.1d, 605.3a, 608.2g), to pick
+   * the sources themselves: what they make goes to their pool, which the
+   * payment spends first. `answers`: the decision's own offers, from a caller
+   * that has them.
    */
-  private manaWindowFor(player: PlayerId): boolean {
+  private manaWindowFor(player: PlayerId, answers?: readonly LegalAction[]): boolean {
     const awaiting = this.state.awaiting;
+    if (awaiting?.kind === "attackers" || awaiting?.kind === "blockers") {
+      if (!mayActOn(awaiting, player)) return false;
+      const offers = answers ?? decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player);
+      return offers.some(
+        (o) => (o.kind === "declare-attackers" && o.attackTax !== undefined) || (o.kind === "declare-blockers" && o.blockTax !== undefined),
+      );
+    }
     return (
       awaiting?.kind === "choose-modes" &&
       awaiting.player === player &&
@@ -19178,9 +19197,9 @@ export class Game {
    * A mana ability that asks nothing as it's activated and resolves (rule
    * 605.3b), so it can be activated while another question waits without
    * putting one of its own in that question's place: its costs are mana
-   * without X, {T}, {Q}, sacrificing itself, a fixed amount of life or
-   * energy, or counters on itself; its colour is the one the action names
-   * (`manaColors`).
+   * without X, {T}, {Q}, sacrificing itself or one permanent the action
+   * names, a fixed amount of life or energy, or counters on itself; its
+   * colour is the one the action names (`manaColors`).
    */
   private static asksNothingAsItPays(ability: ActivatedAbility): boolean {
     if (!isManaAbility(ability) || Game.manaRevealFirst(ability) !== undefined) return false;
@@ -19189,7 +19208,8 @@ export class Game {
       if (cost[key] === undefined) continue;
       if (key === "tap" || key === "untap" || key === "addCounter" || key === "payEnergy" || key === "spendOnlyChosenColor") continue;
       if (key === "mana" && (cost.mana === null || !cost.mana.includes("X"))) continue;
-      if (key === "sacrifice" && cost.sacrifice === "self") continue;
+      if (key === "sacrifice" && cost.sacrifice !== "granter" && sacrificeCostParts(cost.sacrifice, 0) === null) continue;
+      if (key === "exilesSacrifice") continue;
       if (key === "payLife" && typeof cost.payLife === "number") continue;
       const counters = cost.removeCounter;
       if (key === "removeCounter" && counters !== undefined && typeof counters.count === "number" && counters.among !== true && counters.from === undefined && counters.orKinds === undefined) continue;
@@ -35825,6 +35845,14 @@ export class Game {
       this.countingHandMana = false;
       invalidateComputedCache();
     }
+  }
+
+  /** Whether `cost` could be paid with what `player` makes by hand first. */
+  private payableByHand(player: PlayerId, cost: ManaCost, purpose: ManaPurpose): boolean {
+    return (
+      this.handManaSources(player).length > 0 &&
+      this.withHandMana(() => this.payMana(player, cost, undefined, undefined, purpose)) !== null
+    );
   }
 
   /** Whether every one of `offers` is `idle`, and everything else `player`
@@ -57388,7 +57416,17 @@ controlledBy,
       ).filter((id) => !chosen.has(id));
       return permanentCount(this.state, eligible) >= (option.count ?? 1);
     };
-    const available = options.filter(payable);
+    let available = options.filter(payable);
+    if (available.length === 0) {
+      // Mana only its player could make by hand still pays it.
+      available = options.filter(
+        (o) =>
+          "pay" in o &&
+          o.waterbend !== true &&
+          this.canPayLife(player, o.andLife ?? 0, "not-a-cost") &&
+          this.payableByHand(player, parseManaCost(o.pay), otherCostPurpose(o.pay, o.paysX === true, o.paysFor)),
+      );
+    }
     if (available.length === 0) return null;
     const mana = available.find((o): o is Extract<BoundUnlessOption, { pay: string }> => "pay" in o);
     // Forage's ways (rule 701.61a) announce it once done, for "whenever you
