@@ -7541,17 +7541,19 @@ export class Game {
     // paid on top of it where the card has it (118.9d). Emerge's is one for
     // each creature it could sacrifice, priced with that one's mana value off
     // (rule 702.119a).
-    this.alternativeCostsOf(card, def, via, player).forEach((alternative, index) => {
-      if (alternative === null) return;
-      const named = { overload: false, free: false, altCost: true, ...(index > 0 ? { altCostIndex: index } : {}) };
-      const paid = [{ kicked: false, ...named }, ...(def.kicker === null ? [] : kickedVariants(false).map((v) => ({ ...v, ...named })))];
-      if (alternative.keyword !== "emerge") variants.push(...paid);
-      else {
-        for (const emergeVictim of this.emergeSacrifices(player, this.emergeOptionPicked(player, card, def, alternative.mana))) {
-          variants.push(...paid.map((v) => ({ ...v, emergeVictim })));
+    const pushAlternatives = (costs: readonly (AlternativeCostOffer | null)[], prototyped: { readonly prototype?: true } = {}): void =>
+      costs.forEach((alternative, index) => {
+        if (alternative === null) return;
+        const named = { overload: false, free: false, altCost: true, ...(index > 0 ? { altCostIndex: index } : {}), ...prototyped };
+        const paid = [{ kicked: false, ...named }, ...(def.kicker === null ? [] : kickedVariants(false).map((v) => ({ ...v, ...named })))];
+        if (alternative.keyword !== "emerge") variants.push(...paid);
+        else {
+          for (const emergeVictim of this.emergeSacrifices(player, this.emergeOptionPicked(player, card, def, alternative.mana))) {
+            variants.push(...paid.map((v) => ({ ...v, emergeVictim })));
+          }
         }
-      }
-    });
+      });
+    pushAlternatives(this.alternativeCostsOf(card, def, via, player));
     // A resolving effect's "you may cast it without paying its mana cost"
     // (a free `cast-now`) is the only way it offers the card: that
     // alternative cost and no other (rule 118.9a), with or without kicker
@@ -7573,9 +7575,12 @@ export class Game {
       if (def.kicker !== null) variants.push(...kickedVariants(false));
     }
     // Prototype (rule 718) isn't an alternative cost: every way to cast it
-    // may be done prototyped too.
+    // may be done prototyped too. The alternative costs are asked again of the
+    // prototyped spell, whose mana value and colors are its own (718.3a, the
+    // rulings): As Foretold with three counters casts Combat Thresher so alone.
     if (def.prototype !== null) {
-      variants.push(...variants.map((variant) => ({ ...variant, prototype: true })));
+      variants.push(...variants.filter((v) => v.altCost !== true).map((variant) => ({ ...variant, prototype: true })));
+      pushAlternatives(this.withPrototype(card, () => this.alternativeCostsOf(card, def, via, player)), { prototype: true });
     }
     // A choice of additional costs (rule 601.2b) multiplies through whatever
     // variants already exist: each is castable by paying either branch, and

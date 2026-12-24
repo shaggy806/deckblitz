@@ -371,3 +371,36 @@ describe("untapping a permanent as a cost (rules 118.11, 122.1d)", () => {
     expect(refused(game, merrow)).not.toBeNull();
   });
 });
+
+describe("a cost another permanent gives, for the spell being cast (rule 718.3a)", () => {
+  const withCounters = (...times: number[]): Game => {
+    const game = bare();
+    for (const n of times) game.state.objects[spawn(game, "As Foretold")].counters.time = n;
+    return game;
+  };
+  /** The ways Alice is offered to cast `card` rather than for its mana cost. */
+  const forNothing = (game: Game, card: ObjectId): CastOffer[] => castsOf(game, card).filter((o) => o.altCost === true);
+
+  it("As Foretold: a prototyped spell has its prototype's mana value", () => {
+    const seven = withCounters(7);
+    expect(forNothing(seven, toHand(seven, "Combat Thresher")).map((o) => o.prototype === true)).toEqual([false, true]);
+    const game = withCounters(3);
+    const thresher = toHand(game, "Combat Thresher");
+    expect(forNothing(game, thresher).map((o) => o.prototype)).toEqual([true]);
+    cast(game, thresher, { altCost: true, prototype: true });
+    expect(pt(game, thresher)).toEqual({ power: 1, toughness: 1 });
+    expect(castsOf(withCounters(2), toHand(withCounters(2), "Combat Thresher"))).toEqual([]);
+  });
+
+  it("Aluren and Dream Halls: so has it that mana value and that color", () => {
+    const aluren = bare();
+    spawn(aluren, "Aluren", B);
+    expect(forNothing(aluren, toHand(aluren, "Combat Thresher")).map((o) => o.prototype)).toEqual([true]);
+    const halls = bare();
+    spawn(halls, "Dream Halls");
+    const thresher = toHand(halls, "Combat Thresher");
+    expect(forNothing(halls, thresher)).toEqual([]);
+    toHand(halls, "Swords to Plowshares");
+    expect(forNothing(halls, thresher).map((o) => o.prototype)).toEqual([true]);
+  });
+});
