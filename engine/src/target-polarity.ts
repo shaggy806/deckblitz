@@ -2875,6 +2875,47 @@ const REMAKES: ReadonlySet<string> = new Set(["flicker", "return-to-hand", "exil
  * ability (a reflexive trigger, a chapter, an announced modal).
  */
 export function pendingTargetRemakes(state: GameState, registry: CardRegistry): readonly boolean[] | null {
+  return pendingSlotsWith(state, registry, (node) => typeof node.kind === "string" && REMAKES.has(node.kind));
+}
+
+/**
+ * `slots`, what a pending trigger's targets may be, without the permanents a
+ * +1/+1 counter does nothing on, where it is one and something else may be
+ * chosen: those that are no creatures, nor printed as one (Heliod short of his
+ * devotion, a Vehicle). Heliod, Sun-Crowned's may go on any enchantment, and
+ * eleven went on Ghostly Prison (a hunt game, a07 turn 27, 2026-12-24).
+ */
+export function withoutIdleCounters(
+  state: GameState,
+  registry: CardRegistry,
+  slots: readonly (readonly TargetRef[])[],
+): readonly (readonly TargetRef[])[] {
+  const grown = pendingSlotsWith(state, registry, (node) => node.kind === "add-counter" && node.counter === "+1/+1");
+  if (grown === null || !grown.some(Boolean)) return slots;
+  const printed = (name: string): boolean => {
+    if (!registry.has(name)) return false;
+    const { types, subtypes } = registry.get(name);
+    return types.includes("creature") || subtypes?.includes("Vehicle") === true;
+  };
+  return slots.map((slot, i) => {
+    if (grown[i] !== true) return slot;
+    const able = slot.filter(
+      (ref) =>
+        ref.kind === "object" &&
+        (computeCharacteristics(state, registry, ref.object).types.includes("creature") || printed(state.objects[ref.object].cardName)),
+    );
+    return able.length > 0 ? able : slot;
+  });
+}
+
+/** The slots a pending trigger asks about, in answer order: whether an effect
+ * of it that `which` says yes to is on that one. See
+ * {@link pendingTargetRemakes} for what it reads. */
+function pendingSlotsWith(
+  state: GameState,
+  registry: CardRegistry,
+  which: (node: { readonly kind?: unknown; readonly counter?: unknown }) => boolean,
+): readonly boolean[] | null {
   const pending = state.pendingTargetedTrigger;
   if (pending === null || pending.reflexive !== undefined || pending.grantedAbility !== undefined) return null;
   if (pending.abilityKind === "chapter" || !registry.has(pending.cardName)) return null;
@@ -2887,8 +2928,8 @@ export function pendingTargetRemakes(state: GameState, registry: CardRegistry): 
       for (const item of node) walk(item);
       return;
     }
-    const record = node as { readonly kind?: unknown; readonly target?: unknown };
-    if (typeof record.kind === "string" && REMAKES.has(record.kind) && typeof record.target === "number") moved.add(record.target);
+    const record = node as { readonly kind?: unknown; readonly target?: unknown; readonly counter?: unknown };
+    if (typeof record.target === "number" && which(record)) moved.add(record.target);
     for (const value of Object.values(node)) walk(value);
   };
   walk(ability.effect);

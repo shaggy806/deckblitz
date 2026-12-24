@@ -170,6 +170,7 @@ import {
   aimedAtByOurStack,
   pendingTargetPolarities,
   pendingTargetRemakes,
+  withoutIdleCounters,
   rankTargets,
   sideOf,
   stackEffectOf,
@@ -8128,7 +8129,8 @@ export class HeuristicBotController extends AutomaticController {
             const others = slot.filter((ref) => ref.kind !== "object" || !aimedAt.has(ref.object));
             return others.length > 0 ? others : slot;
           });
-    const chosen = this.aimedTargets(state, clear, specs, polarities, damages, value);
+    const able = copied === null ? withoutIdleCounters(state, this.registry, clear) : clear;
+    const chosen = this.aimedTargets(state, able, specs, polarities, damages, value);
     // An amount divided among them (Inferno Titan's 3): the opponents'
     // creatures it kills between them, where the even split an answer without
     // shares is given kills each, rather than all of it on the best one.
@@ -8511,7 +8513,20 @@ export class HeuristicBotController extends AutomaticController {
     ) {
       return this.leastUsefulTo(view.state, this.playerId, eligible, min);
     }
-    const take = Math.max(min, Math.min(max, eligible.length));
+    // Out of our own library into our hand, as many as leave it draws to come:
+    // Atraxa, Grand Unifier's three triggers took the last seven cards of one,
+    // twenty in hand already, and it was decked two turns later from far ahead
+    // (a hunt game, a15 turn 50, 2026-12-24).
+    const ownLibrary = view.state.zones.perPlayer[this.playerId]?.library ?? [];
+    const spare =
+      awaiting?.kind === "choose-from-zone" &&
+      awaiting.destination === "hand" &&
+      (forPlayer === undefined || forPlayer === this.playerId) &&
+      ownLibrary.length - Math.min(max, eligible.length) < LIBRARY_KEPT_PICKING &&
+      eligible.some((id) => ownLibrary.includes(id))
+        ? Math.max(0, ownLibrary.length - LIBRARY_KEPT_PICKING)
+        : Infinity;
+    const take = Math.max(min, Math.min(max, eligible.length, spare));
     // Exiled for its source to use later (hideaway, Isochron Scepter): what
     // that use gets out of it, not what our hand would (`exiled-for-later.ts`).
     // Copies of it (Soul Foundry) are paid for, as a card in hand is.
@@ -8984,6 +8999,21 @@ export class HeuristicBotController extends AutomaticController {
     for (const mode of scored.slice(minModes)) {
       if (chosen.length >= maxModes || mode.worth <= 0) break;
       chosen.push(mode);
+    }
+    // Not our last life, for whatever it buys. Each of fourteen triggers of
+    // Erebos, Bleak-Hearted asked for 2 life, and this said yes to all of
+    // them: v2 found "no" as deadly as "yes", since the next was paid in
+    // every look-ahead, and died of the last (a hunt game, p04 turn 28,
+    // 2026-12-24).
+    if (
+      minModes === 0 &&
+      typeof awaiting.costLife === "number" &&
+      awaiting.costLife > 0 &&
+      (state.players[this.playerId]?.life ?? 0) - awaiting.costLife <
+        // Where saying no has a price of its own, the last point alone.
+        (awaiting.onDecline === undefined ? LIFE_KEPT_PAYING : 1)
+    ) {
+      return [];
     }
     if (minModes === 0) {
       const declined = effectWorth(awaiting.onDecline, {
@@ -10998,6 +11028,14 @@ const OVERLOAD_WAITS_FOR = 4;
  * HeuristicBotController}'s `paysForAnother`). */
 const LIFE_KEPT_DIGGING = 10;
 const LIBRARY_KEPT_DIGGING = 15;
+
+/** The life an optional payment asked for as something resolves never takes us
+ * below: what a small attack or a drain takes. */
+const LIFE_KEPT_PAYING = 5;
+
+/** The cards an optional pick out of our own library leaves in it: turns of
+ * draws yet to come. */
+const LIBRARY_KEPT_PICKING = 8;
 const HAND_ENOUGH_DIGGING = 12;
 
 /** Whether a pending question is "repeat this process?" where the process is

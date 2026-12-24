@@ -77,6 +77,7 @@ import {
   lifeGainWorth,
   manaPerTurn,
   pendingTargetPolarities,
+  withoutIdleCounters,
   pendingTargetStopsLifeGain,
   rankTargets,
   sideOf,
@@ -1509,10 +1510,20 @@ function bestDecision(
   const answersKept = real === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, real));
   // Nor a copy that would bury the game (`runaway-copies.ts`).
   const may = view.state.awaiting?.kind === "choose-permanents" ? new Set(withoutRunawayCopies(view.state, cards, me, view.state.awaiting.eligible)) : null;
+  // Counters of ours moved "onto other creatures" (Forgotten Ancient) stay on
+  // our side: six went to the leader's flier, which no rollout that ends with
+  // our turn holds against it (a hunt game, p03 turn 33, 2026-12-24).
+  const asked = view.state.awaiting;
+  const staysOurs =
+    asked?.kind === "choose-permanents" && asked.then.kind === "move-counters" && asked.then.counter === "+1/+1" && asked.then.from === "source"
+      ? (id: ObjectId): boolean => view.state.objects[id]?.controller === me
+      : null;
   const candidates =
-    answersKept === null || may === null
+    answersKept === null || (may === null && staysOurs === null)
       ? answersKept
-      : answersKept.filter((a) => a.type !== "choose-permanents" || a.permanents.every((id) => may.has(id)));
+      : answersKept.filter(
+          (a) => a.type !== "choose-permanents" || a.permanents.every((id) => may?.has(id) !== false && staysOurs?.(id) !== false),
+        );
   if (candidates === null || candidates.length === 0) return inherited;
 
   const score = (action: Action, shuffle = 0): number | null => {
@@ -1834,6 +1845,7 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
   const aim = (options: readonly TargetRef[], polarity: Polarity | undefined, slots: number, damage?: number) =>
     collapseTwins(state, rankTargets(state, cards, me, options, polarity ?? "either", value, damage, open), slots);
   if (legal.kind === "choose-targets") {
+    const offered = withoutIdleCounters(state, cards, legal.options);
     const polarities = pendingTargetPolarities(state, cards, bias);
     // A trigger that stops the players it damages from gaining life
     // (Screaming Nemesis): a player is worth more the more life they gain.
@@ -1842,14 +1854,14 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
         value(s, registry, ref) + (ref.kind === "player" && ref.player !== me ? lifeGainWorth(s, registry, ref.player) : 0);
       return {
         ...legal,
-        options: legal.options.map((options, i) =>
+        options: offered.map((options, i) =>
           collapseTwins(state, rankTargets(state, cards, me, options, polarities?.[i] ?? "either", stopped, undefined, open), legal.options.length),
         ),
       };
     }
     return {
       ...legal,
-      options: legal.options.map((options, i) => aim(options, polarities?.[i], legal.options.length)),
+      options: offered.map((options, i) => aim(options, polarities?.[i], legal.options.length)),
     };
   }
   if (legal.kind !== "cast-spell" && legal.kind !== "activate-ability") return legal;
