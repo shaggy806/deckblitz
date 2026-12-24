@@ -26,3 +26,22 @@ describe("N228: the cards a spell reveals and exiles are exiled at once (rules 6
     expect(counters(game, laelia)).toBe(2);
   });
 });
+
+describe("N266: a spell that moves itself as it resolves has left before rebound could apply (Cast Through Time's ruling)", () => {
+  it("Teferi's Protection, given rebound by Ojer Pakpatiq, is exiled for good", () => {
+    const { game, a } = table();
+    mana(game);
+    spawn(game, "Ojer Pakpatiq, Deepest Epoch");
+    const protection = toHand(game, "Teferi's Protection");
+    cast(game, protection);
+    expect(zone(game, protection)).toBe("exile");
+    let offered = 0;
+    a.chooseCastNowFn = () => {
+      offered += 1;
+      return null;
+    };
+    nextTurn(game);
+    nextTurn(game);
+    expect(offered).toBe(0);
+  });
+});

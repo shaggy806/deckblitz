@@ -41564,7 +41564,9 @@ export class Game {
         this.moveObject(id, "library", { libraryPlacement: "shuffle" });
         this.shuffleLibraryOf(object.owner);
         this.noteShuffledIn(object.owner, [id]);
-      } else if (this.rebounds(object)) {
+      } else if (!def.exileOnResolve && object.returnToHandAsItResolves !== true && this.rebounds(object)) {
+        // A spell that moves itself as part of its own resolution has left
+        // before rebound could apply (Cast Through Time's ruling).
         this.reboundAsItResolves(id);
       } else if (this.boughtBack(object) || object.returnToHandAsItResolves === true) {
         // Buyback (rule 702.27a), or the spell's own "return ~ to its
