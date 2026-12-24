@@ -355,7 +355,7 @@ describe("mana a player makes by hand while something is being paid for (rules 6
     // A yes waits for the mana; a bot, which makes none by hand, says no.
     const yes = { type: "choose-modes", player: A, modes: [0] } as const;
     expect(game.canDispatch(yes)).toMatch(/must make the mana/);
-    expect(decisionFor("choose-modes").candidates?.(asked(game) as never, A, 8)).toEqual([{ type: "choose-modes", player: A, modes: [] }]);
+    expect(decisionFor("choose-modes").candidates?.(asked(game) as never, A, 8, {} as never)).toEqual([{ type: "choose-modes", player: A, modes: [] }]);
     game.dispatch({ type: "activate-ability", player: A, source: prospector, abilityIndex: 0, targets: [], sacrifice: goblin });
     expect(zone(game, goblin)).toBe("graveyard");
     expect(asked(game)?.payFirst).toBeUndefined();

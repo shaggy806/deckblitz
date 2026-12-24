@@ -3342,6 +3342,12 @@ function Table({
                       ? 'cast-now'
                       : 'priority'
 
+  /** A choice, an attack or a block that may cost mana, which its player may
+   * make by hand then (rule 605.3a): the engine's offers hold their mana
+   * abilities beside the answers, and nothing else of any card — a Simian
+   * Spirit Guide in hand among them. */
+  const payingByHand = mode === 'choose-modes' || mode === 'attackers' || mode === 'blockers'
+
   // Every mode but the mulligan keeps the hand in its fixed tray (mulligan
   // shows the hand in its own centered popup instead -- see
   // renderMulliganModal). This is what keeps .quadrant-grid from losing
@@ -4070,11 +4076,7 @@ function Table({
    * menu's rows all read, in the pills' order. */
   const handUses = useCallback(
     (id: ObjectId): readonly HandUse[] => {
-      // Asked to pay for a choice, an attack or a block, a card may still be
-      // exiled from the hand for mana (Simian Spirit Guide, rule 605.3a): the
-      // engine offers nothing else of it then.
-      const paying = (mode === 'choose-modes' || mode === 'attackers' || mode === 'blockers') && abilitiesBySource.has(id)
-      if (mode !== 'priority' && !paying) return []
+      if (mode !== 'priority' && !(payingByHand && abilitiesBySource.has(id))) return []
       const uses: HandUse[] = []
       const add = (use: Omit<HandUse, 'run'>, run: () => void): void => {
         uses.push({
@@ -4119,7 +4121,7 @@ function Table({
       }
       return uses
     },
-    [mode, suspendByCard, foretellByCard, discardAtWillByCard, plotUses, cycleByCard, abilitiesBySource, clickAbility, game, seat],
+    [mode, payingByHand, suspendByCard, foretellByCard, discardAtWillByCard, plotUses, cycleByCard, abilitiesBySource, clickAbility, game, seat],
   )
 
   /** Whether a click on a hand card opens its menu of ways rather than playing
@@ -4172,7 +4174,7 @@ function Table({
         })
         return
       }
-      if (mode !== 'priority') return
+      if (mode !== 'priority' && !payingByHand) return
       const opts = playFacesByCard.get(id) ?? []
       // More than one way to play it (a second face, a kicker, blitz), or a
       // lone cast that sacrifices a permanent or asks another player to help
@@ -4187,7 +4189,7 @@ function Table({
       if (opts.length === 1 && !needsOwnButton(opts[0]) && !extras) playFace(opts[0])
       else if ((opts.length > 0 || extras) && inHand) setSelectedSource((cur) => (cur === id ? null : id))
     },
-    [bottomAction, discardAction, revealChoiceAction, mode, playFace, playFacesByCard, view.objects, opensHandMenu],
+    [bottomAction, discardAction, revealChoiceAction, mode, payingByHand, playFace, playFacesByCard, view.objects, opensHandMenu],
   )
 
   /** A click on a hand card's tile. With a mouse, `clickHandCard`. By touch,
@@ -6102,7 +6104,7 @@ function Table({
             <Symbols text={context} />
           </span>
         ) : null}
-        {payFirst === true ? <span className="modes-context">Make the mana for it first: a permanent or a card that can is lit.</span> : null}
+        {payFirst === true ? <span className="modes-context">To pay, first make the mana with something that is lit.</span> : null}
         {offerForAll ? (
           <label
             className="modes-for-all"
@@ -6143,7 +6145,7 @@ function Table({
               type="button"
               // Only mana made by hand pays for it, and none is there yet.
               disabled={payFirst === true}
-              title={payFirst === true ? 'Make the mana first, with what lights up: it takes what you give up for it' : undefined}
+              title={payFirst === true ? 'Make the mana for it first' : undefined}
               onClick={() => {
                 setModeX(null)
                 askLifeThen(modesChoiceAction,(life) =>
@@ -8379,7 +8381,7 @@ function Table({
   // A hand card's menu is its ways to be cast alone: what else it does from
   // the hand (cycling, ninjutsu) is the pills on its top edge.
   const selectedInHand =
-    mode === 'priority' && selectedSource !== null && view.objects[selectedSource]?.zone === 'hand'
+    (mode === 'priority' || payingByHand) && selectedSource !== null && view.objects[selectedSource]?.zone === 'hand'
   const selectedAbilities = selectedSource && !selectedInHand
     ? (abilitiesBySource.get(selectedSource) ?? [])
     : []
