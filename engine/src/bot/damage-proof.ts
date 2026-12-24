@@ -31,13 +31,15 @@ import {
   computedCacheMemo,
   hasLostAbilities,
   lethalDamageLeft,
+  staticConditionMet,
   staticsBearing,
 } from "../characteristics.js";
 import type { CardRegistry } from "../cards/card-registry.js";
+import type { StaticAbility } from "../cards/define.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
-import type { ObjectId } from "../primitives.js";
-import type { GameObject, GameState } from "../state.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { ActiveReplacement, GameObject, GameState } from "../state.js";
 import { rulesTextName } from "../state.js";
 
 /** The fields of a `would-deal-damage` replacement this reads. */
@@ -140,44 +142,104 @@ function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectI
   if (object === undefined || object.zone !== "battlefield") return false;
   for (const active of state.activeReplacements ?? []) {
     const rule = active.replacement as DamageRule | undefined;
-    if (!preventsAll(rule, combat)) continue;
-    // Not a shield with a limit or a condition of its own: the next N damage
-    // (`next`, `left`: read as proof, a Grizzly Bears shielded from the next 1
-    // went into a Craw Wurm, 2026-12-23), one source's (`from`, `byFilter`), redirected rather than
-    // prevented, players only, a set of recipients.
-    const limits = active as unknown as Record<string, unknown>;
-    if (
-      ["next", "left", "from", "byFilter", "redirect", "redirectToSource", "onlyPlayers", "recipients", "playersPermanents"].some(
-        (field) => limits[field] !== undefined,
-      )
-    ) {
-      continue;
-    }
-    const target = (active as { readonly target?: { readonly kind: string; readonly object?: ObjectId } }).target;
+    if (!preventsAll(rule, combat) || limited(active)) continue;
+    // On a player's side, not on it.
+    if (active.onlyPlayers !== undefined || active.recipients !== undefined) continue;
+    const target = active.target;
     if (target === undefined) {
       // A shield on no one in particular: everything it reaches (a Fog).
       if (rule.to === undefined && rule.toFilter === undefined) return true;
       continue;
     }
     if (target.kind !== "object" || target.object !== id) continue;
-    const stint = (active as { readonly zoneChangeCount?: number }).zoneChangeCount;
+    const stint = active.zoneChangeCount;
     if (stint === undefined || stint === (object.zoneChangeCount ?? 0)) return true;
   }
+  for (const { source, ability, rule } of shieldStatics(state, registry, (r) => preventsAll(r, combat))) {
+    if (ability.condition !== undefined || !reaches(state, registry, rule, source, object)) continue;
+    const { then } = rule.instead as { readonly then?: unknown };
+    if (then === undefined || !shrinksAway(then, computeCharacteristics(state, registry, id).toughness)) return true;
+  }
+  return false;
+}
+
+/** Whether a shield has a limit of its own: the next N damage (`left`, `next`,
+ * `eachRecipient`), one step's (`combatStep`), one source's (`from`,
+ * `byFilter`), or it redirects. Read without the first, a Grizzly Bears with
+ * "prevent the next 1 damage" on it was one no damage kills, and v1 sent it
+ * into a Craw Wurm (2026-12-23). */
+const limited = (shield: ActiveReplacement): boolean =>
+  (["next", "left", "eachRecipient", "combatStep", "from", "byFilter", "redirect", "redirectToSource"] as const).some(
+    (field) => shield[field] !== undefined,
+  );
+
+/** The permanents' statics whose damage replacement is one `sees` asks for. */
+function* shieldStatics(
+  state: GameState,
+  registry: CardRegistry,
+  sees: (rule: DamageRule | undefined) => rule is DamageRule,
+): Generator<{ readonly source: GameObject; readonly ability: StaticAbility; readonly rule: DamageRule }> {
   for (const sourceId of staticsBearing(state, registry, "replacement")) {
     const source = state.objects[sourceId];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     const name = rulesTextName(source);
     if (!registry.has(name)) continue;
     const statics = registry.get(name).static;
-    if (!statics.some((s) => preventsAll(s.replacement as DamageRule | undefined, combat))) continue;
-    if (hasLostAbilities(state, registry, source)) continue;
+    if (!statics.some((s) => sees(s.replacement as DamageRule | undefined)) || hasLostAbilities(state, registry, source)) continue;
     for (const ability of statics) {
       const rule = ability.replacement as DamageRule | undefined;
-      if (!preventsAll(rule, combat) || ability.condition !== undefined) continue;
-      if (!reaches(state, registry, rule, source, object)) continue;
-      const { then } = rule.instead as { readonly then?: unknown };
-      if (then === undefined || !shrinksAway(then, computeCharacteristics(state, registry, id).toughness)) return true;
+      if (sees(rule)) yield { source, ability, rule };
     }
+  }
+}
+
+/** Whether `rule` keeps all of an attacker's combat damage off the player it
+ * covers: prevented, if only from sources its controller's opponents control
+ * (Energy Field), or dealt to a permanent instead (rule 614.9: Empyrial
+ * Archangel, Pariah). */
+function sparesPlayer(rule: DamageRule | undefined): rule is DamageRule {
+  if (rule === undefined) return false;
+  const { redirect } = (rule.instead ?? {}) as { readonly redirect?: string };
+  const fromOpponents = JSON.stringify(rule.source) === '{"controlledBy":"opponent"}';
+  return preventsAll(
+    {
+      ...rule,
+      ...(redirect === "self" || redirect === "attached" ? { instead: { prevent: true } } : {}),
+      ...(fromOpponents ? { source: undefined } : {}),
+    },
+    true,
+  );
+}
+
+/**
+ * Whether no combat damage an opponent's attackers would deal `player` now
+ * reaches them: a static of theirs takes all of it ({@link sparesPlayer}:
+ * Solitary Confinement, Glacial Chasm), or a shield already up does (a fog,
+ * "prevent all damage that would be dealt to you this turn"). Seven creatures
+ * went for a player on 22 behind an Empyrial Archangel as if for the kill
+ * (kept game VLPLA-1, turn 37).
+ */
+export function playerDamageProof(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
+  for (const active of state.activeReplacements ?? []) {
+    if (!preventsAll(active.replacement as DamageRule, true) || limited(active)) continue;
+    const { target, onlyPlayers, recipients } = active;
+    if (onlyPlayers !== undefined) {
+      if (onlyPlayers.includes(player)) return true;
+    } else if (recipients !== undefined) {
+      const { players, you } = recipients;
+      if (players === "each" || (players === "you" && you === player) || (players === "opponents" && you !== player)) return true;
+    } else if (target === undefined ? (active.replacement as DamageRule).toFilter === undefined : target.kind === "player" && target.player === player) {
+      return true;
+    }
+  }
+  for (const { source, ability, rule } of shieldStatics(state, registry, sparesPlayer)) {
+    const covered =
+      rule.to === undefined
+        ? rule.toFilter === undefined
+        : rule.to === "player" || ((rule.to === "you" || rule.to === "your-side") && source.controller === player);
+    // An unattached Pariah's Shield sends the damage nowhere.
+    if (!covered || ((rule.instead as { readonly redirect?: string }).redirect === "attached" && source.attachedTo === null)) continue;
+    if (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition)) return true;
   }
   return false;
 }

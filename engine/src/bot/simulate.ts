@@ -663,6 +663,10 @@ const COMBAT_STEPS: ReadonlySet<string> = new Set([
   "combat-damage",
 ]);
 
+/** Whether a combat {@link simulateCombat} plays is still under way: a state
+ * it returns with one under way was cut off at the step ceiling. */
+export const combatUnderWay = (s: GameState): boolean => s.zones.shared.stack.length > 0 || COMBAT_STEPS.has(s.turn.step);
+
 /**
  * Play a `declare-attackers` or `declare-blockers` action against a copy of
  * `state` through the end of combat — blocks and damage included, every seat
@@ -701,7 +705,7 @@ export function simulateCombat(
     sim.advanceUntil(untilDeadline((s) => {
       steps += 1;
       if (steps > ceiling || s.turn.number !== startingTurn) return true;
-      if (s.zones.shared.stack.length > 0 || COMBAT_STEPS.has(s.turn.step)) return false;
+      if (combatUnderWay(s)) return false;
       // A later combat's own beginning, and the main phase before it.
       if (throughLaterCombats && (s.turn.step === "begin-combat" || combatsStillOwed(s))) return false;
       return true;

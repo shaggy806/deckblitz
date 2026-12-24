@@ -155,6 +155,7 @@ import type { EvalWeights } from "./evaluate.js";
 import {
   CombatRolloutController,
   DefendingRolloutController,
+  combatUnderWay,
   isDeepHorizon,
   MAX_BATCH,
   resolvingEnd,
@@ -7907,7 +7908,7 @@ export class EvalBotController extends HeuristicBotController {
       exact = false,
     ): CombatCreature[] | null => {
       const blockers = blockersOf.get(defender) ?? [];
-      const lethal = (attackers: readonly CombatCreature[]): boolean => attackKills(state, defender, attackers, blockers);
+      const lethal = (attackers: readonly CombatCreature[]): boolean => attackKills(state, this.cards, defender, attackers, blockers);
       const able = pool.filter((c) => canAttack(c, defender)).sort((a, b) => b.damage - a.damage);
       // As many as a cap seats (Silent Arbiter, Crawlspace).
       const caps = legal.company?.caps;
@@ -7971,7 +7972,7 @@ export class EvalBotController extends HeuristicBotController {
       const survivesATrick = (attackers: readonly CombatCreature[]): boolean => {
         if (attackers.length < 2) return false;
         const biggest = attackers.reduce((a, c) => (hits(c) > hits(a) ? c : a));
-        return attackKills(state, defender, attackers.filter((c) => c !== biggest), blockers);
+        return attackKills(state, this.cards, defender, attackers.filter((c) => c !== biggest), blockers);
       };
       const added: CombatCreature[] = [];
       let left = mana;
@@ -8018,6 +8019,7 @@ export class EvalBotController extends HeuristicBotController {
       readonly kills: number;
       readonly used: number;
       readonly declaration: AttackerDeclaration[];
+      readonly killed: readonly PlayerId[];
       /** The players it kills, sorted: two plans with the same `who` differ
        * only in what is piled on. */
       readonly who: string;
@@ -8031,7 +8033,7 @@ export class EvalBotController extends HeuristicBotController {
         .join(",");
       if (seen.has(key)) return;
       seen.add(key);
-      plans.push({ kills: killed.length, used, declaration, who: [...killed].sort().join(",") });
+      plans.push({ kills: killed.length, used, declaration, killed, who: [...killed].sort().join(",") });
     };
     for (const order of permutations(killable)) {
       let pool = [...mine];
@@ -8105,8 +8107,12 @@ export class EvalBotController extends HeuristicBotController {
     // Whether a plan may be declared, and the board it leaves if it was
     // played out to find that out.
     const allowed = (plan: Plan): { readonly ok: boolean; readonly after: GameState | null } => {
-      if (plan.kills === living.length || (deadAnyway && diesSooner === undefined)) return { ok: true, after: null };
       const after = played(plan);
+      // A kill someone lives through once the engine has played it out is
+      // none: the arithmetic knows nothing of what is prevented a point at a
+      // time (Urza's Armor), or of a trigger that takes an attacker away.
+      if (after !== null && !combatUnderWay(after) && plan.killed.some((p) => !after.players[p].hasLost)) return { ok: false, after };
+      if (plan.kills === living.length || (deadAnyway && diesSooner === undefined)) return { ok: true, after };
       // The attack lost what stood between an empty library and our next
       // draw (`losesToNextDraw`: Eruth, Tormented Prophet sent in as the
       // margin on a kill the Plants beside it made alone).

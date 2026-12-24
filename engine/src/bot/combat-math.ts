@@ -24,11 +24,13 @@ import { isManaAbility } from "../abilities.js";
 import {
   combatDamageOf,
   computeCharacteristics,
+  computedCacheMemo,
   countValue,
   hasLostAbilities,
   invalidateComputedCache,
   lethalDamageLeft,
   lethalDamageOf,
+  playerDamageLifeFloor,
   staticConditionMet,
   suspendComputedCache,
   unblockedAssignmentOf,
@@ -46,9 +48,10 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameObject, GameState } from "../state.js";
 import { POISON_LETHAL, rulesTextName } from "../state.js";
 import { handedRound } from "../handed-round.js";
-import { playerCantLoseGame, playerCantLoseLife } from "../prohibitions.js";
+import { playerCantGetCounters, playerCantLoseGame, playerCantLoseLife, playerLosesNoLifeToDamage } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goadersOf } from "../goad.js";
+import { playerDamageProof } from "./damage-proof.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
 import { goneByNextCombat } from "./running-out.js";
@@ -673,16 +676,25 @@ export function isLethal(
  * (2026-12-23). Two sets of blocks aren't all there are: of the kills called on
  * random boards of up to five a side, one in thirteen wasn't there by the
  * first alone, and one in 120 by both.
+ *
+ * Nor does it kill a player it can't ({@link attackCantKill}): four times in
+ * one kept game a team went for the last 3 life of a player with Platinum
+ * Emperion (NHUCG-1, from turn 32).
  */
 export function attackKills(
   state: GameState,
+  registry: CardRegistry,
   defender: PlayerId,
   given: readonly CombatCreature[],
   blockers: readonly CombatCreature[],
 ): boolean {
   if (!isLethal(state, defender, unblockedThrough(given))) return false;
   if (!isLethal(state, defender, damageThrough(given, blockers))) return false;
-  const { life, commanderDamageTaken, counters } = state.players[defender];
+  const harmless = attackCantKill(state, registry, defender);
+  if (harmless === "all") return false;
+  const { commanderDamageTaken, counters } = state.players[defender];
+  const life = harmless === "life" ? Infinity : state.players[defender].life;
+  const poison = playerCantGetCounters(state, registry, defender, "poison") ? -Infinity : (counters.poison ?? 0);
   const attackers = given.map(asAttacker);
   const legal = attackers.map((attacker) => blockers.flatMap((blocker, i) => (canBlock(blocker, attacker) ? [i] : [])));
   const blocks: Blocks = { attackers, blockers, legal, free: new Set(blockers.keys()), past: attackers.map(unblockedDamage) };
@@ -693,7 +705,7 @@ export function attackKills(
         !isCommander ||
         held(COMMANDER_DAMAGE_LETHAL - 1 - (commanderDamageTaken[id] ?? 0), (attacker, dealt) => (attacker.id === id ? dealt : 0)),
     ) &&
-    held(POISON_LETHAL - 1 - (counters.poison ?? 0), poisonGiven) &&
+    held(POISON_LETHAL - 1 - poison, poisonGiven) &&
     held(life - 1, lifeLost)
   );
 }
@@ -1581,6 +1593,29 @@ const UNTOUCHED = 1000;
 function damageCantKill(state: GameState, registry: CardRegistry, player: PlayerId): "life" | "all" | null {
   if (playerCantLoseGame(state, registry, player)) return "all";
   return playerCantLoseLife(state, registry, player) ? "life" : null;
+}
+
+/**
+ * What an attack made now can't do to `player`: {@link damageCantKill}'s, and
+ * what holds for the one combat. All the damage may be kept off them
+ * ({@link playerDamageProof}), or none of it be the end of them: Phyrexian
+ * Unlife and Lich have them play on at 0 life (rule 704.5a's loss alone), and
+ * Worship, Ali from Cairo and Elderscale Wurm stop damage short of it. A kill
+ * was called at a player on 4 life with Phyrexian Unlife out on two turns of a
+ * kept game (6CRVC-1, turns 53 and 55). Not asked of a swing back at us: over
+ * three opponents' turns what stands in the way may go.
+ */
+export function attackCantKill(state: GameState, registry: CardRegistry, player: PlayerId): "life" | "all" | null {
+  return computedCacheMemo(`attack-cant-kill:${player}`, () => {
+    const harmless = damageCantKill(state, registry, player);
+    if (harmless === "all" || playerDamageProof(state, registry, player)) return "all";
+    return harmless === "life" ||
+      playerCantLoseGame(state, registry, player, "zero-life") ||
+      playerLosesNoLifeToDamage(state, registry, player) ||
+      playerDamageLifeFloor(state, registry, player) !== null
+      ? "life"
+      : null;
+  });
 }
 
 /** What `opponent`'s swing alone gets through the blockers `me` has home:

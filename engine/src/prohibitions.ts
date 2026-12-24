@@ -562,6 +562,14 @@ export function playerCantLoseLife(state: GameState, registry: CardRegistry, pla
   );
 }
 
+/** Whether `player` can't get counters of `kind`: any, under Solemnity, or
+ * poison ones, with Melira, Sylvok Outcast. */
+export function playerCantGetCounters(state: GameState, registry: CardRegistry, player: PlayerId, kind: string): boolean {
+  return prohibitionsOnPlayer(state, registry, "get-counters", player).some(
+    ({ prohibition }) => prohibition.kind === undefined || prohibition.kind === kind,
+  );
+}
+
 /** Whether damage dealt to `player` doesn't cause them to lose life (a
  * `lose-life` prohibition `from: "damage"`): rule 120.3a's result is the one
  * thing that doesn't happen. */

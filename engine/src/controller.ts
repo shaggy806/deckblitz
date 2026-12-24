@@ -61,7 +61,7 @@ import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
-  ATTACK_TO_COME, asAttacker, attackKills, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone,
+  ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone,
 } from "./bot/combat-math.js";
 import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
@@ -10233,6 +10233,9 @@ export class HeuristicBotController extends AutomaticController {
       return it.keywords.has("lifelink") ? sum + Math.max(0, it.power) * (state.objects[id].stackCount ?? 1) : sum;
     }, 0);
     const life = state.players[player].life + lifelinked;
+    // Nor is there any life to take from one who can't lose it, nor a commander's
+    // 21 from one no damage reaches.
+    const harmless = (): "life" | "all" | null => attackCantKill(state, this.registry, player);
     // A commander nobody can block: its damage alone counts toward the 21
     // (rule 903.10a), whatever the player's life.
     const taken = state.players[player].commanderDamageTaken;
@@ -10264,7 +10267,7 @@ export class HeuristicBotController extends AutomaticController {
         if (past) unblockable += lost * tokens;
         else blockable.push({ damage: lost, tokens });
       }
-      if (commanderKill) return true;
+      if (commanderKill && harmless() !== "all") return true;
       // Each blocker stops the biggest hit left: what gets through is the
       // rest, the smallest ones.
       let through = blockable.reduce((sum, b) => sum + b.damage * b.tokens, unblockable);
@@ -10275,7 +10278,7 @@ export class HeuristicBotController extends AutomaticController {
         through -= b.damage * stopped;
         blocks -= stopped;
       }
-      return through >= life && through > 0;
+      return through >= life && through > 0 && harmless() === null;
     };
     // And by the block arithmetic v2 attacks by (`attackKills`): the count
     // above leaves out double strike, trample, poison, and what protection or
@@ -10292,7 +10295,7 @@ export class HeuristicBotController extends AutomaticController {
         if (tokens > 0) left.set(c.id, tokens - 1);
         return tokens > 0;
       });
-      return attackKills(state, player, sent, theirs());
+      return attackKills(state, this.registry, player, sent, theirs());
     };
     return {
       blockers: blockerCount,

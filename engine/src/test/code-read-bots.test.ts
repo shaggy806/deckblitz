@@ -296,11 +296,11 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
 describe("an attack called a kill is one however they block", () => {
   /** What each bot sends of `mine` at Bob, on 40 life with `theirs` untapped
    * unless `bob` says otherwise; `taken` is what the first of them, Alice's
-   * commander, has dealt him. */
+   * commander, has dealt him, and `tapped` what else he has. */
   const sent = (
     mine: readonly string[],
     theirs: readonly string[],
-    bob: { readonly life?: number; readonly poison?: number; readonly taken?: number },
+    bob: { readonly life?: number; readonly poison?: number; readonly taken?: number; readonly tapped?: string },
   ): { readonly v1: string[]; readonly v2: string[] } => {
     const { game } = table({ life: 40 });
     game.state.turn.number += 20;
@@ -313,6 +313,7 @@ describe("an attack called a kill is one however they block", () => {
       players[B].commanderDamageTaken[first] = bob.taken;
     }
     for (const name of theirs) spawn(game, name, B);
+    if (bob.tapped !== undefined) spawn(game, bob.tapped, B, { tapped: true });
     return {
       v1: attackOf(game, new HeuristicBotController(A, game.registry)),
       v2: attackOf(game, new EvalBotController(A, game.registry)),
@@ -346,6 +347,38 @@ describe("an attack called a kill is one however they block", () => {
     const held = sent(team, ["Llanowar Elves"], { life: 11 });
     for (const attack of [held.v1, held.v2]) expect(attack).not.toContain("Llanowar Elves→bob");
     expect(sent(team, ["Llanowar Elves"], { life: 7 }).v1).toEqual(all(team));
+  });
+
+  it("on no damage to a player whose life can't change or who can't lose, but for a commander's 21", () => {
+    const team = ["Isamaru, Hound of Konda", "Craw Wurm", "Llanowar Elves"];
+    const { v1, v2 } = sent(team, ["Hill Giant"], { life: 2, tapped: "Platinum Emperion" });
+    for (const attack of [v1, v2]) expect(attack).not.toContain("Llanowar Elves→bob");
+    expect(sent(team, [], { taken: 19, tapped: "Platinum Emperion" }).v1).toEqual(all(team));
+    expect(sent(team, ["Hill Giant"], { life: 2, tapped: "Platinum Angel" }).v1).toEqual(["Craw Wurm→bob"]);
+  });
+
+  it.each([
+    ["Phyrexian Unlife", "has him play on at 0 life"],
+    ["Worship", "stops the damage at 1"],
+    ["Solitary Confinement", "prevents it"],
+    ["Energy Field", "prevents what we deal"],
+    ["Empyrial Archangel", "is dealt it instead (614.9)"],
+  ])("nor to one whose %s %s", (tapped) => {
+    const team = ["Craw Wurm", "Llanowar Elves"];
+    expect(sent(team, ["Hill Giant"], { life: 1, tapped }).v1).not.toContain("Llanowar Elves→bob");
+    expect(sent(team, ["Hill Giant"], { life: 1, tapped: "Pariah's Shield" }).v1).toEqual(all(team));
+  });
+
+  it("on no board v2 plays out and sees them live through", () => {
+    // Urza's Armor prevents 1 from each of ten Soldiers, and three Wurms are
+    // coming at a player on 10 without them home.
+    const { game } = table({ life: 10 });
+    game.state.turn.number += 20;
+    game.state.players[B].life = 8;
+    game.state.objects[spawn(game, "Soldier Token")].stackCount = 10;
+    spawn(game, "Urza's Armor", B);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
+    expect(attackOf(game, new EvalBotController(A, game.registry))).toEqual([]);
   });
 });
 
