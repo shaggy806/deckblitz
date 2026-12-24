@@ -711,12 +711,12 @@ export interface JournalView {
   readonly oncePerList?: true;
 }
 
-/** What a view's match may read beside the entry: the state, and an object's
- * types as they are now (layer 4, `effectiveTypes`), passed in so this module
- * stays below `characteristics.ts`. */
+/** What a view's match may read beside the entry: the state, and the types an
+ * object's card has on its own, its front face's, passed in so this module
+ * needs no registry. */
 export interface JournalReader {
   readonly state: GameState;
-  readonly typesOf: (object: ObjectId) => readonly string[];
+  readonly cardTypesOf: (object: ObjectId) => readonly string[];
 }
 
 export const JOURNAL_VIEWS: Readonly<Record<JournalWhat, JournalView>> = {
@@ -804,12 +804,14 @@ const PERMANENT_CARD_TYPES: ReadonlySet<string> = new Set([
   "planeswalker",
 ]);
 
-/** A card (not a token) with a permanent type (rule 110.4a), as it is now:
- * what a descend counts, as the card arrived in the graveyard. */
+/** A card (not a token) with a permanent type (rule 110.4a), as it was put into
+ * the graveyard: front face up (712.8a), whatever it has been since — an
+ * instant with a land on its back, played from there as that land, was no
+ * permanent card (700.11). */
 function isPermanentCard(entry: JournalEntry, read: JournalReader): boolean {
   const object = entry.object === undefined ? undefined : read.state.objects[entry.object];
   if (object === undefined || object.isToken || entry.was?.isToken === true) return false;
-  return read.typesOf(object.id).some((t) => PERMANENT_CARD_TYPES.has(t));
+  return read.cardTypesOf(object.id).some((t) => PERMANENT_CARD_TYPES.has(t));
 }
 
 /** An empty journal, as a game begins. */

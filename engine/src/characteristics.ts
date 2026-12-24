@@ -2689,13 +2689,13 @@ export function speedWithin(
   return (bounds.atLeast === undefined || speed >= bounds.atLeast) && (bounds.atMost === undefined || speed <= bounds.atMost);
 }
 
-/** The journal's reader for `state`: its views' type reads are layer 4's. */
+/** The journal's reader for `state`. */
 export function journalReader(state: GameState, registry: CardRegistry): JournalReader {
   return {
     state,
-    typesOf: (id) => {
+    cardTypesOf: (id) => {
       const object = state.objects[id];
-      return object === undefined ? [] : effectiveTypes(state, registry, object);
+      return object === undefined ? [] : registry.get(object.cardName).types;
     },
   };
 }

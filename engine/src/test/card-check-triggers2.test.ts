@@ -804,3 +804,22 @@ describe("\"can't be blocked\", said of a creature, gives it no ability (rule 11
     expect(pt(game, spawn(game, "Slither Blade"))).toEqual({ power: 1, toughness: 2 });
   });
 });
+
+it("a card is a permanent card or not as it is put into the graveyard, whatever it is played as after (rule 700.11; Brass's Tunnel-Grinder)", () => {
+  const bored = (milled: string, face: number): number => {
+    const { game } = table();
+    const grinder = spawn(game, "Brass's Tunnel-Grinder");
+    spawn(game, "Crucible of Worlds");
+    const card = toLibrary(game, milled);
+    game.debugApplyEffect(A, { kind: "mill", target: "you", amount: 1 }, []);
+    game.dispatch({ type: "play-land", player: A, card, face });
+    settle(game);
+    expect(zone(game, card)).toBe("battlefield");
+    toStep(game, "end");
+    settle(game);
+    return counters(game, grinder, "bore");
+  };
+  // An instant with a land on its back, and a land.
+  expect(bored("Razorgrass Ambush", 1)).toBe(0);
+  expect(bored("Wastes", 0)).toBe(1);
+});
