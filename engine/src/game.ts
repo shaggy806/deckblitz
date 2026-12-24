@@ -33608,7 +33608,6 @@ export class Game {
     // {Q} (rule 107.6): only a tapped permanent can be untapped to pay it,
     // and a creature's only once 302.6's summoning sickness is past.
     if (ability.cost.untap === true) {
-      if (isManaAbility(ability)) return `${def.name}'s {Q} mana ability isn't supported`;
       if (!source.tapped) return `${def.name} is already untapped`;
       if (!this.canPayByUntapping(sourceId)) return `${def.name} can't become untapped`;
       if (this.tapAbilityBlockedBySickness(source)) {

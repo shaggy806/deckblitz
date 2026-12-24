@@ -5451,10 +5451,10 @@ removeCounter?, addCounter?, payEnergy?, discard?, tapOthers?, untap?, do? }`.
   auto-payer doesn't spend any of them: the player activates by hand, first.
 - `untap: true` — **{Q}**, the untap symbol (rule 107.6 — Patrol Signaler,
   Hateflayer): payable only while the source is tapped, and a creature's
-  only past summoning sickness (302.6); refused while it has a stun counter.
-  Not on a mana ability (refused: the mana payer never untaps). "Untap two
-  tapped blue creatures you control" as a cost (Crackleburr) isn't built
-  (`cost:untap-others`). The scaffolder reads `{Q}`.
+  only past summoning sickness (302.6); a stun counter comes off in its place
+  (122.1d). A mana ability with one is activated by hand (Pili-Pala: the mana
+  payer never untaps). "Untap two tapped blue creatures you control" is
+  `untapOthers`, below. The scaffolder reads `{Q}`.
 
 - `addCounter: { kind, count }` — "Put a -0/-1 counter on this creature: Add
   {G}" (Wall of Roots), "Put a -1/-1 counter on this creature: Untap this

@@ -408,7 +408,8 @@ export interface AbilityCost {
   /** Whether `{Q}` (untap this permanent — rule 107.6) is part of the cost:
    * payable only while the source is tapped, and a creature's only once it
    * has been under its controller's control since their most recent turn
-   * began (302.6). Not for mana abilities, whose payment never untaps. */
+   * began (302.6). A mana ability with one (Pili-Pala) is activated by hand:
+   * a payment never untaps. */
   readonly untap?: boolean;
   /** A sacrifice that is part of the cost, or `undefined` for none. */
   readonly sacrifice?: SacrificeCost;
