@@ -48922,6 +48922,7 @@ export class Game {
       draw: (player, count) => this.drawInstruction(player, count),
       cantDrawMore: (player, more) => this.cantDrawMore(player, more),
       cantLoseLife: (player) => playerCantLoseLife(this.state, this.registry, player),
+      cantGainLife: (player) => this.playerCantGainLife(player),
       playersInScope(who) {
         if (typeof who !== "object") return scoped(who);
         // Any `PlayerRef` is a scope of one, resolved in the context that
@@ -64003,7 +64004,7 @@ controlledBy,
   /** Whether a "can't gain life" effect stops `player` gaining any — a
    * `would-gain-life` replacement that prevents it ("your opponents can't
    * gain life"). Asked before an exchange, which can't happen at all then
-   * (rule 701.12a). */
+   * (rule 701.12a), and before "you may gain life" is offered (`mayBeDone`). */
   private playerCantGainLife(player: PlayerId): boolean {
     if (playerGainLifeProhibited(this.state, this.registry, player)) return true;
     return this.playerEventReplacements(player).some(

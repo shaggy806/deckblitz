@@ -500,6 +500,21 @@ describe("\"you may have that player lose life. If you do, …\", said of one wh
     expect(gained(true)).toBe(0);
   });
 
+  it("nor is \"you may gain life. If you do, …\" for a player who can't gain any (Skyfisher Spider under Erebos, God of the Dead)", () => {
+    const dies = (erebos: boolean) => {
+      const { game, a } = table();
+      if (erebos) spawn(game, "Erebos, God of the Dead", B);
+      toGraveyard(game, "Grizzly Bears");
+      const spider = spawn(game, "Skyfisher Spider");
+      pickModes(a, 0);
+      destroy(game, spider);
+      settle(game);
+      return [life(game), zone(game, spider)];
+    };
+    expect(dies(false)).toEqual([22, "exile"]);
+    expect(dies(true)).toEqual([20, "graveyard"]);
+  });
+
   it("but what is chosen to be paid can still be paid (extort)", () => {
     const { game, a } = table({ players: 3 });
     spawn(game, "Basilica Guards");

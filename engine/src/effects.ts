@@ -14876,6 +14876,9 @@ export interface EffectApi {
   /** Whether `player` can't lose life, or their life total can't change (rule
    * 119.8). */
   cantLoseLife(player: PlayerId): boolean;
+  /** Whether `player` can't gain life, or their life total can't change (rule
+   * 119.7). */
+  cantGainLife(player: PlayerId): boolean;
   /** How many cards are in `player`'s graveyard — see `{ graveyardSize }`. */
   graveyardSizeOf(player: PlayerId): number;
   /** See the `"double-counters"` {@link EffectSpec}. */
@@ -22458,10 +22461,10 @@ function scopedOrTargetedPlayers(
   return ctx.playersInScope(target).map((player) => ({ kind: "player", player }));
 }
 
-/** Whose life a `lose-life` takes: a target slot's player, or its
- * controller, or those its scope names. */
-function losingLife(spec: Extract<EffectSpec, { kind: "lose-life" }>, ctx: ResolutionContext): readonly PlayerId[] {
-  const slot = spec.target ?? spec.toControllerOfTarget;
+/** Whose life a `lose-life` or a `gain-life` changes: a target slot's player,
+ * or its controller, or those its scope names. */
+function lifeChanging(spec: Extract<EffectSpec, { kind: "lose-life" | "gain-life" }>, ctx: ResolutionContext): readonly PlayerId[] {
+  const slot = (spec.kind === "lose-life" ? spec.target : undefined) ?? spec.toControllerOfTarget;
   if (slot === undefined) return ctx.playersInScope(spec.who ?? "you");
   const ref = ctx.targets[slot];
   const player = ref?.kind === "player" ? ref.player : ref === undefined ? undefined : ctx.controllerOf(ref);
@@ -22505,11 +22508,13 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost =
         : ctx.playersInScope(action.who ?? "you");
     return players.every((player) => !ctx.cantDrawMore(player, amountValue(action.amount, ctx, player)));
   }
-  // "You may have target player lose 3 life": impossible, so not a choice to
-  // make, where nobody it names can lose life (rules 119.8, 608.2d).
-  if (action.kind === "lose-life" && !forACost) {
-    const losers = losingLife(action, ctx);
-    return losers.length === 0 || losers.some((player) => !ctx.cantLoseLife(player));
+  // "You may have target player lose 3 life", "you may gain life equal to its
+  // power": impossible, so not a choice to make, where nobody it names can lose
+  // it, or gain it (rules 119.7, 119.8, 608.2d).
+  if ((action.kind === "lose-life" || action.kind === "gain-life") && !forACost) {
+    const whose = lifeChanging(action, ctx);
+    const cant = (player: PlayerId): boolean => (action.kind === "lose-life" ? ctx.cantLoseLife(player) : ctx.cantGainLife(player));
+    return whose.length === 0 || !whose.every(cant);
   }
   if (action.kind === "mill" || action.kind === "discard") {
     return scopedOrTargetedPlayers(action.target, ctx).every((ref) => {
