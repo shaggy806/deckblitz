@@ -79,7 +79,7 @@ import {
 } from "./combat/damage.js";
 import type { DamageQuestion } from "./combat/damage.js";
 import { bandMatesOf, blockedAttackersOf } from "./combat/banding.js";
-import { bearsOnCombat, castBearsOnCombat } from "./combat/bears-on-combat.js";
+import { bearsOnCombat, castBearsOnCombat, ownTriggerBearsOnCombat } from "./combat/bears-on-combat.js";
 import { inCombatAlone } from "./state.js";
 import { blockTaxTotal } from "./combat/blocking.js";
 import {
@@ -6645,7 +6645,9 @@ export class Game {
    * damage is dealt, or what another player has on the battlefield
    * (`combat/bears-on-combat.ts`) — by the kind of its effect, or by a target
    * it may take on the battlefield; a targeted modal spell by either in a mode
-   * it can be cast with (Boros Charm). A room keeps the declare-blockers window
+   * it can be cast with (Boros Charm). So does turning up a face-down creature
+   * that attacks or blocks, and turning one up or cycling a card where that
+   * sets off something that does. A room keeps the declare-blockers window
    * for it whatever the seat's passing settings (the user, 2026-12-19: an
    * unblocked Monica Rambeau went in one damage short, the window passed with
    * Agent Phil Coulson's counter unused).
@@ -6656,17 +6658,26 @@ export class Game {
       options.some((refs) =>
         refs.some((ref) => ref.kind === "object" && this.state.objects[ref.object]?.zone === "battlefield"),
       );
+    const fights = (id: ObjectId | null | undefined): boolean => {
+      const object = id == null ? undefined : this.state.objects[id];
+      return object !== undefined && (object.attacking !== null || object.blocking !== null);
+    };
     return (offers ?? this.offersFor(player)).some((action) => {
       if (action.kind === "activate-ability") {
         const ability = this.effectiveActivated(action.source)[action.abilityIndex];
         if (ability === undefined || isManaAbility(ability)) return false;
-        const source = this.state.objects[action.source];
-        const fights = (which: "source" | "attached"): boolean => {
-          const id = which === "source" ? action.source : source?.attachedTo;
-          const object = id == null ? undefined : this.state.objects[id];
-          return object !== undefined && (object.attacking !== null || object.blocking !== null);
-        };
-        return bearsOnCombat(ability.effect, fights) || aimsAtBoard(action.targetOptions);
+        const attachedTo = this.state.objects[action.source]?.attachedTo;
+        return (
+          bearsOnCombat(ability.effect, (which) => fights(which === "source" ? action.source : attachedTo)) ||
+          aimsAtBoard(action.targetOptions)
+        );
+      }
+      // Not casts, but moves made in a combat all the same: an unblocked
+      // face-down attacker is an Exalted Angel once it's turned up.
+      if (action.kind === "turn-face-up" && fights(action.permanent)) return true;
+      if (action.kind === "turn-face-up" || action.kind === "cycle") {
+        const on = action.kind === "cycle" ? "this-cycled" : "turned-face-up";
+        return this.registry.has(action.cardName) && ownTriggerBearsOnCombat(this.registry.get(action.cardName), on);
       }
       if (action.kind === "cast-spell") {
         // A cast for sneak is only ever made in this step, and returns an

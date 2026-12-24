@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { invalidateComputedCache } from "../characteristics.js";
-import { A, B, spawn, table, toHand } from "./harness.js";
+import { A, B, cast, lands, spawn, table, toHand } from "./harness.js";
 
 describe("ordering your triggers only when it matters (rule 603.3b)", () => {
   /** Alice plays a Forest under `mine`, asked only when the order matters:
@@ -89,6 +89,35 @@ describe("whether a player could change a combat", () => {
     };
     expect(sneaking(false)).toBe(true);
     expect(sneaking(true)).toBe(false);
+  });
+
+  it("counts turning up a face-down creature that fights, and one at home by what that sets off (rule 702.37e)", () => {
+    /** `name` face down on Alice's side with `mana` to turn it up, attacking
+     * or at home beside an attack: whether she could. */
+    const turning = (name: string, mana: readonly string[], fights: boolean): boolean => {
+      const { game, a } = table({ openingHandSize: 0 });
+      lands(game, "Wastes", 3);
+      const card = toHand(game, name);
+      cast(game, card, { via: "face-down" });
+      game.state.objects[card].summoningSick = false;
+      const bears = spawn(game, "Grizzly Bears");
+      for (const land of mana) spawn(game, land);
+      a.declareAttackersFn = () => [{ attacker: fights ? card : bears, defender: B }];
+      game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A);
+      return game.canChangeCombat(A);
+    };
+    // Unblocked, Exalted Angel is a 4/5 for {2}{W}{W}.
+    const plains = ["Plains", "Plains", "Plains", "Plains"];
+    expect(turning("Exalted Angel", plains, true)).toBe(true);
+    expect(turning("Exalted Angel", plains.slice(1), true)).toBe(false);
+    expect(turning("Exalted Angel", plains, false)).toBe(false);
+    // "When this creature is turned face up, all creatures get -X/-X until end of turn."
+    expect(turning("Bane of the Living", ["Swamp", "Swamp", "Swamp"], false)).toBe(true);
+  });
+
+  it("counts a card cycled for what that does (Decree of Pain), not for the draw alone", () => {
+    expect(could(Array<string>(5).fill("Swamp"), ["Decree of Pain"])).toBe(true);
+    expect(could(["Forest", "Forest"], ["Barkhide Mauler"])).toBe(false);
   });
 
   it("counts every way of preventing combat damage", () => {

@@ -173,6 +173,22 @@ export function bearsOnCombat(
 }
 
 /**
+ * Whether what `def` does as this happens to it bears on a combat, an ability
+ * of its own triggering: it enters, it is turned face up (Bane of the
+ * Living), it is cycled (Decree of Pain).
+ */
+export function ownTriggerBearsOnCombat(
+  def: CardDefinition,
+  on: "enters-battlefield" | "turned-face-up" | "this-cycled",
+): boolean {
+  return def.triggered.some(({ trigger, effect }) => {
+    if (trigger.on !== on || !bearsOnCombat(effect)) return false;
+    const who = "who" in trigger ? trigger.who : undefined;
+    return who === undefined || who === "self";
+  });
+}
+
+/**
  * Whether casting `def` bears on a combat by what it does: an instant's or
  * sorcery's own effect, and for a permanent an enters trigger of its own,
  * which may be the removal the card is played for. (A spell with a target on
@@ -181,10 +197,5 @@ export function bearsOnCombat(
 export function castBearsOnCombat(def: CardDefinition): boolean {
   if (bearsOnCombat(def.effect)) return true;
   if (def.types.every((type) => type === "instant" || type === "sorcery")) return false;
-  return def.triggered.some(
-    (ability) =>
-      ability.trigger.on === "enters-battlefield" &&
-      (ability.trigger.who === undefined || ability.trigger.who === "self") &&
-      bearsOnCombat(ability.effect),
-  );
+  return ownTriggerBearsOnCombat(def, "enters-battlefield");
 }
