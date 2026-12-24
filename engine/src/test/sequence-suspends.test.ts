@@ -135,13 +135,14 @@ const registry = createDefaultRegistry()
       name: WELCOME,
       manaCost: "{0}",
       types: ["enchantment"],
-      text: "Whenever another creature you control enters, discard a card, then gain life equal to its power.",
+      text: "Whenever one or more creatures you control enter, discard a card, then gain that much life.",
       triggered: [
         {
           trigger: {
             on: "enters-battlefield",
             who: "you-control",
             filter: { type: "creature" },
+            batched: true,
           },
           targets: [],
           effect: {
@@ -152,7 +153,7 @@ const registry = createDefaultRegistry()
             ],
           },
           resolve: null,
-          text: "Whenever another creature you control enters, discard a card, then gain life equal to its power.",
+          text: "Whenever one or more creatures you control enter, discard a card, then gain that much life.",
         },
       ],
     }),
@@ -384,7 +385,7 @@ describe("the rest resumes as the same spell or ability", () => {
     game.advanceUntil(awaiting("discard"));
     expect(game.state.players[A].life).toBe(20);
     game.advanceUntil(quiet);
-    expect(game.state.players[A].life).toBe(23);
+    expect(game.state.players[A].life).toBe(21);
   });
 });
 
