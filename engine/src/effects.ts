@@ -5003,7 +5003,7 @@ export type EffectSpec =
        * Conclave Tribunal — rule 610.3): the card returns, under its owner's
        * control, as a one-shot effect right after the source leaves — no
        * triggered ability, so the card carries none (`GameObject.exiledUntil`,
-       * the source's stint; `exiledBy` for "cards exiled with it").
+       * the source's stint).
        *
        * If the source has left before the exile happens (or is back as a new
        * object), nothing is exiled at all (rule 610.3a/b); if the exiled card
@@ -5252,12 +5252,12 @@ export type EffectSpec =
       readonly only?: CardFilter;
     }
   | {
-      /** Return everything this effect's source exiled with
-       * `exile { untilSourceLeaves }`, to the battlefield under its owner's
-       * control. The other half of an O-Ring. */
+      /** Put the cards linked to this effect's source (rule 607.2a —
+       * hideaway's, `GameObject.exiledWith`) somewhere: "the exiled card",
+       * "the cards exiled with this". What was exiled "until this leaves"
+       * comes back by itself (`exile`'s `untilSourceLeaves`). */
       readonly kind: "return-exiled-by-source";
-      /** `"hand"`: instead, put the cards linked to this source (rule
-       * 607.2a — hideaway's, `GameObject.exiledWith`) into their owners'
+      /** `"hand"`: into their owners'
        * hands — Watcher for Tomorrow's "When this creature leaves the
        * battlefield, put the exiled card into its owner's hand", which
        * reaches the cards exiled by the stint that left. `"battlefield"`: put
@@ -5273,7 +5273,7 @@ export type EffectSpec =
        * random order — Possibility Storm's "then they put all cards exiled
        * with this enchantment on the bottom of their library in a random
        * order", what its `exile` and `reveal-until` of `linked` put there. */
-      readonly linked?: "hand" | "battlefield" | "graveyard" | "bottom-random";
+      readonly linked: "hand" | "battlefield" | "graveyard" | "bottom-random";
       /** With `linked: "hand"`: only **the top** this many of the linked
        * cards — the first of them in exile, where a pile exiled in one move
        * lies in the order it went (a `search-library`'s `shufflePile`, random).
@@ -15507,9 +15507,7 @@ export interface EffectApi {
    * (rule 614.12 — a Clone's copy): nothing has moved, and the step runs
    * again once it's answered. */
   returnExiledBySource(
-    linked?: boolean,
-    /** The linked return's `under`, `others`, `filter`, `enterTapped` and
-     * `withCounter`. */
+    /** Its `under`, `others`, `filter`, `enterTapped` and `withCounter`. */
     options?: {
       readonly underYou?: boolean;
       readonly others?: boolean;
@@ -24443,17 +24441,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // first to ask an "as this enters" choice (a Clone's copy — rule
       // 614.12); it moved nothing, and runs again once that's answered.
       const parked = ctx.parkedCount();
-      const linkedOptions =
-        spec.linked === "battlefield"
-          ? {
-              ...(spec.under === "you" ? { underYou: true } : {}),
-              ...(spec.others === true ? { others: true } : {}),
-              ...(spec.filter !== undefined ? { filter: spec.filter } : {}),
-              ...(spec.enterTapped === true ? { enterTapped: true } : {}),
-              ...(spec.withCounter !== undefined ? { withCounter: spec.withCounter } : {}),
-            }
-          : undefined;
-      if (ctx.returnExiledBySource(spec.linked === "battlefield", linkedOptions)) ctx.resumeAfterDecisions(spec, parked);
+      const options = {
+        ...(spec.under === "you" ? { underYou: true } : {}),
+        ...(spec.others === true ? { others: true } : {}),
+        ...(spec.filter !== undefined ? { filter: spec.filter } : {}),
+        ...(spec.enterTapped === true ? { enterTapped: true } : {}),
+        ...(spec.withCounter !== undefined ? { withCounter: spec.withCounter } : {}),
+      };
+      if (ctx.returnExiledBySource(options)) ctx.resumeAfterDecisions(spec, parked);
       return;
     }
     case "link-exiled-to-created": {

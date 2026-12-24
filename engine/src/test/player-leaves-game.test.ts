@@ -189,7 +189,7 @@ describe("an exile until a departed player's permanent leaves (rules 610.3, 800.
     const light = game.debugSpawn("Banishing Light", owner, "battlefield", { announceEntry: true });
     settle(game);
     expect(game.state.objects[target].zone).toBe("exile");
-    expect(game.state.objects[target].exiledBy).toBe(light);
+    expect(game.state.objects[target].exiledUntil?.source).toBe(light);
     return light;
   };
 
@@ -201,7 +201,7 @@ describe("an exile until a departed player's permanent leaves (rules 610.3, 800.
     knockOut(game, C);
 
     expect(game.state.objects[bears].zone).toBe("battlefield");
-    expect(game.state.objects[bears].exiledBy).toBeUndefined();
+    expect(game.state.objects[bears].exiledUntil).toBeUndefined();
     expect(creatureOfA(game, bears)).toBe(true);
   });
 

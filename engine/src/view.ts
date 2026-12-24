@@ -1177,11 +1177,10 @@ function splitCostsOf(registry: CardRegistry, object: GameObject): { splitCosts?
 
 /**
  * Each battlefield permanent's linked exile — see `VisibleObject.holding`.
- * A link counts only while its permanent is on the battlefield: an O-Ring's
- * `exiledBy`, an impulse permission's source (`source`, and only while
- * it's still the same object — rule 400.7; or a `while-source` expiry's, the
- * same), or the source a card was exiled with (`exiledWith`, the same stint
- * only).
+ * A link counts only while its permanent is on the battlefield and still the
+ * same object (rule 400.7): the one a card is exiled until it leaves (an
+ * O-Ring, `exiledUntil`), an impulse permission's source (`source`, or a
+ * `while-source` expiry's), or the source it was exiled with (`exiledWith`).
  */
 function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
   const whileSourceOf = (object: GameObject): { readonly id: ObjectId; readonly zoneChangeCount: number } | undefined => {
@@ -1198,13 +1197,13 @@ function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
       link !== undefined &&
       onBattlefield(link.id) &&
       (state.objects[link.id].zoneChangeCount ?? 0) === link.zoneChangeCount;
-    const exiledWith =
-      object.exiledWith === undefined
-        ? undefined
-        : { id: object.exiledWith.source, zoneChangeCount: object.exiledWith.zoneChangeCount };
+    const asLink = (link: GameObject["exiledWith"] | GameObject["exiledUntil"]) =>
+      link === undefined ? undefined : { id: link.source, zoneChangeCount: link.zoneChangeCount };
+    const until = asLink(object.exiledUntil);
+    const exiledWith = asLink(object.exiledWith);
     const holder =
-      object.exiledBy !== undefined && onBattlefield(object.exiledBy)
-        ? object.exiledBy
+      until !== undefined && sameStint(until)
+        ? until.id
         : linked !== undefined && sameStint(linked)
           ? linked.id
           : sameStint(whileSourceOf(object))

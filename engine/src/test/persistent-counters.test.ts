@@ -152,7 +152,7 @@ describe("Skullbriar, the Walking Grave", () => {
     expect(game.state.objects[skull].zone).toBe("exile");
     expect(plusOnes(game, skull)).toBe(2);
 
-    const light = game.state.objects[skull].exiledBy as ObjectId;
+    const light = game.state.objects[skull].exiledUntil!.source;
     cast(game, B, "Disenchant", light);
     expect(game.state.objects[skull].zone).toBe("battlefield");
     expect(plusOnes(game, skull)).toBe(2);

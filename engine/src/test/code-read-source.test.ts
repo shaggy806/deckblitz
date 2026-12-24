@@ -10,6 +10,7 @@ import { answersAPermanent, isRemoval } from "../bot/features.js";
 import type { ReplacementOrderOffer } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { printedCardName } from "../state.js";
 import {
   A,
   activate,
@@ -537,5 +538,30 @@ describe("a permanent put on the bottom of its owner's library", () => {
     expect(answersAPermanent(registry.get("Mystic Repeal"))).toBe(true);
     // "Target permanent you own" is no opponent's.
     expect([isRemoval, answersAPermanent].map((is) => is(registry.get("Reality Scramble")))).toEqual([false, false]);
+  });
+});
+
+describe("what is exiled until a permanent leaves (rule 610.3)", () => {
+  it("comes back with no ability of the permanent's, whichever face is up (Brutal Cathar // Moonrage Brute)", () => {
+    const { game, a } = table();
+    const giant = spawn(game, "Hill Giant", B);
+    pickTargets(a, giant);
+    const cathar = enter(game, "Brutal Cathar");
+    expect(zone(game, giant)).toBe("exile");
+    game.debugApplyEffect(A, { kind: "day-night", value: "night" });
+    expect(printedCardName(game.state.objects[cathar])).toBe("Moonrage Brute");
+    game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(cathar)]);
+    expect(zone(game, giant)).toBe("battlefield");
+    expect([...game.state.pendingTriggers, ...game.state.zones.shared.stack]).toEqual([]);
+  });
+
+  it("is shown with it, a card from a hand too (Kitesail Freebooter)", () => {
+    const { game, a } = table({ openingHandSize: 0 });
+    const card = toHand(game, "Divination", B);
+    pickTargets(a, B);
+    pickFromZone(a, card);
+    const freebooter = enter(game, "Kitesail Freebooter");
+    expect(zone(game, card)).toBe("exile");
+    expect(game.viewFor(B).objects[freebooter]?.holding).toEqual([card]);
   });
 });

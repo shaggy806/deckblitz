@@ -306,19 +306,12 @@ export interface GameObject {
    * move. */
   convokedBy?: readonly { readonly object: ObjectId; readonly stint: number }[];
   /**
-   * This card is in exile because of an "exile until ~ leaves the
-   * battlefield" ability, and this is the id of the permanent that did it
-   * (rule 610.3 — Banishing Light). Set *after* the move to exile, since
-   * `moveObject` clears zone-scoped state on the way.
-   */
-  exiledBy?: ObjectId;
-  /**
    * Exiled "until [source] leaves the battlefield" (rule 610.3 — Banishing
    * Light): the source and the stint it was in. When that source leaves the
    * battlefield in that stint, the card returns at once, under its owner's
    * control — a one-shot effect right after the event, not a triggered
-   * ability (`returnUntilLeft`). Cleared by any move, like `exiledBy`. The
-   * object it waits on needn't be what exiled it (Calix's "until target
+   * ability (`returnUntilLeft`). Set after the move to exile, and cleared by
+   * any move. The object it waits on needn't be what exiled it (Calix's "until target
    * enchantment you control leaves"). `returnTo: "hand"` is the zone a card
    * exiled from a hand goes back to (rule 610.3's "previous zone" — Kitesail
    * Freebooter), its owner's.
@@ -336,7 +329,7 @@ export interface GameObject {
    * The player whose effect put this card into exile — what "cards **you
    * exiled**" means (Haldan, Avid Arcanist's `playFromExile.exiledByYou`).
    * Set by an `exile` or `exile-from-library` effect after its move, and
-   * cleared by `moveObject` like `exiledBy`, so a card that leaves exile is
+   * cleared by `moveObject` like `exiledUntil`, so a card that leaves exile is
    * no longer one anybody exiled.
    */
   exiledByPlayer?: PlayerId;
@@ -352,7 +345,7 @@ export interface GameObject {
    * This card is in exile because of a `flicker` whose return is delayed
    * (Norin the Wary), and this names that particular exile — the key its
    * `return-flickered` delayed trigger looks for (rule 610.3). Cleared by
-   * `moveObject` like `exiledBy`, so a card that leaves exile before the
+   * `moveObject` like `exiledUntil`, so a card that leaves exile before the
    * return, even only to come straight back, is a new object and stays put.
    */
   flickerLink?: string;

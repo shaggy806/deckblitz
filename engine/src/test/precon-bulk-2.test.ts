@@ -188,7 +188,7 @@ describe("an O-Ring", () => {
     settle(game);
 
     expect(game.state.objects[victim].zone).toBe("exile");
-    expect(game.state.objects[victim].exiledBy).toBe(card);
+    expect(game.state.objects[victim].exiledUntil?.source).toBe(card);
 
     game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [
       { kind: "object", object: card },

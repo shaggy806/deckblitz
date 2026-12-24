@@ -39236,7 +39236,6 @@ export class Game {
     const entered: ObjectId[] = [];
     this.withEnterBatch(() => {
       for (const id of returning) {
-        unset(this.state.objects[id], "exiledBy");
         if (this.moveObject(id, "battlefield")) {
           entered.push(id);
           this.emit({ type: "permanent-entered-battlefield", object: id });
@@ -49767,7 +49766,7 @@ export class Game {
           if (this.state.turnOrder.some((p) => p !== controller && (became[p] ?? -1) > since)) return;
         }
         const before = target.kind === "object" ? this.state.objects[target.object]?.zoneChangeCount : undefined;
-        this.exileByEffect(target, untilSourceLeaves === true ? source : undefined);
+        this.exileByEffect(target);
         // "…with a croak counter on it": on the card this put there.
         const exiled = target.kind === "object" ? this.state.objects[target.object] : undefined;
         // "Until [this] leaves the battlefield" (rule 610.3): it comes back
@@ -50175,26 +50174,25 @@ export class Game {
           },
         });
       },
-      returnExiledBySource: (linked, options) => {
+      returnExiledBySource: (options) => {
         // A token exiled this way ceased to exist (rule 111.7) and never
         // comes back; anything that moved on from exile in the meantime is
         // no longer linked, because `moveObject` cleared the mark. They all
         // return at once — once each has made its "as this enters" choices
-        // (rule 614.12), asked one at a time before any moves. `linked`: the
-        // cards exiled *with* the stint the ability refers to (rule 607.2a),
-        // though the source has just left (Colfenor's Urn, sacrificed).
+        // (rule 614.12), asked one at a time before any moves. The cards
+        // exiled *with* the stint the ability refers to (rule 607.2a), though
+        // the source has just left (Colfenor's Urn, sacrificed).
         const stint = linkedExileStint();
         // "All other … cards exiled with" it: not the ones this resolution
         // has just exiled (Mirror of Life Trapping).
         const justExiled =
           options?.others === true ? new Set(thisWayEntries(this.state, "exiled").map((e) => e.object)) : undefined;
         // A token's own "the exiled card" (`GameObject.linkedExile`).
-        const toToken = linked === true ? this.exiledLinkedToToken(source) : undefined;
+        const toToken = this.exiledLinkedToToken(source);
         const returning = this.state.zones.shared.exile.filter((id) => {
           const object = this.state.objects[id];
           if (object === undefined || object.isToken) return false;
           if (toToken !== undefined) return toToken.includes(id);
-          if (linked !== true) return object.exiledBy === source;
           // "All exiled cards with aegis counters on them" (Livio): whoever
           // exiled them.
           if (options?.withCounter !== undefined) {
@@ -50222,7 +50220,6 @@ export class Game {
         if (returning.some((id) => this.askEnterChoice(id, enterer(id), false, returning))) return true;
         this.withEnterBatch(() => {
           for (const id of returning) {
-            unset(this.state.objects[id], "exiledBy");
             const under = enterer(id);
             if (
               this.moveObject(id, "battlefield", {
@@ -51734,7 +51731,7 @@ controlledBy,
             this.snapshotLeaving(going.filter((id) => this.state.objects[id]?.zone === "battlefield"));
             for (const object of going) {
               if (this.state.objects[object]?.zone === "hand") this.moveObject(object, "exile");
-              else this.exileByEffect({ kind: "object", object }, undefined, false);
+              else this.exileByEffect({ kind: "object", object }, false);
             }
           }),
         );
@@ -68276,7 +68273,7 @@ controlledBy,
       this.snapshotLeaving(victims);
       for (const id of victims) {
         const before = this.state.objects[id]?.zoneChangeCount;
-        this.exileByEffect({ kind: "object", object: id }, until?.source, false);
+        this.exileByEffect({ kind: "object", object: id }, false);
         const exiled = this.state.objects[id];
         // Every card a merged or melded permanent became (rule 730.3c).
         const cards =
@@ -70187,7 +70184,7 @@ controlledBy,
     return !restrictionsOf(this.state, this.registry, id).has("cant-turn-face-up");
   }
 
-  private exileByEffect(target: TargetRef, exiledBy?: ObjectId, split = true): void {
+  private exileByEffect(target: TargetRef, split = true): void {
     if (target.kind !== "object") return;
     // "Triggered abilities you control can't cause you to … exile creature
     // tokens you control" (The Master, Multiplied): myriad's end-of-combat
@@ -70207,15 +70204,6 @@ controlledBy,
     if (object.zone !== "battlefield" && object.zone !== "graveyard" && object.zone !== "library") return;
     const wasPermanent = object.zone === "battlefield";
     if (!this.moveObject(id, "exile")) return;
-    // After the move: `moveObject` clears zone-scoped state on the way out,
-    // and this link has to survive until the O-Ring itself leaves.
-    if (exiledBy !== undefined && this.state.objects[id]?.zone === "exile") {
-      // Every card a merged or melded permanent became is "the exiled card"
-      // that comes back (730.3c, the meld ruling).
-      for (const card of [id, ...(this.state.objects[id].leftWith ?? [])]) {
-        if (this.state.objects[card]?.zone === "exile") this.state.objects[card].exiledBy = exiledBy;
-      }
-    }
     // The event is about a permanent leaving the battlefield; a graveyard
     // card being exiled isn't one, and the log formatters read it that way.
     if (wasPermanent) this.emit({ type: "permanent-exiled", object: id });
@@ -80375,18 +80363,6 @@ controlledBy,
     this.afterUntilSourcesLeft(
       [...leaving].map((id) => ({ source: id, zoneChangeCount: this.state.objects[id].zoneChangeCount ?? 0 })),
     );
-    const exiled = this.state.zones.shared.exile.filter((id) => {
-      const object = this.state.objects[id];
-      return (
-        object?.exiledBy !== undefined &&
-        leaving.has(object.exiledBy) &&
-        // A token exiled this way ceased to exist (rule 111.7); a card whose
-        // owner has left the game too stays out of it.
-        !object.isToken &&
-        this.state.players[object.owner]?.hasLost !== true
-      );
-    });
-    if (exiled.length > 0) this.returnExiledCards(exiled);
   }
 
   /**
@@ -85862,9 +85838,8 @@ controlledBy,
     unset(object, "convokedBy");
     // The O-Ring link (rule 610.3) dies with any move: a card that leaves
     // exile some other way is no longer the one the Banishing Light took, so
-    // nothing comes back when the Light does. `exileByEffect` sets this
+    // nothing comes back when the Light does. What exiles it sets this
     // *after* its own move, so an exile doesn't clear its own mark.
-    unset(object, "exiledBy");
     unset(object, "exiledUntil");
     unset(object, "exiledUntilMonarch");
     // And who exiled it ("cards you exiled" — Haldan): that was this stint.

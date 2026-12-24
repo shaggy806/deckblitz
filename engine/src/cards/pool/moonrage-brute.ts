@@ -22,15 +22,6 @@ export default defineCard({
       resolve: null,
       text: "Ward—Pay 3 life.",
     },
-    {
-      // The other half of Brutal Cathar's "until this creature leaves the
-      // battlefield" (rule 610.3), which the back face must carry too.
-      trigger: { on: "leaves-battlefield", who: "self" },
-      targets: [],
-      effect: { kind: "return-exiled-by-source" },
-      resolve: null,
-      text: "When this creature leaves the battlefield, return the exiled card.",
-    },
   ],
   faces: ["Brutal Cathar", "Moonrage Brute"],
   transform: true,

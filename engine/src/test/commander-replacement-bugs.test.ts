@@ -97,7 +97,7 @@ describe("commander-replacement bugs that were still open", () => {
     const light = cast(game, B, "Banishing Light");
     settle(game, { toCommandZone: false });
     expect(game.state.objects[krenko].zone).toBe("exile");
-    expect(game.state.objects[krenko].exiledBy).toBe(light);
+    expect(game.state.objects[krenko].exiledUntil?.source).toBe(light);
 
     cast(game, B, "Disenchant", light);
     settle(game);
