@@ -658,17 +658,59 @@ export function lifeWithinBounds(
   return (atLeast === undefined || life >= atLeast) && (atMost === undefined || life <= atMost);
 }
 
+/**
+ * Run `read` with `player` as they last were in the game: what an effect needs
+ * to know of a player who has left, it takes from just before they left (rule
+ * 800.4i) — the cards in their hand, what they controlled, the life they had.
+ * The engine leaves all of theirs where it was, inert (`Game.leaveGame`), so
+ * they're put back by no longer counting as gone, with what changed hands as
+ * they left (`PlayerState.heldAsLeft`) in its place again, and taken out once
+ * `read` is done. Only for a read: nothing in it may change the game. Of a
+ * player still in the game it's `read()` alone.
+ */
+export function asLastInGame<T>(state: GameState, player: PlayerId, read: () => T): T {
+  const seat = state.players[player];
+  if (seat === undefined || !seat.hasLost) return read();
+  const field = state.zones.shared.battlefield;
+  const length = field.length;
+  const now = (seat.heldAsLeft ?? []).map((was) => ({ was, object: state.objects[was.id] as GameObject | undefined }));
+  // What a value being worked out has read so far, which dropping the cache forgets.
+  const reads = kindsRead();
+  seat.hasLost = false;
+  for (const { was } of now) {
+    state.objects[was.id] = was;
+    if (!field.includes(was.id)) field.push(was.id);
+  }
+  invalidateComputedCache();
+  try {
+    return read();
+  } finally {
+    seat.hasLost = true;
+    field.length = length;
+    for (const { was, object } of now) {
+      if (object === undefined) delete state.objects[was.id];
+      else state.objects[was.id] = object;
+    }
+    const readsInside = kindsRead();
+    invalidateComputedCache();
+    noteRead(reads | readsInside);
+  }
+}
+
 /** The one player a `ConditionPlayer` names as `opts` see it, or
- * `undefined` for nobody — no "that player" known, an empty or non-player
- * target slot, or a player who has left the game (unless `evenIfGone`: a
- * read of what happened to them — Ramses, Assassin Lord's "if they were
- * attacked this turn", asked as they lose the game). */
+ * `undefined` for nobody: no "that player" known, or an empty or non-player
+ * target slot. A player who has left the game is nobody to a static ability,
+ * and as a target (an illegal one, rule 608.2b); to any other read of an
+ * effect or a triggered ability's "if" they're still that player, read as
+ * they last were (800.4i, {@link asLastInGame}). `evenIfGone`: whoever they
+ * are, for a read of what happened to them (Ramses, Assassin Lord's "if they
+ * were attacked this turn", asked as they lose the game). */
 export function conditionPlayerOf(
   state: GameState,
   who: ConditionPlayer,
-  opts: Pick<ConditionOptions, "thatPlayer" | "targets">,
+  opts: Pick<ConditionOptions, "thatPlayer" | "targets" | "outsideFold">,
   source?: GameObject,
-  evenIfGone = false,
+  evenIfGone = opts.outsideFold === true && typeof who === "string" && who !== "host-controller",
 ): PlayerId | undefined {
   let player: PlayerId | undefined;
   if (who === "that-player") player = opts.thatPlayer;
@@ -689,6 +731,23 @@ export function conditionPlayerOf(
   }
   const seat = player === undefined ? undefined : state.players[player];
   return seat !== undefined && (evenIfGone || seat.hasLost === false) ? player : undefined;
+}
+
+/** The conditions that ask what a player did, or what was done to them. */
+const WHAT_WAS_DONE: ReadonlySet<StaticCondition["kind"]> = new Set([
+  "turn-history", "turn-stat", "cast-this-turn", "damage-dealt-this-turn", "committed-crime-this-turn",
+  "created-token-this-turn", "used-graveyard-this-turn", "attacked-with-commander-this-turn", "dice-rolled-this-turn",
+  "combat-damaged-this-game", "cycled-this-game", "spells-cast-this-game",
+] as const);
+
+/** Whether `condition`, asked of each player, asks only what they did or what
+ * was done to them: that of one who has left the game counts (rule 800.4i;
+ * Tymna the Weaver's and Teysa, Opulent Oligarch's rulings), where what they
+ * have is no longer in it. */
+export function asksWhatWasDone(condition: StaticCondition): boolean {
+  if (condition.kind === "of-player") return asksWhatWasDone(condition.condition);
+  if (condition.kind === "all" || condition.kind === "any") return condition.of.every(asksWhatWasDone);
+  return WHAT_WAS_DONE.has(condition.kind);
 }
 
 /**
@@ -1385,18 +1444,12 @@ function evalStaticCondition(
     }
     case "of-player": {
       // The inner condition with that player as its "you" (see `of-player`).
-      if (condition.player === "an-opponent") {
+      if (condition.player === "an-opponent" || condition.player === "a-player") {
+        const evenGone = asksWhatWasDone(condition.condition);
         return state.turnOrder.some(
           (p) =>
-            p !== you &&
-            state.players[p]?.hasLost !== true &&
-            evalStaticCondition(state, registry, source, condition.condition, { ...opts, asPlayer: p }),
-        );
-      }
-      if (condition.player === "a-player") {
-        return state.turnOrder.some(
-          (p) =>
-            state.players[p]?.hasLost !== true &&
+            (condition.player === "a-player" || p !== you) &&
+            (evenGone || state.players[p]?.hasLost !== true) &&
             evalStaticCondition(state, registry, source, condition.condition, { ...opts, asPlayer: p }),
         );
       }
@@ -1420,7 +1473,10 @@ function evalStaticCondition(
       }
       const player = conditionPlayerOf(state, condition.player, opts, source);
       return (
-        player !== undefined && evalStaticCondition(state, registry, source, condition.condition, { ...opts, asPlayer: player })
+        player !== undefined &&
+        asLastInGame(state, player, () =>
+          evalStaticCondition(state, registry, source, condition.condition, { ...opts, asPlayer: player }),
+        )
       );
     }
     case "player-compare": {
@@ -1437,12 +1493,14 @@ function evalStaticCondition(
             : // The source counts on its controller's side, a static's too
               // (Hooded Horror is one of "the most creatures"): keep the
               // filter to type/subtype/colour clauses, as `countsSelf` does.
-              countWhere(
-                (id) =>
-                  state.objects[id].controller === p &&
-                  matchesFilter(state, registry, id, stat.controls, { you: p }),
-                [],
-                true,
+              asLastInGame(state, p, () =>
+                countWhere(
+                  (id) =>
+                    state.objects[id].controller === p &&
+                    matchesFilter(state, registry, id, stat.controls, { you: p }),
+                  [],
+                  true,
+                ),
               );
       const mine = statOf(you);
       const holds = (p: PlayerId): boolean => {
@@ -3011,14 +3069,17 @@ export function journalCount(
       const snapshot = asNow
         ? undefined
         : (was ?? (stint === undefined ? undefined : snapshotOfStint(state, object, stint)));
-      const matched = matchesFilter(
-        state,
-        registry,
-        object,
-        filter,
-        snapshot !== undefined ? { you, snapshot } : { you, ...(asNow ? {} : { lastKnown: true }) },
-      );
-      if (!matched) continue;
+      const matches = (): boolean =>
+        matchesFilter(
+          state,
+          registry,
+          object,
+          filter,
+          snapshot !== undefined ? { you, snapshot } : { you, ...(asNow ? {} : { lastKnown: true }) },
+        );
+      // The card of a player who has left since (rule 800.4i).
+      const owner = snapshot === undefined ? state.objects[object]?.owner : undefined;
+      if (!(owner === undefined ? matches() : asLastInGame(state, owner, matches))) continue;
     }
     if (counted !== undefined && entry.object !== undefined) {
       const list = view.whose === "recipient" ? (entry.player ?? "") : (journalListOf(view, entry) ?? "");

@@ -29,7 +29,7 @@ import { typeShareParts } from "./filter.js";
 import type { CardNameAim, CardNameChoice, CardNameFilter } from "./card-names.js";
 import { differentManaSplits, spentManaCount, withGenericReducedBy, type Color, type ManaCastFrom, type ManaProductionRule, type ManaSpendPurpose, type ManaSpentQuery, type ManaType, type SpendAs, type SpentMana } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import { noteStateMutation } from "./characteristics.js";
+import { asksWhatWasDone, noteStateMutation } from "./characteristics.js";
 import { EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, isCreatureType, isLandType, subtypeCount } from "./subtypes.js";
 import { sameVoteChoice } from "./events.js";
 import type { RandomPick, Vote, VoteChoice } from "./events.js";
@@ -769,8 +769,9 @@ export type EffectAmount =
        * controller** controls" (Weight of Spires: `{ controllerOf: 0
        * }`), "for each artifact **that player** controls" in a trigger
        * (Emissary of Hope: `"trigger-player"`), "the creatures **the chosen
-       * player** controls" (`"chosen-player"`). 0 when it names nobody (an
-       * illegal slot, a player who has left the game). */
+       * player** controls" (`"chosen-player"`). One who has left the game is
+       * read as they last were (rule 800.4i). 0 when it names nobody (an
+       * illegal slot). */
       readonly forPlayer?: PlayerRef;
       /** Read the filter from the side of **each player** a scoped effect
        * acts on, once for each — "each player sacrifices half the creatures
@@ -15233,9 +15234,11 @@ export interface EffectApi {
    * `discard-hand`, and anything else that acts on a scope one player at a
    * time rather than in one call. */
   playersInScope(who: PlayerScope): readonly PlayerId[];
-  /** {@link playersInScope}, but keeping each player who has left the game —
-   * "each opponent who lost life this turn" still counts one who then lost
-   * (Tymna the Weaver's, Teysa, Opulent Oligarch's rulings). */
+  /** {@link playersInScope}, but keeping each player who has left the game,
+   * for a read (rule 800.4i): what a player did stays done — "each opponent
+   * who lost life this turn" still counts one who then lost (Tymna the
+   * Weaver's, Teysa, Opulent Oligarch's rulings) — and "that player" is read
+   * as they last were. */
   playersCountedInScope(who: PlayerScope): readonly PlayerId[];
   /** Discard a player's whole hand at once (rule 701.9a) — no choice, so this
    * never raises a `discard` decision the way `discardCards` does. With
@@ -20785,7 +20788,7 @@ export function signedAmountValue(
       return ctx.countInGraveyard(amount.countInGraveyard, ref.player);
     }
     if (amount.forPlayer !== undefined) {
-      const player = resolvePlayerRef(amount.forPlayer, ctx);
+      const player = resolvePlayerRef(amount.forPlayer, ctx, true);
       return player === undefined ? 0 : ctx.countInGraveyard(amount.countInGraveyard, player);
     }
     return ctx.countInGraveyard(amount.countInGraveyard, amount.forEachPlayer === true ? each : undefined);
@@ -20821,11 +20824,7 @@ export function signedAmountValue(
   if ("cardsInHand" in amount) {
     if (amount.cardsInHand === "each") return ctx.handSizeOf(each ?? ctx.controller);
     if (typeof amount.cardsInHand === "object" && ("otherThan" in amount.cardsInHand || "youAnd" in amount.cardsInHand)) return 0;
-    if (typeof amount.cardsInHand === "object") {
-      const player = resolvePlayerRef(amount.cardsInHand, ctx);
-      return player === undefined ? 0 : ctx.handSizeOf(player);
-    }
-    return ctx.playersInScope(amount.cardsInHand).reduce((n, p) => n + ctx.handSizeOf(p), 0);
+    return playersRead(amount.cardsInHand, ctx).reduce((n, p) => n + ctx.handSizeOf(p), 0);
   }
   if ("amongPlayers" in amount) {
     const who = amount.who ?? "each-player";
@@ -20892,7 +20891,7 @@ export function signedAmountValue(
   }
   if ("attackingPlayer" in amount) return ctx.creaturesAttacking(each ?? ctx.controller);
   if ("damageDealtThisTurn" in amount) {
-    const players = amount.who === "each" ? [each ?? ctx.controller] : ctx.playersInScope(amount.who ?? "you");
+    const players = amount.who === "each" ? [each ?? ctx.controller] : ctx.playersCountedInScope(amount.who ?? "you");
     let to: "you" | "source" | "trigger-recipient" | { readonly target: TargetRef } | undefined;
     if (typeof amount.to === "object") {
       // A target slot: nothing dealt to a target that's gone or illegal.
@@ -20913,7 +20912,7 @@ export function signedAmountValue(
       const ref = ctx.targets[amount.target];
       return ref?.kind === "player" ? ctx.journalCount(amount.turnHistory, [ref.player], amount.filter, amount) : 0;
     }
-    const players = ctx.playersInScope(amount.who ?? "you");
+    const players = ctx.playersCountedInScope(amount.who ?? "you");
     if (amount.cardTypes === true) {
       // Each card type once: whether any entry has it, read as each one last was.
       return CARD_TYPE_CHOICES.filter((type) => ctx.journalCount(amount.turnHistory, players, { ...amount.filter, type }, amount) > 0).length;
@@ -20971,9 +20970,12 @@ export function signedAmountValue(
     return done.reduce((n, entry) => n + entry.count, fromPlayers);
   }
   if ("countPlayers" in amount) {
-    const players = ctx.playersInScope(amount.countPlayers);
     const where = amount.where;
-    return where === undefined ? players.length : players.filter((p) => ctx.aboutPlayer(p).conditionMet(where)).length;
+    if (where === undefined) return ctx.playersInScope(amount.countPlayers).length;
+    // "Each opponent who drew two or more cards this turn" is one who has left
+    // the game since too (rule 800.4i); one who has something is in it.
+    const players = asksWhatWasDone(where) ? ctx.playersCountedInScope(amount.countPlayers) : ctx.playersInScope(amount.countPlayers);
+    return players.filter((p) => ctx.aboutPlayer(p).conditionMet(where)).length;
   }
   if ("lifeLostThisWay" in amount) {
     return ctx.lifeLostThisWay(amount.who === undefined ? undefined : ctx.playersInScope(amount.who));
@@ -21008,7 +21010,7 @@ export function signedAmountValue(
       .reduce((n, p) => n + ctx.turnStatOf(p, amount.turnStat), 0);
   }
   if ("castThisTurn" in amount) {
-    const players = ctx.playersInScope(amount.who ?? "you");
+    const players = ctx.playersCountedInScope(amount.who ?? "you");
     if (amount.cardTypes === true) {
       // Each card type once, among every counted player's spells together.
       const filter = amount.castThisTurn;
@@ -21024,9 +21026,7 @@ export function signedAmountValue(
       if (ref?.kind !== "player" || illegalSlot(amount.forTarget, ctx)) return 0;
       return ctx.playerCountersOf(ref.player, amount.playerCounters);
     }
-    return ctx
-      .playersInScope(amount.who ?? "you")
-      .reduce((n, p) => n + ctx.playerCountersOf(p, amount.playerCounters), 0);
+    return playersRead(amount.who ?? "you", ctx).reduce((n, p) => n + ctx.playerCountersOf(p, amount.playerCounters), 0);
   }
   if ("speed" in amount) return ctx.speedOf(ctx.controller);
   if ("playersWithTurnStat" in amount) {
@@ -21048,7 +21048,7 @@ export function signedAmountValue(
     return ctx.greatestCommanderManaValue(amount.onBattlefieldOrInCommandZone === true);
   }
   if ("basicLandTypes" in amount) {
-    const player = resolvePlayerRef(amount.basicLandTypes, ctx);
+    const player = resolvePlayerRef(amount.basicLandTypes, ctx, true);
     return player === undefined ? 0 : ctx.basicLandTypes(player);
   }
   if ("partySize" in amount) return ctx.partySize();
@@ -21081,7 +21081,7 @@ export function signedAmountValue(
     return ref === undefined ? 0 : ctx.stickerTallyOf(ref, amount);
   }
   if ("stickerPtTotal" in amount) {
-    const player = amount.who === undefined ? ctx.controller : resolvePlayerRef(amount.who, ctx);
+    const player = amount.who === undefined ? ctx.controller : resolvePlayerRef(amount.who, ctx, true);
     return player === undefined ? 0 : ctx.stickerPtTotalOf(player, amount.stickerPtTotal);
   }
   if ("countersOn" in amount) {
@@ -21123,7 +21123,7 @@ export function signedAmountValue(
     return Math.max(0, Math.min(ctx.x, spent - elsewhere));
   }
   if ("unspentMana" in amount) {
-    const who = resolvePlayerRef(amount.unspentMana, ctx);
+    const who = resolvePlayerRef(amount.unspentMana, ctx, true);
     return who === undefined ? 0 : ctx.unspentMana(who, amount.type);
   }
   if ("convokers" in amount) return ctx.convokerCount();
@@ -21172,7 +21172,7 @@ export function signedAmountValue(
     return ctx.countMatching(amount.countOf, except, ref.player) * (amount.times ?? 1);
   }
   if (amount.forPlayer !== undefined) {
-    const player = resolvePlayerRef(amount.forPlayer, ctx);
+    const player = resolvePlayerRef(amount.forPlayer, ctx, true);
     if (player === undefined) return 0;
     return ctx.countMatching(amount.countOf, except, player) * (amount.times ?? 1);
   }
@@ -21422,27 +21422,29 @@ export type SpellResolver = (ctx: ResolutionContext) => void;
 
 /**
  * The player a {@link ChooserRef} names as this applies, or `undefined` for
- * nobody (an illegal slot, a player who has left). `"an-opponent"` is the first
- * opponent in turn order. `"any-player"` and `{ anyOf }` are `unless`'s, which
- * asks each of them itself.
+ * nobody (an illegal slot). `"an-opponent"` is the first opponent in turn
+ * order. `"any-player"` and `{ anyOf }` are `unless`'s, which asks each of
+ * them itself. One named before this resolved ("that player", "defending
+ * player", a target's controller) may have left the game since.
  */
-export function chooserPlayer(chooser: ChooserRef, ctx: ResolutionContext): PlayerId | undefined {
+function chooserNamed(chooser: ChooserRef, ctx: ResolutionContext): PlayerId | undefined {
   if (typeof chooser === "number") {
     const ref = ctx.targets[chooser];
-    if (ref === undefined) return undefined;
-    const named = ref.kind === "player" ? ref.player : ctx.controllerOf(ref);
-    return named === undefined ? undefined : ctx.choiceStandIn(named);
+    return ref === undefined ? undefined : ref.kind === "player" ? ref.player : ctx.controllerOf(ref);
   }
   if (chooser === "an-opponent") return ctx.playersInScope("each-opponent")[0];
   if (chooser === "any-player" || chooser === "their-controller") return undefined;
   if (typeof chooser === "object" && "player" in chooser) return chooser.player;
   if (typeof chooser === "object" && "anyOf" in chooser) return ctx.playersInScope(chooser.anyOf)[0];
-  // A player named before this resolved ("that player", "defending player",
-  // a target's controller) who has since left the game: another makes the
-  // choice in their place (rule 800.4g).
-  const named =
-    resolvePlayerRef(chooser, ctx) ??
-    (typeof chooser === "string" && chooser !== "you" ? ctx.playersCountedInScope(chooser)[0] : undefined);
+  return resolvePlayerRef(chooser, ctx, true);
+}
+
+/** Who makes the choice {@link chooserNamed}'s player would: another in their
+ * place, once they have left the game (rule 800.4g). Not for whether to pay a
+ * cost, which then isn't paid (800.4f), nor for a choice among what they
+ * controlled, which left with them. */
+export function chooserPlayer(chooser: ChooserRef, ctx: ResolutionContext): PlayerId | undefined {
+  const named = chooserNamed(chooser, ctx);
   return named === undefined ? undefined : ctx.choiceStandIn(named);
 }
 
@@ -21820,6 +21822,13 @@ function redirectRef(ref: ObjectRef | PlayerRef, ctx: ResolutionContext): Target
   return objectRefAct(ref, ctx);
 }
 
+/** The players an amount reads in a scope: one it names ("that player") even
+ * once they've left the game, as they last were (rule 800.4i); of a group
+ * ("each opponent"), those in it. */
+function playersRead(who: PlayerScope, ctx: ResolutionContext): readonly PlayerId[] {
+  return isPlayerRef(who as PlayerRef) ? ctx.playersCountedInScope(who) : ctx.playersInScope(who);
+}
+
 /** Whether a slot that takes either kind of ref holds a player's. The words
  * and shapes don't overlap. */
 function isPlayerRef(ref: ObjectRef | PlayerRef): ref is PlayerRef {
@@ -21827,7 +21836,8 @@ function isPlayerRef(ref: ObjectRef | PlayerRef): ref is PlayerRef {
   if (typeof ref === "string") {
     return (
       ref === "you" || ref === "active-player" || ref === "trigger-controller" || ref === "trigger-player" ||
-      ref === "that-player" || ref === "chosen-player" || ref === "player-to-your-left" || ref === "player-to-your-right"
+      ref === "that-player" || ref === "chosen-player" || ref === "other-chosen-player" || ref === "enchanted-player" ||
+      ref === "player-to-your-left" || ref === "player-to-your-right"
     );
   }
   return (
@@ -22004,9 +22014,12 @@ function singleTokenCreator(who: "target-controller" | PlayerScope, ctx: Resolut
   return players.length === 1 ? players[0] : undefined;
 }
 
-export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext): PlayerId | undefined {
+/** The one player `ref` names, or `undefined` for nobody. One who has left
+ * the game does and is given nothing (rule 800.4a), so is nobody here, but
+ * for what's read of them, as they last were (800.4i: `evenIfGone`). */
+export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext, evenIfGone = false): PlayerId | undefined {
   if (ref === "you") return ctx.controller;
-  if (typeof ref === "string") return ctx.playersInScope(ref)[0];
+  if (typeof ref === "string") return (evenIfGone ? ctx.playersCountedInScope(ref) : ctx.playersInScope(ref))[0];
   if ("target" in ref) {
     if (illegalSlot(ref.target, ctx)) return undefined;
     const target = ctx.targets[ref.target];
@@ -22014,7 +22027,7 @@ export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext): Player
   }
   if ("lastToDamageYou" in ref) {
     const dealer = ctx.lastToDamage(ctx.controller, ref.lastToDamageYou);
-    return dealer !== undefined && ctx.playersInScope("each-player").includes(dealer) ? dealer : undefined;
+    return dealer !== undefined && (evenIfGone || ctx.playersInScope("each-player").includes(dealer)) ? dealer : undefined;
   }
   const inner = objectRefRead(
     "controllerOf" in ref ? ref.controllerOf : "ownerOf" in ref ? ref.ownerOf : "assistantOf" in ref ? ref.assistantOf : ref.defendingPlayerOf,
@@ -22032,8 +22045,8 @@ export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext): Player
             : ctx.defendingPlayerOf(inner);
   // A creature that never attacked this combat: the defending player meant
   // otherwise (Kusari-Gama's blocking creature's controller).
-  if (player === undefined && "defendingPlayerOf" in ref && ref.orElse !== undefined) return resolvePlayerRef(ref.orElse, ctx);
-  return player !== undefined && ctx.playersInScope("each-player").includes(player) ? player : undefined;
+  if (player === undefined && "defendingPlayerOf" in ref && ref.orElse !== undefined) return resolvePlayerRef(ref.orElse, ctx, evenIfGone);
+  return player !== undefined && (evenIfGone || ctx.playersInScope("each-player").includes(player)) ? player : undefined;
 }
 
 /** Keys under which an {@link EffectSpec} nests another one. Those are bound
@@ -23759,6 +23772,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       const chooser = spec.chooser === undefined ? ctx.controller : chooserPlayer(spec.chooser, ctx);
       if (chooser === undefined) return;
+      // "That player returns a land they control", of one who has left the
+      // game: their lands left with them (rule 800.4a), and whoever makes
+      // their choices now gives up none (800.4g).
+      if (spec.filter.controlledBy === "you" && spec.chooser !== undefined && chooser !== chooserNamed(spec.chooser, ctx)) return;
       let except: readonly ObjectId[] =
         spec.exceptTriggerObject === true && ctx.triggerObject !== undefined ? [ctx.triggerObject] : [];
       if (spec.controlledByPlayer !== undefined) {
@@ -29132,9 +29149,11 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ctx.unless(chooser, options, spec.otherwise, about);
         return;
       }
-      // One player named as this applies. Nobody: `otherwise` happens.
-      const named = chooserPlayer(chooser, ctx);
-      ctx.unless(named === undefined ? -1 : { player: named }, options, spec.otherwise, about);
+      // One player named as this applies. Nobody, or one who has left the
+      // game (rule 800.4f: what they'd pay isn't paid): `otherwise` happens.
+      const named = chooserNamed(chooser, ctx);
+      const pays = named !== undefined && ctx.playersInScope("each-player").includes(named);
+      ctx.unless(pays ? { player: named } : -1, options, spec.otherwise, about);
       return;
     }
     case "for-each-unless":

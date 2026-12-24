@@ -45,7 +45,10 @@ Read a file's entry before changing that file; you don't need the rest.
   controller `hasLost`. Nor may a count, an offer or a turn-based act that asks the list no filter
   reach one, nor a choice from a graveyard or exile one of their cards: it asks `inGame`
   (`test/card-check-whose.test.ts`; proliferate offered them, and Curse of Leeches waited on its
-  departed player as day came). One exception, inside `ownStatics`: what dies in the state-based
+  departed player as day came). What an effect asks *about* "that player" once they have left is read as
+  they last were, and what a player did stays done (rule 800.4i): `asLastInGame` puts their board back
+  for a read, `resolvePlayerRef(ref, ctx, true)` and `playersCountedInScope` name them
+  (`test/card-check-gone.test.ts`). One exception, inside `ownStatics`: what dies in the state-based
   check a player loses in died in the same event (704.3), so their Rest in Peace still exiles it.
 - **A spell's or an ability's "if" names its "you"** (rules 109.5, 113.8): it's asked through
   `Game.conditionMetFor(you, source, …)`, `you` whoever casts, activates or controls it. Its source

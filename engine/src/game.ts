@@ -174,6 +174,7 @@ import {
   journalSetMembers,
   powerAttackedWith,
   cardTypesInGraveyards,
+  asLastInGame,
   basicLandTypesAmong,
   partySizeOf,
   combatPlayerEffects,
@@ -49181,21 +49182,25 @@ export class Game {
       const order = [...this.state.turnOrder.slice(from), ...this.state.turnOrder.slice(0, from)];
       return order.filter((p) => (p === controller || p === other) && this.state.players[p]?.hasLost === false);
     };
-    const scoped = (who: PlayerScope): PlayerId[] => {
-      if (typeof who === "object") return context.playersInScope(who) as PlayerId[];
+    // `evenGone`: with whoever has left the game (`playersCountedInScope`).
+    const scoped = (who: PlayerScope, evenGone = false): PlayerId[] => {
+      if (typeof who === "object") return (evenGone ? context.playersCountedInScope(who) : context.playersInScope(who)) as PlayerId[];
+      const here = (p: PlayerId): boolean => this.state.players[p]?.hasLost === false || (evenGone && this.state.players[p] !== undefined);
       if (isSideTaken(who)) {
         // Off the source, as it last was once it has left the battlefield
         // (608.2h); a plane turned face down keeps none, and then nobody is
         // on a side.
         const keeper = departedSource() ?? choiceKeeper();
         if (keeper === undefined) return [];
-        return this.scopedPlayers(controller, "each-player").filter((p) => tookSide(who, p, controller, keeper.chosenOnEnterBy));
+        return this.scopedPlayers(controller, "each-player", undefined, undefined, undefined, evenGone).filter((p) =>
+          tookSide(who, p, controller, keeper.chosenOnEnterBy),
+        );
       }
       if (who === "chosen-player") {
         // The source's chosen player, in the stint this refers to (608.2h).
         const departed = departedSource();
         const p = departed !== undefined ? departed.chosenPlayer : this.state.objects[source]?.chosenPlayer;
-        return p === undefined || this.state.players[p]?.hasLost !== false ? [] : [p];
+        return p === undefined || !here(p) ? [] : [p];
       }
       if (who === "noted-target-player") {
         // "That player": the target a linked ability of the source noted in
@@ -49205,7 +49210,7 @@ export class Game {
           refs.source ?? refs.sourceWas ?? (object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined);
         const noted = object?.notedTarget;
         const p = noted !== undefined && noted.stint === stint ? noted.player : undefined;
-        return p === undefined || this.state.players[p]?.hasLost !== false ? [] : [p];
+        return p === undefined || !here(p) ? [] : [p];
       }
       if (who === "opponents-dealt-damage-by-source-this-game") {
         // "Each opponent … it has dealt damage to this game": by the source
@@ -49215,14 +49220,16 @@ export class Game {
           refs.source ?? refs.sourceWas ?? (object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : object?.lastKnown?.zoneChangeCount);
         if (stint === undefined) return [];
         const damaged = damagedPlayersBy(this.state, source, stint, false);
-        return this.scopedPlayers(controller, "each-opponent").filter((p) => damaged.includes(p));
+        return this.scopedPlayers(controller, "each-opponent", undefined, undefined, undefined, evenGone).filter((p) =>
+          damaged.includes(p),
+        );
       }
       if (who === "enchanted-player") {
         // The player the source is attached to, in the stint this refers to
         // (608.2h).
         const departed = departedSource();
         const p = departed !== undefined ? departed.attachedToPlayer : this.state.objects[source]?.attachedToPlayer;
-        return p === undefined || this.state.players[p]?.hasLost !== false ? [] : [p];
+        return p === undefined || !here(p) ? [] : [p];
       }
       if (who === "other-chosen-player") {
         // The one of the two that isn't the trigger's player, read off the
@@ -49232,25 +49239,25 @@ export class Game {
         const pair = [was?.chosenPlayer, was?.otherChosenPlayer];
         if (refs.player === undefined || !pair.includes(refs.player)) return [];
         const other = pair.find((p) => p !== undefined && p !== refs.player);
-        return other === undefined || this.state.players[other]?.hasLost !== false ? [] : [other];
+        return other === undefined || !here(other) ? [] : [other];
       }
       if (who === "players-dealt-damage-this-way") {
         const dealt = new Set<PlayerId>();
         for (const event of this.eventsSince(since)) {
           if (event.type === "damage-dealt" && event.target.kind === "player") dealt.add(event.target.player);
         }
-        return this.state.turnOrder.filter((p) => dealt.has(p) && this.state.players[p]?.hasLost === false);
+        return this.state.turnOrder.filter((p) => dealt.has(p) && here(p));
       }
       if (who === "players-who-lost-control-this-way") {
         const lost = new Set<PlayerId>();
         for (const event of this.eventsSince(since)) {
           if (event.type === "control-changed" && event.previousController !== event.controller) lost.add(event.previousController);
         }
-        return this.state.turnOrder.filter((p) => lost.has(p) && this.state.players[p]?.hasLost === false);
+        return this.state.turnOrder.filter((p) => lost.has(p) && here(p));
       }
       if (who === "damaged-players") {
         const dealt = refs.damagedPlayers ?? [];
-        return this.state.turnOrder.filter((p) => dealt.includes(p) && this.state.players[p]?.hasLost === false);
+        return this.state.turnOrder.filter((p) => dealt.includes(p) && here(p));
       }
       if (who === "attacked-players" || who === "you-and-attacked-players") {
         // The players the trigger's counted attackers were declared
@@ -49264,7 +49271,7 @@ export class Game {
         if (who === "you-and-attacked-players") attacked.add(controller);
         const from = this.state.turnOrder.indexOf(this.activePlayer);
         const order = [...this.state.turnOrder.slice(from), ...this.state.turnOrder.slice(0, from)];
-        return order.filter((p) => attacked.has(p) && this.state.players[p]?.hasLost === false);
+        return order.filter((p) => attacked.has(p) && here(p));
       }
       if (who === "each-friend" || who === "each-foe") {
         // Every answer this resolution holds: a later `vote` ("each foe
@@ -49277,7 +49284,7 @@ export class Game {
             if ("about" in choice && choice.about !== undefined && choice.option === option) chosen.add(choice.about);
           }
         }
-        return this.state.turnOrder.filter((p) => chosen.has(p) && this.state.players[p]?.hasLost === false);
+        return this.state.turnOrder.filter((p) => chosen.has(p) && here(p));
       }
       if (who === "opponents-who-rolled-highest") {
         // Every roll this resolution made, a player's last if they rolled
@@ -49295,7 +49302,7 @@ export class Game {
         who !== "you-and-opponents-who-voted-with-you" &&
         who !== "opponents-who-voted-otherwise"
       ) {
-        return this.scopedPlayers(controller, who, triggerObject, triggerLastKnown(), refs.player, false, refs.triggerSpellController);
+        return this.scopedPlayers(controller, who, triggerObject, triggerLastKnown(), refs.player, evenGone, refs.triggerSpellController);
       }
       // With you, or for a choice none of your votes was for (Grudge Keeper).
       const voters = opponentsVoting(
@@ -50122,8 +50129,12 @@ export class Game {
         const player = resolvePlayerRef(who, this);
         return player === undefined ? [] : [player];
       },
-      playersCountedInScope: (who) =>
-        this.scopedPlayers(controller, who, triggerObject, triggerLastKnown(), refs.player, true, refs.triggerSpellController),
+      playersCountedInScope(who) {
+        if (typeof who !== "object") return scoped(who, true);
+        if ("otherThan" in who || "youAnd" in who) return this.playersInScope(who);
+        const player = resolvePlayerRef(who, this, true);
+        return player === undefined ? [] : [player];
+      },
       discardHand: (player, filter, reveal) => this.discardWholeHand(player, filter, reveal, x),
       revealHand: (player, only) => {
         if (this.state.players[player]?.hasLost !== false) return;
@@ -50320,22 +50331,23 @@ export class Game {
         return read?.greatest === undefined ? cast.length : cast.reduce((n, { spell }) => Math.max(n, spell.manaValue), 0);
       },
       countersPutThisTurn: (spec) => countersPutThisTurn(this.state, spec, controller),
-      countInGraveyard: (filter, you = controller, except = pricedOnStack) => {
-        let n = 0;
-        for (const player of this.state.turnOrder) {
-          for (const id of this.state.zones.perPlayer[player].graveyard) {
-            if (
-              id !== except &&
-              // `source`: the clauses that read the ability's own source —
-              // Krovikan Vampire's "dealt damage by this creature".
-              matchesFilter(this.state, this.registry, id, filter, { you, source, ...(spellName !== undefined ? { spellName } : {}) })
-            ) {
-              n += 1;
+      countInGraveyard: (filter, you = controller, except = pricedOnStack) =>
+        asLastInGame(this.state, you, () => {
+          let n = 0;
+          for (const player of this.state.turnOrder) {
+            for (const id of this.state.zones.perPlayer[player].graveyard) {
+              if (
+                id !== except &&
+                // `source`: the clauses that read the ability's own source —
+                // Krovikan Vampire's "dealt damage by this creature".
+                matchesFilter(this.state, this.registry, id, filter, { you, source, ...(spellName !== undefined ? { spellName } : {}) })
+              ) {
+                n += 1;
+              }
             }
           }
-        }
-        return n;
-      },
+          return n;
+        }),
       priced: opts.priced,
       energyOf: (who) => this.state.players[who]?.energy ?? 0,
       sacrificeCandidateCount: (filter) => permanentCount(this.state, this.costSacrificeEligible(controller, filter, undefined, source, false, true)),
@@ -52515,11 +52527,13 @@ controlledBy,
           if (linked && card.exiledFaceDown !== undefined) unset(card, "exiledFaceDown");
         }
       },
-      countMatching: (filter, except, you) => {
+      countMatching: (filter, except, you = controller) => {
         const gone = filter.attachedTo?.isSource === true ? departedSource() : undefined;
-        return gone !== undefined
-          ? this.countAttachedToDeparted(you ?? controller, filter, gone, source, except)
-          : this.countBattlefieldMatching(you ?? controller, filter, except, source);
+        return asLastInGame(this.state, you, () =>
+          gone !== undefined
+            ? this.countAttachedToDeparted(you, filter, gone, source, except)
+            : this.countBattlefieldMatching(you, filter, except, source),
+        );
       },
       // The stint this refers to, as it last existed — or, before the
       // ability knows one (its targets chosen as it's put on the stack), the
@@ -55907,7 +55921,8 @@ controlledBy,
         onBattlefieldOrInCommandZone
           ? Math.max(0, ...commandersOnBattlefieldOrInCommandZone(this.state, controller).map((id) => manaValueOfObject(this.registry, this.state.objects[id])))
           : greatestCommanderManaValue(this.state, this.registry, controller),
-      basicLandTypes: (player) => basicLandTypesAmong(this.state, this.registry, player),
+      basicLandTypes: (player) =>
+        asLastInGame(this.state, player, () => basicLandTypesAmong(this.state, this.registry, player)),
       partySize: () => partySizeOf(this.state, this.registry, controller),
       timesMutated: () => {
         const departed = departedSource();
@@ -80137,10 +80152,11 @@ controlledBy,
     triggerLastKnown?: LastKnownInfo,
     /** The player the triggering event named — `LastKnownRefs.player`. */
     triggerPlayer?: PlayerId,
-    /** Keep a player who has left the game in an each-player/each-opponent
-     * scope — for counting what happened to players this turn, where one who
-     * lost life and then lost the game still counts (Tymna the Weaver's and
-     * Teysa, Opulent Oligarch's rulings). */
+    /** Keep a player who has left the game (rule 800.4i): in an each-player/
+     * each-opponent scope, for counting what happened to players this turn,
+     * where one who lost life and then lost the game still counts (Tymna the
+     * Weaver's and Teysa, Opulent Oligarch's rulings); named by the ability,
+     * for what it reads of them, as they last were. */
     includeDeparted = false,
     /** Who cast the spell a cast trigger is about (`LastKnownRefs.triggerSpellController`). */
     triggerSpellController?: PlayerId,
@@ -80186,9 +80202,6 @@ controlledBy,
       return this.state.players[controller]?.hasLost === false ? [controller, ...them] : them;
     }
     if (who === "trigger-player" || who === "that-player") {
-      // Counting what happened to that player reads them after they've left
-      // the game (rule 800.4i: their last known information) — Sengir, the
-      // Dark Baron's "that player's life total as the turn began".
       if (triggerPlayer === undefined) return [];
       if (includeDeparted) return this.state.players[triggerPlayer] === undefined ? [] : [triggerPlayer];
       return this.state.players[triggerPlayer]?.hasLost !== false ? [] : [triggerPlayer];
@@ -80198,12 +80211,12 @@ controlledBy,
         triggerSpellController ??
         triggerLastKnown?.controller ??
         (triggerObject === undefined ? undefined : this.state.objects[triggerObject]?.controller);
-      return p === undefined || this.state.players[p]?.hasLost === true ? [] : [p];
+      return p === undefined || (!includeDeparted && this.state.players[p]?.hasLost === true) ? [] : [p];
     }
     // "That player" who owns the object: an owner never changes (rule 108.3).
     // "That player", in a trigger that fires on someone else's step.
     if (who === "active-player") {
-      return this.state.players[this.activePlayer]?.hasLost === true
+      return !includeDeparted && this.state.players[this.activePlayer]?.hasLost === true
         ? []
         : [this.activePlayer];
     }
@@ -82430,6 +82443,12 @@ controlledBy,
     // every plane in it (901.15b), so no plane leaves with this player, and
     // a phenomenon's abilities stay on the stack under them (901.10b).
     this.passPlanarControllerFrom(player);
+    // What an effect may yet ask about them (rule 800.4i): the rest of their
+    // board stays as it is.
+    const held = this.state.zones.shared.battlefield
+      .map((id) => this.state.objects[id])
+      .filter((o) => o.owner !== o.controller && (o.owner === player || o.controller === player));
+    if (held.length > 0) this.state.players[player].heldAsLeft = held.map(clonePlain);
     for (const id of [...this.state.zones.shared.stack]) {
       const object = this.state.objects[id];
       if (object === undefined) continue;

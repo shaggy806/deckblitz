@@ -3570,6 +3570,12 @@ export interface PlayerState {
    * resolved (rule 702.192a: only the first with a name sets it up). */
   paradigmResolved?: readonly string[];
   hasLost: boolean;
+  /** Each permanent whose controller changed as this player left the game
+   * (rule 800.4a), as it was just before: what they controlled of another
+   * player's, and what another controlled of theirs. The rest of their board
+   * the engine leaves where it was, so with these it can be read as they last
+   * had it (rule 800.4i, `asLastInGame`). Absent where there were none. */
+  heldAsLeft?: readonly GameObject[];
   /** The turn they lost on, once they have (`hasLost`): what a bot reads as
    * a player its own line put out this turn (`bot/evaluate.ts`). */
   lostOnTurn?: number;

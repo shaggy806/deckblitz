@@ -1168,7 +1168,8 @@ their mana values differ), `{ creaturesDiedThisTurn: true }`
 Bearer; with `anyController: true`, the global one — Spymaster's Vault's
 "the number of creatures that died this turn"), `{ countPlayers: PlayerScope }` (Inspired Sphinx; counts living
 players, so it shrinks as a multiplayer game does; `where: StaticCondition`
-counts only the players it holds for, each read as a `for-each-player`'s
+counts only the players it holds for — those who have left the game too where it
+asks what a player did, rule 800.4i: Smuggler's Share — each read as a `for-each-player`'s
 `whoIf` — "you" the controller, the player asked about `"that-player"`:
 Oreskos Explorer's "players who control more lands than you" is `{
 countPlayers: "each-player", where: { kind: "player-compare", stat: {
