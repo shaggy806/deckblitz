@@ -658,3 +658,14 @@ describe("an ability asks what its source was attached to, or had chosen, of the
     expect([bear, elf].map((id) => playable(game, id))).toEqual([true, false]);
   });
 });
+
+it('"for the first time each turn" is of all of them at once, those that can\'t cause a trigger among them (Crawling Sensation, Hushbringer)', () => {
+  const { game } = table();
+  spawn(game, "Crawling Sensation");
+  spawn(game, "Hushbringer");
+  const arbor = spawn(game, "Dryad Arbor");
+  lands(game, "Plains", 4);
+  cast(game, toHand(game, "Armageddon"));
+  expect(zone(game, arbor)).toBe("graveyard");
+  expect(tokensNamed(game, "Insect Token", A)).toBe(1);
+});

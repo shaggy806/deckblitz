@@ -41573,7 +41573,7 @@ export class Game {
         at.watching === undefined ? source : this.watchedSubject(at.watching, at.whenever, event, trigger.controller);
       if (subject === undefined) continue;
       const object = subject.controller === trigger.controller ? subject : { ...subject, controller: trigger.controller };
-      if (!this.triggerMatches(at.whenever, event, object)) continue;
+      if (!this.triggerMatches(at.whenever, event, object, happened)) continue;
       // Its source is the permanent whose ability set it up, or the spell that
       // did (rule 603.7d, 603.7e).
       if (
@@ -42131,13 +42131,13 @@ export class Game {
         // that it counts is part of its "that many" (Hero of Bretagard).
         const moveKey = `${id}#${sameAbilityIndex(ability.sameAbilityAs, index)}`;
         if (this.moveAlreadyFired(ability, moveKey)) {
-          if (this.triggerMatches(ability.trigger, event, object)) {
+          if (this.triggerMatches(ability.trigger, event, object, unbarred)) {
             this.addToMoveTrigger(moveKey, id, ability, index, this.triggerValueOf(ability.trigger, counted, object));
           }
           return;
         }
         if (
-          this.triggerMatches(ability.trigger, event, object) &&
+          this.triggerMatches(ability.trigger, event, object, unbarred) &&
           !this.enterBatchAlreadyFired(ability.trigger, `${id}#${index}`) &&
           !(
             ability.oncePerTurn === true &&
@@ -43998,9 +43998,11 @@ export class Game {
   }
 
   /** Does `event` fire the trigger `spec` of `self`: its kind's own match,
-   * then its timing wrapper (`TriggerTiming`, theme 2's design note). */
-  private triggerMatches(spec: TriggerSpec, event: GameEvent, self: GameObject): boolean {
-    return this.triggerKindMatches(spec, event, self) && this.timingOk(spec, event, self);
+   * then its timing wrapper (`TriggerTiming`, theme 2's design note) — asked
+   * of the whole of what `happened`, where `event` is that less the deaths a
+   * Hushbringer bars: those are part of this time, not an earlier one. */
+  private triggerMatches(spec: TriggerSpec, event: GameEvent, self: GameObject, happened: GameEvent = event): boolean {
+    return this.triggerKindMatches(spec, event, self) && this.timingOk(spec, countedEvent(spec, event, happened), self);
   }
 
   /** The timing wrapper: `nthEachTurn` (`firstTimeEachTurn` is the first) —
