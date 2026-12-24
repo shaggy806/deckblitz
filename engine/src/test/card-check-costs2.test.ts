@@ -398,3 +398,26 @@ describe("life a cost takes beside its mana isn't there for a painland to take (
     expect([most("Swamp"), most("Caves of Koilos")]).toEqual([6, 4]);
   });
 });
+
+describe("which floating mana pays (rule 118.3a)", () => {
+  const poolOf = (game: Game): string =>
+    game.state.players[A].manaPool.flatMap((u) => Array<string>(u.count ?? 1).fill(u.type)).sort().join("");
+
+  it("Savage Ventmaw: a land's {R}, lost as the step ends, pays for a Shock before the {R} that lasts", () => {
+    const { game, a } = table({ openingHandSize: 0 });
+    const ventmaw = spawn(game, "Savage Ventmaw", A);
+    const [mountain, forest] = [spawn(game, "Mountain", A), spawn(game, "Forest", A)];
+    const [shock, ornithopter] = [toHand(game, "Shock", A), toHand(game, "Lightning Strike", A)];
+    lands(game, "Wastes", 1);
+    a.declareAttackersFn = () => [{ attacker: ventmaw, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && poolOf(game).length === 6 && s.priority.holder === A);
+    expect(poolOf(game)).toBe("GGGRRR");
+    activate(game, mountain, 0, { settle: false });
+    cast(game, shock, { targets: [{ kind: "player", player: B }], settle: false });
+    expect(game.state.players[A].manaPool.every((u) => u.persists === true)).toBe(true);
+    // {1}{R}: the Forest's {G} pays the {1}, and one that lasts the {R}.
+    activate(game, forest, 0, { settle: false });
+    cast(game, ornithopter, { targets: [{ kind: "player", player: B }], settle: false });
+    expect([poolOf(game), game.state.players[A].manaPool.every((u) => u.persists === true)]).toEqual(["GGGRR", true]);
+  });
+});

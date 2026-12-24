@@ -38738,6 +38738,11 @@ export class Game {
     /** Mana that "can't be spent to pay generic mana costs" (Jegantha, the
      * Wellspring) pays only its own type's pips. */
     const forGeneric = (unit: ManaUnit): boolean => unit.notGeneric !== true;
+    /** Mana its player won't lose as this step ends (Savage Ventmaw's, the green
+     * of Omnath, Locus of Mana) is spent after what they will: which pays is
+     * theirs to say (rule 118.3a), and nobody would say the other. */
+    const kept = poolSize(pool) > manaValue(cost) ? this.keptManaTypes(player) : new Set<ManaType>();
+    const lasts = (unit: ManaUnit): boolean => unit.persists === true || unit.untilEndOfCombat === true || kept.has(unit.type);
 
     /** Whether a unit of `type` to spend first may pay for `purpose` right now. */
     const hasUsableRestricted = (type: ManaType): boolean =>
@@ -38761,13 +38766,17 @@ export class Game {
           this.manaUnitCanPay(player, unit, purpose),
       );
       if (restricted >= 0) return restricted;
-      return pool.findIndex(
-        (unit) =>
-          unit.type === type &&
-          ok(unit) &&
-          !spentFirst(unit) &&
-          this.manaUnitCanPay(player, unit, purpose),
-      );
+      const plain = (lasting: boolean): number =>
+        pool.findIndex(
+          (unit) =>
+            unit.type === type &&
+            ok(unit) &&
+            !spentFirst(unit) &&
+            lasts(unit) === lasting &&
+            this.manaUnitCanPay(player, unit, purpose),
+        );
+      const soonLost = plain(false);
+      return soonLost >= 0 ? soonLost : plain(true);
     };
 
     // With `{S}` pips to pay (rule 107.4h), a typed pip takes a non-snow unit
@@ -38805,6 +38814,7 @@ export class Game {
       // board with a hand-activated Unclaimed Territory floating.
       const type =
         GENERIC_SPEND_ORDER.find(hasUsableRestricted) ??
+        GENERIC_SPEND_ORDER.find((t) => indexOfAmong(t, (unit) => forGeneric(unit) && !lasts(unit)) >= 0) ??
         GENERIC_SPEND_ORDER.find((t) => indexOfAmong(t, forGeneric) >= 0);
       if (type === undefined) throw new Error("mana pool underflow paying a generic cost");
       take(type, "a generic cost", true);
