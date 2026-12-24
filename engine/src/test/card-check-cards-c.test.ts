@@ -7,14 +7,20 @@ import type { ObjectId } from "../primitives.js";
 import {
   A,
   B,
+  activate,
   cast,
+  controller,
+  counters,
   destroy,
   enter,
+  hand,
   keywords,
   lands,
   life,
+  loyalty,
   named,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -155,5 +161,27 @@ describe("Victimize: \"Sacrifice a creature. If you do, …\" is done as it reso
   it("no card has a cost to cast it that its words don't call one", () => {
     const wrong = BUILTIN_CARDS.filter((def) => def.additionalCost != null && !/additional cost|costs \d+ life more to cast/i.test(def.text));
     expect(wrong.map((def) => def.name)).toEqual([]);
+  });
+});
+
+describe("words a definition had left out", () => {
+  it("Blightning: \"target player or planeswalker\", and that planeswalker's controller discards", () => {
+    const { game } = table();
+    lands(game, "Badlands", 3);
+    const karn = spawn(game, "Karn, Scion of Urza", B);
+    toHand(game, "Forest", B);
+    toHand(game, "Forest", B);
+    const before = { loyalty: counters(game, karn, "loyalty"), cards: hand(game, B).length };
+    cast(game, toHand(game, "Blightning"), { targets: [ref(karn)] });
+    expect([counters(game, karn, "loyalty"), hand(game, B).length, life(game, B)]).toEqual([before.loyalty - 3, before.cards - 2, 20]);
+  });
+
+  it("Blinkmoth Nexus: \"{1}, {T}: Target Blinkmoth creature gets +1/+1 until end of turn\"", () => {
+    const { game } = table();
+    lands(game, "Wastes", 2);
+    const [nexus, other] = lands(game, "Blinkmoth Nexus", 2);
+    activate(game, nexus, 1);
+    activate(game, other, 2, { targets: [ref(nexus)] });
+    expect([pt(game, nexus), game.state.objects[other].tapped]).toEqual([{ power: 2, toughness: 2 }, true]);
   });
 });
