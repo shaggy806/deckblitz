@@ -673,3 +673,58 @@ it("Animate Dead's ability triggering twice leaves its creature where the first 
     }
   }
 });
+
+describe("a replacement that exiles a merged permanent does it to every card of it (rules 730.3d, 730.3e, 712.21d)", () => {
+  /** The cards in exile, each with the counters of `kind` it has. */
+  const exiled = (game: Game, kind: string): string[] =>
+    game.state.zones.shared.exile.map((id) => `${game.state.objects[id].cardName} ${counters(game, id, kind)}`).sort();
+  /** Alice's `onto` with a Glowstone Recluse mutated over or under it. */
+  const mutate = (game: Game, seat: ScriptedController, onto: ObjectId, how: "over" | "under"): void => {
+    lands(game, "Forest", 4);
+    pickModes(seat, how === "over" ? 0 : 1);
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(onto)] });
+  };
+
+  it("Dauthi Voidwalker: a void counter on each card of a mutated creature, and on both of a melded one", () => {
+    const { game, a } = table();
+    spawn(game, "Dauthi Voidwalker", B);
+    const bears = spawn(game, "Grizzly Bears");
+    mutate(game, a, bears, "over");
+    destroy(game, bears);
+    expect(exiled(game, "void")).toEqual(["Glowstone Recluse 1", "Grizzly Bears 1"]);
+
+    const melded = table();
+    spawn(melded.game, "Dauthi Voidwalker", B);
+    spawn(melded.game, "Gisela, the Broken Blade");
+    spawn(melded.game, "Bruna, the Fading Light");
+    toStep(melded.game, "end");
+    settle(melded.game);
+    destroy(melded.game, melded.game.battlefield.find((id) => pt(melded.game, id).power === 9)!);
+    expect(exiled(melded.game, "void")).toEqual(["Bruna, the Fading Light 1", "Gisela, the Broken Blade 1"]);
+  });
+
+  it("the card under a token creature is exiled, though the token goes to the graveyard", () => {
+    const { game, a } = table();
+    spawn(game, "Dauthi Voidwalker", B);
+    // "A nontoken creature an opponent controls would die" isn't the token's.
+    spawn(game, "Draugr Necromancer", B);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Beast Token", count: 1 }, []);
+    const beast = game.battlefield.find((id) => game.state.objects[id].isToken)!;
+    mutate(game, a, beast, "under");
+    const died = game.eventsOfType("permanent-left-battlefield").length;
+    destroy(game, beast);
+    expect(game.eventsOfType("permanent-left-battlefield").slice(died).map((e) => e.toZone)).toEqual(["graveyard"]);
+    expect(exiled(game, "void")).toEqual(["Glowstone Recluse 1"]);
+    expect(graveyard(game)).toEqual([]);
+  });
+
+  it("The Darkness Crystal: each is exiled with it, so either can be put onto the battlefield", () => {
+    const { game, a } = table();
+    const crystal = spawn(game, "The Darkness Crystal", B);
+    const bears = spawn(game, "Grizzly Bears");
+    mutate(game, a, bears, "over");
+    destroy(game, bears);
+    expect(game.state.zones.shared.exile.map((id) => game.state.objects[id].exiledWith?.source)).toEqual([crystal, crystal]);
+    expect(life(game, B)).toBe(22);
+  });
+});

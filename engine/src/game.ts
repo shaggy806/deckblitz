@@ -86184,17 +86184,12 @@ controlledBy,
       this.exiledToReturn.delete(id);
       if (now === "exile") this.returnAtNextEndStep(id, toReturn.source, toReturn.controller);
     }
-    // Exiled with the replacement's permanent (rule 607.2b), in the stint it
-    // has now — or, gone in the same event (`leaveBatch`), the one it last had.
+    // Exiled with the replacement's permanent (rule 607.2b): every card a
+    // merged or melded permanent became (730.3d).
     const linkedTo = this.exiledLinkedTo.get(id);
     if (linkedTo !== undefined) {
       this.exiledLinkedTo.delete(id);
-      const holder = this.state.objects[linkedTo];
-      const stint = exileLinkStint(holder) ?? holder?.lastKnown?.zoneChangeCount;
-      if (now === "exile" && stint !== undefined) {
-        this.state.objects[id].exiledWith = { source: linkedTo, zoneChangeCount: stint };
-        invalidateComputedCache();
-      }
+      if (now === "exile") for (const card of this.withCardsItBecame(id, "exile")) this.exiledAsReplaced(card, undefined, linkedTo);
     }
     // "…and create a 2/2 black Zombie" (Kalitas), "When you do, …" (Head of the
     // Hunt): once it's in exile, one for each token of a stack. "That
@@ -86404,11 +86399,13 @@ controlledBy,
    * follow the permanent into the zone it went to, wherever a replacement
    * sent it (730.3d); the owner arranges them in a graveyard or on one end
    * of a library (730.3a — `placeInLibrary`, and the graveyard arrivals'
-   * `queueGraveyardOrders` where the order is read).
+   * `queueGraveyardOrders` where the order is read). A replacement about "a
+   * card" leaves a token be, and takes the cards it was made of (730.3e).
    */
   private scatterMergedComponents(id: ObjectId, merged: NonNullable<GameObject["merged"]>, to: ZoneType): ObjectId[] {
     const zone: ZoneType = to === "battlefield" || to === "stack" ? "graveyard" : to;
     const made: ObjectId[] = [];
+    const wasToken = isTokenNow({ isToken: this.state.objects[id].isToken, merged });
     const ownIsCommander = merged.components.some((c) => "self" in c && c.commander === true);
     for (const component of merged.components) {
       if ("self" in component || component.token) continue;
@@ -86421,10 +86418,45 @@ controlledBy,
       // The damage the merged permanent dealt as this commander goes with
       // the card (rule 903.10a; `mergeMutatingSpell`).
       if (commander && !ownIsCommander) this.moveCommanderDamage(id, card);
+      if (wasToken && at === "graveyard") this.exileCardOfToken(card);
       made.push(card);
     }
     invalidateComputedCache();
     return made;
+  }
+
+  /** The card `id`, part of a token permanent just put into a graveyard, is
+   * exiled if a replacement of "a card … put into a graveyard" that doesn't
+   * include tokens would have it so (rule 730.3e). One about a "nontoken
+   * creature" that would die (`from: "battlefield"`) isn't: the token died. */
+  private exileCardOfToken(id: ObjectId): void {
+    const found = this.graveyardExileReplacements(id, false).filter(({ replacement }) => replacement.filter?.token === false);
+    if (found.length === 0) return;
+    const card = this.state.objects[id];
+    const graveyard = this.zoneList("graveyard", card.owner);
+    graveyard.splice(graveyard.indexOf(id), 1);
+    card.zone = "exile";
+    this.zoneList("exile", card.owner).push(id);
+    const chosen = this.exileReplacementChosen(card, found, false);
+    this.exiledAsReplaced(id, chosen?.replacement.withCounters, chosen?.replacement.linked === true ? chosen.source : undefined);
+    this.emit({ type: "graveyard-replaced-with-exile", object: id });
+  }
+
+  /** What a replacement says of the card it exiles, done to the exiled card
+   * `id`: the counters it's exiled with, and the permanent it's exiled with
+   * (rule 607.2b), in the stint that has now or, gone in the same event
+   * (`leaveBatch`), the one it last had. */
+  private exiledAsReplaced(id: ObjectId, counters?: { readonly kind: string; readonly amount: number }, linkedTo?: ObjectId): void {
+    const card = this.state.objects[id];
+    if (counters !== undefined && counters.amount > 0) {
+      card.counters[counters.kind] = (card.counters[counters.kind] ?? 0) + counters.amount;
+    }
+    if (linkedTo === undefined) return;
+    const holder = this.state.objects[linkedTo];
+    const stint = exileLinkStint(holder) ?? holder?.lastKnown?.zoneChangeCount;
+    if (stint === undefined) return;
+    card.exiledWith = { source: linkedTo, zoneChangeCount: stint };
+    invalidateComputedCache();
   }
 
   /** Commander damage dealt by `from`, counted as `to`'s from now on (rule
@@ -87298,9 +87330,7 @@ controlledBy,
       object.counters = {};
       unset(object, "counterTimestamps");
     }
-    if (exileCounters !== undefined && to === "exile" && exileCounters.amount > 0) {
-      object.counters[exileCounters.kind] = (object.counters[exileCounters.kind] ?? 0) + exileCounters.amount;
-    }
+    if (to === "exile") this.exiledAsReplaced(id, exileCounters);
     // The stickers kept (above) bring what they do with them, at their new
     // timestamps (rules 123.5, 613.7k).
     object.modifiers = keptPrototype.filter((m) => m.sticker === undefined);
@@ -87344,8 +87374,10 @@ controlledBy,
     const melded = object.melded;
     unset(object, "melded");
     if (melded !== undefined) leftWith.push(...this.scatterMeldedCards(melded, to));
-    // What "that card" finds too (730.3c, the meld ruling).
+    // What "that card" finds too (730.3c, the meld ruling), and what the
+    // replacement that exiled the permanent did to all of it (730.3d, 712.21d).
     if (leftWith.length > 0) object.leftWith = leftWith;
+    if (to === "exile") for (const card of leftWith) this.exiledAsReplaced(card, exileCounters);
     // An ETB "choose a creature type" choice ends when the object changes
     // zones — a fresh entry chooses again (Urza's Incubator — P14). So does
     // any other "as this enters" choice (a Heraldic Banner that comes back
