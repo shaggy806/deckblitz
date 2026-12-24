@@ -4,7 +4,8 @@ import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
-  A, B, activate, cast, enter, lands, life, pickFromZone, pickModes, pt, ref, spawn, table, toGraveyard, toHand, tokensNamed, zone,
+  A, B, activate, cast, counters, enter, graveyard, keywords, lands, life, loyalty, named, nextTurn, pickFromZone, pickModes, pickTargets, pt, ref, settle, spawn,
+  table, toGraveyard, toHand, tokensNamed, zone,
 } from "./harness.js";
 
 /**
@@ -26,6 +27,7 @@ const offeredX = (game: Game, source: ObjectId, index: number): number[] => [
 /** The ways to cast `card` that `player` is offered now. */
 const castsOf = (game: Game, card: ObjectId, player: PlayerId = A): CastOffer[] =>
   game.legalActions(player).filter((o): o is CastOffer => o.kind === "cast-spell" && o.card === card);
+const costsOf = (game: Game, card: ObjectId): string[] => castsOf(game, card).map((o) => o.manaCost ?? "").sort();
 const isTapped = (game: Game, id: ObjectId): boolean => game.state.objects[id].tapped;
 const tappedOf = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => isTapped(game, id)).length;
 const bare = (): Game => table({ openingHandSize: 0, life: 40 }).game;
@@ -124,5 +126,127 @@ describe("a cost reduction comes off after X is announced, so it pays for more X
     const pyromatics = toHand(game, "Pyromatics");
     // {1}{R} three times, less {3}.
     expect(castsOf(game, pyromatics).map((o) => o.keywordCosts?.replicate ?? [])).toEqual([[], [1], [2]]);
+  });
+});
+
+describe("retrace is an additional cost of casting the card, whichever part of it that is (rules 702.81a, 118.9d)", () => {
+  /** Alice's main phase with Six out, a land card in hand to discard, and `card` in her graveyard. */
+  const withSix = (card: string, ...ls: readonly (readonly [string, number])[]): { game: Game; inGraveyard: ObjectId } => {
+    const game = bare();
+    spawn(game, "Six");
+    for (const [land, n] of ls) lands(game, land, n);
+    toHand(game, "Forest");
+    return { game, inGraveyard: toGraveyard(game, card) };
+  };
+
+  it("Six: a card cast prototyped costs its prototype cost (rule 718.3a)", () => {
+    const { game, inGraveyard } = withSix("Combat Thresher", ["Plains", 3]); // {7}, prototype {2}{W}
+    expect(castsOf(game, inGraveyard)).toMatchObject([{ via: "retrace", prototype: true, manaCost: "{2}{W}" }]);
+    cast(game, inGraveyard, { via: "retrace", prototype: true });
+    expect(graveyard(game)).toHaveLength(1); // the land discarded
+    expect(pt(game, inGraveyard)).toEqual({ power: 1, toughness: 1 });
+  });
+
+  it("Six: either half of a Room, and the back of a modal double-faced card (rules 709.3a, 712.11b)", () => {
+    const room = withSix("Unholy Annex // Ritual Chamber", ["Swamp", 5]);
+    expect(costsOf(room.game, room.inGraveyard)).toEqual(["{2}{B}", "{3}{B}{B}"]);
+    cast(room.game, room.inGraveyard, { via: "retrace", face: 2 });
+    expect(zone(room.game, room.inGraveyard)).toBe("battlefield");
+    expect(tokensNamed(room.game, "Demon Token", A)).toBe(1); // Ritual Chamber, unlocked
+
+    const jorn = withSix("Jorn, God of Winter", ["Island", 2], ["Swamp", 1]);
+    expect(costsOf(jorn.game, jorn.inGraveyard)).toEqual(["{1}{U}{B}"]);
+    cast(jorn.game, jorn.inGraveyard, { via: "retrace", face: 1 });
+    expect(named(jorn.game, "Kaldring, the Rimestaff", A)).toEqual([jorn.inGraveyard]);
+    // A land isn't cast, its back or not (305.9).
+    const florahedron = withSix("Tangled Florahedron", ["Forest", 4]);
+    expect(castsOf(florahedron.game, florahedron.inGraveyard).map((o) => o.cardName)).toEqual(["Tangled Florahedron"]);
+  });
+
+  it("Wrenn and Six's emblem: each half of a split card, and an Adventure as the instant it is (rule 601.3e)", () => {
+    const game = bare();
+    const wrenn = spawn(game, "Wrenn and Six");
+    game.state.objects[wrenn].counters.loyalty = 7;
+    loyalty(game, wrenn, -7);
+    lands(game, "Mountain", 2);
+    lands(game, "Island", 2);
+    toHand(game, "Forest");
+    const fire = toGraveyard(game, "Fire // Ice");
+    expect(castsOf(game, fire).map((o) => [o.cardName, o.manaCost])).toEqual([["Fire", "{1}{R}"], ["Ice", "{1}{U}"]]);
+    cast(game, fire, { via: "retrace", face: 1, targets: [ref(B)], division: [2] });
+    expect(life(game, B)).toBe(38);
+    expect(zone(game, fire)).toBe("graveyard");
+    toHand(game, "Forest");
+    lands(game, "Mountain", 3);
+    // Stomp, never the Giant.
+    expect(castsOf(game, toGraveyard(game, "Bonecrusher Giant")).map((o) => o.cardName)).toEqual(["Stomp"]);
+  });
+});
+
+describe("the other keywords a card in a graveyard is given are for any part of it too (rules 601.3e, 709.3a, 712.11c)", () => {
+  it('Lier, Disciple of the Drowned: "you can cast Stomp with flashback, but not Bonecrusher Giant" (its ruling)', () => {
+    const game = bare();
+    spawn(game, "Lier, Disciple of the Drowned");
+    const mountains = lands(game, "Mountain", 3);
+    const giant = toGraveyard(game, "Bonecrusher Giant");
+    expect(castsOf(game, giant)).toMatchObject([{ via: "flashback", face: 1, cardName: "Stomp", manaCost: "{1}{R}" }]);
+    cast(game, giant, { via: "flashback", face: 1, targets: [ref(B)] });
+    expect(life(game, B)).toBe(38);
+    expect(tappedOf(game, mountains)).toBe(2);
+    expect(zone(game, giant)).toBe("exile");
+  });
+
+  it("Songcrafter Mage: a split card is cast with harmonize as either half, each for its own mana cost", () => {
+    const { game, a } = table({ life: 40 });
+    const fire = toGraveyard(game, "Fire // Ice");
+    pickTargets(a, fire);
+    enter(game, "Songcrafter Mage", A);
+    lands(game, "Mountain", 2);
+    lands(game, "Island", 1);
+    const ways = castsOf(game, fire).filter((o) => o.harmonizeTap === undefined);
+    expect(ways.map((o) => [o.cardName, o.manaCost])).toEqual([["Fire", "{1}{R}"], ["Ice", "{1}{U}"]]);
+    cast(game, fire, { via: "harmonize", face: 1, targets: [ref(B)], division: [2] });
+    expect(life(game, B)).toBe(38);
+    expect(zone(game, fire)).toBe("exile");
+  });
+
+  it("Green Goblin: each half or face of a card discarded this turn has mayhem for its own mana cost, prototyped too", () => {
+    const costs = (card: string): (readonly [string, string])[] => {
+      const game = bare();
+      spawn(game, "Green Goblin");
+      for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) lands(game, land, 2);
+      const discarded = toHand(game, card);
+      game.debugApplyEffect(A, { kind: "discard-hand", who: "you" });
+      settle(game);
+      expect(zone(game, discarded)).toBe("graveyard");
+      return castsOf(game, discarded).map((o) => [o.cardName, o.manaCost ?? ""] as const);
+    };
+    expect(costs("Fire // Ice")).toEqual([["Fire", "{1}{R}"], ["Ice", "{1}{U}"]]);
+    expect(costs("Jorn, God of Winter")).toEqual([["Jorn, God of Winter", "{2}{G}"], ["Kaldring, the Rimestaff", "{1}{U}{B}"]]);
+    expect(costs("Combat Thresher")).toEqual([["Combat Thresher", "{7}"], ["Combat Thresher", "{2}{W}"]]);
+    expect(costs("Bonecrusher Giant")).toEqual([["Bonecrusher Giant", "{2}{R}"], ["Stomp", "{1}{R}"]]);
+  });
+
+  it("a cost equal to a card's mana cost is its prototype's for a prototyped spell: escape, foretell (The Master of Keys's ruling)", () => {
+    const escaping = bare();
+    spawn(escaping, "Underworld Breach");
+    lands(escaping, "Plains", 3);
+    const others = ["Wastes", "Wastes", "Wastes"].map((name) => toGraveyard(escaping, name));
+    const thresher = toGraveyard(escaping, "Combat Thresher");
+    expect(castsOf(escaping, thresher)).toMatchObject([{ via: "escape", prototype: true, manaCost: "{2}{W}" }]);
+    cast(escaping, thresher, { via: "escape", prototype: true, escapeExile: others });
+    expect(pt(escaping, thresher)).toEqual({ power: 1, toughness: 1 });
+
+    const { game } = table({ life: 40 });
+    spawn(game, "Dream Devourer");
+    lands(game, "Plains", 2);
+    const foretold = toHand(game, "Combat Thresher");
+    game.dispatch({ type: "foretell", player: A, card: foretold });
+    nextTurn(game);
+    nextTurn(game);
+    // {2}{W} less {2}.
+    expect(castsOf(game, foretold)).toMatchObject([{ prototype: true, manaCost: "{W}" }]);
+    cast(game, foretold, { via: "foretell", prototype: true });
+    expect(pt(game, foretold)).toEqual({ power: 1, toughness: 1 });
   });
 });

@@ -5727,11 +5727,12 @@ export class Game {
     // and for each "from your graveyard" keyword below.
     const asOwnGraveyard = this.castableAsOwnGraveyard(player);
     for (const card of asOwnGraveyard) {
-      const cardName = this.state.objects[card].cardName;
-      const whole = this.registry.get(cardName);
-      // A split card is cast as either half, each for its own cost (709.3).
-      for (const face of whole.split ? castableFaces(whole) : [undefined]) {
-        const def = face === undefined ? whole : this.faceDef(card, face);
+      // A split card is cast as either half, each for its own cost (709.3), and
+      // an adventurer card as its Adventure alone under Lier, Disciple of the
+      // Drowned: only an instant or sorcery spell is cast so (702.34a).
+      for (const face of this.modalFaces(card)) {
+        const def = this.faceDef(card, face ?? 0);
+        if (face !== undefined && !def.types.some((type) => type === "instant" || type === "sorcery")) continue;
         const flashbacks = this.flashbacksOf(card, face);
         for (const flashback of flashbacks) {
           out.push(
@@ -5749,27 +5750,38 @@ export class Game {
     // Harmonize (rule 702.180a) — a card in this player's graveyard with a
     // harmonize cost may be cast from there for it.
     for (const card of asOwnGraveyard) {
-      const cardName = this.state.objects[card].cardName;
-      const def = this.registry.get(cardName);
-      const harmonizes = this.castKeywordCosts(card, "harmonize", def.harmonize?.cost ?? null);
-      for (const { cost, grantor } of harmonizes) {
-        out.push(
-          ...this.castSpellActions(player, card, cardName, def, {
-            via: "harmonize",
-            costString: cost,
-            ...(harmonizes.length > 1 ? { graveyardGrant: { source: grantor ?? card } } : {}),
-          }),
-        );
+      for (const face of this.modalFaces(card)) {
+        const def = this.faceDef(card, face ?? 0);
+        if (def.types.includes("land")) continue;
+        const harmonizes = this.castKeywordCosts(card, "harmonize", def);
+        for (const { cost, grantor } of harmonizes) {
+          out.push(
+            ...this.castSpellActions(player, card, def.name, def, {
+              via: "harmonize",
+              ...(face !== undefined ? { face } : {}),
+              costString: cost,
+              ...(harmonizes.length > 1 ? { graveyardGrant: { source: grantor ?? card } } : {}),
+            }),
+          );
+        }
       }
     }
 
     // Retrace (rule 702.81a) — a card with retrace in this player's
-    // graveyard, for its mana cost and a land card discarded from hand.
+    // graveyard, for its mana cost and a land card discarded from hand: either
+    // half of a split card, a Room's among them, or face of a modal one.
     for (const card of asOwnGraveyard) {
-      const cardName = this.state.objects[card].cardName;
-      const def = this.registry.get(cardName);
-      if (!this.hasRetrace(card)) continue;
-      out.push(...this.castSpellActions(player, card, cardName, def, { via: "retrace", costString: def.manaCost }));
+      for (const face of this.modalFaces(card)) {
+        const def = this.faceDef(card, face ?? 0);
+        if (def.types.includes("land") || !this.hasRetrace(card, face ?? 0)) continue;
+        out.push(
+          ...this.castSpellActions(player, card, def.name, def, {
+            via: "retrace",
+            ...(face !== undefined ? { face } : {}),
+            costString: def.manaCost,
+          }),
+        );
+      }
     }
 
     // Aftermath (rule 702.127a) — a split card's aftermath half may be cast
@@ -6005,17 +6017,20 @@ export class Game {
     // their graveyard — cast for its mayhem cost (an alternative cost), or a
     // land played (702.187c).
     for (const card of this.state.zones.perPlayer[player].graveyard) {
-      if (!this.mayhemCastable(player, card)) continue;
-      const def = this.registry.get(this.state.objects[card].cardName);
-      // A land is played, not cast: the graveyard land-play offers below take
-      // it (`mayPlayFromGraveyard`).
-      if (def.types.includes("land")) continue;
-      out.push(
-        ...this.castSpellActions(player, card, def.name, def, {
-          via: "mayhem",
-          costString: this.mayhemCostOf(card) ?? def.manaCost,
-        }),
-      );
+      for (const face of this.modalFaces(card)) {
+        if (!this.mayhemCastable(player, card, face ?? 0)) continue;
+        const def = this.faceDef(card, face ?? 0);
+        // A land is played, not cast: the graveyard land-play offers below take
+        // it (`mayPlayFromGraveyard`).
+        if (def.types.includes("land")) continue;
+        out.push(
+          ...this.castSpellActions(player, card, def.name, def, {
+            via: "mayhem",
+            ...(face !== undefined ? { face } : {}),
+            costString: this.mayhemCostOf(card, face ?? 0) ?? def.manaCost,
+          }),
+        );
+      }
     }
 
     // Sneak (rule 702.190a): in their declare blockers step, a card in hand
@@ -6032,7 +6047,7 @@ export class Game {
       ];
       for (const card of sneakCards) {
         const def = this.registry.get(this.state.objects[card].cardName);
-        const sneaks = this.castKeywordCosts(card, "sneak", def.sneak?.cost ?? null);
+        const sneaks = this.castKeywordCosts(card, "sneak", def);
         for (const { cost, grantor } of sneaks) {
           const offers = this.castSpellActions(player, card, def.name, def, {
             via: "sneak",
@@ -7769,7 +7784,12 @@ export class Game {
           ? (def.suspend?.cost ?? null)
           : offeredCost !== undefined
             ? offeredCost
-          : prototype === true && def.prototype !== null && costString === def.manaCost ? def.prototype.cost : costString;
+          : prototype !== true || def.prototype === null
+            ? costString
+          : // A foretell cost it was given is its mana cost's, less some.
+            via === "foretell" || via === "foretell-given"
+            ? this.givenForetellCost(this.state.objects[card], def)
+          : costString === def.manaCost ? def.prototype.cost : costString;
       /** Whether this variant can be cast with `targetCount` distinct
        * targets, and whether mana alone pays for it. */
       // Delve (rule 702.66a): the cards it could exile  any in the caster's
@@ -7926,8 +7946,8 @@ export class Game {
               ? def.kicker.minX
               : // "If you cast this spell this way, X can't be 0" on a
                 // flashback cast (Light Up the Night).
-                via === "flashback" && this.flashbackOf(card, graveyardGrant)?.minX !== undefined
-                ? this.flashbackOf(card, graveyardGrant)!.minX!
+                via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.minX !== undefined
+                ? this.flashbackOf(card, graveyardGrant, def)!.minX!
                 : // "X can't be 0" on the spell's own {X} (Mind Grind).
                 def.minX !== undefined && variantCost !== null && parseManaCost(variantCost).x > 0
                 ? def.minX
@@ -8232,7 +8252,7 @@ export class Game {
       // "Sacrifice X creatures" (Eliminate the Competition): an X the mana
       // cost needn't have, as many as there are to sacrifice once the mana is
       // paid.
-      const flashbackSacrifice = via === "flashback" ? this.flashbackOf(card, graveyardGrant)?.sacrifice : undefined;
+      const flashbackSacrifice = via === "flashback" ? this.flashbackOf(card, graveyardGrant, def)?.sacrifice : undefined;
       const sacrificeXFilter =
         def.additionalCost?.sacrificeCount === "x"
           ? def.additionalCost.sacrifice
@@ -8279,14 +8299,14 @@ export class Game {
       // Saruman) likewise, on that cast alone.
       const graveyardExileCost =
         def.additionalCost?.exileFromGraveyard ??
-        (via === "flashback" ? this.flashbackOf(card, graveyardGrant)?.exileFromGraveyard : undefined);
+        (via === "flashback" ? this.flashbackOf(card, graveyardGrant, def)?.exileFromGraveyard : undefined);
       const discardX =
         xPlan === null && sacrificeX === undefined && def.additionalCost?.discard === "x"
           ? this.discardCandidates(player, def.additionalCost.discardFilter, card).length
           : xPlan === null &&
               sacrificeX === undefined &&
               via === "flashback" &&
-              this.flashbackOf(card, graveyardGrant)?.discard === "x"
+              this.flashbackOf(card, graveyardGrant, def)?.discard === "x"
             ? this.state.zones.perPlayer[player].hand.length
           : xPlan === null && sacrificeX === undefined && graveyardExileCost?.count === "x"
             ? this.graveyardCostCandidates(player, graveyardExileCost.filter, card).length
@@ -8520,9 +8540,9 @@ export class Game {
           : {}),
         // Jump-start rides the flashback cast: label it as printed. Its own
         // words, since it may be cast for an alternative cost, which has more.
-        ...(via === "flashback" && this.flashbackOf(card, graveyardGrant)?.keyword === "jump-start"
+        ...(via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.keyword === "jump-start"
           ? { viaText: "jump-start, discarding a card" }
-          : via === "flashback" && this.flashbackOf(card, graveyardGrant)?.keyword === "beam-me-up"
+          : via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.keyword === "beam-me-up"
             ? { viaText: "beam me up, returning a creature you control to its owner's hand" }
           : via === "retrace"
             ? { viaText: "retrace, discarding a land card" }
@@ -8554,7 +8574,7 @@ export class Game {
                 const tapCost = this.altCostTapOffer(player, card, via, face ?? 0, kicked === true, true, costOption);
                 return tapCost === null ? {} : { tapCost };
               })()
-            : via === "flashback" && this.flashbackOf(card, graveyardGrant)?.tapCreatures !== undefined
+            : via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.tapCreatures !== undefined
               ? (() => {
                   const tapCost = this.altCostTapOffer(player, card, via, face ?? 0, false, true, costOption, graveyardGrant);
                   return tapCost === null ? {} : { tapCost };
@@ -19844,27 +19864,28 @@ export class Game {
     );
   }
 
-  private mayhemCastable(player: PlayerId, cardId: ObjectId): boolean {
+  private mayhemCastable(player: PlayerId, cardId: ObjectId, face = 0): boolean {
     const object = this.state.objects[cardId];
     if (object === undefined || object.zone !== "graveyard" || object.owner !== player) return false;
     if (object.discardedOnTurn !== this.state.turn.number) return false;
     // A land with mayhem has no cost to pay — it's played (rule 702.187c).
-    return this.registry.get(object.cardName).mayhem !== null || this.mayhemCostOf(cardId) !== null;
+    return this.registry.get(object.cardName).mayhem !== null || this.mayhemCostOf(cardId, face) !== null;
   }
 
-  /** A graveyard card's mayhem cost (rule 702.187): its own — its mana cost
-   * when it names none (702.187c) — or one a `grantsToGraveyard` static of a
-   * permanent its owner controls gives it (Green Goblin). `null` for none. */
-  private mayhemCostOf(cardId: ObjectId): string | null {
+  /** A graveyard card's mayhem cost (rule 702.187), cast as `face`: its own —
+   * its mana cost when it names none (702.187c) — or one a `grantsToGraveyard`
+   * static of a permanent its owner controls gives it (Green Goblin). `null`
+   * for none. */
+  private mayhemCostOf(cardId: ObjectId, face: number): string | null {
     const card = this.state.objects[cardId];
     if (card === undefined) return null;
-    const def = this.registry.get(card.cardName);
-    if (def.mayhem !== null) return def.mayhem.cost ?? def.manaCost;
+    const own = this.registry.get(card.cardName).mayhem;
+    const manaCost = this.manaCostAsCast(cardId, this.faceDef(cardId, face));
+    if (own !== null) return own.cost ?? manaCost;
     if (card.zone !== "graveyard") return null;
-    for (const { grant } of this.graveyardGrantsOn(card)) {
+    for (const { grant } of this.graveyardGrantsOn(card, face)) {
       if (grant.mayhem === undefined) continue;
-      const cost = grant.mayhem.cost;
-      return cost === "mana-cost" ? def.manaCost : cost;
+      return grant.mayhem.cost === "mana-cost" ? manaCost : grant.mayhem.cost;
     }
     return null;
   }
@@ -20014,10 +20035,14 @@ export class Game {
    * card has only its front face's characteristics (rule 712.8a), an
    * adventurer card its normal ones (715.4), a split card its halves combined
    * (709.4) — so a creature card with escape may be cast as its other face
-   * (Stormcage Containment Facility's ruling).
+   * (Stormcage Containment Facility's ruling). And of the part being cast,
+   * `face`, as if the card were that (601.3e): Bonecrusher Giant, a creature
+   * card, is Stomp to a grant of flashback to instant and sorcery cards
+   * (Lier, Disciple of the Drowned's ruling).
    */
   private graveyardGrantsOn(
     card: GameObject,
+    face = card.face ?? 0,
   ): readonly { readonly source: GameObject; readonly grant: NonNullable<StaticAbility["grantsToGraveyard"]> }[] {
     const out: { source: GameObject; grant: NonNullable<StaticAbility["grantsToGraveyard"]> }[] = [];
     const { owner } = card;
@@ -20026,8 +20051,9 @@ export class Game {
       const grant = ability.grantsToGraveyard;
       if (grant === undefined || (source.controller !== owner && grant.eachPlayer !== true)) return;
       if (!this.staticActive(source, ability)) return;
-      const reached = this.withFace(card.id, 0, () => matchesFilter(this.state, this.registry, card.id, grant.filter, { you: owner }));
-      if (reached) out.push({ source, grant });
+      const reachedAs = (part: number): boolean =>
+        this.withFace(card.id, part, () => matchesFilter(this.state, this.registry, card.id, grant.filter, { you: owner }));
+      if (reachedAs(0) || (face !== 0 && reachedAs(face))) out.push({ source, grant });
     };
     for (const id of this.bearing("grantsToGraveyard")) {
       const source = this.state.objects[id];
@@ -23028,8 +23054,9 @@ export class Game {
    * `def` being cast: its mana cost less the reduction, generic mana only
    * (rule 118.7a), and none for a face with no mana cost. */
   private givenForetellCost(card: GameObject, def: CardDefinition): string | null {
-    if (card.foretoldReducedBy === undefined || def.manaCost === null) return null;
-    return withGenericReducedBy(def.manaCost, card.foretoldReducedBy);
+    const manaCost = this.manaCostAsCast(card.id, def);
+    if (card.foretoldReducedBy === undefined || manaCost === null) return null;
+    return withGenericReducedBy(manaCost, card.foretoldReducedBy);
   }
 
   private foretellCard(player: PlayerId, cardId: ObjectId): void {
@@ -24400,7 +24427,8 @@ export class Game {
     if (clause.via !== undefined) {
       const priced = this.pricedVia;
       if (priced === null || priced.card !== cardId || priced.via !== clause.via) return false;
-      if (clause.via === "flashback" && this.flashbackOf(cardId, priced.grant)?.keyword !== undefined) return false;
+      const spell = this.faceDef(cardId, this.state.objects[cardId]?.face);
+      if (clause.via === "flashback" && this.flashbackOf(cardId, priced.grant, spell)?.keyword !== undefined) return false;
     }
     if (clause.castFrom !== undefined || clause.notFromCastersHand === true) {
       // Where it's cast from: where it is now or, already on the stack, where
@@ -24955,7 +24983,7 @@ export class Game {
   private castCostActX(cardId: ObjectId, def: CardDefinition, via?: CastVia, grant?: GraveyardGrant): EffectSpec | undefined {
     const own = this.additionalCostActX(def);
     if (own !== undefined || via !== "flashback") return own;
-    const act = this.flashbackOf(cardId, grant)?.also?.do;
+    const act = this.flashbackOf(cardId, grant, def)?.also?.do;
     return act !== undefined && costActReadsX(act) ? act : undefined;
   }
 
@@ -25404,18 +25432,16 @@ export class Game {
       : evoke !== null
         ? this.evokeCostOf(cardId, def, via, caster ?? this.state.objects[cardId]?.owner, evoke)
         : via === "flashback"
-        ? (this.flashbackOf(cardId, graveyardGrant, face)?.cost ?? null)
+        ? (this.flashbackOf(cardId, graveyardGrant, def)?.cost ?? null)
         : via === "harmonize"
-        ? this.castKeywordCostOf(cardId, "harmonize", def.harmonize?.cost ?? null, graveyardGrant)
-        : via === "retrace"
-        ? def.manaCost
+        ? this.castKeywordCostOf(cardId, "harmonize", def, graveyardGrant)
         : via === "graveyard-permission"
           ? this.graveyardPermissionCost(caster ?? this.state.objects[cardId]?.owner, cardId, face, def, graveyardGrant)
         : // Mayhem (rule 702.187b): its cost; with none, its mana cost (702.187c).
           via === "mayhem"
-          ? (this.mayhemCostOf(cardId) ?? def.manaCost)
+          ? (this.mayhemCostOf(cardId, face) ?? this.manaCostAsCast(cardId, def))
         : via === "sneak"
-          ? this.castKeywordCostOf(cardId, "sneak", def.sneak?.cost ?? null, graveyardGrant)
+          ? this.castKeywordCostOf(cardId, "sneak", def, graveyardGrant)
         : via === "web-slinging"
           ? this.webSlingingCostOf(caster ?? this.state.objects[cardId]?.owner ?? "", cardId, def)
         : via === "emerge"
@@ -25445,7 +25471,8 @@ export class Game {
               : // Disturb (rule 702.150) — the disturb cost is on the front face.
               via === "disturb"
               ? (this.frontFaceDef(cardId).disturb?.cost ?? null)
-              : // Adventure (rule 715) — the creature is cast for its own cost.
+              : // Adventure (rule 715) — the creature is cast for its own cost, as
+                // a card with retrace is (702.81a: its discard is on top).
                 // Prototyped, its prototype cost (rule 718.3b).
                 this.manaCostAsCast(cardId, def);
     // The additional-cost branch's mana goes on before kicker only because
@@ -26223,7 +26250,7 @@ export class Game {
     if (!paysManaCost && underVia === undefined && (overload || altCost || evoke !== null)) return paidAlready;
     if (via === "retrace") {
       // Rule 702.81a — from the caster's graveyard, discarding a land card.
-      if (!this.hasRetrace(cardId)) return `${def.name} does not have retrace`;
+      if (!this.hasRetrace(cardId, face)) return `${def.name} does not have retrace`;
       if (!this.inCastableAsOwnGraveyard(player, cardId)) {
         return `${def.name} is not in ${player}'s graveyard`;
       }
@@ -26231,7 +26258,7 @@ export class Game {
         return `${player} has no land card to discard for ${def.name}'s retrace`;
       }
     } else if (via === "harmonize") {
-      if (this.castKeywordCostOf(cardId, "harmonize", def.harmonize?.cost ?? null, graveyardGrant) === null) {
+      if (this.castKeywordCostOf(cardId, "harmonize", def, graveyardGrant) === null) {
         return `${def.name} does not have harmonize`;
       }
       if (!this.inCastableAsOwnGraveyard(player, cardId)) {
@@ -26253,7 +26280,7 @@ export class Game {
         }
       }
     } else if (via === "flashback") {
-      const flashback = this.flashbackOf(cardId, graveyardGrant);
+      const flashback = this.flashbackOf(cardId, graveyardGrant, def);
       if (flashback === null) {
         return graveyardGrant === undefined
           ? `${def.name} does not have flashback`
@@ -26348,13 +26375,13 @@ export class Game {
     } else if (via === "mayhem") {
       // Rule 702.187b — a card its owner discarded this turn, from their
       // graveyard.
-      if (!this.mayhemCastable(player, cardId)) return `${def.name} can't be cast with mayhem now`;
+      if (!this.mayhemCastable(player, cardId, face)) return `${def.name} can't be cast with mayhem now`;
     } else if (via === "sneak") {
       // Rule 702.190a — from the hand (or a commander from the command zone),
       // during the caster's declare blockers step, with an unblocked creature
       // of theirs to return. Or from their graveyard, where a static says so
       // (Ninja Teen).
-      if (this.castKeywordCostOf(cardId, "sneak", def.sneak?.cost ?? null, graveyardGrant) === null) {
+      if (this.castKeywordCostOf(cardId, "sneak", def, graveyardGrant) === null) {
         return `${def.name} doesn't have sneak`;
       }
       if (
@@ -26773,7 +26800,7 @@ export class Game {
     if (mandatoryBehold !== undefined && !this.canBehold(player, mandatoryBehold, cardId)) {
       return `${player} has nothing to behold ${mandatoryBehold.text} for ${def.name}`;
     }
-    const flashbackBehold = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.behold : undefined;
+    const flashbackBehold = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.behold : undefined;
     if (flashbackBehold !== undefined && !this.canBehold(player, flashbackBehold, cardId)) {
       return `${player} has nothing to behold ${flashbackBehold.text} for ${def.name}'s flashback`;
     }
@@ -26881,7 +26908,7 @@ export class Game {
     }
     // "If you cast this spell this way, X can't be 0" (Light Up the Night's
     // flashback).
-    const flashbackMinX = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.minX : undefined;
+    const flashbackMinX = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.minX : undefined;
     if (flashbackMinX !== undefined && Math.floor(xValue) < flashbackMinX) {
       return `X can't be ${Math.floor(xValue)} for ${def.name} cast this way`;
     }
@@ -29434,7 +29461,7 @@ export class Game {
     // Read while the card is still where it's cast from: a granted escape or
     // alternative cost belongs to it there.
     const escape = via === "escape" ? this.escapeOf(cardId, face, graveyardGrant) : null;
-    const flashback = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant) : null;
+    const flashback = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def) : null;
     // Its own warp, for the life in its cost and whether this is its
     // graveyard cast (Timeline Culler).
     const ownWarp = via === "warp" ? def.warp : null;
@@ -29490,9 +29517,9 @@ export class Game {
       def.additionalCost?.chooseNumber !== undefined ||
       casualtyReadsX(def) ||
       def.additionalCost?.sacrificeCount === "x" ||
-      (via === "flashback"&&this.flashbackOf(cardId, graveyardGrant)?.sacrifice?.count === "x") ||
-      (via === "flashback" && this.flashbackOf(cardId, graveyardGrant)?.discard === "x") ||
-      (via === "flashback" && this.flashbackOf(cardId, graveyardGrant)?.exileFromGraveyard?.count === "x") ||
+      (via === "flashback"&&this.flashbackOf(cardId, graveyardGrant, def)?.sacrifice?.count === "x") ||
+      (via === "flashback" && this.flashbackOf(cardId, graveyardGrant, def)?.discard === "x") ||
+      (via === "flashback" && this.flashbackOf(cardId, graveyardGrant, def)?.exileFromGraveyard?.count === "x") ||
       def.additionalCost?.discard === "x" ||
       def.additionalCost?.exileFromGraveyard?.count === "x" ||
       def.additionalCost?.returnToHandX !== undefined ||
@@ -31424,7 +31451,7 @@ export class Game {
       if (also.sacrifice !== undefined) parts.push({ filter: also.sacrifice.filter, count: also.sacrifice.count });
     }
     if (via === "flashback") {
-      const flashback = this.flashbackOf(cardId, grant)?.sacrifice;
+      const flashback = this.flashbackOf(cardId, grant, def)?.sacrifice;
       // "Flashback—{R}{R}, Sacrifice X Mountains" (Firecat Blitz).
       if (flashback !== undefined) {
         parts.push({ filter: flashback.filter, count: flashback.count === "x" ? Math.max(0, Math.floor(x)) : flashback.count });
@@ -32366,10 +32393,12 @@ export class Game {
    * of turn from a one-shot effect (`grant-graveyard-keyword`), and from each
    * `grantsToGraveyard` static of a permanent its owner controls or an emblem
    * they have (rule 113.6p) that reaches it. One keyword at one cost is listed
-   * once, since nothing tells two apart.
+   * once, since nothing tells two apart. `face`: the part of it a keyword that
+   * casts it would, whose mana cost is then the one meant (rules 709.3, 712.11c).
    */
   private graveyardKeywordsOf(
     card: GameObject,
+    face = 0,
   ): readonly { readonly keyword: GraveyardKeyword; readonly cost: string; readonly grantor?: ObjectId }[] {
     if (card.zone !== "graveyard") return [];
     const out: { keyword: GraveyardKeyword; cost: string; grantor?: ObjectId }[] = [];
@@ -32377,21 +32406,24 @@ export class Game {
       if (cost === null || out.some((k) => k.keyword === keyword && k.cost === cost)) return;
       out.push({ keyword, cost, ...(grantor !== undefined ? { grantor } : {}) });
     };
-    for (const granted of card.grantedGraveyardKeywords ?? []) add(granted.keyword, granted.cost, granted.by);
-    for (const { source, grant } of this.graveyardGrantsOn(card)) {
-      for (const each of grant.keywords ?? []) add(each.keyword, this.graveyardKeywordCost(card, each), source.id);
+    for (const granted of card.grantedGraveyardKeywords ?? []) {
+      const ofItsFace = granted.manaCost === true && face !== 0;
+      add(granted.keyword, ofItsFace ? this.faceDef(card.id, face).manaCost : granted.cost, granted.by);
+    }
+    for (const { source, grant } of this.graveyardGrantsOn(card, face)) {
+      for (const each of grant.keywords ?? []) add(each.keyword, this.graveyardKeywordCost(card, each, face), source.id);
     }
     return out;
   }
 
-  /** What a {@link GraveyardKeywordGrant} costs on `card`: `null` when it asks
-   * for a mana cost `card` hasn't got, and `""` for retrace, which has no cost
-   * of its own. */
-  private graveyardKeywordCost(card: GameObject, grant: GraveyardKeywordGrant): string | null {
+  /** What a {@link GraveyardKeywordGrant} costs on `card`, cast as `face` if it
+   * casts it: `null` when it asks for a mana cost that hasn't got, and `""` for
+   * retrace, which has no cost of its own. */
+  private graveyardKeywordCost(card: GameObject, grant: GraveyardKeywordGrant, face = 0): string | null {
     if (grant.keyword === "retrace") return "";
     const cost = grant.cost ?? "mana-cost";
     if (cost === "mana-cost") {
-      const manaCost = this.registry.get(card.cardName).manaCost;
+      const manaCost = this.faceDef(card.id, face).manaCost;
       // "If the creature card you scavenge has {X} in its mana cost, X is 0"
       // (Young Deathclaws' ruling): no X is announced for it.
       return grant.keyword === "scavenge" && manaCost !== null ? manaCost.replace(/\{X\}/g, "") || "{0}" : manaCost;
@@ -32423,18 +32455,20 @@ export class Game {
     return out;
   }
 
-  /** The costs `cardId` may be cast for with a casting keyword: `printed`, its
-   * own, then each a grant gives it. Each is its own way to cast it, named by
-   * its `grantor` — the grant's source, or the card itself for its own. */
+  /** The costs `cardId` may be cast for with a casting keyword as `def`, the
+   * face or half it would be: that one's own, then each a grant gives it. Each
+   * is its own way to cast it, named by its `grantor` — the grant's source, or
+   * the card itself for its own. */
   private castKeywordCosts(
     cardId: ObjectId,
     keyword: "harmonize" | "sneak",
-    printed: string | null,
+    def: CardDefinition,
   ): readonly { readonly cost: string; readonly grantor?: ObjectId }[] {
-    const out: { cost: string; grantor?: ObjectId }[] = printed === null ? [] : [{ cost: printed }];
+    const own = def[keyword];
+    const out: { cost: string; grantor?: ObjectId }[] = own === null ? [] : [{ cost: own.cost }];
     const object = this.state.objects[cardId];
     if (object === undefined) return out;
-    for (const granted of this.graveyardKeywordsOf(object)) {
+    for (const granted of this.graveyardKeywordsOf(object, Math.max(0, object.faces?.indexOf(def.name) ?? 0))) {
       if (granted.keyword !== keyword || out.some((c) => c.cost === granted.cost)) continue;
       out.push({ cost: granted.cost, ...(granted.grantor !== undefined ? { grantor: granted.grantor } : {}) });
     }
@@ -32446,22 +32480,22 @@ export class Game {
   private castKeywordCostOf(
     cardId: ObjectId,
     keyword: "harmonize" | "sneak",
-    printed: string | null,
+    def: CardDefinition,
     grant?: GraveyardGrant,
   ): string | null {
-    const costs = this.castKeywordCosts(cardId, keyword, printed);
+    const costs = this.castKeywordCosts(cardId, keyword, def);
     if (grant === undefined) return costs[0]?.cost ?? null;
     return costs.find((c) => (c.grantor ?? cardId) === grant.source)?.cost ?? null;
   }
 
-  /** Whether `cardId` has retrace (rule 702.81a): its own, or in a graveyard
-   * from a grant. */
-  private hasRetrace(cardId: ObjectId): boolean {
+  /** Whether `cardId` has retrace (rule 702.81a) to be cast as `face`: its
+   * own, or in a graveyard from a grant. */
+  private hasRetrace(cardId: ObjectId, face: number): boolean {
     const object = this.state.objects[cardId];
     if (object === undefined) return false;
     return (
       this.registry.get(object.cardName).retrace ||
-      this.graveyardKeywordsOf(object).some((k) => k.keyword === "retrace")
+      this.graveyardKeywordsOf(object, face).some((k) => k.keyword === "retrace")
     );
   }
 
@@ -37850,7 +37884,7 @@ export class Game {
       (alternative?.payLifeManaValue === true || (via === "effect" && this.castNowOffer(player, cardId)?.byPayingLife === true)
         ? this.castNowEnergyOf(cardId, Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0))
         : 0) +
-      ((via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.payLife : via === "warp" ? def.warp?.payLife : undefined) ?? 0) +
+      ((via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.payLife : via === "warp" ? def.warp?.payLife : undefined) ?? 0) +
       this.castAlsoCosts(cardId, def, how.kicked, altCost, costOption, via, graveyardGrant, how.modes).reduce((n, also) => n + (also.payLife ?? 0), 0) +
       (how.targets === undefined ? 0 : this.targetingLifeCost(player, how.targets))
     );
@@ -60070,7 +60104,7 @@ controlledBy,
     | undefined {
     // "Flashback—Tap three untapped white creatures you control" (Battle Screech).
     if (via === "flashback") {
-      const taps = this.flashbackOf(cardId, graveyardGrant)?.tapCreatures;
+      const taps = this.flashbackOf(cardId, graveyardGrant, def)?.tapCreatures;
       if (taps !== undefined) return taps;
     }
     if (altCost) {
@@ -60142,7 +60176,7 @@ controlledBy,
     // Beam me up's "if you also return a creature you control to its
     // owner's hand": the flashback cost's return, chosen and paid as an
     // additional cost's is (601.2h).
-    const flashbackReturn = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.returnToHand : undefined;
+    const flashbackReturn = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.returnToHand : undefined;
     // "Can't be beamed up" (Marooned): left out of the return.
     const unbeamable =
       flashbackReturn === undefined
@@ -60178,7 +60212,7 @@ controlledBy,
     const escapeAlso = via === "escape" ? this.escapeOf(cardId, 0, graveyardGrant)?.also : undefined;
     // A printed flashback cost's other part (Light Up the Night's "Remove X
     // loyalty counters from among planeswalkers you control"), on that cast.
-    const flashbackAlso = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.also : undefined;
+    const flashbackAlso = via === "flashback" ? this.flashbackOf(cardId, graveyardGrant, def)?.also : undefined;
     const additional = [
       ...(madnessAlso !== undefined ? [madnessAlso] : []),
       ...(escapeAlso !== undefined ? [escapeAlso] : []),
@@ -73695,7 +73729,7 @@ controlledBy,
     // A static's grant reaches a card in the graveyard — and one being cast
     // from there, on the stack as its costs are worked out (rule 601.2a-h).
     if (object.zone !== "graveyard" && !(object.zone === "stack" && object.castFrom === "graveyard")) return out;
-    for (const { source, grant } of this.graveyardGrantsOn(object)) {
+    for (const { source, grant } of this.graveyardGrantsOn(object, face)) {
       const spec = grant.flashback;
       if (spec === undefined) continue;
       const cost = spec.cost === "mana-cost" ? ownManaCost() : spec.cost;
@@ -73715,11 +73749,12 @@ controlledBy,
     return out;
   }
 
-  /** The flashback `cardId` is cast with: the one `grant` names — the
-   * granting object, or the card itself for its own flashback — or, unnamed,
-   * the first of {@link flashbacksOf}. `null` when there's no such flashback. */
-  private flashbackOf(cardId: ObjectId, grant?: GraveyardGrant, face?: number): FlashbackOption | null {
-    const flashbacks = this.flashbacksOf(cardId, face);
+  /** The flashback `cardId` is cast with as `def`, the face or half it would
+   * be: the one `grant` names — the granting object, or the card itself for its
+   * own flashback — or, unnamed, the first of {@link flashbacksOf}. `null` when
+   * there's no such flashback. */
+  private flashbackOf(cardId: ObjectId, grant: GraveyardGrant | undefined, def: CardDefinition): FlashbackOption | null {
+    const flashbacks = this.flashbacksOf(cardId, Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0));
     if (grant === undefined) return flashbacks[0] ?? null;
     return flashbacks.find((f) => (f.grantor ?? cardId) === grant.source) ?? null;
   }
@@ -73749,17 +73784,18 @@ controlledBy,
     if (card.zone !== "graveyard") return out;
     // A one-shot grant until end of turn (`grant-graveyard-keyword` — Desdemona,
     // Freedom's Edge), whatever has become of what gave it.
+    const manaCost = this.manaCostAsCast(cardId, this.faceDef(cardId, face));
     for (const granted of card.grantedGraveyardKeywords ?? []) {
       if (granted.keyword !== "escape") continue;
-      const cost = granted.manaCost === true ? this.faceDef(cardId, face).manaCost : granted.cost;
+      const cost = granted.manaCost === true ? manaCost : granted.cost;
       const exileCount = granted.exileCount ?? 0;
       if (cost === null || out.some((e) => e.cost === cost && e.exileCount === exileCount && e.exileTypesAmong === undefined)) continue;
       out.push({ cost, exileCount, grantor: granted.by });
     }
-    for (const { source, grant } of this.graveyardGrantsOn(card)) {
+    for (const { source, grant } of this.graveyardGrantsOn(card, face)) {
       const spec = grant.escape;
       if (spec === undefined) continue;
-      const cost = spec.cost === "mana-cost" ? this.faceDef(cardId, face).manaCost : spec.cost;
+      const cost = spec.cost === "mana-cost" ? manaCost : spec.cost;
       if (cost === null) continue;
       const exileCount = spec.exileCount ?? 0;
       if (out.some((e) => e.cost === cost && e.exileCount === exileCount && e.exileTypesAmong === undefined)) continue;
@@ -74163,8 +74199,8 @@ controlledBy,
     const pays = via === undefined || PAYS_MANA_COST[via];
     if (pays !== "asked") return pays;
     const grant = this.pricedVia?.card === cardId ? this.pricedVia.grant : undefined;
-    if (via === "flashback") return this.flashbackOf(cardId, grant, face)?.keyword === "jump-start";
-    if (via === "mayhem") return this.mayhemCostOf(cardId) === null;
+    if (via === "flashback") return this.flashbackOf(cardId, grant, this.faceDef(cardId, face))?.keyword === "jump-start";
+    if (via === "mayhem") return this.mayhemCostOf(cardId, face) === null;
     if (via === "effect") {
       const asked = this.castNowOffer(player, cardId);
       return (
@@ -74205,7 +74241,7 @@ controlledBy,
       if (this.emergeSacrifices(caster, emerge).length > 0) out.push({ mana: emerge.cost, keyword: "emerge" });
     }
     // Sneak and web-slinging while there's a creature to return for each.
-    const sneak = this.castKeywordCosts(cardId, "sneak", def.sneak?.cost ?? null)[0]?.cost;
+    const sneak = this.castKeywordCosts(cardId, "sneak", def)[0]?.cost;
     if (sneak !== undefined && this.sneakReturns(caster).length > 0) out.push({ mana: sneak, keyword: "sneak" });
     const webSlinging = this.webSlingingCostOf(caster, cardId, def);
     if (webSlinging !== null && this.webSlingingReturns(caster).length > 0) out.push({ mana: webSlinging, keyword: "web-slinging" });
