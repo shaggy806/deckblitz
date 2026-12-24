@@ -63500,17 +63500,19 @@ controlledBy,
       this.state.zones.shared.battlefield.push(id);
       if (under !== controller) this.gainControlByEffect(under, { kind: "object", object: id }, false, true, { split: false });
       if (becameCopyOf !== undefined) this.emit({ type: "permanent-copied", object: id, copyOf: becameCopyOf });
-      // Entering with counters is putting them on it (rule 122.6).
-      for (const c of entering.counters) {
-        this.emit({
-          type: "counter-added",
-          object: id,
-          counter: c.kind,
-          amount: c.amount,
-          by: under,
-          after: this.state.objects[id].counters[c.kind],
-        });
-      }
+      // Entering with counters is putting them on it (rule 122.6), all at once.
+      this.withCounterBatch(() => {
+        for (const c of entering.counters) {
+          this.emit({
+            type: "counter-added",
+            object: id,
+            counter: c.kind,
+            amount: c.amount,
+            by: under,
+            after: this.state.objects[id].counters[c.kind],
+          });
+        }
+      });
       // Entering prepared (rule 722.3a), each token makes a copy of its own
       // (722.3c): a batch is never one prepared stack.
       if (entering.noted !== undefined) this.state.objects[id].chosenOnEnter = String(entering.noted);
@@ -89399,24 +89401,27 @@ controlledBy,
       if (this.state.dayNight === null && this.registry.get(rulesTextName(object)).becomesDayAsEnters) {
         this.setDayNight("day");
       }
-      if (loreCounters !== undefined) this.addLoreCounter(id, loreCounters.amount);
       // Counters it entered with were *put* on it (rule 122.6), so a
       // "whenever counters are put on" trigger sees them. Announced last, once
       // the permanent is fully itself (face, tapped state) on the battlefield.
       // Permanents entering together see each other's (rule 603.6a), whichever
-      // the engine moved first: Bioessence Hydra's ruling.
-      for (const c of enteredWith) {
-        const put: GameEventInput = {
-          type: "counter-added",
-          object: id,
-          counter: c.kind,
-          amount: c.amount,
-          by: enteringController,
-          after: object.counters[c.kind],
-        };
-        if (this.enterAnnouncements !== null) this.enterAnnouncements.push(put);
-        else this.emit(put);
-      }
+      // the engine moved first: Bioessence Hydra's ruling. All its kinds are
+      // put on at once, one event for "one or more counters" (rule 603.2c).
+      this.withCounterBatch(() => {
+        if (loreCounters !== undefined) this.addLoreCounter(id, loreCounters.amount);
+        for (const c of enteredWith) {
+          const put: GameEventInput = {
+            type: "counter-added",
+            object: id,
+            counter: c.kind,
+            amount: c.amount,
+            by: enteringController,
+            after: object.counters[c.kind],
+          };
+          if (this.enterAnnouncements !== null) this.enterAnnouncements.push(put);
+          else this.emit(put);
+        }
+      });
       // It enters prepared (rule 722.3a): the designation, and its prepare
       // spell's copy in exile, are there before anything sees it arrive.
       if (entering.prepared) this.becomePrepared(id);

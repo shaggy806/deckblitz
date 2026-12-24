@@ -174,3 +174,48 @@ describe("Heliod's Intervention", () => {
     expect(forTheOrnithopter("Anthem")).toBe(1);
   });
 });
+
+/** What each trigger of an All Will Be One dealt, in order (bob is the one target there is). */
+const dealt = (game: Game): number[] =>
+  game.state.eventLog.flatMap((e) =>
+    e.type === "damage-dealt" && game.state.objects[e.source]?.cardName === "All Will Be One" ? [e.amount] : [],
+  );
+
+describe("All Will Be One", () => {
+  // Rules 122.6 (counters a permanent enters with are put on it) and 603.2c: one event, one trigger, for all of them. The engine has it so
+  // for one kind of counter, and for several kinds under proliferate (`counters-put-on-players.test.ts`: "two kinds at once is one trigger of 2").
+  it("whenever you put one or more counters on a permanent: one trigger for a permanent that enters with several kinds of counter", () => {
+    const { game } = table({ life: 40 });
+    spawn(game, "All Will Be One");
+    lands(game, "Forest", 2);
+    lands(game, "Island", 1);
+    // Enters with a +1/+1, a flying, a deathtouch and a shield counter.
+    const toolkit = toHand(game, "Agent's Toolkit");
+    cast(game, toolkit);
+    expect(game.state.objects[toolkit].counters).toEqual({ "+1/+1": 1, flying: 1, deathtouch: 1, shield: 1 });
+    expect(life(game, B)).toBe(40 - 4);
+    expect(dealt(game)).toEqual([4]); // four triggers of 1 today
+  });
+
+  it("the same of two +1/+1 counters and a lifelink counter: Dust Animus", () => {
+    const { game } = table({ life: 40 });
+    spawn(game, "All Will Be One");
+    lands(game, "Plains", 7);
+    const animus = toHand(game, "Dust Animus");
+    cast(game, animus);
+    expect(game.state.objects[animus].counters).toEqual({ "+1/+1": 2, lifelink: 1 });
+    expect(dealt(game)).toEqual([3]); // [1, 2] today
+  });
+
+  it("a creature another permanent gives a counter of another kind to, as it enters: one trigger of 2 (Grumgully and Tayam)", () => {
+    const { game } = table({ life: 40 });
+    spawn(game, "Grumgully, the Generous");
+    spawn(game, "Tayam, Luminous Enigma");
+    spawn(game, "All Will Be One");
+    lands(game, "Forest", 2);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears);
+    expect(game.state.objects[bears].counters).toEqual({ "+1/+1": 1, vigilance: 1 });
+    expect(dealt(game)).toEqual([2]);
+  });
+});
