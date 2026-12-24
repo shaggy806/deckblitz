@@ -65,8 +65,10 @@ of its own to block (or a shared one, a declaration's `attackerMember`; the offe
 `attackerTokens` says which attackers are stacks, and `combat/blocking.ts`'s `blockedTokens` /
 `whyMembersInvalid` count menace and limits per token), so a counted attacker is always unblocked
 and deals its damage as one event from that many sources (`dealDamage`'s `sources`, the
-`damage-dealt` event's `sources`: per-source replacements apply to each, the life and the poison
-are the total, lifelink's a gain for each (`perSource`, rule 702.15e), and a "deals damage" trigger
+`damage-dealt` event's `sources`: per-source replacements apply to each, what comes of one source's
+damage is done for each (`perSource`: lifelink's gain, rule 702.15e, and Nine Lives' "prevent that
+damage and …") — the life lost and infect's counters only where something could tell, a trigger on
+each loss or a replacement of counters, and all at once otherwise — and a "deals damage" trigger
 fires once per source for its share, always a whole one: a shield that runs out partway through
 the tokens splits off those it covers
 (`sourcesAlike`), so every token of one object deals alike; an attack trigger once per token, and "attacks alone" or "attacked with N" count tokens). A blocking stack

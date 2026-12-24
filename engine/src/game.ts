@@ -42678,6 +42678,18 @@ export class Game {
     return false;
   }
 
+  /** Whether something triggers on each loss of life by itself ("whenever an
+   * opponent loses life" — Exquisite Blood), not once for all that's lost at
+   * once: while nothing does, a token stack's damage is one loss
+   * (`dealDamage`). Read only for a stack's damage: rare. */
+  private eachLossWatched(): boolean {
+    const watches = (on: TriggerSpec): boolean => on.on === "loses-life" && on.batched !== true;
+    return (
+      this.state.zones.shared.battlefield.some((id) => this.effectiveTriggered(id).some((a) => watches(a.trigger))) ||
+      this.state.delayedTriggers.some(({ at }) => "whenever" in at && watches(at.whenever))
+    );
+  }
+
   /**
    * The triggered abilities a permanent that has just left the battlefield
    * had there, from its snapshot (rule 603.10a): its printed ones — those of
@@ -76422,9 +76434,14 @@ controlledBy,
           } else {
             const entries = owed.get(t) ?? [];
             if (entries.length === 0) owed.set(t, entries);
-            const same = thenPerSource(t.spec) ? entries.find((e) => e.source === source) : entries[0];
-            if (same === undefined) entries.push({ prevented: thatMany, source, colorless });
-            else same.prevented += thatMany;
+            const apart = thenPerSource(t.spec);
+            const before = apart ? entries.filter((e) => e.source === source) : entries.slice(0, 1);
+            // One for each token of a stack, each about itself (Comeuppance).
+            this.perSource(thatMany, apart ? sources : 1, (each) => {
+              const same = before.shift();
+              if (same === undefined) entries.push({ prevented: each, source, colorless });
+              else same.prevented += each;
+            });
           }
         }
       }
@@ -76468,16 +76485,20 @@ controlledBy,
           if (same !== undefined) same.amount += thatMany;
           else owed.push({ by: step.by, controller: step.controller, then: step.then, to, recipient, amount: thatMany });
         } else if (step.then !== undefined) {
+          const { then } = step;
           // The damage's source is "that source" (Swans of Bryn Argoll); a
           // player it would have been dealt to is also `"trigger-player"`,
-          // "that player" (Sokrates, Athenian Teacher).
-          const ctx = this.makeResolutionContext(step.by, step.controller, [], thatMany, 0, source, 1, 0, [], {
-            recipient,
-            ...(target.kind === "player" ? { player: target.player } : {}),
+          // "that player" (Sokrates, Athenian Teacher). Once for each source
+          // (Nine Lives' ruling), so for each token of a stack.
+          this.perSource(thatMany, sources, (each) => {
+            const ctx = this.makeResolutionContext(step.by, step.controller, [], each, 0, source, 1, 0, [], {
+              recipient,
+              ...(target.kind === "player" ? { player: target.player } : {}),
+            });
+            // A sweep's earlier one still asking (Khârn the Betrayer): after it.
+            if (this.decisionOutstanding()) ctx.resumeAfterDecisions(then);
+            else applyEffectSpec(then, ctx);
           });
-          // A sweep's earlier one still asking (Khârn the Betrayer): after it.
-          if (this.decisionOutstanding()) ctx.resumeAfterDecisions(step.then);
-          else applyEffectSpec(step.then, ctx);
         }
         if (outcome.dealt <= 0) return 0;
       }
@@ -76537,17 +76558,27 @@ controlledBy,
       // From a source with infect it's that many poison counters instead of
       // life (rules 120.3a-b, 702.90b): the source's controller gives them.
       const giver = sourceLastKnown?.controller ?? this.state.objects[source]?.controller ?? target.player;
+      // Each source's counters are given by themselves, which only something
+      // that changes how many (Winding Constrictor) can tell of a stack's.
+      const poison = (total: number): void =>
+        this.perSource(total, this.playerCounterSteps(target.player, "poison", giver).length > 0 ? sources : 1, (n) =>
+          this.changePlayerCounters(target.player, "poison", n, giver),
+        );
       if (this.sourceHasDamageKeyword(source, "infect", sourceLastKnown, target.player)) {
-        this.changePlayerCounters(target.player, "poison", amount, giver);
+        poison(amount);
       } else if (playerLosesNoLifeToDamage(this.state, this.registry, target.player)) {
         // "Damage doesn't cause you to lose life" (Archon of Coronation):
         // rule 120.3a's result alone doesn't happen, so nothing that would
         // replace the loss applies either.
       } else {
-        // A doubling first, then the floor: the order the player losing would
-        // take among the replacements (rule 616.1).
-        const loss = this.lifeLossFromDamage(target.player, this.lifeLossReplaced(target.player, amount));
-        if (loss > 0) this.changeLife(target.player, -loss, true);
+        // Each source's damage is a loss of its own (rule 120.3a), which only
+        // an ability triggering on each can tell of a stack's tokens.
+        this.perSource(amount, sources > 1 && this.eachLossWatched() ? sources : 1, (dealt) => {
+          // A doubling first, then the floor: the order the player losing would
+          // take among the replacements (rule 616.1).
+          const loss = this.lifeLossFromDamage(target.player, this.lifeLossReplaced(target.player, dealt));
+          if (loss > 0) this.changeLife(target.player, -loss, true);
+        });
       }
       this.applyLifelink(source, amount, sources, sourceLastKnown);
       // Toxic (rules 120.3g, 702.164c): combat damage dealt to a player by a
@@ -76557,7 +76588,7 @@ controlledBy,
       if (combat) {
         // Per creature: a counted stack's tokens each give theirs.
         const toxic = this.toxicOf(source) * sources;
-        if (toxic > 0) this.changePlayerCounters(target.player, "poison", toxic, giver);
+        if (toxic > 0) poison(toxic);
       }
       // (A creature dealing combat damage to the monarch makes its controller
       // the monarch by a triggered ability that uses the stack — rule 725.2,
@@ -76674,7 +76705,8 @@ controlledBy,
     this.emit({ type: "damage-dealt", source, target, amount, combat, ...by, ...many, ...excessField, ...loyaltyBefore });
     if (asCounters) {
       const by = sourceLastKnown?.controller ?? this.state.objects[source]?.controller;
-      this.addCounter(target, "-1/-1", amount, false, by);
+      const apart = this.counterStepsOn(object, "-1/-1", false, false, by).length > 0;
+      this.perSource(amount, apart ? sources : 1, (n) => this.addCounter(target, "-1/-1", n, false, by));
     }
     this.applyLifelink(source, amount, sources, sourceLastKnown);
     return amount;

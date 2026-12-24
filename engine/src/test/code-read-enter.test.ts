@@ -528,6 +528,35 @@ describe("a stack of tokens deals damage as its tokens would one by one (Rakdos 
       expect(lost).toBe(count - 1);
     }
   });
+
+  it("what comes with preventing it is done for each (Nine Lives, Comeuppance)", () => {
+    for (const count of [7, 8]) {
+      const { game, ids, lost } = charm({ "Nine Lives": B }, "Goblin Token", count);
+      expect([lost, counters(game, ids[0], "incarnation")]).toEqual([0, count]);
+    }
+    const { game, dealt } = swing([], "Goblin Token", {
+      before: ({ game }) => {
+        lands(game, "Plains", 4, B);
+        game.dispatch({ type: "pass-priority", player: A });
+        cast(game, toHand(game, "Comeuppance", B), { player: B });
+      },
+    });
+    expect([dealt, tokensNamed(game, "Goblin Token", A)]).toEqual([0, 0]); // each is dealt its 1
+  });
+
+  it("so are infect's counters given (rule 120.3b), each one halved to none by Vorinclex", () => {
+    for (const count of [7, 12]) {
+      const { game } = charm({ "Vorinclex, Monstrous Raider": A }, "Phyrexian Insect Token", count);
+      expect(game.state.players[B].counters.poison ?? 0).toBe(0);
+    }
+  });
+
+  it("the life it costs is a loss for each (Exquisite Blood)", () => {
+    for (const count of [7, 12]) {
+      const { game } = charm({ "Exquisite Blood": A }, "Goblin Token", count);
+      expect(game.eventsOfType("life-changed").flatMap((e) => (e.player === A ? [e.delta] : []))).toEqual(each(1, count));
+    }
+  });
 });
 
 describe("a harmonized spell is exiled any time it would leave the stack (rule 702.180a)", () => {
