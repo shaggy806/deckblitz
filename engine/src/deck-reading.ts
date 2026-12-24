@@ -280,8 +280,9 @@ function priceEffect(e: unknown, tokens: (name: string) => CardDefinition | unde
       break;
     case "unless":
       // What happens where another player won't pay. What we may pay to avoid
-      // (Blood Funnel's counter on our own spell) is no gain of ours.
-      if (e.chooser === "you") out.unpriced = true;
+      // is no gain of ours: Blood Funnel's counter on our own spell, nor Nether
+      // Void's, whose "that player" is us for the spell our deck casts into it.
+      if (e.chooser === "you" || e.chooser === "trigger-controller" || e.chooser === "trigger-player") out.unpriced = true;
       else add(priceEffect(e.otherwise, tokens));
       break;
     case "modal": {

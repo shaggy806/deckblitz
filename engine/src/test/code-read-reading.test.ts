@@ -527,8 +527,9 @@ describe("what another player does by our effect is theirs", () => {
     const first = (name: string) => readCard(registry.get(name), (token) => (registry.has(token) ? registry.get(token) : undefined)).wants[0];
     // "Return it to your hand unless target opponent pays 3 life": a card.
     expect(first("Athreos, God of Passage")).toMatchObject({ channel: "dies", size: 2 });
-    // "Counter that spell unless you sacrifice a creature" is no gain.
-    expect(first("Blood Funnel")).toMatchObject({ channel: "cast", size: 0, unpriced: true });
+    // "Counter that spell unless you sacrifice a creature" is no gain, nor is
+    // "unless that player pays {3}" of a spell of ours.
+    for (const name of ["Blood Funnel", "Nether Void"]) expect(first(name), name).toMatchObject({ channel: "cast", size: 0, unpriced: true });
   });
 });
 
