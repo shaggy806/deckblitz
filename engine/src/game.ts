@@ -1949,6 +1949,26 @@ function onceEachVersion(ability: ActivatedAbility): ActivatedAbility {
   return version;
 }
 
+/** Whether `condition` is a level symbol's (`levelBand`): so many level
+ * counters, and nothing else. */
+function isLevelSymbol(condition: StaticCondition): boolean {
+  if (condition.kind === "all") return condition.of.every(isLevelSymbol);
+  return condition.kind === "self-counters" && condition.counter === "level";
+}
+
+/** A leveler's ability under a level symbol with nothing asked, as something
+ * that has the leveler's abilities gets it, one object for each as above. */
+const AT_ITS_LEVEL = new WeakMap<ActivatedAbility, ActivatedAbility>();
+function atItsLevel(ability: ActivatedAbility): ActivatedAbility {
+  let version = AT_ITS_LEVEL.get(ability);
+  if (version === undefined) {
+    const { condition: _level, ...rest } = ability;
+    version = rest;
+    AT_ITS_LEVEL.set(ability, version);
+  }
+  return version;
+}
+
 /** Combat damage from the same commander at or above this total is a loss (rule 903.10a). */
 const COMMANDER_DAMAGE_THRESHOLD = COMMANDER_DAMAGE_LETHAL;
 
@@ -31526,8 +31546,15 @@ export class Game {
     const abilities: ActivatedAbility[] = [];
     const refs: GrantedAbilityRef[] = [];
     const seen = new Set<ActivatedAbility>();
-    const take = (printed: ActivatedAbility, ref: GrantedAbilityRef, instances = 1): void => {
-      const ability = spec.onceEach === true ? onceEachVersion(printed) : printed;
+    const take = (printed: ActivatedAbility, ref: GrantedAbilityRef, instances = 1, of?: GameObject): void => {
+      let ability = printed;
+      // A leveler has the ability under a level symbol only at that level
+      // (rule 711.2a), and then it's had with nothing asked of whoever has it.
+      if (of !== undefined && printed.condition !== undefined && isLevelSymbol(printed.condition)) {
+        if (!staticConditionMet(this.state, this.registry, of, printed.condition)) return;
+        ability = atItsLevel(printed);
+      }
+      if (spec.onceEach === true) ability = onceEachVersion(ability);
       // Abilities that work only from another zone do nothing here (rule
       // 113.6), so they aren't granted.
       if (ability.zone !== undefined) return;
@@ -31562,7 +31589,7 @@ export class Game {
       const cardName = printedCardName(card);
       if (!this.registry.has(cardName)) return;
       this.registry.get(cardName).activated.forEach((ability, index) =>
-        take(ability, { kind: "card-activated", cardName, index, ...(spec.onceEach === true ? { from: cardId } : {}) }),
+        take(ability, { kind: "card-activated", cardName, index, ...(spec.onceEach === true ? { from: cardId } : {}) }, 1, card),
       );
     };
     if (spec.zone !== "battlefield" && spec.zone !== "source") {
@@ -31584,7 +31611,7 @@ export class Game {
           this.registry.get(textName).activated.forEach((ability, index) => {
             if (inactiveStandIn(this.state, this.registry, object, index)) return;
             if (ability.licid === true && object.licid !== undefined) return;
-            take(ability, { kind: "card-activated", cardName: textName, index, from: id }, instances);
+            take(ability, { kind: "card-activated", cardName: textName, index, from: id }, instances, object);
           });
           for (const color of this.intrinsicExtras(object)) {
             take(intrinsicManaAbility(color), { kind: "intrinsic", color }, instances);

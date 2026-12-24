@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { invalidateComputedCache } from "../characteristics.js";
 import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -704,4 +705,36 @@ describe("Marvin, Murderous Mimic has the activated abilities of the other creat
     game.debugMove(rootwalla, "battlefield");
     expect(offered(game, marvin, "+2/+2")).toBe(true);
   });
+
+  it("one a leveler has at its level, when the leveler is at it, whatever Marvin's own (rule 711.2a; Joraga Treespeaker)", () => {
+    const { game } = table();
+    const speaker = spawn(game, "Joraga Treespeaker");
+    const marvin = spawn(game, "Marvin, Murderous Mimic");
+    const taps = (speakers: number, marvins: number): boolean => {
+      game.state.objects[speaker].counters.level = speakers;
+      game.state.objects[marvin].counters.level = marvins;
+      invalidateComputedCache();
+      return offered(game, marvin, "Add {G}{G}");
+    };
+    expect(taps(0, 0)).toBe(false);
+    expect(taps(1, 0)).toBe(true);
+    expect(taps(0, 1)).toBe(false);
+    expect(taps(4, 7)).toBe(true);
+    // Level 5 gives it to every Elf, which Marvin isn't, and has none of its own.
+    expect(taps(5, 1)).toBe(true);
+  });
+});
+
+it("a leveler's card in a graveyard has no level, so gives level up alone (Necrotic Ooze, Joraga Treespeaker)", () => {
+  const { game } = table();
+  toGraveyard(game, "Joraga Treespeaker");
+  lands(game, "Forest", 2);
+  const ooze = spawn(game, "Necrotic Ooze");
+  const offered = (): string[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === ooze ? [o.text.slice(0, 8)] : []));
+  expect(offered()).toEqual(["Level up"]);
+  activate(game, ooze, 0);
+  expect(counters(game, ooze, "level")).toBe(1);
+  lands(game, "Forest", 2);
+  expect(offered()).toEqual(["Level up"]);
 });
