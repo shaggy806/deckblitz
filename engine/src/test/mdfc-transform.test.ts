@@ -52,6 +52,8 @@ describe("a modal DFC transforms", () => {
     const game = setUp();
     const card = game.debugSpawn("Fell the Profane", A, "hand");
     game.dispatch({ type: "play-land", player: A, card, face: 1 });
+    // "As this land enters, you may pay 3 life. If you don't, it enters tapped."
+    game.dispatch({ type: "pay-life-for-untapped", player: A, pay: false });
     expect(game.state.objects[card].zone).toBe("battlefield");
     expect(faceName(game.state.objects[card])).toBe("Fell Mire");
     transform(game, card);
