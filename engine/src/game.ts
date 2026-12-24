@@ -33109,6 +33109,11 @@ export class Game {
       ability.costIncrease === undefined ? 0 : this.costAmount(ability.costIncrease.increaseGeneric, player, sourceId);
     // Increases first, then the reductions (rule 601.2f).
     let generic = parsed.generic + parsed.x * chosenX + mod.increaseGeneric + ownIncrease;
+    // What a reduction takes past that comes off the generic halves of the cost's
+    // {2/U} symbols (rules 107.4e, 601.2f: Tazri, Beacon of Unity's), where they
+    // are what is paid (`ManaCost.twobridReduction`).
+    const halves = parsed.hybrid.length === 0 ? 0 : genericManaOf({ ...parsed, generic: 0 });
+    let past = 0;
     // "This effect can't reduce the mana in that cost to less than one mana"
     // (Training Grounds): only down to one mana counting every symbol left,
     // and before any unlimited reduction — the order that leaves the least
@@ -33117,7 +33122,13 @@ export class Game {
       const otherSymbols =
         COLORS.reduce((n, c) => n + parsed.colored[c], 0) + parsed.colorless + parsed.snow + parsed.hybrid.length;
       const floor = Math.max(0, 1 - otherSymbols);
-      generic = Math.max(Math.min(generic, floor), generic - mod.reduceGenericLeavingOne);
+      const left = Math.max(Math.min(generic, floor), generic - mod.reduceGenericLeavingOne);
+      if (halves > 0) {
+        // Of a cost of {2/U} symbols alone, one mana stays too.
+        const alone = otherSymbols === parsed.hybrid.filter((pip) => pip.some((o) => o.kind === "generic")).length;
+        past = Math.min(mod.reduceGenericLeavingOne - (generic - left), alone ? halves - 1 : halves);
+      }
+      generic = left;
     }
     const reducer = this.state.objects[sourceId];
     const colored: ColoredReduction[] = [];
@@ -33155,7 +33166,7 @@ export class Game {
       }
     }
     generic -= mod.reduceGeneric;
-    const whole: ManaCost = {
+    const beforeHalves: ManaCost = {
       colored: parsed.colored,
       colorless: parsed.colorless,
       snow: parsed.snow,
@@ -33163,6 +33174,8 @@ export class Game {
       x: 0,
       hybrid: parsed.hybrid,
     };
+    const offHalves = halves === 0 ? 0 : past + Math.max(0, -generic);
+    const whole = offHalves > 0 ? reduceManaCost(beforeHalves, offHalves) : beforeHalves;
     const reduced = colored.length > 0 ? reduceManaCost(whole, 0, colored) : whole;
     const unrestricted = ability.powerUp === true ? this.poweredUp(reduced, sourceId) : reduced;
     // "Spend only black mana on X" (Crypt Rats): what's left of X in the

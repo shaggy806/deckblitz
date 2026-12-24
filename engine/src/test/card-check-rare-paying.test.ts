@@ -218,3 +218,29 @@ describe("a spell cast from a graveyard isn't a card there for itself to target 
     }
   });
 });
+
+describe("an ability that costs less, its {2/U} symbols paid with generic mana (rules 107.4e, 601.2f)", () => {
+  /** Whether Tazri, Beacon of Unity's {2/U}{2/B}{2/R}{2/G} is offered with `n` Wastes beside `others`, and activates. */
+  const tazri = (n: number, ...others: string[]): boolean => {
+    const { game } = table();
+    for (const other of others) spawn(game, other);
+    const source = spawn(game, "Tazri, Beacon of Unity");
+    const wastes = lands(game, "Wastes", n);
+    const at = { type: "activate-ability", player: A, source, abilityIndex: 0, targets: [] } as const;
+    const offered = game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === source);
+    expect(game.canDispatch(at) === null).toBe(offered);
+    if (offered) {
+      game.dispatch(at);
+      expect(wastes.every((id) => game.state.objects[id].tapped)).toBe(true);
+    }
+    return offered;
+  };
+
+  it("Training Grounds, Heartstone and Biomancer's Familiar: Tazri's {8} is that much less, and never less than one mana", () => {
+    expect([7, 8].map((n) => tazri(n))).toEqual([false, true]);
+    expect([5, 6].map((n) => tazri(n, "Training Grounds"))).toEqual([false, true]);
+    expect([6, 7].map((n) => tazri(n, "Heartstone"))).toEqual([false, true]);
+    expect([5, 6].map((n) => tazri(n, "Biomancer's Familiar"))).toEqual([false, true]);
+    expect([0, 1].map((n) => tazri(n, ...Array<string>(4).fill("Training Grounds")))).toEqual([false, true]);
+  });
+});
