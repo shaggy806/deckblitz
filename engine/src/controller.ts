@@ -5063,7 +5063,13 @@ export class HeuristicBotController extends AutomaticController {
       return false;
     }
     if (state.zones.shared.stack.length > 0 || this.isEndOfTurnBeforeOurs(state)) return false;
-    if (state.turn.step === "declare-blockers" || state.turn.step === "combat-damage") return false;
+    // Blocking, it chumps and goes before damage. Home while others fight, it
+    // is a blocker still to come: Sakura-Tribe Elder went for its land in a
+    // combat it had no part in, and The Pride of Hull Clade came the turn after
+    // (a hunt game, a05 turn 25, 2026-12-24: 12 ± 5 points of win chance).
+    if (state.turn.step === "declare-blockers" || state.turn.step === "combat-damage") {
+      return (state.objects[legal.source]?.blocking ?? null) === null;
+    }
     if (activePlayerOf(state) !== this.playerId) return true;
     return !state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];

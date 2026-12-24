@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { EvalBotController } from "../bot/eval-bot.js";
+import { losesByNextUpkeep } from "../bot/next-upkeep.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import { A, B, activate, checkStateBased, lands, settle, spawn, table, toHand, toLibrary, cast } from "./harness.js";
@@ -111,4 +112,36 @@ it("Gray Merchant of Asphodel is cast behind the free Zombies that raise its dra
   }
   expect(order).toHaveLength(4);
   expect(order[3]).toBe("Gray Merchant of Asphodel");
+});
+
+it("Black Market Connections out on 1 life is a game lost at the next main phase", () => {
+  const { game } = table({ life: 40 });
+  spawn(game, "Black Market Connections");
+  const lost = (life: number): boolean => {
+    game.state.players[A].life = life;
+    return losesByNextUpkeep(game.state, game.registry, A);
+  };
+  expect(lost(1)).toBe(true);
+  expect(lost(20)).toBe(false);
+});
+
+it("Sakura-Tribe Elder isn't cashed in during a combat it has no part in", () => {
+  class Asked extends HeuristicBotController {
+    held(view: ReturnType<Game["controllerView"]>): boolean | undefined {
+      const offer = view.legalActions().find((o) => o.kind === "activate-ability" && o.cardName === "Sakura-Tribe Elder");
+      return offer === undefined ? undefined : this.holdsCreatureFetch(view.state, offer);
+    }
+  }
+  const inCombat = (blocks: boolean): boolean | undefined => {
+    const { game, b } = table({ life: 40 });
+    const elder = spawn(game, "Sakura-Tribe Elder", B);
+    const bears = spawn(game, "Grizzly Bears");
+    b.declareBlockersFn = () => (blocks ? [{ blocker: elder, attacker: bears }] : []);
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: bears, defender: B }] });
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === B && s.awaiting === null);
+    return new Asked(B, game.registry).held(game.controllerView(B));
+  };
+  expect(inCombat(false)).toBe(true);
+  expect(inCombat(true)).toBe(false);
 });

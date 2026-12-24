@@ -30,6 +30,14 @@ export function holdsOurLoss(value: unknown): boolean {
 function lifeCostOf(effect: EffectSpec | null | undefined, source: GameObject): number {
   if (effect === null || effect === undefined) return 0;
   if (effect.kind === "sequence") return effect.effects.reduce((sum, part) => sum + lifeCostOf(part, source), 0);
+  // Modes that must be chosen, at their cheapest: Black Market Connections'
+  // Treasure for 1 life. A turn was ended on 1 life with it out and life gain in
+  // hand (a hunt game, a07 turn 30, 2026-12-24).
+  if (effect.kind === "modal") {
+    const least = typeof effect.minModes === "number" ? effect.minModes : 0;
+    const costs = effect.modes.map((mode) => lifeCostOf(mode.effect, source)).sort((a, b) => a - b);
+    return costs.slice(0, least).reduce((sum, cost) => sum + cost, 0);
+  }
   if (effect.kind !== "lose-life" && effect.kind !== "damage") return 0;
   const { who, target } = effect as { readonly who?: unknown; readonly target?: unknown };
   if (target !== undefined || (who !== "you" && !(who === undefined && effect.kind === "lose-life"))) return 0;
@@ -45,7 +53,7 @@ export function lifeOwedAtUpkeep(def: CardDefinition, source: GameObject): numbe
   let life = 0;
   for (const ability of def.triggered) {
     const trigger = ability.trigger as { readonly on?: unknown; readonly step?: unknown; readonly who?: unknown };
-    if (trigger.on !== "step-begins" || trigger.step !== "upkeep" || (trigger.who !== "you" && trigger.who !== "any")) continue;
+    if (trigger.on !== "step-begins" || (trigger.step !== "upkeep" && trigger.step !== "precombat-main") || (trigger.who !== "you" && trigger.who !== "any")) continue;
     life += lifeCostOf(ability.effect, source);
   }
   return life * (source.stackCount ?? 1);

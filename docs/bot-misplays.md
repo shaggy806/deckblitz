@@ -26,8 +26,14 @@ Gains are points of win chance at the turn that showed the fault.
 | The kill on the weaker of two opponents let go (a01 turn 15, a04 turn 43) | `atTheLeader` looked again with the leader alone to attack | `finishedBeside`: 12 of 1,405 attacks, 4.5 ± 3.0 over 16 deals. a05 turn 35 has one attacker, and the choice is the rule's |
 | Heliod's counters on Ghostly Prison, Forgotten Ancient's on an opponent's flier (a07 turn 27, p03 turn 33) | Ranked by worth, not by what a counter does there | `withoutIdleCounters`; ours only |
 | Maze of Ith kept as one of two lands (p01) | Any land face counted | `landMakesMana` |
+| Sakura-Tribe Elder cashed in during a combat it had no part in (a05 turn 25): 12 ± 5 | `holdsCreatureFetch` let go in any combat | Only when it blocks |
+| A turn ended on 1 life with Black Market Connections out (a07 turn 30): 21 ± 9 | `lifeOwedAtUpkeep` read upkeep triggers alone | The first main phase's too, a modal at its cheapest. The seat knows it is lost now; on that board it still doesn't find Elas il-Kor before the creatures that would save it |
 
 **Held up, not fixed** (`BACKLOG.md`)
+- **This turn's mana spent in the upkeep on saving one creature, with the winning spell in hand** (a06 turn 28: 73 ± 9). Three mana regenerated
+  Caesar from a Beast Within, and Ruinous Ultimatum wasn't castable; passing the upkeep alone was 63 ± 15 better. `holdsManaForMain` lets go
+  once their spell aims at us, and no look-ahead shows the main phase's spell lost. An answer paid for in our own turn should be weighed
+  by the best turn it leaves (`restOfTurnValue`, as optional payments are).
 - **A repeatable mill isn't read as a clock** (a13 turn 29: 73 ± 13, the bot dead in 12 of 12). Folio of Fancies took a hand's size, 27 cards,
   a turn from a library of 13 with Despark and Void Rend in hand. `losesToNextDraw` waits for an empty library, the rollouts end before
   that player's turn, and neither removal was scored at the pieces. It is a term of the evaluation, so it wants measuring.
@@ -39,6 +45,9 @@ Gains are points of win chance at the turn that showed the fault.
 - Two big creatures sacrificed for a point of damage each (r03 turn 36: 7.3 ± 3.0): the pass's rollout has v1 attack badly with them.
 - No mana kept for Nevinyrral's Disk (p05 turn 38: about 13 ± 7): `answersTheirAttack` prices kept mana for instants alone.
 - Snap held where Azula's or the like's own trigger pays this turn (a15 turn 17: 5.5 ± 1.7; `waitsForItsMoment`).
+- Curiosity, tutored for Niv-Mizzet, Parun, put on Goblin Electromancer (a05 turn 19: 16 ± 10): `comboWorth` counts an Aura piece in place on any creature.
+- Reshape for a Citadel at X = 6 (a08 turn 26): out of time, `mostUsefulTo` ranks any land first under seven.
+- Hullbreaker Horror with two rocks isn't among the known combos (a08 turn 14): `gen-combos.mjs` drops Spellbook's template combos.
 - A leader's kill two points short (a04 turn 41).
 A lead that didn't show here: `passMemoKey` leaves out that blocks are declared, and a checker saw a pump missed for it; two boards built for
 it cast the pump all the same.

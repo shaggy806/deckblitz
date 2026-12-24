@@ -114,7 +114,9 @@ export function losesByNextUpkeep(state: GameState, registry: CardRegistry, me: 
     game.advanceUntil((s) => {
       steps += 1;
       if (steps > MAX_STEPS || s.result.over || s.players[me]?.hasLost === true) return true;
-      return s.turn.number !== number && s.turn.step !== "untap" && s.turn.step !== "upkeep";
+      if (s.turn.number === number || ["untap", "upkeep", "draw"].includes(s.turn.step)) return false;
+      // Through what the main phase opens with (Black Market Connections).
+      return s.turn.step !== "precombat-main" || (s.awaiting === null && s.zones.shared.stack.length === 0 && s.priority.holder === me);
     });
     return game.state.players[me]?.hasLost === true || (game.state.result.over && game.state.result.winner !== me);
   } catch {
