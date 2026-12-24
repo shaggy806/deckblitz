@@ -115,3 +115,32 @@ describe("N273: a creature that comes back is not the one its Equipment came off
     expect(zone(game, elves)).toBe("battlefield");
   });
 });
+
+describe("N276: Essence Flux's counter is put there by whoever cast it", () => {
+  /** Alice controls bob's Supreme Phantom, a Spirit, and has cast Essence Flux on it with `permanent` out. */
+  const flux = (permanent: string) => {
+    const { game, a } = table();
+    spawn(game, permanent);
+    const phantom = spawn(game, "Supreme Phantom", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, duration: "permanent" }, [ref(phantom)]);
+    checkStateBased(game);
+    settle(game);
+    expect(controller(game, phantom)).toBe(A);
+    a.chooseTargetsFn = (_view, _source, specs) => specs.map(() => ref(B));
+    lands(game, "Island", 1);
+    cast(game, toHand(game, "Essence Flux"), { targets: [ref(phantom)] });
+    expect(controller(game, phantom)).toBe(B);
+    return { game, phantom };
+  };
+
+  it("twice that many with your Vorinclex, Monstrous Raider, though the Spirit came back under its owner's control", () => {
+    const { game, phantom } = flux("Vorinclex, Monstrous Raider");
+    expect(counters(game, phantom)).toBe(2);
+  });
+
+  it("your All Will Be One sees you put it there", () => {
+    const { game, phantom } = flux("All Will Be One");
+    expect(counters(game, phantom)).toBe(1);
+    expect(life(game, B)).toBe(19);
+  });
+});

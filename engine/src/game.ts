@@ -73130,6 +73130,8 @@ controlledBy,
         options.tapped ?? false,
         options.faceDown === true,
         options.attacking,
+        undefined,
+        controller,
       );
       return null;
     }
@@ -73276,6 +73278,8 @@ controlledBy,
     /** A flicker's `keepCounters`: the counters each had as it was exiled,
      * on it as it enters (rule 122.6). */
     noted?: readonly NotedCounters[],
+    /** Who puts `counters` on what has returned: the effect's controller. */
+    by?: PlayerId,
   ): void {
     // "Return it with a counter on it" (Planar Incision), or with those it had
     // (`noted`): on it as it enters (rule 122.6). Essence Flux's "put a counter
@@ -73321,11 +73325,12 @@ controlledBy,
       for (const id of entered) this.emit({ type: "permanent-entered-battlefield", object: id });
     });
     if (counters === undefined || counters.entering === true) return;
-    this.onceEntered(() => this.putFlickerCounters(entered, counters));
+    this.onceEntered(() => this.putFlickerCounters(entered, counters, by));
   }
 
-  /** A flicker's `thenCounters`, on each returned permanent they match. */
-  private putFlickerCounters(entered: readonly ObjectId[], counters: FlickerCounters): void {
+  /** A flicker's `thenCounters`, on each returned permanent they match, put
+   * there by `by` (its controller, where that isn't said). */
+  private putFlickerCounters(entered: readonly ObjectId[], counters: FlickerCounters, by: PlayerId | undefined): void {
     for (const id of entered) {
       if (this.state.objects[id]?.zone !== "battlefield") continue;
       const matches =
@@ -73334,11 +73339,11 @@ controlledBy,
           you: this.state.objects[id].controller,
         });
       if (matches) {
-        this.addCounter({ kind: "object", object: id }, counters.kind, counters.amount);
+        this.addCounter({ kind: "object", object: id }, counters.kind, counters.amount, true, by);
       }
     }
     // "…and an additional loyalty counter if it's a planeswalker".
-    if (counters.and !== undefined) this.putFlickerCounters(entered, counters.and);
+    if (counters.and !== undefined) this.putFlickerCounters(entered, counters.and, by);
   }
 
   /** Unattach everything attached to `id`, which is coming back as a new
