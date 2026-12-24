@@ -5669,7 +5669,7 @@ export class HeuristicBotController extends AutomaticController {
   /** Whether `id` is attacking us or a planeswalker of ours. Not a Siege of
    * ours: an opponent protects it (rule 310.9d), and its last counter gone is
    * our gain. */
-  protected attackCostsUs(state: GameState, id: ObjectId): boolean {
+  private attackCostsUs(state: GameState, id: ObjectId): boolean {
     const target = state.objects[id]?.attacking ?? null;
     if (target === null || defendingPlayerOf(state, target) !== this.playerId) return false;
     return target === this.playerId || state.objects[target as ObjectId]?.controller === this.playerId;

@@ -7395,11 +7395,16 @@ export class EvalBotController extends HeuristicBotController {
     // No damage destroys an indestructible creature (rule 702.12b).
     const lasts = (c: CombatCreature): boolean => c.keywords.has("indestructible");
 
-    // Everything attacking us or our planeswalkers, as if unblocked — what a
-    // block's stopped damage comes off the end of.
+    // Everything attacking us, our planeswalkers or a battle we protect (rule
+    // 310.9d), as if unblocked — what a block's stopped damage comes off the
+    // end of.
+    const hitsUs = (id: ObjectId): boolean => {
+      const target = state.objects[id]?.attacking ?? null;
+      return target !== null && defendingPlayerOf(state, target) === me;
+    };
     let incoming = 0;
     for (const c of creatures.values()) {
-      if (this.attackCostsUs(state, c.id)) incoming += c.damage * (c.keywords.has("double-strike") ? 2 : 1);
+      if (hitsUs(c.id)) incoming += c.damage * (c.keywords.has("double-strike") ? 2 : 1);
     }
     const life = state.players[me].life;
     // What taking `damage` of it costs the evaluation: the life, and what the
