@@ -414,3 +414,41 @@ describe("additional costs are paid on a free cast too (rule 118.9d)", () => {
     expect(castsOf(game, chalice).map((o) => [o.free === true, o.kickCount ?? 0])).toEqual([[false, 0], [false, 1], [true, 0], [true, 1]]);
   });
 });
+
+describe("the X of a cast trigger is the spell's as the ability resolves", () => {
+  /** Alice casts `name` for X = 4 with Unbound Flourishing out, whose trigger resolves first or last of two. */
+  const played = (name: string, lands_: readonly [string, number][], doubledFirst: boolean, board: (game: Game) => void = () => {}) => {
+    const { game, a } = table();
+    game.state.ordersOwnTriggers = [A];
+    spawn(game, "Unbound Flourishing");
+    board(game);
+    for (const [land, n] of lands_) lands(game, land, n);
+    const spell = toHand(game, name);
+    a.orderTriggersFn = (_view, triggers) => {
+      const doubling = triggers.findIndex((t) => t.cardName === "Unbound Flourishing");
+      const rest = triggers.map((_t, i) => i).filter((i) => i !== doubling);
+      // In the order they resolve.
+      return doubledFirst ? [doubling, ...rest] : [...rest, doubling];
+    };
+    const before = { hand: hand(game).length - 1, life: life(game) };
+    cast(game, spell, { x: 4 });
+    return { game, spell, drew: hand(game).length - before.hand, gained: life(game) - before.life };
+  };
+
+  it("Hydroid Krasis: X doubled before or after its trigger resolves (Unbound Flourishing's ruling)", () => {
+    const krasis = (first: boolean) => {
+      const { game, spell, drew, gained } = played("Hydroid Krasis", [["Forest", 3], ["Island", 3]], first);
+      return [drew, gained, counters(game, spell)];
+    };
+    expect([krasis(false), krasis(true)]).toEqual([[2, 2, 8], [4, 4, 8]]);
+  });
+
+  it("Zaxara, the Exemplary: her Hydra has as many counters", () => {
+    const hydra = (first: boolean) => {
+      const { game } = played("Hangarback Walker", [["Wastes", 8]], first, (g) => void spawn(g, "Zaxara, the Exemplary"));
+      const token = Object.values(game.state.objects).find((o) => o.isToken === true && o.zone === "battlefield")!;
+      return counters(game, token.id);
+    };
+    expect([hydra(false), hydra(true)]).toEqual([4, 8]);
+  });
+});

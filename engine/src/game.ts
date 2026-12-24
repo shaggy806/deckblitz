@@ -46193,10 +46193,11 @@ export class Game {
    * entry trigger reads nothing: it's that object's ETB, not this one's.
    *
    * A cast trigger's X is the X of the spell that was cast (Zaxara, the
-   * Exemplary's "a spell with {X} in its mana cost … put X +1/+1 counters"):
-   * chosen as it was cast (rule 601.2b) and fixed from then on, so it's read
-   * now — the spell may be countered first. The same for the spell's own
-   * "when you cast this spell" (Hydroid Krasis's "half X").
+   * Exemplary's "a spell with {X} in its mana cost … put X +1/+1 counters"),
+   * as it is on the stack, or last was, when the ability resolves (Brass
+   * Infiniscope's rulings): read now, since the spell may be countered first,
+   * and told the ability if it changes meanwhile (`changeStackX`). The same for
+   * the spell's own "when you cast this spell" (Hydroid Krasis's "half X").
    */
   private triggerCastX(trigger: TriggerSpec, event: GameEvent, source: GameObject): number | undefined {
     if (trigger.on === "enters-battlefield" && event.type === "permanent-entered-battlefield") {
@@ -46206,6 +46207,28 @@ export class Game {
       return this.state.objects[event.object]?.xValue ?? undefined;
     }
     return undefined;
+  }
+
+  /** The X of a spell or ability on the stack becomes `value` (Unbound
+   * Flourishing's "double the value of X", Glava, Five-Advents Mage) — and so
+   * does that of every ability a spell's being cast triggered, on the stack or
+   * waiting to go there: X is whatever the spell's is as they resolve ("you
+   * choose whether to double the value of X before or after that ability
+   * resolves", Unbound Flourishing's ruling). */
+  private changeStackX(object: GameObject, value: number): void {
+    object.xValue = value;
+    const stint = object.zoneChangeCount ?? 0;
+    const readsIt = (triggered: ObjectId | undefined, refs: LastKnownRefs | undefined): boolean =>
+      triggered === object.id && refs?.triggerSpell === stint;
+    for (const id of this.state.zones.shared.stack) {
+      const ability = this.state.objects[id];
+      if (ability?.kind !== "ability" || typeof ability.xValue !== "number") continue;
+      if (readsIt(ability.triggerObject ?? undefined, ability.lastKnownRefs)) ability.xValue = value;
+    }
+    this.state.pendingTriggers = this.state.pendingTriggers.map((t) =>
+      t.x !== undefined && readsIt(t.triggerObject, t.lastKnownRefs) ? { ...t, x: value } : t,
+    );
+    invalidateComputedCache();
   }
 
   /** Does the source of the ability `stackObject` match `filter`, from
@@ -54352,8 +54375,7 @@ controlledBy,
         if (triggerObject === undefined || refs.triggerSpell === undefined) return;
         const spell = this.state.objects[triggerObject];
         if (spell?.zone !== "stack" || (spell.zoneChangeCount ?? 0) !== refs.triggerSpell || spell.xValue === null) return;
-        spell.xValue *= 2;
-        invalidateComputedCache();
+        this.changeStackX(spell, spell.xValue * 2);
       },
       conjure: (name, to, attachTo) => {
         // A new card owned by the conjurer, made outside the game and then
@@ -54397,8 +54419,7 @@ controlledBy,
         } else if (object.kind !== "ability") {
           return;
         }
-        object.xValue = value;
-        invalidateComputedCache();
+        this.changeStackX(object, value);
       },
       shuffleLibrary: (player, exceptTop) => this.shuffleLibraryOf(player ?? controller, exceptTop),
       division: opts.division ?? [],
