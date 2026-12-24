@@ -54,6 +54,8 @@ describe("Ancient Greenwarden", () => {
     expect(offers).toHaveLength(1);
     expect(offers[0]).toMatchObject({ kind: "play-land", face: 1, cardName: "Boggart Bog" });
     game.dispatch({ type: "play-land", player: A, card: trawler, face: 1 });
+    // "As this land enters, you may pay 3 life. If you don't, it enters tapped."
+    game.dispatch({ type: "pay-life-for-untapped", player: A, pay: false });
     expect(game.state.objects[trawler].zone).toBe("battlefield");
     expect(game.state.objects[trawler].face).toBe(1);
     // Its nonland face can't be cast from there.

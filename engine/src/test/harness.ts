@@ -37,7 +37,7 @@ import { supertypesOf } from "../filter.js";
 import { Game, type AttractionDeckEntry } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { activePlayerOf, rulesTextName } from "../state.js";
+import { activePlayerOf, faceName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { appendJournal, journalTotal, type JournalKind } from "../journal.js";
 import type { CardRegistry } from "../cards/card-registry.js";
@@ -445,13 +445,16 @@ export const graveyard = (game: Game, player: PlayerId = A): readonly ObjectId[]
 export function tokensNamed(game: Game, name: string, player?: PlayerId): number {
   return game.battlefield
     .map((id) => game.state.objects[id])
-    .filter((o) => o.isToken && o.cardName === name && (player === undefined || o.controller === player))
+    .filter((o) => o.isToken && goesBy(o, name) && (player === undefined || o.controller === player))
     .reduce((n, o) => n + (o.stackCount ?? 1), 0);
 }
+/** Its card's name, or its up face's: a token copy of a double-faced permanent
+ * is that card with its faces (rule 707.8a). */
+const goesBy = (o: GameState["objects"][ObjectId], name: string): boolean => o.cardName === name || faceName(o) === name;
 /** Battlefield permanents named `name` (`player`'s, if given). */
 export const named = (game: Game, name: string, player?: PlayerId): ObjectId[] =>
   game.battlefield.filter(
-    (id) => game.state.objects[id].cardName === name && (player === undefined || game.state.objects[id].controller === player),
+    (id) => goesBy(game.state.objects[id], name) && (player === undefined || game.state.objects[id].controller === player),
   );
 
 // ------------------------------------------------------------------ effects
