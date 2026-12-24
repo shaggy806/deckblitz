@@ -3,7 +3,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import {
-  A, B, activate, cast, hand, lands, life, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone,
+  A, B, activate, cast, hand, lands, life, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone,
 } from "./harness.js";
 
 // The last of what the card check found in casting: each a failing test of the finder's, taken over.
@@ -189,4 +189,49 @@ describe("what a cast asks for in two places is paid twice", () => {
   });
 
   // `placeRevealed` moves the rest to exile one by one, where the graveyard's case beside it is one move.
+});
+
+describe("harmonize takes off the tapped creature's power as it is with the spell on the stack", () => {
+  const refuses = (game: Game, card: any, tapped: any, xValue?: number): boolean =>
+    game.canDispatch({ type: "cast-spell", player: A, card, targets: [], via: "harmonize", ...(xValue !== undefined ? { xValue } : {}), tap: [tapped] } as any) !== null;
+
+  /** Four Forests, `creature` (a 3/3), and Nature's Rhythm in a graveyard beside two lands. */
+  const rhythmWith = (creature: string) => {
+    const { game } = table();
+    lands(game, "Forest", 4);
+    const tapped = spawn(game, creature);
+    const rhythm = toGraveyard(game, "Nature's Rhythm");
+    toGraveyard(game, "Forest");
+    toGraveyard(game, "Forest", B);
+    expect(pt(game, tapped).power).toBe(3);
+    const offer: any = game.legalActions(A).find((o: any) => o.card === rhythm && o.harmonizeTap?.object === tapped);
+    return { game, rhythm, tapped, offered: offer.xCost.maxX as number };
+  };
+
+  it("(control, passes) Nature's Rhythm with Hill Giant's 3 and four Forests: X = 3", () => {
+    const { game, rhythm, tapped, offered } = rhythmWith("Hill Giant");
+    expect(offered).toBe(3);
+    expect([2, 3, 4].map((x) => refuses(game, rhythm, tapped, x))).toEqual([false, false, true]);
+  });
+
+  it("Nature's Rhythm with Lord of Extinction, which counts three cards with the Rhythm among them and two once it's cast: X = 2", () => {
+    const cast2 = rhythmWith("Lord of Extinction");
+    cast(cast2.game, cast2.rhythm, { via: "harmonize", x: 2, tap: [cast2.tapped], settle: false } as any);
+    expect(pt(cast2.game, cast2.tapped).power).toBe(2);
+    // So X = 3 would be {3}{G}{G}{G}{G} less 2, five mana.
+    const { game, rhythm, tapped, offered } = rhythmWith("Lord of Extinction");
+    expect([2, 3].map((x) => refuses(game, rhythm, tapped, x))).toEqual([false, true]);
+    expect(offered).toBe(2);
+  });
+
+  it("Unending Whisper with Haughty Djinn: {5}{U} less {1} and the three other cards is {1}{U}, not {U}", () => {
+    const { game } = table();
+    lands(game, "Island", 1);
+    const djinn = spawn(game, "Haughty Djinn");
+    const whisper = toGraveyard(game, "Unending Whisper");
+    for (let i = 0; i < 3; i += 1) toGraveyard(game, "Shock");
+    expect(refuses(game, whisper, djinn)).toBe(true);
+    lands(game, "Island", 1);
+    expect(refuses(game, whisper, djinn)).toBe(false);
+  });
 });

@@ -7873,7 +7873,7 @@ export class Game {
       // And a bestowed one as the Aura spell it is (rule 702.103d).
       const undoBestowed = bestows && overload ? this.applyBestowed(card) : () => {};
       // A harmonize variant is priced, X and all, with its creature's power off.
-      const undoHarmonize = via === "harmonize" ? this.enterHarmonizeTap(harmonizeTap) : () => {};
+      const undoHarmonize = via === "harmonize" ? this.enterHarmonizeTap(card, player, harmonizeTap) : () => {};
       // And one for an emerge cost with its creature's mana value off.
       const emerge = emergeVictim === undefined ? null : this.emergePaid(player, card, face ?? 0, via, altCost === true);
       const undoEmerge = emergeVictim === undefined || emerge === null ? () => {} : this.enterEmergeSacrifice(emergeVictim, emerge);
@@ -26567,7 +26567,7 @@ export class Game {
         // Priced with the creature's power off (and it held back from
         // paying for itself as mana).
         if (!this.harmonizeProbed) {
-          return this.withHarmonizeTap(tapped, () =>
+          return this.withHarmonizeTap(cardId, player, tapped, () =>
             this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, sacrifice, overload, free, convoke,
               altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve,
               targets),
@@ -29250,10 +29250,13 @@ export class Game {
    * mana while `{X}` is sized (`maxAffordableX`). */
   private harmonizeCreature: ObjectId | null = null;
 
-  /** Price what `fn` prices with `creature` tapped for harmonize: its power
-   * as it is now, nothing for `undefined`. Restores the probe after. */
-  private withHarmonizeTap<T>(creature: ObjectId | undefined, fn: () => T): T {
-    const restore = this.enterHarmonizeTap(creature);
+  private static readonly tappedPower = { read: "power" };
+
+  /** Price what `fn` prices with `creature` tapped for `player`'s harmonize
+   * cast of `cardId`: its power as it is with that spell on the stack (rules
+   * 601.2a, 601.2f: Lord of Extinction no longer counts it), nothing for `undefined`. Restores the probe after. */
+  private withHarmonizeTap<T>(cardId: ObjectId, player: PlayerId, creature: ObjectId | undefined, fn: () => T): T {
+    const restore = this.enterHarmonizeTap(cardId, player, creature);
     try {
       return fn();
     } finally {
@@ -29263,12 +29266,16 @@ export class Game {
 
   /** {@link withHarmonizeTap} as a set-and-restore pair, for a loop body
    * that already has its own try/finally. */
-  private enterHarmonizeTap(creature: ObjectId | undefined): () => void {
+  private enterHarmonizeTap(cardId: ObjectId, player: PlayerId, creature: ObjectId | undefined): () => void {
     const before = this.harmonizePower;
     const probedBefore = this.harmonizeProbed;
     const creatureBefore = this.harmonizeCreature;
     const present = creature !== undefined && this.state.objects[creature] !== undefined;
-    this.harmonizePower = present ? Math.max(0, computeCharacteristics(this.state, this.registry, creature).power) : 0;
+    this.harmonizePower = present
+      ? this.asSpellOf(player, cardId, this.countsCardsHeld(cardId, Game.tappedPower), () =>
+          Math.max(0, computeCharacteristics(this.state, this.registry, creature).power),
+        )
+      : 0;
     this.harmonizeCreature = present ? creature : null;
     this.harmonizeProbed = true;
     return () => {
@@ -29645,7 +29652,7 @@ export class Game {
     if (via === "harmonize" && tap !== undefined && tap.length > 0 && !this.harmonizeProbed) {
       const why = this.whyCannotHarmonizeTap(player, cardId, tap[0]);
       if (why !== null) throw new Error(why);
-      this.withHarmonizeTap(tap[0], () =>
+      this.withHarmonizeTap(cardId, player, tap[0], () =>
         this.castSpell(player, cardId, targets, xValue, via, face, modes, kicked, sacrifice, overload, free,
           convoke, altCost, costOption, tap, graveyardGrant, escapeExile, prototype, evoke, division, delve),
       );
