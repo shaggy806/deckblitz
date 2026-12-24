@@ -10,20 +10,26 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
   A,
+  activate,
   B,
   cast,
   counters,
+  enter,
   lands,
   life,
   pickFromZone,
   pickModes,
+  pickTargets,
+  pt,
   ref,
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   tokensNamed,
   toLibrary,
+  toStep,
   zone,
 } from "./harness.js";
 
@@ -37,6 +43,13 @@ const withItsAbility = (game: Game, source: ObjectId): void =>
       s.zones.shared.stack.some((id) => s.objects[id].kind === "ability"),
   );
 
+/** `id` leaves and comes straight back, a new object (rule 400.7), with nothing
+ * seeing it: its own enters ability would only go off again. */
+const asNewObject = (game: Game, id: ObjectId): void => {
+  game.debugMove(id, "exile");
+  game.debugMove(id, "battlefield");
+};
+
 /** Alice blinks `id` in response to what is on the stack. */
 const blink = (game: Game, id: ObjectId): void => {
   lands(game, "Plains", 1);
@@ -44,6 +57,9 @@ const blink = (game: Game, id: ObjectId): void => {
   cast(game, toHand(game, "Cloudshift"), { targets: [ref(id)], settle: false });
   game.advanceUntil((s) => (s.objects[id].zoneChangeCount ?? 0) > stint && s.objects[id].zone === "battlefield");
 };
+
+const playable = (game: Game, card: ObjectId): boolean =>
+  game.legalActions(A).some((l) => (l.kind === "cast-spell" || l.kind === "play-land") && l.card === card);
 
 describe("an ability asks about the permanent it came from, not the one there now (rules 400.7, 608.2h)", () => {
   const responses: Record<string, (game: Game, source: ObjectId) => void> = {
@@ -119,4 +135,188 @@ describe("an ability asks about the permanent it came from, not the one there no
       expect([life(game, A), life(game, B)]).toEqual([21, 19]);
     });
   }
+});
+
+describe('"for as long as you control this" is about the permanent the ability came from (rules 400.7, 611.2b)', () => {
+  it("Lightning, Security Sergeant blinked with her ability on the stack: the card is exiled, and can't be played", () => {
+    const { game, a } = table();
+    lands(game, "Mountain", 1);
+    const sergeant = spawn(game, "Lightning, Security Sergeant");
+    const bolt = toLibrary(game, "Lightning Bolt");
+    a.declareAttackersFn = () => [{ attacker: sergeant, defender: B }];
+    withItsAbility(game, sergeant);
+    blink(game, sergeant);
+    toStep(game, "postcombat-main");
+    expect(zone(game, bolt)).toBe("exile");
+    expect(zone(game, sergeant)).toBe("battlefield");
+    expect(playable(game, bolt)).toBe(false);
+  });
+
+  /** Each way an ability gives a card a permission: the board its enters
+   * ability needs, and the card it exiles. */
+  const givers: Record<string, (t: ReturnType<typeof table>) => ObjectId> = {
+    "Victor Mancha, Runaway": ({ game, a }) => {
+      const land = toGraveyard(game, "Mountain");
+      pickTargets(a, land);
+      return land;
+    },
+    "Taster of Wares": ({ game, a }) => {
+      lands(game, "Mountain", 1);
+      const shock = toHand(game, "Shock", B);
+      pickTargets(a, B);
+      a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
+      return shock;
+    },
+    "Hama, the Bloodbender": ({ game, a }) => {
+      lands(game, "Wastes", 3);
+      const divination = toLibrary(game, "Divination", B);
+      pickTargets(a, B);
+      pickFromZone(a, divination);
+      return divination;
+    },
+    "Kotose, the Silent Spider": ({ game, a }) => {
+      lands(game, "Island", 4);
+      const giant = toGraveyard(game, "Hill Giant", B);
+      pickTargets(a, giant);
+      pickFromZone(a);
+      return giant;
+    },
+    // "Cards exiled with Maralen": an ability of hers, once each turn.
+    "Maralen, Fae Ascendant": ({ game, a }) => {
+      const elves = toLibrary(game, "Llanowar Elves", B);
+      pickTargets(a, B);
+      return elves;
+    },
+  };
+  for (const [name, setUp] of Object.entries(givers)) {
+    it(`${name}: the card can't be played once the source is a new object`, () => {
+      for (const again of [false, true]) {
+        const t = table({ openingHandSize: 0 });
+        const { game } = t;
+        const card = setUp(t);
+        const source = enter(game, name, A, { settle: false });
+        withItsAbility(game, source);
+        if (again) asNewObject(game, source);
+        settle(game);
+        expect(zone(game, card)).toBe("exile");
+        expect(playable(game, card)).toBe(!again);
+      }
+    });
+  }
+
+  it("nor does the new object hold the card (Intet, the Dreamer)", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      lands(game, "Island", 3);
+      const intet = spawn(game, "Intet, the Dreamer");
+      const bolt = toLibrary(game, "Lightning Bolt");
+      pickModes(a, 0);
+      a.declareAttackersFn = () => [{ attacker: intet, defender: B }];
+      withItsAbility(game, intet);
+      if (again) asNewObject(game, intet);
+      settle(game);
+      expect(zone(game, bolt)).toBe("exile");
+      expect(playable(game, bolt)).toBe(!again);
+      expect(game.viewFor(A).objects[intet]?.holding).toEqual(again ? undefined : [bolt]);
+    }
+  });
+
+  it("Goblin Researcher: a turn the new object attacked isn't a turn you attacked with this creature", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      lands(game, "Mountain", 1);
+      const bolt = toLibrary(game, "Lightning Bolt");
+      const goblin = enter(game, "Goblin Researcher", A, { settle: false });
+      withItsAbility(game, goblin);
+      if (again) asNewObject(game, goblin);
+      settle(game);
+      expect(zone(game, bolt)).toBe("exile");
+      a.declareAttackersFn = (view) => (view.state.turn.number === 3 ? [{ attacker: goblin, defender: B }] : []);
+      game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "postcombat-main" && s.priority.holder === A);
+      expect(life(game, B)).toBe(17);
+      expect(playable(game, bolt)).toBe(!again);
+    }
+  });
+
+  it("Furious Rise: only that Furious Rise exiling another card ends it, not the one that came back (its ruling)", () => {
+    const { game } = table();
+    lands(game, "Mountain", 1);
+    spawn(game, "Craw Wurm");
+    const rise = spawn(game, "Furious Rise");
+    const first = toLibrary(game, "Lightning Bolt");
+    withItsAbility(game, rise);
+    asNewObject(game, rise);
+    settle(game);
+    expect(zone(game, first)).toBe("exile");
+    const second = toLibrary(game, "Shock");
+    toLibrary(game, "Wastes"); // drawn on turn 3
+    game.advanceUntil((s) => s.turn.number === 4 && s.turn.step === "upkeep" && s.priority.holder === A);
+    expect(zone(game, second)).toBe("exile");
+    expect([first, second].map((id) => playable(game, id))).toEqual([true, true]);
+  });
+
+  it("Old Fat Spider Can't See Me: chapter II prevents nothing for a Saga that has left", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const bears = spawn(game, "Grizzly Bears");
+      const goblin = spawn(game, "Raging Goblin", B);
+      // Chapter I's creature of alice's, chapter II's any creature.
+      a.chooseTargetsFn = (_view, _name, _specs, options) =>
+        options.map((slot) => [goblin, bears].map(ref).find((want) => slot.some((t) => JSON.stringify(t) === JSON.stringify(want))) ?? null);
+      const saga = enter(game, "Old Fat Spider Can't See Me");
+      game.advanceUntil((s) => s.turn.number === 3);
+      withItsAbility(game, saga);
+      if (again) asNewObject(game, saga);
+      settle(game);
+      game.debugApplyEffect(B, { kind: "damage", target: 0, amount: 1 }, [ref(A)], { source: goblin });
+      expect(life(game, A)).toBe(again ? 19 : 20);
+    }
+  });
+
+  it("Shapeshifter: a number chosen for the one that left isn't the new one's", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const shifter = spawn(game, "Shapeshifter");
+      pickModes(a, 0);
+      a.chooseNumberFn = () => 6;
+      game.advanceUntil((s) => s.turn.number === 3);
+      withItsAbility(game, shifter);
+      if (again) asNewObject(game, shifter);
+      settle(game);
+      expect(pt(game, shifter)).toEqual(again ? { power: 0, toughness: 7 } : { power: 6, toughness: 1 });
+    }
+  });
+
+  it("The Toymaker's Trap: the one that left doesn't offer its numbers again, and the new one has none (its ruling)", () => {
+    const { game, a, b } = table();
+    const trap = spawn(game, "The Toymaker's Trap");
+    const offered: (readonly number[])[] = [];
+    a.chooseNumberFn = (_view, offer) => {
+      offered.push(offer.except ?? []);
+      return offered.length;
+    };
+    b.chooseNumberFn = () => 5;
+    for (const turn of [3, 5, 7]) {
+      game.advanceUntil((s) => s.turn.number === turn);
+      withItsAbility(game, trap);
+      if (turn === 5) asNewObject(game, trap);
+      settle(game);
+    }
+    expect(offered).toEqual([[], [1], []]);
+  });
+
+  it('Havengul Lich: "this creature" that gains the card\'s abilities isn\'t the one that came back', () => {
+    for (const again of [false, true]) {
+      const { game } = table();
+      const lich = spawn(game, "Havengul Lich");
+      lands(game, "Island", 4);
+      const sorcerer = toGraveyard(game, "Prodigal Sorcerer", B);
+      activate(game, lich, 0, { targets: [ref(sorcerer)], settle: false });
+      if (again) asNewObject(game, lich);
+      settle(game);
+      cast(game, sorcerer, { via: "graveyard-permission" });
+      expect(zone(game, sorcerer)).toBe("battlefield");
+      expect(game.state.objects[lich].modifiers.flatMap((m) => m.grantsActivated ?? [])).toHaveLength(again ? 0 : 1);
+    }
+  });
 });

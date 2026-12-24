@@ -1179,13 +1179,14 @@ function splitCostsOf(registry: CardRegistry, object: GameObject): { splitCosts?
  * Each battlefield permanent's linked exile — see `VisibleObject.holding`.
  * A link counts only while its permanent is on the battlefield: an O-Ring's
  * `exiledBy`, an impulse permission's source (`source`, and only while
- * it's still the same object — rule 400.7; or a `while-source` expiry), or
- * the source a card was exiled with (`exiledWith`, the same stint only).
+ * it's still the same object — rule 400.7; or a `while-source` expiry's, the
+ * same), or the source a card was exiled with (`exiledWith`, the same stint
+ * only).
  */
 function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
-  const whileSourceOf = (object: GameObject): ObjectId | undefined => {
+  const whileSourceOf = (object: GameObject): { readonly id: ObjectId; readonly zoneChangeCount: number } | undefined => {
     const expiry = object.playPermission?.expiry;
-    return typeof expiry === "object" && "whileSource" in expiry ? expiry.whileSource?.id : undefined;
+    return typeof expiry === "object" && "whileSource" in expiry ? (expiry.whileSource ?? undefined) : undefined;
   };
   const out = new Map<ObjectId, ObjectId[]>();
   const onBattlefield = (id: ObjectId): boolean => state.objects[id]?.zone === "battlefield";
@@ -1206,8 +1207,8 @@ function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
         ? object.exiledBy
         : linked !== undefined && sameStint(linked)
           ? linked.id
-          : whileSourceOf(object) !== undefined && onBattlefield(whileSourceOf(object)!)
-            ? whileSourceOf(object)
+          : sameStint(whileSourceOf(object))
+            ? whileSourceOf(object)!.id
             : // "Exiled with" it (rule 607.2a): a hideaway card (Mosswort
               // Bridge — face down, so by id only to a seat that can't look),
               // an imprinted one, Arcane Bombardment's — while it's the same

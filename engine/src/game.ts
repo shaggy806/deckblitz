@@ -49792,9 +49792,9 @@ export class Game {
         // Taker): an impulse permission on the card this put there — a card,
         // since a token exiled has ceased to exist (rule 111.7).
         if (mayPlay !== undefined && exiledCards.some((card) => !card.isToken)) {
-          if (target.kind === "object") this.endUntilNextExile(mayPlay.duration, source, [target.object]);
+          if (target.kind === "object") this.endUntilNextExile(mayPlay.duration, source, refs.source, [target.object]);
           for (const card of exiledCards) {
-            if (!card.isToken) card.playPermission = this.cardPermissionFrom(mayPlay, controller, source, card.owner);
+            if (!card.isToken) card.playPermission = this.cardPermissionFrom(mayPlay, controller, source, refs.source, card.owner);
           }
         }
         // Airbend (rule 701.65a), or the same in other words: its owner may
@@ -49921,7 +49921,8 @@ export class Game {
         if (spec.value === "number") {
           const min = spec.min ?? 0;
           const max = asked?.max ?? (typeof spec.max === "number" ? spec.max : undefined);
-          const remembered = this.state.objects[source];
+          const src = this.state.objects[source];
+          const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
           this.state.awaiting = {
             kind: "choose-number",
             player: chooser,
@@ -49931,9 +49932,7 @@ export class Game {
             prompt: spec.prompt ?? "Choose a number",
             then: spec.then,
             resume,
-            ...(spec.remember === true && remembered?.zone === "battlefield"
-              ? { remember: { stint: remembered.zoneChangeCount ?? 0 } }
-              : {}),
+            ...(spec.remember === true && stint !== undefined ? { remember: { stint } } : {}),
           };
           return;
         }
@@ -50643,7 +50642,7 @@ export class Game {
           { kind: counter, amount, ...(condition !== undefined ? { condition } : {}), ...(devour === true ? { devour } : {}) },
         ];
       },
-      grantPlay: (cards, grant, to) => this.grantPlay(controller, source, cards, grant, to),
+      grantPlay: (cards, grant, to) => this.grantPlay(controller, source, refs.source, cards, grant, to),
       chooseExiledToPlay: (filter, free, among) => {
         // "Choose an exiled card …": face up, matching from the chooser's
         // side; not a target. "You may play it this turn": a land too. Or
@@ -50954,6 +50953,7 @@ controlledBy,
                 mayPlay,
                 controller,
                 source,
+                refs.source,
                 // The hand's owner owns what's in it (rule 400.3).
                 target.kind === "player" ? target.player : controller,
               );
@@ -51947,6 +51947,7 @@ controlledBy,
         this.impulseExile(controller, source, amount, grant, {
           ...opts,
           ...(opts?.linked === true && stint !== undefined ? { linkStint: stint } : {}),
+          ...(refs.source !== undefined ? { sourceStint: refs.source } : {}),
         });
       },
       // Only a resolving ward trigger knows what it counters; `resolveAbility`
@@ -53335,12 +53336,12 @@ controlledBy,
         this.placeFound(hit, put, tapped, attacking, underYourControl === true ? controller : undefined),
       placeRevealed: (owner, revealed, rest, exiled) => this.placeRevealed(owner, revealed, rest, exiled),
       votes,
-      numbersChosenForSource: () => this.numbersChosenFor(source),
+      numbersChosenForSource: () => this.numbersChosenFor(source, refs.source),
       noteNumberChosenForSource: (n) => {
         const object = this.state.objects[source];
         if (object === undefined) return;
-        const stint = object.zoneChangeCount ?? 0;
-        object.numbersChosen = { stint, numbers: [...this.numbersChosenFor(source), n] };
+        const stint = refs.source ?? object.zoneChangeCount ?? 0;
+        object.numbersChosen = { stint, numbers: [...this.numbersChosenFor(source, stint), n] };
       },
       beginVoting: (secret, choice, numbers) => {
         this.state.voting = {
@@ -53353,7 +53354,7 @@ controlledBy,
           },
         };
       },
-      askVote: (player, spec, extra, about) => this.askVote(source, controller, player, spec, extra, x, about),
+      askVote: (player, spec, extra, about) => this.askVote(source, refs.source, controller, player, spec, extra, x, about),
       askAdditionalVote: (player, take, decline) => {
         if (voteChooser(this.state, player) === null) return false;
         this.beginModesChoice(
@@ -54729,6 +54730,10 @@ controlledBy,
         const target = rule.target === undefined ? undefined : this.splitTargetRef(rule.target);
         const from = rule.from === undefined ? undefined : this.state.objects[rule.from];
         if (rule.from !== undefined && from === undefined) return;
+        // "For as long as this Saga remains on the battlefield": nothing at
+        // all once it has left (rule 611.2b).
+        const whileSource = rule.duration === "while-source" ? context.whileSourceHere("while-source") : undefined;
+        if (whileSource === null) return;
         const shield: ActiveReplacement = {
           replacement: preventionRecord(rule.combat),
           owner: controller,
@@ -54737,8 +54742,8 @@ controlledBy,
           expires:
             rule.duration === "until-your-next-turn"
               ? { untilTurnOf: controller }
-              : rule.duration === "while-source"
-                ? { whileSource: { id: source, zoneChangeCount: this.state.objects[source]?.zoneChangeCount ?? 0 } }
+              : whileSource !== undefined
+                ? { whileSource }
                 : rule.duration === "until-end-of-combat"
                   ? { untilEndOfCombat: true as const }
                   : "end-of-turn",
@@ -55193,7 +55198,7 @@ controlledBy,
           attachTo,
           // The effect's controller may play the picks, whoever's library
           // they came from (Black Cat's "target opponent's library").
-          mayPlay === undefined ? undefined : this.cardPermissionFrom(mayPlay, controller, source, chooser ?? controller),
+          mayPlay === undefined ? undefined : this.cardPermissionFrom(mayPlay, controller, source, refs.source, chooser ?? controller),
           together === undefined ? undefined : { together, x },
           split,
           more?.anOpponent === true,
@@ -56060,7 +56065,7 @@ controlledBy,
       // "You may play that card for as long as it remains exiled" (Praetor's
       // Grasp), or any other window (Ugin, Eye of the Storms), the searcher's.
       ...(exiled && more?.mayPlay !== undefined && exileFor.length === 0
-        ? { playGrant: this.cardPermissionFrom(more.mayPlay, player, more.source, owner) }
+        ? { playGrant: this.cardPermissionFrom(more.mayPlay, player, more.source, more.sourceStint, owner) }
         : {}),
       // Opposition Agent's "You may play those cards …": for the most recently
       // entered's controller, unless they say otherwise (`searchExileChoice`).
@@ -57148,15 +57153,17 @@ controlledBy,
    * vote for.
    */
   /** The numbers chosen for `source`'s "number … that hasn't been chosen" in
-   * its current stint — none once it's a new object (rule 400.7). */
-  private numbersChosenFor(source: ObjectId): readonly number[] {
+   * the stint the effect came from (`cardPermissionFrom`) — none for a new
+   * object (rule 400.7). */
+  private numbersChosenFor(source: ObjectId, sourceStint: number | undefined): readonly number[] {
     const object = this.state.objects[source];
     const noted = object?.numbersChosen;
-    return noted !== undefined && noted.stint === (object?.zoneChangeCount ?? 0) ? noted.numbers : [];
+    return noted !== undefined && noted.stint === (sourceStint ?? object?.zoneChangeCount ?? 0) ? noted.numbers : [];
   }
 
   private askVote(
     source: ObjectId,
+    sourceStint: number | undefined,
     controller: PlayerId,
     player: PlayerId,
     spec: Extract<EffectSpec, { kind: "vote" }>,
@@ -57202,7 +57209,7 @@ controlledBy,
       const min = what.number.min ?? 0;
       // "A number … that hasn't been chosen" (The Toymaker's Trap): the
       // controller's own, not another chooser's guess.
-      const except = what.number.fresh === true && player === controller ? this.numbersChosenFor(source) : [];
+      const except = what.number.fresh === true && player === controller ? this.numbersChosenFor(source, sourceStint) : [];
       this.state.awaiting = {
         kind: "choose-number",
         player,
@@ -57421,6 +57428,8 @@ controlledBy,
       readonly fromBottom?: boolean;
       /** Linked to this stint of the source (rule 607.2a). */
       readonly linkStint?: number;
+      /** The stint of the source this effect came from (`cardPermissionFrom`). */
+      readonly sourceStint?: number;
       /** Only the exiled cards this holds for get the permission. */
       readonly grantIf?: (id: ObjectId) => boolean;
     } = {},
@@ -57454,7 +57463,7 @@ controlledBy,
       this.forgetStints(exiled, since);
     }
 
-    this.endUntilNextExile(grant.duration, source, taken);
+    this.endUntilNextExile(grant.duration, source, opts.sourceStint, taken);
     // "And each other card exiled this way with lesser mana value than it"
     // (Triple Triad): judged once every card is exiled; the rest stay exiled
     // with no permission.
@@ -57467,7 +57476,7 @@ controlledBy,
     // effect's with `durationOf: "granter"` (Memory Vessel's "until your
     // next turn, players may play cards they exiled this way").
     const permissionFor = (owner: PlayerId): CardPlayPermission =>
-      this.cardPermissionFrom(grant, controller, source, owner, group);
+      this.cardPermissionFrom(grant, controller, source, opts.sourceStint, owner, group);
 
     // "Choose one of them" — the rest stay exiled with no permission.
     const choose = opts.choose;
@@ -57495,11 +57504,16 @@ controlledBy,
    * effect from `source`: theirs, its owner's with `byOwner`, or `to`'s, read
    * from that player's side ("until the end of **their** next turn") — or
    * from `controller`'s with `durationOf: "granter"` ("until **your** next
-   * turn, players may play …"). */
+   * turn, players may play …"). What it says of `source` is about the
+   * permanent the effect came from, in its stint `sourceStint`: one that has
+   * left since, or come back as a new object (rule 400.7), isn't it, so "for
+   * as long as you control this" never begins (611.2b). A spell's effect has
+   * no such stint, and means the spell as it is. */
   private cardPermissionFrom(
     grant: PlayGrant,
     controller: PlayerId,
     source: ObjectId,
+    sourceStint: number | undefined,
     owner: PlayerId,
     group?: number,
     to?: PlayerId,
@@ -57515,20 +57529,20 @@ controlledBy,
       ...terms
     } = playGrantOf(grant);
     const windowOf = durationOf === "granter" ? controller : player;
-    const sourceObject = this.state.objects[source];
+    const stint = sourceStint ?? this.state.objects[source]?.zoneChangeCount ?? 0;
     const linked =
-      (whileSource === true || terms.oncePerTurn === true || terms.sourceDid !== undefined) && sourceObject !== undefined
-        ? { id: source, zoneChangeCount: sourceObject.zoneChangeCount ?? 0 }
+      whileSource === true || terms.oncePerTurn === true || terms.sourceDid !== undefined
+        ? { id: source, zoneChangeCount: stint }
         : undefined;
-    const window = this.permissionWindow(duration, windowOf, source);
-    // "When you cast it": the permanent whose effect gave it, as it is now,
-    // and that effect's controller.
+    const window = this.permissionWindow(duration, windowOf, source, stint);
+    // "When you cast it": the permanent whose effect gave it, and that
+    // effect's controller.
     const whenCast =
       terms.whenCast === undefined
         ? undefined
         : {
             ...terms.whenCast,
-            by: { id: source, zoneChangeCount: sourceObject?.zoneChangeCount ?? 0, controller },
+            by: { id: source, zoneChangeCount: stint, controller },
           };
     return {
       ...terms,
@@ -57543,14 +57557,15 @@ controlledBy,
     };
   }
 
-  /** When a permission of `duration`, given now by `source`'s effect to
-   * `player`, lapses, and what else it says about using it. */
+  /** When a permission of `duration`, given now by an effect of `source` in
+   * its stint `stint` to `player`, lapses, and what else it says about using
+   * it. */
   private permissionWindow(
     duration: PermissionDuration,
     player: PlayerId,
     source: ObjectId,
+    stint: number,
   ): Pick<CardPlayPermission, "expiry" | "yourTurnOnly" | "fromTurn"> {
-    const stint = this.state.objects[source]?.zoneChangeCount ?? 0;
     switch (duration) {
       case "end-of-turn":
         return { expiry: "end-of-turn" };
@@ -57593,13 +57608,19 @@ controlledBy,
     );
   }
 
-  /** "Until you exile another card with [this]": `source`, in this stint,
-   * has just exiled `taken` — any card it gave that permission before now
-   * has lost it. Nothing exiled, nothing ends: `taken` is what actually
-   * moved (an empty library exiles nothing). */
-  private endUntilNextExile(duration: PermissionDuration, source: ObjectId, taken: readonly ObjectId[]): void {
+  /** "Until you exile another card with [this]": `source`, in the stint the
+   * effect came from (`cardPermissionFrom`), has just exiled `taken` — any
+   * card it gave that permission before now has lost it. Nothing exiled,
+   * nothing ends: `taken` is what actually moved (an empty library exiles
+   * nothing). */
+  private endUntilNextExile(
+    duration: PermissionDuration,
+    source: ObjectId,
+    sourceStint: number | undefined,
+    taken: readonly ObjectId[],
+  ): void {
     if (duration !== "until-next-exile" || taken.length === 0) return;
-    const stint = this.state.objects[source]?.zoneChangeCount ?? 0;
+    const stint = sourceStint ?? this.state.objects[source]?.zoneChangeCount ?? 0;
     for (const id of this.state.zones.shared.exile) {
       const expiry = this.state.objects[id]?.playPermission?.expiry;
       if (typeof expiry === "object" && "untilNextExile" in expiry && expiry.untilNextExile.source === source && expiry.untilNextExile.stint === stint) {
@@ -58404,7 +58425,14 @@ controlledBy,
 
   /** The `grant-play` effect: each of `cards` still in exile or a graveyard
    * gets the permission. A token in exile has ceased to exist (rule 111.7). */
-  private grantPlay(controller: PlayerId, source: ObjectId, cards: readonly ObjectId[], grant: PlayGrant, to?: PlayerId): void {
+  private grantPlay(
+    controller: PlayerId,
+    source: ObjectId,
+    sourceStint: number | undefined,
+    cards: readonly ObjectId[],
+    grant: PlayGrant,
+    to?: PlayerId,
+  ): void {
     const named = cards.filter((id) => {
       const object = this.state.objects[id];
       return object !== undefined && !object.isToken && (object.zone === "exile" || object.zone === "graveyard");
@@ -58413,7 +58441,7 @@ controlledBy,
     const group = this.permissionGroupFor(grant);
     for (const id of named) {
       const object = this.state.objects[id];
-      object.playPermission = this.cardPermissionFrom(grant, controller, source, object.owner, group, to);
+      object.playPermission = this.cardPermissionFrom(grant, controller, source, sourceStint, object.owner, group, to);
       if (object.zone === "graveyard") this.emit({ type: "graveyard-cast-granted", object: id, player: object.playPermission.player });
     }
     invalidateComputedCache();
