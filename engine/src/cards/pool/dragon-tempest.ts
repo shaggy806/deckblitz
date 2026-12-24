@@ -13,7 +13,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { keyword: "flying" },
+        filter: { type: "creature", keyword: "flying" },
       },
       targets: [],
       effect: { kind: "grant-keyword", target: "trigger-object", keyword: "haste", duration: "end-of-turn" },
@@ -31,6 +31,7 @@ export default defineCard({
         kind: "damage",
         amount: { countOf: { subtype: "Dragon", controlledBy: "you" } },
         target: 0,
+        from: "trigger-object",
       },
       resolve: null,
       text: "Whenever a Dragon you control enters, it deals X damage to any target, where X is the number of Dragons you control.",

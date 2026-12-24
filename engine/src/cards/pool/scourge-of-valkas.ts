@@ -23,6 +23,7 @@ export default defineCard({
         kind: "damage",
         amount: { countOf: { subtype: "Dragon", controlledBy: "you" } },
         target: 0,
+        from: "trigger-object",
       },
       resolve: null,
       text:
