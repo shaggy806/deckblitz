@@ -2,14 +2,16 @@
 import { describe, expect, it } from "vitest";
 import {
   A, B, activate, attack, cast, counters, enter, graveyard, hand, keywords, lands, life, named, pickModes, pickPermanents, pickTargets, quiet, ref,
-  settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, types, zone,
+  settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 import { POOL_CARDS } from "../cards/generated.js";
 
 type Game = ReturnType<typeof table>["game"];
 type Seat = ReturnType<typeof table>["a"];
 
-const pass = (game: Game, player = A): void => game.dispatch({ type: "pass-priority", player });
+const pass = (game: Game, player = A): void => {
+  game.dispatch({ type: "pass-priority", player });
+};
 const emptyHand = (game: Game, player = A): void => {
   for (const id of [...hand(game, player)]) game.debugMove(id, "library");
 };
