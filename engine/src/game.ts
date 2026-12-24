@@ -58566,6 +58566,16 @@ controlledBy,
     return this.withFace(cardId, face, () => effectiveColors(this.state, this.registry, this.state.objects[cardId]));
   }
 
+  /** The card types of the spell card `cardId` is, cast as `face` (rule
+   * 601.3e): the 2/2 creature it is while judged face down (`withFaceDown`),
+   * and an enchantment alone once it's picked to be cast bestowed (702.103d,
+   * `bestowPick`). */
+  private typesAsCast(cardId: ObjectId, face: number): readonly CardType[] {
+    return this.asSpell(cardId, { face, bestowed: this.bestowPick === true }, () =>
+      effectiveTypes(this.state, this.registry, this.state.objects[cardId]),
+    );
+  }
+
   /** The colors `source`'s `perColor` permission (Neon Graveyard) could still
    * take a cast of `cardId` as `face` for this turn. A prototype card may be
    * cast either way, so while neither is judged both ways' colors count
@@ -59099,8 +59109,9 @@ controlledBy,
             ownShared = undefined;
           }
           const spent = this.playTypesSpent(source);
+          const types = this.typesAsCast(card, face);
           for (const type of terms.perType) {
-            if (spent.includes(type) || !def.types.includes(type)) continue;
+            if (spent.includes(type) || !types.includes(type)) continue;
             // A land is played with the land allowance and nothing else; a
             // spell never uses it.
             if ((type === "land") !== isLand) continue;

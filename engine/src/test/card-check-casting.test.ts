@@ -452,3 +452,27 @@ describe("the X of a cast trigger is the spell's as the ability resolves", () =>
     expect([hydra(false), hydra(true)]).toEqual([4, 8]);
   });
 });
+
+describe("a permission takes a card as the spell it would be cast as (rule 601.3e)", () => {
+  /** The ways `card` is offered from where it is: what it's cast for, and as which type. */
+  const ways = (game: Game, card: ObjectId): readonly (readonly [string, string | undefined])[] =>
+    castsOf(game, card).map((o) => [o.via === "face-down" ? "face down" : (o.overloadKeyword ?? "plain"), o.graveyardGrant?.asType] as const);
+
+  it("Muldrotha, the Gravetide: cast bestowed, a card is the turn's enchantment spell and never its creature spell (rule 702.103d)", () => {
+    const { game } = table();
+    spawn(game, "Muldrotha, the Gravetide");
+    lands(game, "Forest", 12);
+    const bears = spawn(game, "Grizzly Bears");
+    const satyr = toGraveyard(game, "Boon Satyr");
+    const rancor = toGraveyard(game, "Rancor");
+    // An enchantment creature is either; bestowed, the one alone.
+    expect(ways(game, satyr)).toEqual([["plain", "creature"], ["plain", "enchantment"], ["bestow", "enchantment"]]);
+    const { via, graveyardGrant } = castsOf(game, rancor)[0];
+    cast(game, rancor, { via, graveyardGrant, targets: [ref(bears)] });
+    expect(ways(game, satyr)).toEqual([["plain", "creature"]]);
+    const asCreature = { via: "graveyard-permission", graveyardGrant: { ...graveyardGrant!, asType: "creature" } } as const;
+    expect(game.canDispatch({ type: "cast-spell", player: A, card: satyr, targets: [ref(bears)], overload: true, ...asCreature })).not.toBeNull();
+    cast(game, satyr, asCreature);
+    expect(zone(game, satyr)).toBe("battlefield");
+  });
+});
