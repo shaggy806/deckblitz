@@ -146,3 +146,42 @@ it("what each token of a stack does to itself twice, it does to itself (Mephidro
     expect(countersOn(game, "Grizzly Bears")).toEqual(Array(n).fill(2));
   }
 });
+
+describe.each([7, 10])("what %i tokens each make, they make one after another (rule 608.1)", (n) => {
+  it("is counted as many times (Staff of the Storyteller, Peregrin Took)", () => {
+    const { game } = table();
+    const staff = spawn(game, "Staff of the Storyteller");
+    spawn(game, "Peregrin Took");
+    const before = game.state.objects[staff].counters.story ?? 0;
+    copies(game, spawn(game, "Attended Knight"), n);
+    settle(game);
+    // The Knights themselves are one event, with a Food; then each Soldier.
+    expect(tokensNamed(game, "Soldier Token")).toBe(n);
+    expect((game.state.objects[staff].counters.story ?? 0) - before).toBe(n + 1);
+    expect(tokensNamed(game, "Food Token")).toBe(n + 1);
+  });
+
+  it("sees what the ones before it set off (Cathars' Crusade)", () => {
+    const { game } = table();
+    copies(game, spawn(game, "Attended Knight"), n);
+    spawn(game, "Cathars' Crusade");
+    settle(game);
+    // The last made has the one counter its own entry brings, the first one more for each since.
+    expect(countersOn(game, "Soldier Token")).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+  });
+
+  it("is asked for afresh each time: \"if you control no Snakes\" (Ophiomancer), \"the number of creatures you control\" (Chancellor of the Forge)", () => {
+    const { game } = table();
+    copies(game, spawn(game, "Ophiomancer"), n);
+    settle(game);
+    game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "precombat-main" && s.priority.holder !== null);
+    expect(tokensNamed(game, "Black Deathtouch Snake Token")).toBe(1);
+
+    const other = table().game;
+    const chancellor = spawn(other, "Chancellor of the Forge");
+    copies(other, chancellor, n);
+    settle(other);
+    // The card and n tokens, doubled by each of them.
+    expect(tokensNamed(other, "Phyrexian Goblin Token (Haste)")).toBe((n + 1) * (2 ** n - 1));
+  });
+});

@@ -2599,6 +2599,33 @@ function wordsOf(ability: TriggeredAbility): string {
 }
 const ABILITY_WORDS = new WeakMap<TriggeredAbility, string>();
 
+/** Whether an ability that makes tokens asks something of the board that the
+ * ones made just before may have changed: an "if" (asked again as each
+ * resolves, rule 603.4), or how many. Not "if you control six or more lands"
+ * (Scute Swarm), which no creature token changes. */
+function asksAfresh(ability: TriggeredAbility): boolean {
+  const asks = (effect: EffectSpec): boolean =>
+    effect.kind === "sequence"
+      ? effect.effects.some(asks)
+      : effect.kind === "conditional"
+        ? !/"type":"land"/.test(JSON.stringify(effect.condition)) || asks(effect.then) || (effect.else !== undefined && asks(effect.else))
+        : "count" in effect && effect.count !== undefined && typeof effect.count !== "number";
+  return ability.condition !== undefined || (ability.effect !== null && asks(ability.effect));
+}
+
+/** "Whenever a creature enters, you gain 1 life", or a +1/+1 counter on its
+ * own source: each that enters is worth the same, whenever it does. */
+function sameForEach(ability: TriggeredAbility): boolean {
+  const same = (effect: EffectSpec): boolean =>
+    effect.kind === "sequence"
+      ? effect.effects.every(same)
+      : (effect.kind === "gain-life" || effect.kind === "lose-life" || effect.kind === "draw") && typeof effect.amount === "number";
+  if (countsEntriesOnItself(ability)) return true;
+  const plain = (record: object, fields: ReadonlySet<string>): boolean =>
+    Object.entries(record).every(([field, value]) => value === undefined || fields.has(field));
+  return ability.effect !== null && same(ability.effect) && plain(ability, PLAIN_ABILITY_FIELDS) && plain(ability.trigger, PLAIN_ENTRY_FIELDS);
+}
+
 /** Whether `object` is what an "another" of `self`'s ability leaves out: itself.
  * A token stack is itself and others: each of its tokens hears the rest of
  * them, how many times `Game.eventMultiplier` (or `ownEntryHeard`) says. */
@@ -38653,6 +38680,7 @@ export class Game {
 
   private resolveTopOfStack(): void {
     this.wakeOwnCounters();
+    this.wakeScaled();
     this.noteMandatoryResolution();
     if (this.state.result.over) return;
     const parked = this.state.suspendedResolutions.length;
@@ -38725,6 +38753,52 @@ export class Game {
     unset(own, "stackMultiplier");
     if (copies > 1) own.stackCount = copies;
     invalidateComputedCache();
+  }
+
+  /**
+   * About to resolve one object that stands for several abilities at once
+   * (`GameObject.stackMultiplier`, ten Attended Knights'): what they make is made
+   * in one event only while nothing could tell it from ten made one after another,
+   * all that each sets off resolving before the next (rule 608.1). Else it is so
+   * many copies, each resolved by itself. Not more than {@link MAX_MATERIALIZED}
+   * of them, for resource safety.
+   */
+  private wakeScaled(): void {
+    const top = this.state.objects[this.state.zones.shared.stack[this.state.zones.shared.stack.length - 1]];
+    const times = top?.stackMultiplier ?? 1;
+    if (top === undefined || top.eachToken === true || times <= 1 || times > Game.MAX_MATERIALIZED) return;
+    const ability = this.stackAbilityOf(top) as TriggeredAbility | undefined;
+    if (ability === undefined || !(asksAfresh(ability) || this.eachTokenEventTold())) return;
+    top.stackCount = (top.stackCount ?? 1) * times;
+    unset(top, "stackMultiplier");
+    invalidateComputedCache();
+  }
+
+  /** Whether anything tells several tokens made one after another from as many
+   * made at once: a replacement that adds something to each event ("plus a Food
+   * token", where a doubler only doubles), or an ability that hears tokens
+   * enter, but for one that does as much for each however they came
+   * ({@link sameForEach}). Told by its words alone, so a "yes" may be needless;
+   * that only costs time. */
+  private eachTokenEventTold(): boolean {
+    const hears = ({ trigger, ...ability }: TriggeredAbility): boolean =>
+      trigger.on === "enters-battlefield" &&
+      trigger.who !== "self" &&
+      trigger.filter?.type !== "land" &&
+      trigger.filter?.token !== false &&
+      !sameForEach({ trigger, ...ability });
+    if (this.state.activeReplacements.some(({ replacement: r }) => r.event === "would-create-token" || r.event === "others-enter-battlefield")) return true;
+    if (this.triggeredGrantSources().some(({ abilities }) => abilities.some(hears))) return true;
+    const command = [...this.state.emblems.flatMap(({ object }) => (object === undefined ? [] : [object])), ...this.state.zones.shared.command];
+    return [...this.state.zones.shared.battlefield, ...command].some((id) => {
+      const object = this.state.objects[id];
+      if (object === undefined) return false;
+      return (
+        this.registry.get(rulesTextName(object)).triggered.some(hears) ||
+        object.modifiers.some((m) => m.grantsTriggered?.some(hears) === true) ||
+        this.ownStatics(object).some(({ replacement: r }) => r?.event === "would-create-token" && r.instead?.modify.times === undefined)
+      );
+    });
   }
 
   /**
