@@ -64,6 +64,7 @@
     "pretypecheck": "node scripts/gen-cards.mjs",
     "test": "node --max-old-space-size=4096 ../node_modules/vitest/vitest.mjs run",
     "test:watch": "vitest",
+    "quick": "node scripts/quick.mjs",
     "typecheck": "tsc -p tsconfig.tests.json",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "play:random": "node scripts/dist-complete.mjs && tsc && node scripts/random-demo.mjs",

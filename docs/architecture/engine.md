@@ -101,9 +101,19 @@ enough to that limit to pass alone and fail on a busy machine. The two real long
 (`bot-plan.test.ts`, `eval-bot.test.ts`) keep their own larger per-file overrides. And it turns
 off `isolate`, so each worker imports the card barrel once rather than once per test file,
 which took the suite from 4m30s to under a minute. That is safe only while no engine test
-mocks, spies, stubs a global or fakes timers. **While authoring, run just the files you touched**
-(`npx vitest run cmdr-sokka pool.test` from `engine/`, ~10-20s), and the whole suite once per batch
-before committing. The third is a reporter beside the default one, `scripts/vitest-progress.mjs`,
+mocks, spies, stubs a global or fakes timers. **While working, run just the files you touched, with
+`npm run quick -w engine -- cmdr-sokka pool.test`** (~5 s). `scripts/quick.mjs` (2026-12-23) runs tests
+and scripts from the TypeScript sources in a plain Node process: `scripts/from-source.mjs`, a preload
+of module hooks, answers any import of `engine/dist/X.js` with `engine/src/X.ts`, its types stripped
+(the sources are `erasableSyntaxOnly`), and the card barrel with one bundle, made once for a state of the
+pool by `quick-bundle.mjs` (`vitest-card-bundle.mjs`'s own bundle) and kept in the OS temp dir under
+the card folders' git tree hashes, so every worktree shares it; a card edited since HEAD is read
+from its source in place of its part of the bundle, a card added or deleted makes a bundle of its own.
+`scripts/quick-vitest.mjs` stands in for vitest there: describe, it, the hooks and vitest's own
+`expect`, no mocks, no time limit. It exists because several agents at once spent most of an afternoon
+waiting for memory: one test file under vitest takes 4 GB and a build 7 to 11, and here 0.6. The whole
+suite (`-- --all`) takes 2 minutes in eight processes, with the same tests passing. It checks no types,
+and `npm run verify` and CI still run vitest. The third is a reporter beside the default one, `scripts/vitest-progress.mjs`,
 which writes the run's progress (one unit per test file) through `scripts/progress.mjs`;
 `server/vitest.config.ts` adds the same reporter and nothing else — nothing there runs long,
 since its pacing tests drive a fake clock.

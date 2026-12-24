@@ -146,8 +146,11 @@ reach tests only through the barrel or a shard, never by importing its file dire
 test starts from `src/test/harness.ts`** (`table`, `spawn`/`enter`, `cast` that throws the
 engine's refusal, `pick*` answers, reads); vitest doesn't type-check tests, so `npm run typecheck -w engine`
 does (`typecheck:tests` alone; `npm run verify` and CI run it). **While
-authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.test` from
-`engine/`, ~10-20s), and the whole suite once per batch before committing (~1 min).
+working, run just the files you touched, with `npm run quick -w engine -- cmdr-sokka pool.test`**
+(`scripts/quick.mjs`, since 2026-12-23): the sources as they are, with no build, no vitest and no
+turn to wait for, ~5 s and 0.6 GB. `-- --all` is the whole suite in ~2 minutes, `--at <commit>` runs
+the same tests on an older engine (does the new one fail there?), and `-- run scripts/check-scenarios.mjs`
+gives any script that imports `../dist/…` the sources instead. `npm run verify` still runs vitest.
 
 ## Commands you'll use most
 

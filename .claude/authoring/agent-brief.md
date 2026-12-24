@@ -41,9 +41,9 @@ From the worktree root:
 ## Checks (all must pass before you commit)
 
 From the worktree root:
-1. `npm run gen:cards -w engine`, then, from `engine/`, `node ../scripts/typecheck-turn.mjs node --max-old-space-size=4096 ../node_modules/vitest/vitest.mjs run TEST_FILE_PREFIXGROUP_LETTER pool.test --maxWorkers=2` until it passes, with a Bash timeout of 600000. It queues through the same slots as the typecheck below: five agents' test runs at once were killed for memory in every B224 agent (2026-10-27), and bare `npx vitest`'s ~2 GB heap can't hold the card barrel (B221, B222). Waiting for a turn is normal; fix what it finds before typechecking.
+1. `npm run gen:cards -w engine`, then `npm run quick -w engine -- TEST_FILE_PREFIXGROUP_LETTER cards/pool.test` until it passes (`engine/scripts/quick.mjs`: the sources as they are, no build, ~5 s and 0.6 GB; about 20 s more the first time after a card file is added). It needs no turn, so don't run vitest itself: five agents' vitest runs at once were killed for memory in every B224 agent (2026-10-27). Fix what it finds before typechecking.
 2. Then `node scripts/typecheck-turn.mjs npm run typecheck -w engine` — **once**, when the tests pass (it covers your test file too), with a Bash timeout of 600000; again only to check a fix to what it found. Batch 173's agents typechecked up to three times each and queued 7 minutes between them. **Always typecheck through `typecheck-turn.mjs`, never `npm run typecheck` or `tsc` bare**: it queues you behind the other agents' typechecks (one at a time on a cloud session, since one takes ~6 GB), so "waiting for a turn" for a few minutes is normal. Don't kill it, retry around it or start another typecheck meanwhile; use the wait to review your card files. Exit 137 with no type error printed is still the out-of-memory killer: run it again once, the same way.
-3. A typecheck fix: re-run the vitest command too.
+3. A typecheck fix: re-run the tests too.
 
 The lead runs `oracle-parse` (it reads the engine build, which your worktree doesn't have), `card:verify`, the fuzzer and the full suites after integrating — don't.
 

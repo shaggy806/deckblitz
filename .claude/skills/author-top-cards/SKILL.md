@@ -173,8 +173,8 @@ whoever writes it:
   fail.
 - `npm run card:text -w engine -- --offline` (no new MISSING/EXTRA lines from
   this batch).
-- While authoring, run only the touched tests (`npx vitest run
-  top10000-batch-<N> pool.test` from `engine/`).
+- While authoring, run only the touched tests (`npm run quick -w engine --
+  top10000-batch-<N> cards/pool.test`: ~5 s, no build).
 - Then **`npm run verify`** (in the background, before landing on `main` — it
   finds the batch's new cards against `origin/main`, so pushing the session branch first is fine): the build, typecheck (tests
   included), the engine suite, card:verify and the fuzzer with every card the

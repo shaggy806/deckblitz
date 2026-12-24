@@ -29,6 +29,11 @@
 // which its children inherit: one of them asking again gets through at once
 // (a `typecheck-turn.mjs npm run verify` would otherwise wait on itself).
 //
+// - A light run (`engine/scripts/quick.mjs`: a test file or a script from the
+//   sources, ~0.6 to 1.3 GB) takes one of eight quick turns (`takeQuickTurn`),
+//   beside the slots and not of them. Thirteen agents with nothing to wait for
+//   had 40 such runs going within half an hour, 20 GB of them (2026-12-23).
+//
 // Slots are directories under the OS temp dir holding their owner's pid; a
 // slot or turn whose pid is gone is taken over, so a killed process never
 // wedges the gate.
@@ -190,4 +195,38 @@ export async function takeMachine(log = (m) => console.log(m)) {
   }
   if (told) log(`verify: have the machine after ${Math.round((Date.now() - started) / 1000)}s`);
   return mark(held);
+}
+
+const QUICK_TURNS = 8;
+const QUICK_LONG = 5;
+const QUICK_FREE_GB = 3;
+
+/** A turn for one light run: eight at once on the machine, five of them for
+ * scripts (`long`), which can run for minutes and would keep the tests waiting,
+ * and none begun with less than 3 GB free, runs of the last few seconds (still
+ * growing) allowed for, unless it is the only one. */
+export async function takeQuickTurn(long, log = (m) => console.error(m)) {
+  if (process.env.QUICK_TURN_HELD) return [];
+  fs.mkdirSync(ROOT, { recursive: true });
+  const names = Array.from({ length: QUICK_TURNS }, (_, i) => `quick-${i}`);
+  const started = Date.now();
+  let told = false;
+  for (;;) {
+    const held = names.filter((n) => holder(n) !== null);
+    const young = held.filter((n) => justMade(path.join(ROOT, n))).length;
+    if (held.length === 0 || os.freemem() / GB >= QUICK_FREE_GB + young) {
+      for (const name of long ? names.slice(0, QUICK_LONG) : names.toReversed()) {
+        const dir = tryTake(name);
+        if (dir === null) continue;
+        if (told) log(`quick: its turn after ${Math.round((Date.now() - started) / 1000)}s`);
+        process.env.QUICK_TURN_HELD = "1";
+        return [dir];
+      }
+    }
+    if (!told) {
+      log(`quick: ${held.length} runs on this machine, ${(os.freemem() / GB).toFixed(1)} GB free, waiting for a turn…`);
+      told = true;
+    }
+    await sleep();
+  }
 }

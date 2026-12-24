@@ -162,8 +162,8 @@ says to; the cards not reached are recorded with their key and
   feature once and watch it fail.
 - `npm run card:text -w engine -- --offline`: no MISSING/EXTRA line from the
   set.
-- While working, only the touched files (`npx vitest run set-<code> pool.test`
-  from `engine/`, `--maxWorkers=8` for the whole suite).
+- While working, only the touched files (`npm run quick -w engine --
+  set-<code> cards/pool.test`: ~5 s, no build; `-- --all` for the whole suite).
 - `npm run verify -- --fuzz-new` as soon as a group of cards is written (the
   situation fuzzer and the forced-in games find most card bugs), then one
   `npm run verify` before the push; `--only <step>` after a fix.
