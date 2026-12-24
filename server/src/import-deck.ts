@@ -765,6 +765,10 @@ export interface EvaluateOptions {
    * stand-ins keep to their colours, and one for a commander is a card that
    * can be one. None, and a stand-in may be any colour. */
   readonly commanders?: readonly string[];
+  /** The deck these cards are the sideboard of. Its colours are what the
+   * stand-ins keep to, and only its own cards say them: the commander may be
+   * one the pool lacks. Absent: these cards are the deck. */
+  readonly deck?: readonly DecklistEntry[];
   /** Oracle tags for matching stand-ins on role (`loadOracleTagIndex`).
    * Without them, stand-ins are matched on type, cost and body only. */
   readonly tags?: OracleTagIndex | null;
@@ -803,7 +807,18 @@ export async function evaluateDecklist(
   // variant rounds deliberately don't report, so close the bar out here.
   onProgress?.({ done: total, total, name: null });
 
-  const replacements = chooseReplacements(entries, registry, scryfallByName, options);
+  // A sideboard's deck was looked up as it was evaluated: asking again costs
+  // nothing.
+  const deckByName =
+    options.deck === undefined
+      ? scryfallByName
+      : await lookupScryfallMany(
+          options.deck.filter((e) => !registry.has(e.name)).map((e) => e.name),
+          undefined,
+          options.cardData,
+        );
+  const identity = deckIdentity(options.deck ?? entries, options.commanders ?? [], registry, deckByName);
+  const replacements = chooseReplacements(entries, registry, scryfallByName, identity, options);
 
   return entries.map((entry): CardReportEntry => {
     if (registry.has(entry.name)) {
@@ -860,21 +875,14 @@ export function guessCommanders(names: readonly string[], registry: CardRegistry
   return second === undefined ? [first] : [first, second];
 }
 
-/**
- * Stand-ins for every unimplemented card, chosen for this deck. The commander
- * goes first (its colour identity is what everything else must fit), then the
- * rest in list order, each card's first choice joining the deck's contents so
- * the next card can't be given it too.
- */
-function chooseReplacements(
-  entries: readonly DecklistEntry[],
+/** The colours `deck`'s stand-ins keep to, when every commander's identity
+ * is known — otherwise `null`: no colour filter, rather than a wrong one. */
+function deckIdentity(
+  deck: readonly DecklistEntry[],
+  commanders: readonly string[],
   registry: CardRegistry,
   scryfallByName: ReadonlyMap<string, ScryfallCardSummary | null>,
-  options: EvaluateOptions,
-): Map<string, readonly ReplacementOption[]> {
-  const commanders = options.commanders ?? [];
-  // The deck's identity, when every commander's is known — otherwise no
-  // colour filter, rather than a wrong one.
+): ReadonlySet<Color> | null {
   let identity: Set<Color> | null = commanders.length > 0 ? new Set() : null;
   for (const name of commanders) {
     const colors = registry.has(name)
@@ -892,7 +900,7 @@ function chooseReplacements(
   if (identity !== null) {
     const settled = settleCommanderColors(
       commanders,
-      entries.flatMap((e): Iterable<Color>[] => {
+      deck.flatMap((e): Iterable<Color>[] => {
         if (registry.has(e.name)) return [colorIdentityOf(registry.get(e.name), registry)];
         const known = scryfallByName.get(e.name)?.colorIdentity;
         return known === undefined ? [] : [known];
@@ -901,9 +909,24 @@ function chooseReplacements(
     );
     for (const c of Object.values(settled)) identity.add(c);
   }
+  return identity;
+}
 
+/**
+ * Stand-ins for every unimplemented card, chosen for this deck, whose colour
+ * `identity` they fit. The commander goes first, then the rest in list order,
+ * each card's first choice joining the deck's contents so the next card can't
+ * be given it too.
+ */
+function chooseReplacements(
+  entries: readonly DecklistEntry[],
+  registry: CardRegistry,
+  scryfallByName: ReadonlyMap<string, ScryfallCardSummary | null>,
+  identity: ReadonlySet<Color> | null,
+  options: EvaluateOptions,
+): Map<string, readonly ReplacementOption[]> {
   const inDeck = new Set(entries.filter((e) => registry.has(e.name)).map((e) => e.name));
-  const isCommander = new Set(commanders);
+  const isCommander = new Set(options.commanders);
   const order = [...entries].sort(
     (a, b) => Number(isCommander.has(b.name)) - Number(isCommander.has(a.name)),
   );
@@ -1477,7 +1500,7 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
             sideboard,
             deps.registry,
             (p) => sink.line({ type: "progress", ...p, done: entries.length + p.done, total }),
-            evaluate,
+            { ...evaluate, deck: entries },
           );
     const attractionRows = attractionReports(attractions, deps.registry);
     // The Attraction deck's own rules (717.2a) beside the 99's, over the

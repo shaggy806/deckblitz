@@ -1082,6 +1082,15 @@ describe("runImportJob", () => {
         toughness: "2",
         color_identity: ["G"],
       },
+      {
+        name: "Unauthored Captain",
+        commander: "legal",
+        mana_cost: "{2}{R}",
+        type_line: "Legendary Creature — Human Pirate",
+        power: "3",
+        toughness: "3",
+        color_identity: ["R"],
+      },
     ]);
     /** The commanders reported for `lines`, and every colour among the
      * stand-ins offered for the card the pool lacks. */
@@ -1116,6 +1125,20 @@ describe("runImportJob", () => {
       const deck = await read("1 Krenko, Mob Boss", "1 Mountain", "1 Sol Ring", "", "Sideboard", "1 Atraxa, Praetors' Voice", "1 Unauthored Pathfinder");
       expect(deck.commanders).toEqual(["Krenko, Mob Boss"]);
       expect(deck.colours.filter((c) => c !== "R")).toEqual([]);
+    });
+
+    // The colours were read from the cards the stand-ins were for: a
+    // sideboard's own, which says nothing of a commander the pool lacks.
+    it("the deck's, for its sideboard, when the pool lacks the commander too", async () => {
+      const deck = await read("Commander", "1 Unauthored Captain", "", "Deck", "1 Mountain", "1 Sol Ring", "", "Sideboard", "1 Unauthored Pathfinder");
+      expect(deck.commanders).toEqual(["Unauthored Captain"]);
+      expect(deck.colours.filter((c) => c !== "R")).toEqual([]);
+    });
+
+    it("the colour the deck's cards need, for its sideboard, of a commander that chooses one (rule 903.4b)", async () => {
+      const deck = await read("Commander", "1 The Prismatic Piper", "", "Deck", "1 Island", "1 Sol Ring", "", "Sideboard", "1 Unauthored Pathfinder");
+      expect(deck.commanders).toEqual(["The Prismatic Piper"]);
+      expect(deck.colours.filter((c) => c !== "U")).toEqual([]);
     });
   });
 
