@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { echoedChoices, type LegalAction } from "../actions.js";
+import { manaValueOfObject } from "../filter.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { printedCardName } from "../state.js";
 import { viewFor } from "../view.js";
 import {
   A,
   B,
   activate,
   attack,
+  blockOffer,
   cast,
   counters,
   enter,
@@ -28,6 +31,7 @@ import {
   toGraveyard,
   toHand,
   toLibrary,
+  toStep,
   tokensNamed,
   zone,
 } from "./harness.js";
@@ -605,5 +609,25 @@ describe("a card given flashback twice has both (Snapcaster Mage's ruling)", () 
     expect([game.state.objects[shock].grantedFlashbacks?.length, castsOf(game, shock).length]).toEqual([2, 1]);
     nextTurn(game);
     expect(game.state.objects[shock].grantedFlashbacks).toBeUndefined();
+  });
+});
+
+describe("the mana value of a copy of a back face (rule 202.3b)", () => {
+  it("Void Winnower: a Clone of Insectile Aberration has mana value 0, and Delver itself transformed has 1", () => {
+    const { game, a, b } = table();
+    const delver = spawn(game, "Delver of Secrets", B);
+    game.debugApplyEffect(B, { kind: "transform", target: 0 }, [ref(delver)]);
+    toStep(game, "precombat-main", B);
+    lands(game, "Island", 4, B);
+    const clone = toHand(game, "Clone", B);
+    b.chooseCopyFn = () => delver;
+    cast(game, clone, { player: B });
+    expect([delver, clone].map((id) => printedCardName(game.state.objects[id]))).toEqual(["Insectile Aberration", "Insectile Aberration"]);
+    expect([delver, clone].map((id) => manaValueOfObject(game.registry, game.state.objects[id]))).toEqual([1, 0]);
+    // "Your opponents can't block with creatures with even mana values": zero is even.
+    spawn(game, "Void Winnower");
+    nextTurn(game);
+    const { eligible } = blockOffer(game, a, [spawn(game, "Serra Angel")]);
+    expect(eligible.map((o) => o.blocker)).toEqual([delver]);
   });
 });

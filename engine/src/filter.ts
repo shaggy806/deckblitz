@@ -2682,8 +2682,11 @@ export function attachmentsOf(
  * The mana cost an object's mana value is read from: the face that's up,
  * except that a transforming double-faced permanent with its back face up
  * uses its **front** face's (rule 712.8e — a flipped Bloodline Keeper is
- * still mana value 4, though Lord of Lineage prints no cost). A modal DFC's
- * back face is a card face you cast or play, and uses its own.
+ * still mana value 4, though Lord of Lineage prints no cost). A copy of such a
+ * back face has no front one to read it from: mana value 0 (202.3b — a Clone of
+ * Insectile Aberration; a token copy is double-faced itself, 707.8a, and its
+ * own card here). A modal DFC's back face is a card face you cast or play, and
+ * uses its own.
  */
 export function printedManaCost(registry: CardRegistry, object: GameObject): string | null {
   const override = manaCostOverride(object);
@@ -2701,7 +2704,7 @@ export function printedManaCost(registry: CardRegistry, object: GameObject): str
   }
   const front = def.faces?.[0];
   if (def.transform === true && front !== undefined && front !== def.name && registry.has(front)) {
-    return registry.get(front).manaCost;
+    return object.copyOf === def.name ? null : registry.get(front).manaCost;
   }
   return def.manaCost;
 }
