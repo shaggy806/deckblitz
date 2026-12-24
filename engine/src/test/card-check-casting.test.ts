@@ -412,6 +412,19 @@ describe("\"you may cast that card\" as something resolves: for any alternative 
     expect([zone(game, fiend), zone(game, wurm), game.state.objects[fiend].castVia]).toEqual(["battlefield", "graveyard", "emerge"]);
   });
 
+  it("and from a graveyard under the permission the cast names, where another would have it cast free", () => {
+    const { game } = table();
+    spawn(game, "Muldrotha, the Gravetide");
+    lands(game, "Island", 2);
+    const wurm = spawn(game, "Craw Wurm");
+    const fiend = toGraveyard(game, "Elder Deep-Fiend");
+    game.debugApplyEffect(A, { kind: "grant-play", cards: 0, free: true, duration: "end-of-turn" }, [ref(fiend)]);
+    const emerging = castsOf(game, fiend).filter((o) => o.emergeSacrifice?.object === wurm);
+    expect(emerging.map((o) => o.graveyardGrant?.asType)).toEqual(["creature"]);
+    cast(game, fiend, { ...echoedChoices(emerging[0]), sacrifice: wurm });
+    expect([zone(game, fiend), zone(game, wurm)]).toEqual(["battlefield", "graveyard"]);
+  });
+
   it("face down for {3}, a card with morph, a land card too (rule 702.37c), and not where it's to be cast free", () => {
     for (const name of ["Exalted Angel", "Zoetic Cavern"]) {
       const t = ticked(name, "Mountain", 3);
