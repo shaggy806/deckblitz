@@ -60,8 +60,8 @@ Read a file's entry before changing that file; you don't need the rest.
   hear a thousand). What is done to one of them splits it off (`splitOneAbility`), and a token split
   off its stack takes its own abilities along (`splitOwnCounters`). A trigger that does something to
   "that creature", one of a stack, wakes the stack as it's placed, each token with its own
-  (`PendingTrigger.eachOf`); tokens made by several at once are made one after another where anything
-  could tell (`wakeScaled`). To each token the rest of its stack is "another" (`leftOutAsItself`,
+  (`PendingTrigger.eachOf`); tokens made by several at once are made one after another where they are
+  few (a doubled trigger) or anything could tell (`wakeScaled`). To each token the rest of its stack is "another" (`leftOutAsItself`,
   `eventMultiplier`), and a token split off has the turn's record of its stack (`splitOneFromStack`).
 - **What happened this turn, last turn or this game lives in the journal** (`journal.ts`,
   `GameState.journal`), never a new `*ThisTurn` field: a new question is a `JOURNAL_VIEWS` word, a

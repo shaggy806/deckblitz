@@ -2599,15 +2599,20 @@ const DOES_TO = new WeakMap<TriggeredAbility, Readonly<Record<"trigger-object" |
 
 /** Whether an ability that makes tokens asks something of the board that the
  * ones made just before may have changed: an "if" (asked again as each
- * resolves, rule 603.4), or how many. Not "if you control six or more lands"
- * (Scute Swarm), which no creature token changes. */
+ * resolves, rule 603.4), how many, how big or with how many counters. Not "if
+ * you control six or more lands" (Scute Swarm), which no creature token
+ * changes. */
 function asksAfresh(ability: TriggeredAbility): boolean {
   const asks = (effect: EffectSpec): boolean =>
     effect.kind === "sequence"
       ? effect.effects.some(asks)
       : effect.kind === "conditional"
         ? !/"type":"land"/.test(JSON.stringify(effect.condition)) || asks(effect.then) || (effect.else !== undefined && asks(effect.else))
-        : "count" in effect && effect.count !== undefined && typeof effect.count !== "number";
+        : effect.kind === "create-token" || effect.kind === "create-token-copy"
+          ? [effect.count, effect.thenCounters?.amount, effect.withCounters?.amount, "basePt" in effect ? effect.basePt : undefined].some(
+              (n) => typeof n === "object",
+            )
+          : false;
   return ability.condition !== undefined || (ability.effect !== null && asks(ability.effect));
 }
 
@@ -38776,15 +38781,18 @@ export class Game {
    * (`GameObject.stackMultiplier`, ten Attended Knights'): what they make is made
    * in one event only while nothing could tell it from ten made one after another,
    * all that each sets off resolving before the next (rule 608.1). Else it is so
-   * many copies, each resolved by itself. Not more than {@link MAX_MATERIALIZED}
-   * of them, for resource safety.
+   * many copies, each resolved by itself. So are a few always, one permanent's
+   * ability triggered an additional time (603.2d): a player may answer the first
+   * before the second. Not more than {@link MAX_MATERIALIZED} of them, for
+   * resource safety.
    */
   private wakeScaled(): void {
     const top = this.state.objects[this.state.zones.shared.stack[this.state.zones.shared.stack.length - 1]];
     const times = top?.stackMultiplier ?? 1;
     if (top === undefined || top.eachToken === true || times <= 1 || times > Game.MAX_MATERIALIZED) return;
     const ability = this.stackAbilityOf(top) as TriggeredAbility | undefined;
-    if (ability === undefined || !(asksAfresh(ability) || this.eachTokenEventTold())) return;
+    if (ability === undefined) return;
+    if (times >= Game.STACK_ORIGIN_THRESHOLD && !asksAfresh(ability) && !this.eachTokenEventTold()) return;
     top.stackCount = (top.stackCount ?? 1) * times;
     unset(top, "stackMultiplier");
     invalidateComputedCache();
@@ -38792,8 +38800,9 @@ export class Game {
 
   /** Whether anything tells several tokens made one after another from as many
    * made at once: a replacement that adds something to each event ("plus a Food
-   * token", where a doubler only doubles), or an ability that hears tokens
-   * enter, but for one that does as much for each however they came
+   * token", where a doubler only doubles), one that counts what is there for the
+   * counters each enters with (Giada, Font of Hope), or an ability that hears
+   * tokens enter, but for one that does as much for each however they came
    * ({@link sameForEach}). Told by its words alone, so a "yes" may be needless;
    * that only costs time. */
   private eachTokenEventTold(): boolean {
@@ -38812,7 +38821,11 @@ export class Game {
       return (
         this.registry.get(rulesTextName(object)).triggered.some(hears) ||
         object.modifiers.some((m) => m.grantsTriggered?.some(hears) === true) ||
-        this.ownStatics(object).some(({ replacement: r }) => r?.event === "would-create-token" && r.instead?.modify.times === undefined)
+        this.ownStatics(object).some(({ replacement: r }) =>
+          r?.event === "would-create-token"
+            ? r.instead?.modify.times === undefined
+            : r?.event === "others-enter-battlefield" && typeof r.counters?.amount === "object",
+        )
       );
     });
   }
