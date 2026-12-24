@@ -131,6 +131,8 @@ import {
   unassigned,
 } from './game/damageAssignment.ts'
 import { setShare } from './game/divideShares.ts'
+import { combatDraftHolder, keptDraft } from './game/combatDraft.ts'
+import type { CombatDraftHolder } from './game/combatDraft.ts'
 import { convokeStart } from './game/convokeStart.ts'
 import { startingX } from './game/startingX.ts'
 import { StableLabel } from './ui/StableLabel.tsx'
@@ -1853,6 +1855,9 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
   // The zone being browsed, for the same reason: held in `Table` it closed
   // whenever anything happened (an opponent's spell, a trigger).
   const [openZoneOf, setOpenZoneOf] = useState<OpenZone | null>(null)
+  // The attack or block being built, for the same reason: mana made for what
+  // it costs is a frame of its own (`keptDraft`).
+  const [combatDraft] = useState(combatDraftHolder)
   const hand = useMemo(
     () => ({ handRaised, setHandRaised, handGrid, setHandGrid, handPick, setHandPick }),
     [handRaised, handGrid, handPick],
@@ -2177,6 +2182,7 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
         dungeonView={{ of: dungeonViewOf, set: setDungeonViewOf }}
         zoneBrowse={{ of: openZoneOf, set: setOpenZoneOf }}
         stackSeeThrough={stackSeeThrough}
+        combatDraft={combatDraft}
       />
 
       {showHistory ? (
@@ -2354,6 +2360,9 @@ interface TableProps {
   /** The stack faded to show the board under it — owned by `GameScreen`, so
    * a pinned tab outlasts the frames landing while it's up. */
   readonly stackSeeThrough: StackSeeThrough
+  /** What has been picked of an attack or a block, owned by `GameScreen` so
+   * the frame a mana ability makes doesn't drop it. */
+  readonly combatDraft: CombatDraftHolder
 }
 
 /**
@@ -2380,6 +2389,7 @@ function Table({
   dungeonView,
   zoneBrowse,
   stackSeeThrough,
+  combatDraft,
 }: TableProps) {
   /** What an object is called on the board drawn here (`shownName`), which
    * may be a frame behind the game: a token that has just died still has its
@@ -2526,12 +2536,15 @@ function Table({
       players: new Set(targets.flatMap((t) => (t.kind === 'player' ? [t.player] : []))),
     }
   }, [view, aimId, nameOf])
+  // What this seat had picked of the declaration still waiting on it.
+  const [draft] = useState(() => keptDraft(combatDraft.get(), previousView, view))
   // Attacker -> chosen defender. A creature that must attack (rule 508.1d)
   // and has only one defender it may attack starts out assigned to it, as a
   // click on it would; one with a choice waits for the player to make it.
   const [attackAssignments, setAttackAssignments] = useState<
     Record<string, PlayerId | ObjectId>
   >(() => {
+    if (draft !== null) return draft.attackAssignments
     const raw = actions.find((a): a is AttackAction => a.kind === 'declare-attackers')
     // In members, as the bar works (game/stackMembers.ts).
     const offer = raw
@@ -2559,7 +2572,7 @@ function Table({
    * the group entirely and is assigned on click, which keeps a two-player
    * board at one click per attacker exactly as before.
    */
-  const [attackPicks, setAttackPicks] = useState<readonly ObjectId[]>([])
+  const [attackPicks, setAttackPicks] = useState<readonly ObjectId[]>(draft?.attackPicks ?? [])
   /**
    * Bands declared with the attack (rule 702.22c), each a list of attacking
    * objects (a token stack's whole entry joins as one). `bandDraft` is the
@@ -2568,12 +2581,15 @@ function Table({
    * legal is the engine's call (`combat/banding.ts`): a refusal comes back
    * as the error banner, as any declaration's does.
    */
-  const [attackBands, setAttackBands] = useState<readonly (readonly ObjectId[])[]>([])
+  const [attackBands, setAttackBands] = useState<readonly (readonly ObjectId[])[]>(draft?.attackBands ?? [])
   const [bandDraft, setBandDraft] = useState<readonly ObjectId[] | null>(null)
-  const [blockAssign, setBlockAssign] = useState<Record<string, ObjectId>>({})
+  const [blockAssign, setBlockAssign] = useState<Record<string, ObjectId>>(draft?.blockAssign ?? {})
   // The further attackers a creature that can block additional creatures
   // blocks beside its `blockAssign` one (the offer's `maxBlocks`), by blocker.
-  const [blockExtra, setBlockExtra] = useState<Record<string, ObjectId[]>>({})
+  const [blockExtra, setBlockExtra] = useState<Record<string, ObjectId[]>>(draft?.blockExtra ?? {})
+  useEffect(() => {
+    combatDraft.set({ attackAssignments, attackPicks, attackBands, blockAssign, blockExtra })
+  }, [combatDraft, attackAssignments, attackPicks, attackBands, blockAssign, blockExtra])
   // How many blockers share each token of an attacking token stack, by
   // attacker (`stackMembers.ts`'s `PerToken`; 1 when absent), and which
   // stack's popup is open to set it (`renderBlockSplitMenu`).
