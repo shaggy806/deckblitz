@@ -21,7 +21,7 @@ export default defineCard({
   static: [
     {
       affects: { scope: "self" },
-      prohibits: [{ act: "activate", who: "each-player", of: { type: "artifact", controlledBy: "you" } }],
+      prohibits: [{ act: "activate", who: "each-player", of: { type: "artifact", controlledBy: "opponent" } }],
       text: STATIC_TEXT,
     },
   ],
