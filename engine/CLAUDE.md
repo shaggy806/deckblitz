@@ -40,10 +40,10 @@ Read a file's entry before changing that file; you don't need the rest.
   (`test/left-game-statics.test.ts` holds the file to it, after Gisa, Glorious Resurrector went on
   exiling creatures once its owner had lost), and a scan in another module skips a source whose
   controller `hasLost`. Nor may a count, an offer or a turn-based act that asks the list no filter
-  reach one: it asks `inGame` (`test/card-check-whose.test.ts`; proliferate offered them, and Curse
-  of Leeches waited on its departed player as day came). One exception, inside `ownStatics`: what
-  dies in the state-based check a player loses in died in the same event (704.3), so their Rest in
-  Peace still exiles it.
+  reach one, nor a choice from a graveyard or exile one of their cards: it asks `inGame`
+  (`test/card-check-whose.test.ts`; proliferate offered them, and Curse of Leeches waited on its
+  departed player as day came). One exception, inside `ownStatics`: what dies in the state-based
+  check a player loses in died in the same event (704.3), so their Rest in Peace still exiles it.
 - **A spell's or an ability's "if" names its "you"** (rules 109.5, 113.8): it's asked through
   `Game.conditionMetFor(you, source, …)`, `you` whoever casts, activates or controls it. Its source
   may be another's by then: taken in response, back with its owner, tapped under Piracy, an

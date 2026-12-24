@@ -35256,7 +35256,7 @@ export class Game {
     for (const id of this.state.zones.shared.exile) {
       if (among !== undefined && !among.includes(id)) continue;
       const object = this.state.objects[id];
-      if (object === undefined || object.isToken || (owner !== undefined && object.owner !== owner)) continue;
+      if (object === undefined || object.isToken || !this.inGame(object) || (owner !== undefined && object.owner !== owner)) continue;
       const seen = looked === true || (looked === "lookers" && object.exiledFaceDown?.lookers.includes(chooser) === true);
       const faceDown = !seen && (object.exiledFaceDown !== undefined || object.foretold === true);
       if (faceDown && filter !== undefined && !ownerOnly(filter)) continue;
@@ -56022,8 +56022,12 @@ controlledBy,
           })
         : [];
     // Only a library is looked at `count` deep; a graveyard is public and a
-    // hand is the chooser's own, so both offer everything in them.
-    const ids = zone === "library" ? zoneCards.slice(0, count ?? 0) : [...zoneCards, ...milledElsewhere];
+    // hand is the chooser's own, so both offer everything in them — of the
+    // players still in the game: one who left took their cards (rule 800.4a).
+    const ids =
+      zone === "library"
+        ? zoneCards.slice(0, count ?? 0)
+        : [...zoneCards, ...milledElsewhere].filter((id) => this.inGame(this.state.objects[id]));
     // Nothing to look at (an empty library, X of 0, an empty graveyard):
     // nothing is chosen, nothing is left over and a `then` has nothing to say
     // it about, so there's nothing to ask — the resolution goes straight on to
@@ -70579,7 +70583,8 @@ controlledBy,
       object === undefined ||
       object.zone !== "battlefield" ||
       object.faceDown !== undefined ||
-      (object.zoneChangeCount ?? 0) !== next.stint
+      (object.zoneChangeCount ?? 0) !== next.stint ||
+      !this.inGame(object)
     ) {
       return done();
     }
@@ -70618,6 +70623,7 @@ controlledBy,
       object === undefined ||
       object.zone !== "battlefield" ||
       (object.zoneChangeCount ?? 0) !== next.stint ||
+      !this.inGame(object) ||
       hasLostAbilities(this.state, this.registry, object)
     ) {
       return done();
@@ -73991,9 +73997,12 @@ controlledBy,
   }
 
   /** Rule 701.21a: whether `id`'s controller could sacrifice it — not if it
-   * can't be sacrificed (`cantBeSacrificed` in `characteristics.ts`). */
+   * can't be sacrificed (`cantBeSacrificed` in `characteristics.ts`), nor if
+   * it left the game with them (800.4a). */
   private canBeSacrificed(id: ObjectId): boolean {
+    const object = this.state.objects[id];
     return (
+      (object === undefined || this.inGame(object)) &&
       !cantBeSacrificed(this.state, this.registry, id) &&
       !sacrificeProhibitedByController(this.state, id) &&
       // "Triggered abilities you control can't cause you to sacrifice …"
@@ -81059,8 +81068,13 @@ controlledBy,
     // What they owned left the game (rule 800.4a), so it's out of combat
     // (506.4), though the engine leaves it on the board, inert: an attack
     // trigger that kills its own controller (Star Athlete) leaves no attacker
-    // for them to assign damage for.
+    // for them to assign damage for, and what attacked a planeswalker or
+    // battle of theirs attacks nothing (506.4c).
     for (const id of leaving) this.removeFromCombat(id);
+    for (const id of this.state.zones.shared.battlefield) {
+      const attacker = this.state.objects[id];
+      if (attacker.attacking !== null && leaving.has(attacker.attacking as ObjectId)) attacker.attackingNothing = true;
+    }
     // What lasted for as long as one of them was there, or under their control,
     // ends (rule 611.2b), and what was exiled or phased out until one left
     // comes back (610.3, 610.4), as for any permanent that leaves.

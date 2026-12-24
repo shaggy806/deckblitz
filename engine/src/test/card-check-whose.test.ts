@@ -144,6 +144,57 @@ describe("the permanents of a player who has left the game (rule 800.4a)", () =>
     expect(game.state.objects[curse].face).toBe(1);
     nextTurn(game);
   });
+
+  it("and the cards of their graveyard can't be chosen: Cemetery Illuminator", () => {
+    const { game, a } = table({ players: 3 });
+    const [hers, carols] = [toGraveyard(game, "Hill Giant"), toGraveyard(game, "Hill Giant", C)];
+    game.concede(C);
+    let asked: readonly ObjectId[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      asked = eligible;
+      return [eligible[0]];
+    };
+    enter(game, "Cemetery Illuminator");
+    expect(asked).toEqual([hers]);
+    expect([zone(game, hers), zone(game, carols)]).toEqual(["exile", "graveyard"]);
+  });
+
+  it("nor sacrificed: Reality Acid and Mayhem Devil", () => {
+    const { game, a } = table({ players: 3 });
+    spawn(game, "Mayhem Devil");
+    pickTargets(a, B);
+    const bears = spawn(game, "Grizzly Bears", C);
+    const acid = spawn(game, "Reality Acid");
+    game.debugApplyEffect(A, { kind: "attach", target: 0 }, [ref(bears)], { source: acid });
+    game.concede(C);
+    checkStateBased(game);
+    settle(game);
+    expect([zone(game, acid), zone(game, bears), life(game, B)]).toEqual(["graveyard", "battlefield", 20]);
+  });
+
+  it("and a planeswalker of theirs being attacked is dealt nothing: Vampire Nighthawk's lifelink (rule 506.4c)", () => {
+    const { game, a } = table({ players: 3 });
+    const hawk = spawn(game, "Vampire Nighthawk");
+    const karn = spawn(game, "Karn, the Great Creator", C);
+    a.declareAttackersFn = () => [{ attacker: hawk, defender: karn }];
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.awaiting === null && s.priority.holder === A);
+    expect(game.state.objects[hawk].attacking).toBe(karn);
+    game.concede(C);
+    toStep(game, "postcombat-main", A);
+    expect([life(game), counters(game, karn, "loyalty")]).toEqual([20, 5]);
+  });
+
+  it("nor does one they were still to name something for ask them: Psychic Paper", () => {
+    const { game } = table({ players: 4 });
+    const [bears, paper] = [spawn(game, "Grizzly Bears", C), spawn(game, "Psychic Paper", C)];
+    // Attached, and left before the choices "as it becomes attached" are asked.
+    game.debugApplyEffect(C, { kind: "attach", target: 0 }, [ref(bears)], { source: paper });
+    expect(game.state.awaiting).toBeNull();
+    game.concede(C);
+    settle(game);
+    nextTurn(game);
+    expect(game.state.objects[paper].chosenNames).toBeUndefined();
+  });
 });
 
 /** `player` gains control of `id` for good. */
