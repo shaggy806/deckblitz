@@ -30569,7 +30569,7 @@ export class Game {
       );
     }
 
-    this.emit({
+    const casts: Extract<GameEventInput, { type: "spell-cast" }> = {
       type: "spell-cast",
       player,
       object: cardId,
@@ -30580,7 +30580,10 @@ export class Game {
       ...(playedUnder !== undefined ? { permission: playedUnder } : {}),
       ...(exiledWith !== undefined ? { exiledWith } : {}),
       from: castFrom,
-    });
+    };
+    // It becomes cast once what it costs is paid (rule 601.2i): what is yet to
+    // be sacrificed for it, below, sees nothing cast.
+    if (severalSacrificed === null) this.emit(casts);
     if (exiledStint !== undefined) this.endUntilCastEffects(cardId, exiledStint);
     this.endUntilSpellCastEffects(cardId, player);
     this.announceTargeted(chosen, player, cardId, true);
@@ -30641,7 +30644,7 @@ export class Game {
       // A permission's sacrifice beside the card's own isn't what the
       // spell's "the sacrificed creature" reads (Fling under Maestros).
       const onto = severalSacrificed.every((part) => part.besideOwn === true) ? undefined : cardId;
-      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, asEffect ? this.activePlayer : player, undefined, onto);
+      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, asEffect ? this.activePlayer : player, undefined, onto, false, false, casts);
     }
     // The chosen branch of a choice of additional costs, paid here with the
     // fixed ones — after the announcement, so the log reads "casts X,
@@ -71603,6 +71606,8 @@ controlledBy,
     exile = false,
     /** No spell's or ability's cost: turning a permanent face up. */
     special = false,
+    /** What to announce once it's paid: the spell it's for, cast. */
+    casts?: NonNullable<GameState["pendingCostSacrifice"]>["casts"],
   ): void {
     this.state.pendingCostSacrifice = {
       player,
@@ -71615,6 +71620,7 @@ controlledBy,
       ...(manaAbility !== undefined ? { manaAbility } : {}),
       ...(exile ? { exile: true as const } : {}),
       ...(special ? { special: true as const } : {}),
+      ...(casts !== undefined ? { casts } : {}),
     };
     this.continueCostSacrifice();
   }
@@ -71724,6 +71730,7 @@ controlledBy,
       // The sacrificed set, for "the total power of the sacrificed creatures".
       if (pending.onto !== undefined) this.recordPaid(pending.onto, "sacrificed", victims, leftFrom);
     }
+    if (pending.casts !== undefined) this.emit(pending.casts);
     // "…, Exile an artifact or creature card from your graveyard" in the same
     // cost (Tawnos, Solemn Survivor): asked now, the sacrifice paid.
     const thenExile = pending.thenGraveyardExile;

@@ -8253,6 +8253,10 @@ export interface GameState {
     /** "Sacrifice two **other** creatures": the source can't pay. */
     readonly except?: ObjectId;
     readonly picked: readonly ObjectId[];
+    /** The cost is this spell's, which becomes cast once these are sacrificed
+     * (rules 601.2h–i): a Vexing Bauble among them has left by then, and
+     * doesn't see it cast. */
+    readonly casts?: Extract<GameEventInput, { type: "spell-cast" }>;
     /** They're **exiled**, not sacrificed (`AbilityCost.exilesSacrifice` — The
      * Book of Vile Darkness): what can't be sacrificed still pays, nothing sees
      * a sacrifice, and they're recorded as `{ paid: "exiled" }`. */

@@ -3,7 +3,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import {
-  A, B, activate, cast, hand, lands, life, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, watchTargets, zone,
+  A, B, activate, cast, hand, lands, life, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, tokensNamed, watchTargets, zone,
 } from "./harness.js";
 
 // The last of what the card check found in casting: each a failing test of the finder's, taken over.
@@ -278,6 +278,44 @@ describe("Murder", () => {
   });
 });
 
+describe("Vexing Bauble", () => {
+  it("Vexing Bauble: sacrificed to cast a spell for no mana, it has left before the spell becomes cast and doesn't counter it (rules 601.2h-i)", () => {
+    /** Alice sacrifices three artifacts rather than pay for Salvage Titan. */
+    const titanCast = (baubleAmongThem: boolean): { bauble: string; titan: string } => {
+      const { game, a } = table();
+      const bauble = spawn(game, "Vexing Bauble");
+      const others = ["Sol Ring", "Mind Stone", "Ornithopter"].map((name) => spawn(game, name, A, { tapped: true }));
+      const titan = toHand(game, "Salvage Titan");
+      a.chooseSacrificesFn = () => (baubleAmongThem ? [bauble, others[0], others[1]] : others);
+      cast(game, titan, { altCost: true });
+      return { bauble: zone(game, bauble), titan: zone(game, titan) };
+    };
+    expect(titanCast(false)).toEqual({ bauble: "battlefield", titan: "graveyard" }); // there to see it, it counters it
+    expect(titanCast(true)).toEqual({ bauble: "graveyard", titan: "battlefield" });
+  });
+});
+
+describe("Aetherflux Reservoir", () => {
+  it("Aetherflux Reservoir: sacrificed to bargain a spell, it has left before the spell becomes cast and gains no life for it (rules 601.2h-i)", () => {
+    // A spell's one plain sacrifice is paid in time.
+    const dispute = table();
+    const first = spawn(dispute.game, "Aetherflux Reservoir");
+    lands(dispute.game, "Swamp", 2);
+    cast(dispute.game, toHand(dispute.game, "Deadly Dispute"), { sacrifice: first });
+    expect(zone(dispute.game, first)).toBe("graveyard");
+    expect(life(dispute.game)).toBe(20);
+
+    const { game, a } = table();
+    const reservoir = spawn(game, "Aetherflux Reservoir");
+    const bears = spawn(game, "Grizzly Bears", B);
+    lands(game, "Mountain", 1);
+    a.chooseSacrificesFn = () => [reservoir];
+    cast(game, toHand(game, "Torch the Tower"), { kicked: true, targets: [ref(bears)] }); // kicked: bargained
+    expect(zone(game, reservoir)).toBe("graveyard");
+    expect(life(game)).toBe(20);
+  });
+});
+
 describe("Thousand-Year Storm", () => {
   /** Alice has cast a Shock; then a Lightning Bolt at bob, the card or a copy of it cast with Isochron Scepter, is countered with the
    * Storm's ability above it on the stack. What bob lost to the copy. */
@@ -349,5 +387,20 @@ describe("Brain Freeze cast as a copy with Isochron Scepter", () => {
     settle(game);
     // The Scepter and the Shock before it: two copies of three cards each.
     expect(before - game.state.zones.perPlayer[B].library.length).toBe(6);
+  });
+});
+
+describe("Young Pyromancer sacrificed to a kicked Vicious Offering", () => {
+  it("makes no Elemental for it, and makes one when another creature is sacrificed", () => {
+    for (const given of ["Young Pyromancer", "Grizzly Bears"]) {
+      const { game, a } = table();
+      lands(game, "Swamp", 2);
+      const creatures = ["Young Pyromancer", "Grizzly Bears"].map((name) => spawn(game, name));
+      const giant = spawn(game, "Hill Giant", B);
+      a.chooseSacrificesFn = (_view, eligible) => eligible.filter((id) => game.state.objects[id].cardName === given);
+      cast(game, toHand(game, "Vicious Offering"), { kicked: true, targets: [ref(giant)] });
+      expect(creatures.filter((id) => zone(game, id) === "graveyard").map((id) => game.state.objects[id].cardName)).toEqual([given]);
+      expect(tokensNamed(game, "1/1 Red Elemental Token")).toBe(given === "Young Pyromancer" ? 0 : 1);
+    }
   });
 });
