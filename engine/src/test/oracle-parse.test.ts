@@ -22800,7 +22800,7 @@ describe("cast it from your graveyard as an Adventure (Mosswood Dreadknight, Hil
     expect(knight.triggered[0]).toMatchObject({
       trigger: { on: "dies", who: "self" },
       targets: [],
-      effect: { kind: "grant-play", cards: "trigger-object", duration: "until-end-of-your-next-turn", spell: { subtype: "Adventure" } },
+      effect: { kind: "grant-play", cards: "trigger-object", duration: "until-end-of-your-next-turn", spell: { subtype: "Adventure", ownedBy: "you" } },
     });
   });
 });

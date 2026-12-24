@@ -26,7 +26,7 @@ export default defineCard({
         kind: "grant-play",
         cards: "trigger-object",
         duration: "until-end-of-your-next-turn",
-        spell: { subtype: "Adventure" },
+        spell: { subtype: "Adventure", ownedBy: "you" },
       },
       resolve: null,
       text: DIES,

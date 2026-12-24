@@ -8235,7 +8235,8 @@ export function parseSentence(sentence, ctx) {
   // "When this creature dies, you may cast it from your graveyard as an
   // Adventure until the end of your next turn" (Mosswood Dreadknight,
   // Hildibrand Manderville): a permission over the card that died, its
-  // `spell` filter read as the face cast (601.3e) — only the Adventure.
+  // `spell` filter read as the face cast (601.3e) — only the Adventure, and
+  // only of a card of yours: another player's went to their graveyard.
   if (
     ctx.departed !== undefined &&
     ctx.targets.length === 0 &&
@@ -8245,7 +8246,7 @@ export function parseSentence(sentence, ctx) {
       kind: "grant-play",
       cards: "trigger-object",
       duration: "until-end-of-your-next-turn",
-      ...(m[1] ? { spell: { subtype: "Adventure" } } : {}),
+      spell: { ...(m[1] ? { subtype: "Adventure" } : {}), ownedBy: "you" },
     };
   }
   // "Whenever you discard a nonland card, you may cast it from your

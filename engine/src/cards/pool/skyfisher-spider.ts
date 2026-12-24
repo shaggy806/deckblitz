@@ -37,8 +37,13 @@ export default defineCard({
         effect: {
           kind: "sequence",
           effects: [
-            { kind: "gain-life", amount: { countInGraveyard: { type: "creature" } } },
-            { kind: "exile", target: "trigger-object" },
+            { kind: "gain-life", amount: { countInGraveyard: { type: "creature", ownedBy: "you" } } },
+            // One you took lies in its owner's graveyard, not yours.
+            {
+              kind: "conditional",
+              condition: { kind: "trigger-object", filter: { ownedBy: "you" } },
+              then: { kind: "exile", target: "trigger-object" },
+            },
           ],
         },
       },

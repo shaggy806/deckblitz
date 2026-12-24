@@ -9622,9 +9622,10 @@ vocabulary before adding one back.
   "You may cast it from your graveyard **as an Adventure** until the end of
   your next turn" (Mosswood Dreadknight, Hildibrand Manderville) is a dies
   trigger's `grant-play` over `"trigger-object"` with `spell: { subtype:
-  "Adventure" }`: a permission's `spell` filter is read as the face cast
-  (601.3e), so only the Adventure is offered, and it goes on an adventure as
-  it resolves wherever it was cast from (715.3d).
+  "Adventure", ownedBy: "you" }`: a permission's `spell` filter is read as the
+  face cast (601.3e), so only the Adventure is offered, and it goes on an
+  adventure as it resolves wherever it was cast from (715.3d); `ownedBy`, as
+  one you took from another player goes to their graveyard, not yours.
 - **Split card** (rule 709) — three files, each with `split: true` and
   `faces: ["Left // Right", "Left", "Right"]`. The whole card ("Left //
   Right") is what it is in every zone but the stack: both halves' text, the

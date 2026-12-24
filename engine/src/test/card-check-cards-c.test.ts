@@ -61,6 +61,14 @@ const TRIGGERS: readonly { readonly card: string; readonly ability: TriggeredAbi
   return found;
 });
 
+/** Bob's `name`, which alice has taken. */
+const taken = (game: Game, name: string): ObjectId => {
+  const id = spawn(game, name, B);
+  game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(id)]);
+  expect(controller(game, id)).toBe(A);
+  return id;
+};
+
 describe("\"Whenever a Dragon you control enters, it deals X damage\" is the Dragon's damage, not the enchantment's", () => {
   it.each(["Scourge of Valkas", "Dragon Tempest"])("%s: Dragonlord Dromoka's lifelink counts, and Dragonlord Silumgar's deathtouch", (name) => {
     const { game, a } = table();
@@ -266,14 +274,6 @@ describe("\"at the beginning of the next turn's upkeep\" is never an upkeep step
 });
 
 describe("\"Return it to the battlefield\", with no word of whose control, is under the control of whoever returns it (rule 110.2a)", () => {
-  /** Bob's `name`, which alice has taken. */
-  const taken = (game: Game, name: string): ObjectId => {
-    const id = spawn(game, name, B);
-    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(id)]);
-    expect(controller(game, id)).toBe(A);
-    return id;
-  };
-
   it("Gift of Immortality comes back to alice's Bears under alice's control, though bob owns it", () => {
     const { game } = table();
     const bears = spawn(game, "Grizzly Bears");
@@ -763,16 +763,61 @@ describe("\"You and target opponent each draw a card\": the active player draws 
   });
 });
 
-describe("\"return this card from your graveyard to your hand\" as its host dies", () => {
+describe("\"Your graveyard\": not every graveyard, nor the one another player's card goes to when you controlled it (rule 400.3)", () => {
+  it("Skyfisher Spider: a life for each creature card in alice's, and bob's Spider isn't exiled from his", () => {
+    const { game, a } = table();
+    pickModes(a, 0);
+    toGraveyard(game, "Hill Giant");
+    toGraveyard(game, "Grizzly Bears", B);
+    const own = spawn(game, "Skyfisher Spider");
+    destroy(game, own);
+    expect([life(game, A), zone(game, own)]).toEqual([22, "exile"]);
+    const his = taken(game, "Skyfisher Spider");
+    destroy(game, his);
+    expect([life(game, A), zone(game, his)]).toEqual([23, "graveyard"]);
+  });
+
+  it.each(["Mosswood Dreadknight", "Hildibrand Manderville"])("%s: alice may cast hers as an Adventure, not bob's", (name) => {
+    const { game } = table();
+    for (const land of ["Swamp", "Forest", "Plains"]) lands(game, land, 3);
+    const offered = (card: ObjectId): boolean => game.legalActions(A).some((o) => o.kind === "cast-spell" && o.card === card);
+    for (const [card, may] of [[spawn(game, name), true], [taken(game, name), false]] as const) {
+      destroy(game, card);
+      expect([zone(game, card), offered(card)]).toEqual(["graveyard", may]);
+    }
+  });
+
   // A Genju you took from another player lies in that player's graveyard.
-  it("every card that says so asks that the graveyard is yours", () => {
+  it("every card that returns, exiles or casts itself from there as it or its host dies asks whose it is", () => {
     const asked = TRIGGERS.filter(
       ({ card, ability: { trigger, text, fromGraveyard } }) =>
         fromGraveyard !== true &&
         (trigger.on === "dies" || trigger.on === "leaves-battlefield") &&
-        /\breturn this card from your graveyard\b/i.test((text ?? "").replaceAll(card, "this card")),
+        /\b(?:return|exile|cast) (?:this card|it) from your graveyard\b/i.test((text ?? "").replaceAll(card, "this card")),
     );
-    expect(asked.length).toBeGreaterThan(6);
+    expect(asked.length).toBeGreaterThan(9);
     expect(asked.filter(({ ability }) => !JSON.stringify(ability.effect).includes('"ownedBy":"you"')).map(({ card }) => card)).toEqual([]);
+  });
+
+  it("no card counts the cards of every graveyard where it names yours", () => {
+    const wrong = new Set<string>();
+    let asked = 0;
+    for (const def of BUILTIN_CARDS) {
+      /** `words`: the text nearest above. */
+      const visit = (value: unknown, words: string): void => {
+        if (value === null || typeof value !== "object") return;
+        const node = value as { readonly text?: unknown; readonly countInGraveyard?: unknown; readonly forEachPlayer?: unknown; readonly forTarget?: unknown; readonly forPlayer?: unknown };
+        const text = typeof node.text === "string" ? node.text : words;
+        if (node.countInGraveyard !== undefined && /\byour graveyard\b/i.test(text) && !/\bgraveyards\b/i.test(text)) {
+          asked += 1;
+          const whose = node.forEachPlayer ?? node.forTarget ?? node.forPlayer;
+          if (whose === undefined && !/"(?:ownedBy|controlledBy)":"you"/.test(JSON.stringify(node.countInGraveyard))) wrong.add(def.name);
+        }
+        for (const child of Object.values(node)) visit(child, text);
+      };
+      visit(def, def.text);
+    }
+    expect([...wrong]).toEqual([]);
+    expect(asked).toBeGreaterThan(100);
   });
 });
