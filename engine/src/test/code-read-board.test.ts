@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { attachedIds, keepComputedValues, setComputedCacheCheck } from "../characteristics.js";
-import { Game } from "../game.js";
+import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { WORK, workClock } from "../work-meter.js";
 import { A, activate, B, cast, checkStateBased, counters, destroy, enter, grant, lands, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
@@ -71,18 +71,6 @@ describe("what a state-based check looks for on a whole board", () => {
     grant(game, bear, "ascend");
     enter(game, "Grizzly Bears");
     expect(game.state.players[A].citysBlessing).toBe(true);
-  });
-
-  // Rules 722.3b, 704.5e. The copy was made before the game was saved.
-  it("ends a prepare spell's copy made before the game was restored", () => {
-    const { game } = table();
-    const singer = spawn(game, "Blazing Firesinger");
-    const copy = game.state.objects[singer].prepared!.copy;
-    const again = Game.fromSnapshot(game.snapshot(), { registry: registryOf(game) });
-    checkStateBased(again);
-    expect(again.state.objects[copy]?.zone).toBe("exile");
-    destroy(again, singer);
-    expect([again.state.objects[copy], again.state.zones.shared.exile]).toEqual([undefined, []]);
   });
 });
 

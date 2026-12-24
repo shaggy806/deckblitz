@@ -123,7 +123,7 @@ describe("ascend on a sorcery", () => {
 });
 
 // The state-based check asks for ascend and start your engines! only of a
-// permanent whose own text or modifiers have it (`Game.ownKeyword`): a static
+// permanent whose own text or modifiers have it (`permanentsNoted`): a static
 // that granted either would go unseen.
 describe.each(["ascend", "start-your-engines"])("%s in the pool", (keyword) => {
   it("is only ever a card's own printed keyword", () => {

@@ -3683,15 +3683,6 @@ export class Game {
    * cards are asked about — the trigger scan asks of every graveyard card on
    * every event. Not game state: it only caches the registry. */
   private readonly graveyardTriggerNames = new Map<string, boolean>();
-  /**
-   * The copies of cards and spells anywhere but the stack and the battlefield,
-   * for the check that ends them (rule 704.5e — `removeStrayCardCopies`), or
-   * `null` before the first check of this `Game`, which looks through every
-   * zone for them. From then on whatever makes one or moves one there notes
-   * it, where every check used to read every library for them. Not game
-   * state: it only says where to look.
-   */
-  private strayCopies: Set<ObjectId> | null = null;
   /** The `greatestAmongItsController` clauses each printed card's look-back
    * triggers ask of a permanent that leaves (`greatestClausesMet`), by name,
    * filled in as cards are asked about. Not game state: it only caches the
@@ -53281,7 +53272,6 @@ controlledBy,
             const copy = this.makeCardObject(card.cardName, controller, { zone });
             this.state.objects[copy].isCopy = true;
             this.zoneList(zone, controller).push(copy);
-            this.strayCopies?.add(copy);
             made.push(copy);
           }
         }
@@ -53304,7 +53294,6 @@ controlledBy,
         const copy = this.makeCardObject(name, controller, { zone });
         this.state.objects[copy].isCopy = true;
         this.zoneList(zone, controller).push(copy);
-        this.strayCopies?.add(copy);
         return [copy];
       },
       libraryTop: (player, count, reveal) => {
@@ -85414,7 +85403,6 @@ controlledBy,
     // Enchanted River's Grasp destroyed beside Skeleton Ship).
     invalidateComputedCache();
     if (object.isToken && to !== "battlefield") (this.state.tokensLeftBattlefield ??= []).push(id);
-    if (this.isStrayCopy(object)) this.strayCopies?.add(id);
     // A merged permanent comes apart as it leaves (rule 730.3), so 903.3c no
     // longer makes this card a commander: it is one only if it is its own
     // (the commander card among the rest is put where it goes, below).
@@ -86855,52 +86843,33 @@ controlledBy,
    * graveyard, a library, exile or the command zone is removed. Whether
    * one was. */
   private removeStrayCardCopies(): boolean {
-    if (computedCacheChecked()) this.assertStrayCopies();
-    const strays = (this.strayCopies ??= this.findStrayCopies());
     let removed = false;
-    for (const id of strays) {
-      const object = this.state.objects[id];
-      if (object === undefined || !this.isStrayCopy(object)) {
-        strays.delete(id);
-        continue;
+    const sweep = (list: ObjectId[]): void => {
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        const object = this.state.objects[list[i]];
+        if (object?.isCopy !== true) continue;
+        // A prepare spell's copy stays while its permanent is still on the
+        // battlefield and prepared (rule 722.3c — the exception to 704.5e).
+        if (object.zone === "exile" && this.preparedCopyHolds(list[i])) continue;
+        delete this.state.objects[list[i]];
+        list.splice(i, 1);
+        removed = true;
       }
-      // A prepare spell's copy stays while its permanent is still on the
-      // battlefield and prepared (rule 722.3c — the exception to 704.5e).
-      if (object.zone === "exile" && this.preparedCopyHolds(id)) continue;
-      const list = this.zoneList(object.zone, object.owner);
-      const at = list.indexOf(id);
-      if (at < 0) continue;
-      delete this.state.objects[id];
-      list.splice(at, 1);
-      strays.delete(id);
-      removed = true;
+    };
+    for (const player of this.state.turnOrder) {
+      const zones = this.state.zones.perPlayer[player];
+      sweep(zones.hand);
+      sweep(zones.graveyard);
+      sweep(zones.library);
     }
+    sweep(this.state.zones.shared.exile);
+    sweep(this.state.zones.shared.command);
+    // One made outside the game to be cast (rule 707.13 — Garth One-Eye) and
+    // not cast: nothing can bring it in afterwards, so it's dropped with the
+    // rest, never left in its owner's sideboard.
+    for (const list of Object.values(this.state.outside ?? {})) sweep(list);
     if (removed) invalidateComputedCache();
     return removed;
-  }
-
-  /** Whether `object` is a copy of a card or a spell anywhere rule 704.5e
-   * doesn't leave one. One made outside the game to be cast (rule 707.13 —
-   * Garth One-Eye) and not cast counts: nothing can bring it in afterwards, so
-   * it's never left in its owner's sideboard. */
-  private isStrayCopy(object: GameObject): boolean {
-    return object.isCopy === true && object.zone !== "stack" && object.zone !== "battlefield";
-  }
-
-  /** Every stray copy in the game (`strayCopies`), looked for in every zone. */
-  private findStrayCopies(): Set<ObjectId> {
-    const found = new Set<ObjectId>();
-    for (const id in this.state.objects) {
-      if (this.isStrayCopy(this.state.objects[id as ObjectId])) found.add(id as ObjectId);
-    }
-    return found;
-  }
-
-  /** `MTG_CACHE_CHECK=1`: throws where a stray copy isn't among `strayCopies`. */
-  private assertStrayCopies(): void {
-    for (const id of this.strayCopies === null ? [] : this.findStrayCopies()) {
-      if (!this.strayCopies!.has(id)) throw new Error(`the copy ${id} came to ${this.state.objects[id].zone} without a note of it`);
-    }
   }
 
   /** Whether `copyId`, a prepare spell's copy in exile, still belongs to a
@@ -86938,7 +86907,6 @@ controlledBy,
     made.isCopy = true;
     made.preparedFor = { permanent: id, stint: object.zoneChangeCount ?? 0 };
     this.state.zones.shared.exile.push(copy);
-    this.strayCopies?.add(copy);
     object.prepared = { copy };
     invalidateComputedCache();
     this.emit({ type: "became-prepared", object: id, copy, player });
