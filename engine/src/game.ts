@@ -7488,12 +7488,20 @@ export class Game {
       const { kicker } = def;
       const perMana = manaValue(parseManaCost(kicker.cost));
       const mana = this.manaCapacityOf(player);
+      // Each time may be a target more, which makes it cheaper (Comet Storm
+      // under Hinata): as many times as there are targets for, then.
+      const targetsAt = this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, kicker.cost, 1))
+        ? (n: number): number | undefined => this.targetCountBoundsFor(def, player, card, n > 0 && n, false)?.max
+        : () => 1;
       // What isn't mana bounds it too (Ruthless Radrat's four cards a time),
       // and alone when that's all it costs.
       const alsoCap = kicker.also === undefined ? Infinity : this.alsoCostCap(player, card, kicker.also);
       const most = Math.min(
         perMana > 0
-          ? Game.mostWithin(mana, Math.floor(mana / perMana), (n) => priceAt(0, this.kickerCostNow(kicker, n), 1))
+          ? Game.mostWithin(mana, Math.floor(mana / perMana), (n) => {
+              const targets = targetsAt(n);
+              return targets === undefined ? null : priceAt(0, this.kickerCostNow(kicker, n), targets);
+            })
           : alsoCap === Infinity ? mana : Infinity,
         alsoCap,
       );
@@ -7971,9 +7979,11 @@ export class Game {
       if (leastX === null) continue;
       // An X its text defines (Spoils of War): no lower than its least value.
       const xFloor: number = Math.max(leastX, this.definedSpellX(player, card, def)?.[0] ?? 0);
+      const declaredSpecs = this.effectiveTargetSpecs(def, undefined, kicked, overload, player, card);
+      const groupByX = groupReadsX(declaredSpecs);
       const xFilter =
         def.castModal === null &&
-        (this.effectiveTargetSpecs(def, undefined, kicked, overload, player, card).some(targetSpecReadsX) ||
+        (declaredSpecs.some(targetSpecReadsX) ||
           (variantCost !== null && parseManaCost(variantCost).x > 0 && this.castProhibitionReadsManaValue(player)));
       let perX: readonly number[] | null = null;
       // A sacrifice of any number that lowers the cost (Dargo): how many may
@@ -8036,7 +8046,7 @@ export class Game {
         if (xs.length === 0) continue;
         perX = xs;
         manaAffordable = true;
-      } else if (this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, variantCost))) {
+      } else if (!groupByX && this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, variantCost, xFilter ? 0 : 1))) {
         const bounds = this.withFace(card, face ?? 0, () =>
           this.targetCountBoundsFor(def, player, card, kicked, overload),
         );
@@ -8362,9 +8372,16 @@ export class Game {
         def.divided === null || payableX === undefined
           ? undefined
           : this.dividedTotalsByX(def.divided, card, player, payableX, castFor, Boolean(kicked));
+      // The X each number of targets leaves room for, where each makes the
+      // spell cheaper or dearer (Crackle with Power under Hinata).
+      const payableAt =
+        xPlan !== null && groupByX && this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, cost, 1))
+          ? (targets: number): number =>
+              Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targets).maxX)
+          : (): number => payableX ?? 0;
       const xGroup =
         payableX !== undefined && targetCount === undefined && (groupReadsX(specs) || totalByX !== undefined)
-          ? this.xGroupOffer(specs, options, payableX, xFloor, totalByX)
+          ? this.xGroupOffer(specs, options, payableAt, xFloor, totalByX)
           : null;
       // No number of targets leaves room for an X at or above the floor.
       if (xGroup === "none") continue;
@@ -8919,7 +8936,7 @@ export class Game {
           // no target (found 2026-11-22, with Fire Covenant's).
           const xGroupAtX =
             targetCount === undefined && (groupReadsX(specs) || totalByX !== undefined)
-              ? this.xGroupOffer(specs, xOptions, x, x, totalByX?.slice(0, x + 1))
+              ? this.xGroupOffer(specs, xOptions, () => x, x, totalByX?.slice(0, x + 1))
               : null;
           if (xGroupAtX === "none") continue;
           // "A creature with mana value X": only the permanents that pay at this X.
@@ -9001,8 +9018,8 @@ export class Game {
    * its X (`groupReadsX` — rule 601.2b–c: X is announced, then the targets):
    * the counts of targets it can be cast with and, for each, the least and
    * most X that count allows. "Up to X" (Pest Infestation) needs X at least
-   * the count; "X target …" (Curse of the Swine) exactly it. `payableX` is
-   * the most X the caster can pay. The counts are of the group's members
+   * the count; "X target …" (Curse of the Swine) exactly it. `payableAt` is
+   * the most X the caster can pay with that many. The counts are of the group's members
    * alone: a slot before it (Spinning Wheel Kick's "target creature you
    * control") is no part of X, and may name one of them too (rule 115.3), so
    * the range reads from the group's slot (`TargetCountRange.from`).
@@ -9010,7 +9027,7 @@ export class Game {
   private xGroupOffer(
     specs: readonly TargetSpec[],
     options: readonly (readonly TargetRef[])[],
-    payableX: number,
+    payableAt: (targets: number) => number,
     leastX = 0,
     /** A divided total read from X (Meteor Shower's "X plus 1"), index X:
      * each member gets at least 1 of it (rule 601.2d), so a count needs an
@@ -9041,12 +9058,7 @@ export class Game {
       totalByX !== undefined && typeof spec === "object" && spec.kind === "any-number" && typeof spec.max === "number"
         ? spec.max
         : Number.POSITIVE_INFINITY;
-    const most = Math.min(
-      upTo ? Math.min(members, payableX * (upToTimes ?? 1)) : members,
-      groupMax,
-      totalByX === undefined ? Number.POSITIVE_INFINITY : Math.max(...totalByX),
-    );
-    const counts = Array.from({ length: most + 1 }, (_v, k) => k);
+    const most = Math.min(members, groupMax, totalByX === undefined ? Number.POSITIVE_INFINITY : Math.max(...totalByX));
     // The least X whose divided total reaches `k` members.
     const dividedLeastX = (k: number): number => {
       if (totalByX === undefined || k === 0) return 0;
@@ -9057,21 +9069,29 @@ export class Game {
     // reads the spell's mana value (Glarb, Calamity's Augur's ruling) — so no
     // count's least X is lower, and a count whose X can't reach it is off
     // the offer. Those left are a run: each bound moves one way with k.
-    const minX = counts.map((k) => Math.max(upTo ? Math.ceil(k / (upToTimes ?? 1)) : 0, leastX, dividedLeastX(k)));
-    const maxX = counts.map((k) => (atLeast ? Math.min(Math.floor(k / (atLeastTimes ?? 1)), payableX) : payableX));
-    const open = counts.filter((k) => minX[k] <= maxX[k]);
-    if (open.length === 0) return "none";
-    const lo = open[0];
-    const hi = open[open.length - 1];
+    let lo = 0;
+    const minX: number[] = [];
+    const maxX: number[] = [];
+    for (let k = 0; k <= most; k += 1) {
+      const payable = payableAt(k);
+      const least = Math.max(upTo ? Math.ceil(k / (upToTimes ?? 1)) : 0, leastX, dividedLeastX(k));
+      const greatest = atLeast ? Math.min(Math.floor(k / (atLeastTimes ?? 1)), payable) : payable;
+      if (least <= greatest) {
+        if (minX.length === 0) lo = k;
+        minX.push(least);
+        maxX.push(greatest);
+      } else if (minX.length > 0) break;
+    }
+    if (minX.length === 0) return "none";
     return {
       targetCount: {
         min: lo,
-        max: hi,
+        max: lo + minX.length - 1,
         ...(Object.keys(copies).length > 0 ? { copies } : {}),
         ...(group > 0 ? { from: group } : {}),
       },
-      minXByTargetCount: minX.slice(lo, hi + 1),
-      maxXByTargetCount: maxX.slice(lo, hi + 1),
+      minXByTargetCount: minX,
+      maxXByTargetCount: maxX,
     };
   }
 
@@ -23916,6 +23936,8 @@ export class Game {
     cardId: ObjectId,
     def: CardDefinition,
     costString: string | null,
+    /** An {X} of 1, for a reduction Banefire's {X}{R} gives nothing to at none. */
+    x = 0,
   ): boolean {
     if (def.costPerExtraTarget !== null || def.additionalCost?.payLifePerTarget !== undefined) return true;
     const anyPerTarget = [...this.sourcesBearing("costModification"), ...this.state.zones.shared.command].some(
@@ -23928,7 +23950,7 @@ export class Game {
       },
     );
     if (!anyPerTarget) return false;
-    const at = (k: number) => JSON.stringify(this.castingCostOf(player, cardId, def, 0, costString, k));
+    const at = (k: number) => JSON.stringify(this.castingCostOf(player, cardId, def, x, costString, k));
     return at(0) !== at(1);
   }
 
@@ -23976,10 +23998,12 @@ export class Game {
         const members = Math.min(units, bounds.max);
         if (members < bounds.min) return null;
         fewest += bounds.min;
+        // Its required ones are `fewest`'s, not the cover's below, which would
+        // try every set of them (Comet Storm kicked for forty targets).
         for (let m = 0; m < members; m += 1) {
           shape.push({ kind: "player", player });
           options.push(offered[slot] ?? []);
-          required.push(m < bounds.min);
+          required.push(false);
         }
         if (slot < declared.length - 1) {
           shape.push(null);
@@ -25282,12 +25306,17 @@ export class Game {
    * so Mirror Entity under Training Grounds is a 3/3 for one land, as the
    * latter's ruling on {X} has it. Only the amount of mana is asked here, and of
    * the cost at 0 only its generic part, since its symbols may be paid with
-   * life: a ceiling, for a payment to be planned under.
+   * life: a ceiling, for a payment to be planned under. `null`: there's no
+   * casting it at that many (too few targets).
    */
-  private static mostWithin(mana: number, from: number, costAt: (n: number) => ManaCost): number {
+  private static mostWithin(mana: number, from: number, costAt: (n: number) => ManaCost | null): number {
     const none = costAt(0);
+    if (none === null) return from;
     const symbols = cheapestManaAmount(none) - none.generic;
-    const fits = (n: number): boolean => cheapestManaAmount(costAt(n)) - symbols <= mana;
+    const fits = (n: number): boolean => {
+      const cost = costAt(n);
+      return cost !== null && cheapestManaAmount(cost) - symbols <= mana;
+    };
     let past = from + 1;
     if (!fits(past)) return from;
     while (fits(past)) past *= 2;

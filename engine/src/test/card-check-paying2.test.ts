@@ -129,6 +129,59 @@ describe("a cost reduction comes off after X is announced, so it pays for more X
     expect([0, 1, 2, 3].map((mana) => kicks(2, mana).length - 1)).toEqual([1, 1, 2, 2]);
   });
 
+  describe("Hinata, Dawn-Crowned: spells you cast cost {1} less for each target", () => {
+    /** Alice's offers for `card` off so many Mountains and two Islands, beside Hinata and four of Bob's Bears: seven targets. */
+    const under = (card: string, mountains: number): { game: Game; id: ObjectId; offers: CastOffer[] } => {
+      const game = bare();
+      spawn(game, "Hinata, Dawn-Crowned");
+      for (let i = 0; i < 4; i += 1) spawn(game, "Grizzly Bears", B);
+      lands(game, "Mountain", mountains);
+      lands(game, "Island", 2);
+      const id = toHand(game, card);
+      return { game, id, offers: castsOf(game, id) };
+    };
+
+    it("Banefire's X is one more than the mana left for it", () => {
+      const { game, id, offers } = under("Banefire", 3);
+      expect(offers[0].xCost?.maxX).toBe(5);
+      cast(game, id, { x: 5, targets: [ref(B)] });
+      expect(life(game, B)).toBe(35);
+    });
+
+    it("Crackle with Power: each number of targets has the X it leaves room for", () => {
+      const { game, id, offers } = under("Crackle with Power", 5);
+      // {X}{X}{X}{R}{R} for seven mana: X is 1 with no target, 2 with one or two.
+      expect(offers).toHaveLength(1);
+      expect(offers[0]).toMatchObject({ targetCount: { min: 0, max: 2 }, xCost: { minXByTargetCount: [0, 1, 2], maxXByTargetCount: [1, 2, 2] } });
+      cast(game, id, { x: 2, targets: [ref(B), ref(A)] });
+      expect(life(game, B)).toBe(30);
+    });
+
+    it("Curse of the Swine: every creature there is, for {U}{U}", () => {
+      const { offers } = under("Curse of the Swine", 0);
+      expect(offers[0]).toMatchObject({ targetCount: { min: 0, max: 5 }, xCost: { maxXByTargetCount: [0, 1, 2, 3, 4, 5] } });
+    });
+
+    it("Comet Storm is kicked for as many targets as there are, each kick {1} dearer and its target {1} cheaper", () => {
+      const { game, id, offers } = under("Comet Storm", 2);
+      expect(offers.map((o) => o.kickCount ?? 0)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      expect(offers.map((o) => o.xCost?.maxX)).toEqual([3, 3, 3, 3, 3, 3, 3]);
+      const bears = named(game, "Grizzly Bears", B);
+      cast(game, id, { kicked: true, kickCount: 4, x: 3, targets: [ref(B), ...bears.map((bear) => ref(bear))] });
+      expect(life(game, B)).toBe(37);
+      expect(bears.map((bear) => zone(game, bear))).toEqual(["graveyard", "graveyard", "graveyard", "graveyard"]);
+    });
+
+    it("and for forty creatures too, no set of them tried", () => {
+      const game = bare();
+      spawn(game, "Hinata, Dawn-Crowned");
+      for (let i = 0; i < 40; i += 1) spawn(game, "Grizzly Bears", B);
+      lands(game, "Mountain", 4);
+      const offers = castsOf(game, toHand(game, "Comet Storm"));
+      expect(Math.max(...offers.map((o) => o.kickCount ?? 0))).toBe(42);
+    });
+  });
+
   it("three cost reducers: Pyromatics is replicated twice for three Mountains", () => {
     const game = bare();
     for (let i = 0; i < 3; i += 1) spawn(game, "Goblin Electromancer");
