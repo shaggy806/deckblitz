@@ -7459,15 +7459,16 @@ export class Game {
         return [1, 2, 3].map((kickCount) => ({ kicked: true, overload: false, free, kickCount }));
       }
       if (def.kicker?.multi !== true) return [{ kicked: true, overload: false, free }];
-      const perMana = manaValue(parseManaCost(def.kicker.cost));
-      const manaCap =
-        this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        poolSize(this.state.players[player].manaPool);
+      const { kicker } = def;
+      const perMana = manaValue(parseManaCost(kicker.cost));
+      const mana = this.manaCapacityOf(player);
       // What isn't mana bounds it too (Ruthless Radrat's four cards a time),
       // and alone when that's all it costs.
-      const alsoCap = def.kicker.also === undefined ? Infinity : this.alsoCostCap(player, card, def.kicker.also);
+      const alsoCap = kicker.also === undefined ? Infinity : this.alsoCostCap(player, card, kicker.also);
       const most = Math.min(
-        perMana > 0 || alsoCap === Infinity ? Math.floor(manaCap / Math.max(1, perMana)) : Infinity,
+        perMana > 0
+          ? Game.mostWithin(mana, Math.floor(mana / perMana), (n) => priceAt(0, this.kickerCostNow(kicker, n), 1))
+          : alsoCap === Infinity ? mana : Infinity,
         alsoCap,
       );
       return Array.from({ length: Math.max(1, most) }, (_v, i) => ({
@@ -7590,7 +7591,7 @@ export class Game {
     // prices the overload alone, and a face-down spell has no abilities.
     const replicates = via === "face-down" ? [] : this.replicateInstancesOf(player, card, def);
     if (replicates.length > 0) {
-      const counts = this.replicateCounts(player, card, replicates);
+      const counts = this.replicateCounts(player, card, replicates, (paid) => priceAt(0, paid, 1));
       variants.push(
         ...variants
           .filter((v) => !v.overload)
@@ -7619,7 +7620,8 @@ export class Game {
     const reachedBy = (reaches: () => boolean) => variants.filter(bySpell(reaches));
     const anyAmount = reachedBy(() => this.anyAmountOfManaGrant(player, card, def, false) !== undefined);
     if (anyAmount.length > 0) {
-      const most = Math.min(Game.MAX_ANY_AMOUNT_OFFERED, this.manaReach(player));
+      const mana = this.manaCapacityOf(player);
+      const most = Math.min(Game.MAX_ANY_AMOUNT_OFFERED, Game.mostWithin(mana, mana, (n) => priceAt(0, `{${n}}`, 1)));
       const amounts = Array.from({ length: most }, (_unused, i) => i + 1);
       variants.push(
         ...anyAmount.flatMap((v) => amounts.map((anyAmountOfMana) => ({ ...v, keywordCosts: { ...v.keywordCosts, anyAmountOfMana } }))),
@@ -25061,15 +25063,17 @@ export class Game {
     const choice = this.assistChoice;
     if (choice === undefined || choice.for !== cardId || !this.spellHasAssist(player, def)) return floor;
     return this.withFace(cardId, face, () => {
+      const costAt = (k: number): ManaCost => this.castingCostOf(player, cardId, def, k, costString, targetCount);
       const payable = (k: number): boolean => {
-        const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
+        const cost = costAt(k);
         const helped =
           choice.amount === "max"
             ? this.assistCapacity(choice.player, cardId, cost.generic)
             : Math.min(choice.amount, cost.generic);
         return this.payMana(player, { ...cost, generic: cost.generic - helped }, undefined, undefined, purpose) !== null;
       };
-      const cap = this.manaCapacityOf(player) + this.manaCapacityOf(choice.player);
+      const reach = this.manaCapacityOf(player) + this.manaCapacityOf(choice.player);
+      const cap = Game.mostWithin(reach, reach, costAt);
       let best = floor;
       for (let k = floor + 1; k <= cap; k += 1) {
         if (!payable(k)) break;
@@ -25100,15 +25104,14 @@ export class Game {
       const pays = (rest: ManaCost, withheld: ReadonlySet<ObjectId>): boolean =>
         this.payMana(player, rest, undefined, undefined, purpose, withheld.size > 0 ? { withheld } : undefined) !==
         null;
+      const costAt = (k: number): ManaCost => this.castingCostOf(player, cardId, def, k, costString, targetCount);
       const payable = (k: number): boolean => {
-        const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
+        const cost = costAt(k);
         const most = Math.min(this.spellWaterbend(def, false, k), cost.generic);
         return this.waterbendProof(player, cost, most, pays) !== null;
       };
-      const cap =
-        this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        poolSize(this.state.players[player].manaPool) +
-        this.waterbendUnits(this.waterbendCandidates(player)).length;
+      const reach = this.manaCapacityOf(player) + this.waterbendUnits(this.waterbendCandidates(player)).length;
+      const cap = Game.mostWithin(reach, reach, costAt);
       let best = floor;
       for (let k = floor + 1; k <= cap; k += 1) {
         if (!payable(k)) break;
@@ -25139,18 +25142,17 @@ export class Game {
     const pool = this.delvePoolFor(player, def, cardId);
     if (pool.length === 0) return floor;
     return this.withFace(cardId, face, () => {
+      const costAt = (k: number): ManaCost => this.castingCostOf(player, cardId, def, k, costString, targetCount);
       const payable = (k: number): boolean => {
-        const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
+        const cost = costAt(k);
         const rest = this.reduceCostByDelve(cost, pool.slice(0, this.delveReach(pool, genericManaOf(cost), def)), def);
         return this.payMana(player, rest, undefined, undefined, purpose) !== null;
       };
       let lo = floor;
       if (!payable(lo + 1)) return floor;
       lo += 1;
-      const manaCap =
-        this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        poolSize(this.state.players[player].manaPool);
-      let hi = Math.max(lo, manaCap + pool.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1));
+      const reach = this.manaCapacityOf(player) + pool.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
+      let hi = Math.max(lo, Game.mostWithin(reach, reach, costAt));
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
         if (payable(mid)) lo = mid;
@@ -25184,11 +25186,11 @@ export class Game {
       let proof = payable(floor + 1);
       if (proof === null) return { maxX: Math.max(0, floor), convoke: [] };
       // A stack convokes once per token.
-      const cap =
+      const reach =
         this.manaCapacityOf(player) +
         this.convokeCandidates(player, def, cardId).reduce((n, id) => n + (this.state.objects[id].stackCount ?? 1), 0) +
         delve.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
-      const more = Game.largestPayable(cap - floor - 1, (k) => {
+      const more = Game.largestPayable(Game.mostWithin(reach, reach, costAt) - floor - 1, (k) => {
         const found = payable(floor + 1 + k);
         if (found !== null) proof = found;
         return found !== null;
@@ -25208,36 +25210,38 @@ export class Game {
     purpose: ManaPurpose,
     targetCount: number,
   ): number {
-    const parsed = parseManaCost(costString);
-    if (parsed.x === 0) return 0;
-    // Upper bound: every mana source plus everything already floating, plus
-    // whatever generic mana a reduction takes off (a harmonize creature's
-    // power, a cost reducer) — X can't exceed that no matter what.
-    const pool = this.state.players[player].manaPool;
-    const sources =
-      this.manaSources(player).reduce(
-        (n, s) => n + Game.sourceCapacity(s),
-        0,
-      ) + poolSize(pool);
+    if (parseManaCost(costString).x === 0) return 0;
     // Harmonize's tapped creature can't also pay as mana (rule 702.180b).
     const arrangement: ManaSourceArrangement | undefined =
       this.harmonizeCreature === null ? undefined : { withheld: new Set([this.harmonizeCreature]) };
     return this.withFace(cardId, face, () => {
-      const atSources = this.castingCostOf(player, cardId, def, sources, costString, targetCount);
-      const cap = sources + Math.max(0, sources + parsed.generic - atSources.generic);
+      const costAt = (k: number): ManaCost => this.castingCostOf(player, cardId, def, k, costString, targetCount);
+      const mana = this.manaCapacityOf(player);
       return Game.largestPayable(
-        cap,
-        (k) =>
-          this.payMana(
-            player,
-            this.castingCostOf(player, cardId, def, k, costString, targetCount),
-            undefined,
-            undefined,
-            purpose,
-            arrangement,
-          ) !== null,
+        Game.mostWithin(mana, mana, costAt),
+        (k) => this.payMana(player, costAt(k), undefined, undefined, purpose, arrangement) !== null,
       );
     });
+  }
+
+  /**
+   * The most a cost could be worth paying at with `mana` mana to pay it: an
+   * {X}, or how many times a kicker is paid. That's `from`, as many as the mana
+   * makes at the printed price, and past it whatever a reduction lets in: the
+   * total cost is reduced once X is announced (rules 601.2b, 601.2f, 602.2b),
+   * so Mirror Entity under Training Grounds is a 3/3 for one land, as the
+   * latter's ruling on {X} has it. Only the amount of mana is asked here, and of
+   * the cost at 0 only its generic part, since its symbols may be paid with
+   * life: a ceiling, for a payment to be planned under.
+   */
+  private static mostWithin(mana: number, from: number, costAt: (n: number) => ManaCost): number {
+    const none = costAt(0);
+    const symbols = cheapestManaAmount(none) - none.generic;
+    const fits = (n: number): boolean => cheapestManaAmount(costAt(n)) - symbols <= mana;
+    let past = from + 1;
+    if (!fits(past)) return from;
+    while (fits(past)) past *= 2;
+    return Game.largestPayable(past - 1, fits);
   }
 
   /**
@@ -25298,11 +25302,8 @@ export class Game {
      * them to give up ({@link sacrificesBeside}). */
     victims: readonly ObjectId[] = [],
   ): number {
-    const pool = this.state.players[player].manaPool;
-    const cap =
-      this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      poolSize(pool);
-    return Game.largestPayable(cap, (k) => {
+    const mana = this.manaCapacityOf(player);
+    return Game.largestPayable(Game.mostWithin(mana, mana, costAt), (k) => {
       const pays = (arrange?: ManaSourceArrangement): boolean => this.payMana(player, costAt(k), avoid, exclude, purpose, arrange) !== null;
       return pays() && (victims.length === 0 || this.sacrificesBeside(player, victims, (id) => pays(Game.givingUp(id))).length > 0);
     });
@@ -25749,16 +25750,6 @@ export class Game {
     return out;
   }
 
-  /** The most mana `player` could make now: every source's capacity and
-   * their pool — the bound on how often a cost paid any number of times is
-   * offered. */
-  private manaReach(player: PlayerId): number {
-    return (
-      this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      poolSize(this.state.players[player].manaPool)
-    );
-  }
-
   /**
    * What the first `grantsToSpells` static that says `read` and reaches
    * `cardId` gives it, and whose static that is — `undefined` when none does
@@ -25889,14 +25880,17 @@ export class Game {
   }
 
   /** The ways to pay `instances`' replicate costs (rule 702.56a), each a count
-   * per instance, no instance paid more than the mana there is could cover.
+   * per instance, no instance paid more than the mana there is could cover, a
+   * reduction taken off (`priced`: what a cost comes to as part of this cast's).
    * Two instances at one cost are one row: a copy is a copy. Most-paid last. */
   private replicateCounts(
     player: PlayerId,
     card: ObjectId,
     instances: readonly { readonly cost: string; readonly also?: KickerAlsoCost }[],
+    priced: (paid: string) => ManaCost,
   ): readonly (readonly number[])[] {
-    const manaCap = this.manaReach(player);
+    const capacity = this.manaCapacityOf(player);
+    let manaCap = capacity;
     const seen = new Set<string>();
     const caps = instances.map((instance) => {
       const key = `${instance.cost}|${instance.also?.text ?? ""}`;
@@ -25904,7 +25898,11 @@ export class Game {
       seen.add(key);
       const mana = manaValue(parseManaCost(instance.cost));
       const alsoCap = instance.also === undefined ? Infinity : this.alsoCostCap(player, card, instance.also);
-      const manaLimit = mana > 0 || alsoCap === Infinity ? Math.floor(manaCap / Math.max(1, mana)) : Infinity;
+      const manaLimit =
+        mana > 0
+          ? Game.mostWithin(capacity, Math.floor(capacity / mana), (n) => priced(instance.cost.repeat(n)))
+          : alsoCap === Infinity ? capacity : Infinity;
+      manaCap = Math.max(manaCap, mana * (manaLimit === Infinity ? 0 : manaLimit));
       return { mana, most: Math.min(Game.MAX_REPLICATE_OFFERED, manaLimit, alsoCap) };
     });
     const out: number[][] = [];
@@ -28490,10 +28488,10 @@ export class Game {
    * together (rule 701.67a — Katara, Water Tribe's Hope's "Waterbend {X}"),
    * at least `floor`. Dearer as X rises, so tried upwards until it fails. */
   private maxWaterbendAbilityX(player: PlayerId, sourceId: ObjectId, ability: ActivatedAbility, floor: number): number {
-    const cap =
-      this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      poolSize(this.state.players[player].manaPool) +
+    const reach =
+      this.manaCapacityOf(player) +
       this.waterbendUnits(this.waterbendCandidates(player, undefined, undefined, Game.abilityTapsToPay(ability))).length;
+    const cap = Game.mostWithin(reach, reach, (x) => this.activatedAbilityManaCost(player, sourceId, ability, x).cost);
     let best = floor;
     for (let k = Math.max(1, floor + 1); k <= cap; k += 1) {
       if (typeof this.abilityWaterbendPayment(player, sourceId, ability, k) === "string") break;
