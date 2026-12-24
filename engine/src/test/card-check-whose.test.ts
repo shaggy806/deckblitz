@@ -29,6 +29,7 @@ import {
   nextTurn,
   pickFromZone,
   pickModes,
+  pickPermanents,
   pickTargets,
   pt,
   ref,
@@ -535,6 +536,28 @@ describe("Elesh Norn, Mother of Machines silences permanents only (rules 110.1, 
     pickTargets(a, giant);
     loyalty(game, kiora, -8, { atLeast: 8 });
     expect([tokensNamed(game, "Octopus Token"), zone(game, giant)]).toEqual([3, "graveyard"]);
+  });
+});
+
+describe("Deadeye Navigator: the pair ends as another player gains control of either (rule 702.95e)", () => {
+  it.each([
+    ["one of the two", "Act of Treason"],
+    ["both at once", "Insurrection"],
+  ])("%s: %s", (_which, name) => {
+    const { game, a } = table();
+    const wall = spawn(game, "Wall of Omens");
+    pickPermanents(a, wall);
+    const navigator = enter(game, "Deadeye Navigator");
+    expect(game.state.objects[navigator].pairedWith).toBe(wall);
+    lands(game, "Mountain", 8, B);
+    lands(game, "Island", 2, B);
+    const steal = toHand(game, name, B);
+    nextTurn(game);
+    cast(game, steal, { player: B, targets: name === "Act of Treason" ? [ref(wall)] : [] });
+    expect(controller(game, wall)).toBe(B);
+    expect([wall, navigator].map((id) => game.state.objects[id].pairedWith)).toEqual([undefined, undefined]);
+    // "Exile this creature, then return it to the battlefield under your control."
+    expect(game.legalActions(B).some((o) => o.kind === "activate-ability" && o.source === wall)).toBe(false);
   });
 });
 

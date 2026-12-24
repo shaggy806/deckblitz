@@ -73582,6 +73582,7 @@ controlledBy,
         object.summoningSick = true;
         object.controlSinceSeq = this.state.timestampSeq;
         object.controlChanges = (object.controlChanges ?? 0) + 1;
+        this.unpair(object);
         // A change of control removes it from combat (rule 506.4), its
         // attacker's list of blockers included.
         this.removeFromCombat(id);
@@ -73731,6 +73732,7 @@ controlledBy,
     object.summoningSick = true;
     object.controlSinceSeq = this.state.timestampSeq;
     object.controlChanges = (object.controlChanges ?? 0) + 1;
+    this.unpair(object);
     // A change of control removes it from combat (rule 506.4), its
     // attacker's list of blockers included.
     this.removeFromCombat(id);
@@ -79837,12 +79839,21 @@ controlledBy,
     return removed;
   }
 
+  /** `object` is paired with nobody any more, nor its partner with it: as
+   * another player gains control of either, though they take both at once
+   * (rule 702.95e — Insurrection), and as {@link unpairBrokenPairs} finds. */
+  private unpair(object: GameObject): void {
+    const partner = object.pairedWith === undefined ? undefined : this.state.objects[object.pairedWith];
+    if (partner?.pairedWith === object.id) unset(partner, "pairedWith");
+    unset(object, "pairedWith");
+  }
+
   /**
    * Ends every soulbond pairing rule 702.95e has broken — either creature
-   * left the battlefield, another player gained control of one, or one
-   * stopped being a creature — clearing both halves, so it stays unpaired
-   * if it's a creature again (it isn't a state-based action, but nothing
-   * reads a pairing between checks without `pairedPartner`'s own guard).
+   * left the battlefield, or one stopped being a creature — clearing both
+   * halves, so it stays unpaired if it's a creature again (it isn't a
+   * state-based action, but nothing reads a pairing between checks without
+   * `pairedPartner`'s own guard).
    */
   private unpairBrokenPairs(): void {
     let unpaired = false;
@@ -79857,8 +79868,7 @@ controlledBy,
       ) {
         continue;
       }
-      unset(object, "pairedWith");
-      if (partner !== undefined) unset(partner, "pairedWith");
+      this.unpair(object);
       unpaired = true;
     }
     if (unpaired) invalidateComputedCache();
