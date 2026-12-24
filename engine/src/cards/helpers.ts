@@ -992,9 +992,10 @@ export const kinship = (effect: EffectSpec, effectText: string): TriggeredAbilit
  *
  * `label` is the reminder text's object ("a Faerie", "an Elf", "a
  * creature"). `onChampioned` is "When a Faerie is championed with this
- * creature, …" (rule 702.72c — Mistbind Clique): a reflexive trigger with
- * its own targets, created as the card is exiled. Put the whole "Champion
- * a …" line, with its reminder, in the card's `text` as well.
+ * creature, …" (rule 702.72c — Mistbind Clique): a triggered ability of this
+ * creature's (`ofSource`) with its own targets, queued as the card is exiled.
+ * Put the whole "Champion a …" line, with its reminder, in the card's `text`
+ * as well.
  */
 export const champion = (
   what: CardFilter,
@@ -1028,7 +1029,7 @@ export const champion = (
                     kind: "sequence",
                     effects: [
                       exile,
-                      { kind: "reflexive-trigger", targets: onChampioned.targets, effect: onChampioned.effect, text: onChampioned.text },
+                      { kind: "reflexive-trigger", targets: onChampioned.targets, effect: onChampioned.effect, text: onChampioned.text, ofSource: true },
                     ],
                   },
           },

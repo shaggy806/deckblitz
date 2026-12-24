@@ -7034,6 +7034,12 @@ export type EffectSpec =
        * Naming nobody, nothing triggers.
        */
       readonly player?: PlayerRef;
+      /** Not a reflexive ability at all, only queued as one: a triggered
+       * ability its source has, a line of its own that nothing else announces
+       * ("When a Faerie is championed with this creature" — `champion`). So
+       * what has the source's abilities trigger an additional time reaches it
+       * (rule 603.2d, which leaves out reflexive ones alone). */
+      readonly ofSource?: true;
       /**
        * "When you do, it deals 7 damage divided as you choose among one or
        * two targets" (Death to Our Enemies): the reflexive ability divides an
@@ -15740,6 +15746,8 @@ export interface EffectApi {
     /** Its trigger player ("that player"), in place of the creating
      * ability's (`player`). */
     player?: PlayerId,
+    /** An ability the source has (the spec's `ofSource`). */
+    ofSource?: true,
   ): void;
   /** Exile every card in `target`'s graveyard (a player — Bojuka Bog), as
    * one move. */
@@ -28785,6 +28793,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           spec.remember === undefined ? undefined : rememberSets(spec.remember, ctx),
           spec.targetsAtRandom,
           player,
+          spec.ofSource,
         );
       }
       return;

@@ -567,3 +567,39 @@ it("the counters put on a token are put on the one a replacement adds to it too 
     for (const name of ["Fractal Token", added]) expect(named(game, name).map((id) => counters(game, id))).toEqual([3]);
   }
 });
+
+describe("a triggered ability a creature has, whatever sets it off, is doubled as its others are (rule 603.2d)", () => {
+  it("enlist's (Keldon Flamesage beside Harmonic Prodigy; rule 702.154a)", () => {
+    const gets = (doubler: string | undefined): number => {
+      const { game, a } = table({ deck: "Grizzly Bears" });
+      if (doubler !== undefined) spawn(game, doubler);
+      const flamesage = spawn(game, "Keldon Flamesage");
+      const giant = spawn(game, "Hill Giant");
+      const base = pt(game, flamesage).power;
+      a.choosePermanentsFn = (_view, eligible) => eligible.filter((id) => id === giant);
+      a.declareAttackersFn = () => [{ attacker: flamesage, defender: B }];
+      toStep(game, "declare-blockers");
+      expect(game.state.objects[giant].tapped).toBe(true);
+      return pt(game, flamesage).power - base;
+    };
+    // The Giant's power, 3.
+    expect(gets(undefined)).toBe(3);
+    expect(gets("Harmonic Prodigy")).toBe(6);
+  });
+
+  it("\"when a Faerie is championed with this creature\", each with its own target (Mistbind Clique)", () => {
+    const { game, a } = table({ players: 3 });
+    spawn(game, "Harmonic Prodigy");
+    spawn(game, "Cloud Sprite");
+    lands(game, "Island", 4);
+    const theirs = [B, C].map((player) => lands(game, "Forest", 2, player));
+    // Champion itself triggers twice as well: the second finds no Faerie.
+    a.chooseModesFn = () => [0];
+    a.choosePermanentsFn = (_view, eligible) => [eligible[0]];
+    const wants = [B, C];
+    a.chooseTargetsFn = () => [ref(wants.shift()!)];
+    cast(game, toHand(game, "Mistbind Clique"));
+    expect(wants).toEqual([]);
+    expect(theirs.flat().every((id) => game.state.objects[id].tapped)).toBe(true);
+  });
+});

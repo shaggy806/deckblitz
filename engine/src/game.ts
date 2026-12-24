@@ -17300,9 +17300,10 @@ export class Game {
    * if any, is tapped as the cost (rule 702.154a) — the attacker enlists it
    * (702.154c) — and the linked "when you do, this creature gets +X/+0 until
    * end of turn, where X is the tapped creature's power" triggers (607.2h),
-   * a reflexive ability reading that power as it resolves, as it last
-   * existed if it has left. Then the next attacker is asked, and once none
-   * is left the attack is announced.
+   * queued as a reflexive ability is but one the attacker has (702.154a), so
+   * what doubles its triggers doubles this (603.2d). It reads that power as it
+   * resolves, as it last existed if it has left. Then the next attacker is
+   * asked, and once none is left the attack is announced.
    */
   private applyEnlist(player: PlayerId, chosen: readonly ObjectId[], attacker: ObjectId): void {
     this.state.awaiting = null;
@@ -17316,7 +17317,7 @@ export class Game {
       this.emit({ type: "permanent-tapped", object: id, by: player });
       by.enlistedIn = { turn: this.state.turn.number, phase: this.state.turn.combatPhases ?? 1 };
       this.emit({ type: "creature-tapped-for", creature: id, for: attacker, as: "enlist" });
-      this.state.pendingTriggers.push({
+      this.queueOwnTrigger({
         sourceObjectId: attacker,
         cardName: printedCardName(by),
         abilityIndex: 0,
@@ -24120,7 +24121,7 @@ export class Game {
   /**
    * Queue `trigger`, an ability of its source that isn't found by the event
    * scan (a Saga's chapter, rule 714.2; a state trigger, 603.8; suspend's,
-   * 702.62a): once, and once more for each doubler of that object's
+   * 702.62a; enlist's, 702.154a): once, and once more for each doubler of that object's
    * abilities, whatever they trigger on (603.2d). Returns how many times.
    */
   private queueOwnTrigger(trigger: PendingTrigger): number {
@@ -50417,7 +50418,7 @@ export class Game {
           value: { sentinel, resume },
         };
       },
-      reflexiveTrigger: (specs, effect, text, value, divided, about, remembered, atRandom, player) => {
+      reflexiveTrigger: (specs, effect, text, value, divided, about, remembered, atRandom, player, ofSource) => {
         // Rule 603.12: it triggers now and waits, like any trigger, to be put
         // on the stack the next time a player would receive priority. It
         // knows what its creator knew, and the sets it was told to remember,
@@ -50433,7 +50434,7 @@ export class Game {
             ? printedCardName(object)
             : (this.state.ceasedTokens?.[source]?.name ?? this.state.decisionSource?.cardName);
         if (cardName === undefined) return;
-        this.state.pendingTriggers.push({
+        const waiting: PendingTrigger = {
           sourceObjectId: source,
           cardName,
           abilityIndex: 0,
@@ -50476,7 +50477,9 @@ export class Game {
             ...(divided !== undefined ? { divided } : {}),
             ...(atRandom === true ? { targetsAtRandom: true as const } : {}),
           },
-        });
+        };
+        if (ofSource === true) this.queueOwnTrigger(waiting);
+        else this.state.pendingTriggers.push(waiting);
       },
       returnExiledBySource: (options) => {
         // A token exiled this way ceased to exist (rule 111.7) and never
