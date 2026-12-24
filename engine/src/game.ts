@@ -64950,7 +64950,10 @@ controlledBy,
         for (const id of still) this.moveObject(id, "hand");
         return;
       case "exile":
-        for (const id of still) this.moveObject(id, "exile");
+        // All of them at once (rule 608.2f), as into a graveyard below.
+        this.withGraveyardEnterBatch(() => {
+          for (const id of still) this.moveObject(id, "exile");
+        });
         return;
       case "bottom-any-order": {
         // Ripple's "on the bottom of your library in any order" (rule
