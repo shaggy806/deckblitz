@@ -23,6 +23,8 @@ os.chdir(os.path.join(HERE, "..", "..", ".."))
 MODES = {
     "engine/src/cards/top-commanders-gaps.json": "json",
     "docs/architecture/engine.md": "words",
+    "docs/architecture/server.md": "words",
+    "docs/architecture/client.md": "words",
     "engine/src/cards/AUTHORING.md": "words",
     "engine/src/cards/neededCards-features.md": "union",
     "docs/manual-checks.md": "union",
