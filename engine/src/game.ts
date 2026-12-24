@@ -53478,7 +53478,11 @@ controlledBy,
         if (this.state.players[player]?.hasLost !== false || !this.graveyardOrderIsRead()) return;
         this.askGraveyardOrder(player, [...this.state.zones.perPlayer[player].graveyard]);
       },
-      zoneChangeCountOf: (object) => this.state.objects[object]?.zoneChangeCount,
+      // A token that has never moved has no count of its own yet: its first stint, 0.
+      zoneChangeCountOf: (id) => {
+        const object = this.state.objects[id];
+        return object === undefined ? undefined : (object.zoneChangeCount ?? 0);
+      },
       takeKept: () => {
         const kept = this.state.keptByChoice ?? [];
         unset(this.state, "keptByChoice");

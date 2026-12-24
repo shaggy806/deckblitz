@@ -21,7 +21,10 @@ import {
   hand,
   lands,
   life,
+  named,
+  nextTurn,
   pickModes,
+  pickPermanents,
   pickTargets,
   ref,
   settle,
@@ -30,6 +33,7 @@ import {
   toHand,
   tokensNamed,
   toStep,
+  zone,
 } from "./harness.js";
 
 type Table = ReturnType<typeof table>;
@@ -286,5 +290,42 @@ describe("what an Aura or Equipment was on, once it has left", () => {
     expect(
       rings("Mechanized Production", (game) => game.debugApplyEffect(B, { kind: "destroy-all", filter: { typesAnyOf: ["artifact", "enchantment"] } })),
     ).toBe(1);
+  });
+});
+
+// "A token that's phased out, or that's in a zone other than the battlefield, ceases to exist" as state-based actions are
+// next checked (rules 111.7, 704.5d): put into a library, it has left the battlefield.
+describe("tokens put into a library with the creature cards", () => {
+  it("Terminus puts all of them there, one by one or in a stack: Nadier's Nightblade drains for each", () => {
+    for (const soldiers of [2, 9]) {
+      const { game } = table();
+      spawn(game, "Nadier's Nightblade");
+      const bears = spawn(game, "Grizzly Bears", B);
+      game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: soldiers });
+      settle(game);
+      lands(game, "Plains", 6);
+      cast(game, toHand(game, "Terminus"));
+      expect([zone(game, bears), tokensNamed(game, "Soldier Token")]).toEqual(["library", 0]);
+      expect([life(game), life(game, B)], `${soldiers} Soldiers`).toEqual([20 + soldiers, 20 - soldiers]);
+    }
+  });
+
+  it("Aetherspouts puts the attacking tokens there, their owner choosing nothing for them", () => {
+    const { game, b } = table();
+    lands(game, "Island", 5);
+    nextTurn(game);
+    spawn(game, "Nadier's Nightblade", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    game.debugApplyEffect(B, { kind: "create-token", token: "Soldier Token", count: 2 });
+    settle(game);
+    const soldiers = named(game, "Soldier Token", B);
+    for (const id of soldiers) game.state.objects[id].summoningSick = false;
+    b.declareAttackersFn = () => [bears, ...soldiers].map((attacker) => ({ attacker, defender: A }));
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.priority.holder === A);
+    const offered = pickPermanents(b);
+    cast(game, toHand(game, "Aetherspouts"));
+    expect(offered.offered).toEqual([bears]);
+    expect([zone(game, bears), tokensNamed(game, "Soldier Token")]).toEqual(["library", 0]);
+    expect([life(game), life(game, B)]).toEqual([18, 22]);
   });
 });
