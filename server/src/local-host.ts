@@ -101,6 +101,9 @@ export class LocalRoomHost {
   /** The games this host has a hand in the saves of: each that `save` has
    * returned, or that was picked up from a save. */
   private readonly saves = new Set<string>();
+  /** The last game the page left whose record wasn't all handed over (the room
+   * server couldn't be reached): kept for that alone, until it is. */
+  private leftUnsent: Room | null = null;
   private readonly toServer: (message: ClientMessage) => void;
   private readonly tableRoom: TableCopyOptions["room"];
 
@@ -315,28 +318,34 @@ export class LocalRoomHost {
       // and there is no reaper here to find the game empty.
       this.asleep.delete(room.id);
       this.service.manager.remove(room.id);
+      if (room.recordTail() !== null) this.leftUnsent = room;
     } else if (this.asleep.delete(room.id)) {
       this.saves.add(room.id);
       room.resume();
     }
   }
 
+  /** The games whose records are this host's to hand over. */
+  private recorded(): Room[] {
+    const rooms = this.service.manager.all().filter((room): room is Room => room instanceof Room);
+    return this.leftUnsent === null ? rooms : [...rooms, this.leftUnsent];
+  }
+
   /** What hasn't been handed over of each game's record, to wherever records
    * go (`recordGamesTo`): one room's, or every room's. The page asks for it
    * when its tab is hidden or closing. */
   handOverRecords(roomId?: string): void {
-    for (const room of this.service.manager.all()) {
-      if (room instanceof Room && (roomId === undefined || room.id === roomId)) room.handOverRecordSoFar();
-    }
+    for (const room of this.recorded()) if (roomId === undefined || room.id === roomId) room.handOverRecordSoFar();
   }
 
   /** Each game's unsent inputs as a part (`Room.recordTail`), nothing counted
    * as sent: the page keeps them by it, to send itself as its tab closes. */
   recordTails(): GameRecordPart[] {
     const tails: GameRecordPart[] = [];
-    for (const room of this.service.manager.all()) {
-      const tail = room instanceof Room ? room.recordTail() : null;
+    for (const room of this.recorded()) {
+      const tail = room.recordTail();
       if (tail !== null) tails.push(tail);
+      else if (room === this.leftUnsent) this.leftUnsent = null;
     }
     return tails;
   }

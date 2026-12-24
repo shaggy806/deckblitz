@@ -6,11 +6,22 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "protocol";
 import { ALICE } from "../decks.js";
+import { MIN_RECORDED_INPUTS } from "../game-record.js";
+import type { GameRecordPart } from "../game-record.js";
 import { LocalRoomHost } from "../local-host.js";
-import { Room } from "../room.js";
+import { Room, recordGamesTo } from "../room.js";
+
+afterEach(() => recordGamesTo(null));
+
+/** Runs the garbage collector: what a `WeakRef` still finds after it, something holds. */
+async function collect(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  setFlagsFromString("--expose-gc");
+  (runInNewContext("gc") as () => void)();
+}
 
 /** A page's worth of messages: what it was sent, and a way to wait for one. */
 function page(pacing: "immediate" | "realtime" = "immediate") {
@@ -225,8 +236,6 @@ describe("a local room host", () => {
   // "Blitz again" leaves the game before it: with no reaper here, every game
   // blitzed in a tab stayed in its worker, log and all, for as long as the tab.
   it("lets go of a game the page has left", async () => {
-    setFlagsFromString("--expose-gc");
-    const gc = runInNewContext("gc") as () => void;
     const { host, blitz, lose, roomOf, received } = page();
     let left = "";
     const game = ((): WeakRef<Room> => {
@@ -239,8 +248,48 @@ describe("a local room host", () => {
     const next = blitz();
     expect(received.filter((m) => m.type === "error")).toEqual([]);
     expect(host.service.manager.all().map((room) => room.id)).toEqual([next]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    gc();
+    await collect();
+    expect(game.deref()).toBeUndefined();
+  });
+
+  // Played with the room server out of reach, a game's record waits here for
+  // the tab to be hidden or closed. Let go of with the game, all of it was lost.
+  it("still hands over the record of a game left before the server had it", async () => {
+    let online = false;
+    const got: GameRecordPart[] = [];
+    recordGamesTo({
+      build: null,
+      where: "browser",
+      asItGoes: 50,
+      deliver: async (part) => {
+        if (!online) return null;
+        got.push(part);
+        return part.from + part.inputs.length;
+      },
+    });
+    const { host, blitz, roomOf } = page();
+    const left = blitz();
+    host.message({ type: "dispatch", roomId: left, action: { type: "mulligan", player: ALICE, keep: true } });
+    const inputs = (): number => roomOf(left).recordSoFar()!.inputs.length;
+    for (let i = 0; i < 40 && inputs() < MIN_RECORDED_INPUTS; i += 1) host.message({ type: "pass-turn", roomId: left });
+    const made = inputs();
+    expect(made).toBeGreaterThanOrEqual(MIN_RECORDED_INPUTS);
+    const game = new WeakRef(roomOf(left));
+
+    host.message({ type: "leave-room", roomId: left });
+    const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+    await settled();
+    // What the page would send itself if its tab closed now.
+    expect(host.recordTails().map((t) => [t.roomId, t.from, t.inputs.length])).toEqual([[left, 0, made]]);
+    online = true;
+    host.handOverRecords();
+    await settled();
+    expect(got.map((p) => [p.roomId, p.from, p.inputs.length])).toEqual([[left, 0, made]]);
+    // The server has it: the record isn't sent again, and the game goes.
+    expect(host.recordTails()).toEqual([]);
+    host.handOverRecords();
+    expect(got).toHaveLength(1);
+    await collect();
     expect(game.deref()).toBeUndefined();
   });
 
