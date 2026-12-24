@@ -17,6 +17,7 @@ import type { ClientMessage, ServerMessage } from "protocol";
 import { cardRegistry } from "../card-registry.js";
 import { ALICE, BOB, CAROL, SEATS } from "../decks.js";
 import { loopbackChannel } from "../loopback-channel.js";
+import type { ClientLink } from "../room-host.js";
 import { RoomManager } from "../room-manager.js";
 import type { Connection } from "../room.js";
 import { TableCopy } from "../table-copy.js";
@@ -455,4 +456,59 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     expect(told.type === "room-joined" && told.seats.every((s) => s.claimed)).toBe(true);
     expect(served?.tables().map((t) => t.id)).toEqual([roomId]);
   }, 60_000);
+});
+
+// The room's shard says it has started some moments after it has, and a socket
+// can close in between: whoever it was had been told of already. Seated by
+// that connection, they were connected for good: no stand-in bot, none of
+// their empty windows passed, and nobody else given the bots if they hosted.
+describe("a table opened as a socket at it closes: rooms on worker threads", () => {
+  it.each([
+    ["a guest's", 2, { host: ALICE, standIns: [BOB] }],
+    ["the host's", 1, { host: BOB, standIns: [ALICE] }],
+  ] as const)("takes its player for gone: %s", async (_whose, closing, told) => {
+    const host = new WorkerRoomHost({
+      shards: 1,
+      tables: { hostGraceMs: 0 },
+      config: { builder: false, capture: null, loadReportMs: 1_000, pacing: "immediate" },
+      spawn: (config) => loopbackChannel(config),
+    });
+    await host.start();
+    const connect = (id: number) => {
+      const got: ServerMessage[] = [];
+      const link: ClientLink = {
+        id,
+        ip: "10.0.0.1",
+        send: (data) => got.push(JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)) as ServerMessage),
+        close: () => {},
+      };
+      host.open(link);
+      const send = (message: ClientMessage): void => host.message(link, message, JSON.stringify(message));
+      send({ type: "table-capable", build: "test-build" });
+      return { link, got, send };
+    };
+    /** The first `type` of message sent to `d`, once it has come. */
+    const next = async <T extends ServerMessage["type"]>(d: { readonly got: readonly ServerMessage[] }, type: T) => {
+      for (let i = 0; i < 4_000; i += 1) {
+        const found = d.got.find((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
+        if (found !== undefined) return found;
+        await tick();
+      }
+      throw new Error(`no ${type} came`);
+    };
+    const alice = connect(1);
+    const bob = connect(2);
+    alice.send({ type: "create-room", players: 2, hostToken: "host" });
+    const { roomId } = await next(alice, "room-created");
+    alice.send({ type: "join-room", roomId, hostToken: "host" });
+    alice.send({ type: "claim-seat", roomId, seat: ALICE, clientToken: "alice-token", ready: true });
+    bob.send({ type: "join-room", roomId });
+    bob.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "bob-token", ready: true });
+    alice.send({ type: "start-game", roomId });
+    const [gone, there] = closing === 1 ? [alice, bob] : [bob, alice];
+    host.close(gone.link);
+    expect(await next(there, "table-start")).toMatchObject({ ...told, online: [told.host] });
+    expect(host.tableSummaries()).toMatchObject([{ id: roomId, people: 2, connected: 1, host: told.host }]);
+    await host.stop();
+  });
 });

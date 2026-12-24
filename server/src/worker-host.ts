@@ -572,11 +572,18 @@ export class WorkerRoomHost implements RoomHost {
 
   /** A waiting room started as a table: its code is main's from here, on no
    * shard (so its shard's `gone` for the waiting room leaves the route be),
-   * still counted against the address that opened it, weighing nothing. */
+   * still counted against the address that opened it, weighing nothing. A
+   * socket that closed since the shard sent this has been told of already
+   * (`close`): its player is gone as the game is dealt. */
   private openTable(opening: TableOpening): void {
     const was = this.routes.get(opening.id);
     this.routes.set(opening.id, { shard: -1, kind: "table", stage: "playing", bots: 0, ip: was?.ip ?? null });
-    this.tables.open(opening);
+    const open = (conn: ConnId | null): boolean => conn !== null && this.links.has(conn);
+    this.tables.open({
+      ...opening,
+      people: opening.people.map((person) => (open(person.conn) ? person : { ...person, conn: null })),
+      watchers: opening.watchers.filter(open),
+    });
   }
 
   /** The tables kept here, for a status page. */
