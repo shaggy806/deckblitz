@@ -171,6 +171,12 @@ export interface ObjectSets {
   readonly remembered?: { readonly [name: string]: readonly SetMember[] };
 }
 
+/** What a token replacement's copies are of (`Game.tokenEventReplaced`: the
+ * permanent Moonlit Meditation enchants), as a `remembered` set of the effect
+ * whose tokens they replace: named so rather than by a target slot, it is there
+ * wherever that effect creates them, inside each of its targets too. */
+export const COPIED_INSTEAD = "copied-instead";
+
 /** Whether `value` is an `ObjectSetRef` rather than a slot, a string ref of
  * another kind or a filter object. */
 export function isObjectSetRef(value: unknown): value is ObjectSetRef {

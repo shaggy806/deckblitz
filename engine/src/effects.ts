@@ -18489,6 +18489,61 @@ function createsOwnTokens(step: EffectSpec): step is OwnTokens {
   );
 }
 
+/** The tokens an instruction has the effect's controller create: one of the
+ * steps creating them, how many there are in all, and the instruction again
+ * with each of those steps made what `become` makes of it. */
+interface OwnTokensMade {
+  readonly first: OwnTokens;
+  readonly total: number;
+  readonly all: (become: (step: OwnTokens, count: number) => EffectSpec) => EffectSpec;
+}
+
+/** The tokens `step` creates, itself or in what it's made of: a `sequence`'s
+ * steps, the branch a `conditional` takes, what is done to one of several
+ * (`for-target`, `for-permanent`, a `for-each-player` of one). */
+function ownTokensOf(step: EffectSpec, ctx: ResolutionContext): OwnTokensMade | undefined {
+  if (createsOwnTokens(step)) {
+    const total = amountValue(step.count, ctx) * ctx.stackMultiplier;
+    return { first: step, total, all: (become) => become(step, total) };
+  }
+  if (step.kind === "sequence") {
+    const parts = step.effects.map((part) => ownTokensOf(part, ctx));
+    const first = parts.find((part) => part !== undefined)?.first;
+    if (first === undefined) return undefined;
+    return {
+      first,
+      total: parts.reduce((n, part) => n + (part?.total ?? 0), 0),
+      all: (become) => ({ ...step, effects: step.effects.map((part, i) => parts[i]?.all(become) ?? part) }),
+    };
+  }
+  if (step.kind === "conditional") {
+    const branch = ctx.conditionMet(step.condition) ? step.then : step.else;
+    return branch === undefined ? undefined : ownTokensOf(branch, ctx);
+  }
+  const within = (effect: EffectSpec, as: ResolutionContext, back: (effect: EffectSpec) => EffectSpec): OwnTokensMade | undefined => {
+    const made = ownTokensOf(effect, as);
+    return made === undefined ? undefined : { ...made, all: (become) => back(made.all(become)) };
+  };
+  if (step.kind === "for-target") {
+    return within(step.effect, ctx.withTargetAt(step.from, step.index), (effect) => ({ ...step, effect }));
+  }
+  if (step.kind === "for-permanent" && ctx.stillOnBattlefield(step.object, step.stint)) {
+    return within(step.effect, ctx.withFoundAt(step.as, step.object), (effect) => ({ ...step, effect }));
+  }
+  if (step.kind === "for-each-player" && step.remaining?.length === 1) {
+    return within(step.effect, ctx.aboutPlayer(step.remaining[0]), (effect) => ({ ...step, effect }));
+  }
+  return undefined;
+}
+
+/** "Create a Food token and a Treasure token", "for each of them, create a
+ * token …": one creation, which a replacement ("if you would create one or
+ * more tokens, …") takes whole, asked once. Whether it replaced or asked. */
+function ownTokensReplaced(instruction: EffectSpec, ctx: ResolutionContext): boolean {
+  const made = ownTokensOf(instruction, ctx);
+  return made !== undefined && ctx.tokenEventReplaced(made.first, made.total, { each: made });
+}
+
 /** `effect` done to each of several, a step each: at once where it says so or
  * is one act (`actsAtOnce`), the rest waiting where a replacement stops to ask
  * about one of them; else one after another, as a `sequence`'s steps. */
@@ -18499,6 +18554,7 @@ function applyToEach(steps: readonly EffectSpec[], effect: EffectSpec, simultane
     applyEffectSpec({ kind: "sequence", effects: steps, ...(together ? { simultaneous: true } : {}) }, ctx);
     return;
   }
+  if (tokens && ownTokensReplaced({ kind: "sequence", simultaneous: true, effects: steps }, ctx)) return;
   const pendingBefore = ctx.decisionPending();
   ctx.simultaneously(() =>
     ctx.oneTokenEvent(() => {
@@ -23398,21 +23454,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ) {
           return;
         }
-        // "Create a Food token and a Treasure token" is one creation, which a
-        // replacement takes whole, asked once.
-        const first = spec.effects.find(createsOwnTokens);
-        if (first !== undefined) {
-          const made = (step: OwnTokens): number => amountValue(step.count, ctx) * ctx.stackMultiplier;
-          const total = spec.effects.reduce((n, step) => (createsOwnTokens(step) ? n + made(step) : n), 0);
-          const all = (become: (step: OwnTokens, count: number) => EffectSpec): EffectSpec => ({
-            ...spec,
-            effects: spec.effects.map((step) => (createsOwnTokens(step) ? become(step, made(step)) : step)),
-          });
-          if (ctx.tokenEventReplaced(first, made(first), { each: { total, all } })) return;
-        }
-        ctx.simultaneously(() => {
-          for (const step of spec.effects) applyEffectSpec(step, ctx);
-        });
+        if (ownTokensReplaced(spec, ctx)) return;
+        // One token event too: token copies made this way enter together, any
+        // choice one has as it enters made before any of them does.
+        ctx.simultaneously(() =>
+          ctx.oneTokenEvent(() => {
+            for (const step of spec.effects) applyEffectSpec(step, ctx);
+          }),
+        );
         return;
       }
       // Instructions are followed in order (rule 608.2c), so a step that
@@ -27718,18 +27767,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const pendingBefore = ctx.decisionPending();
       const atOnce = players.length > 1 && spec.choicesHeld !== true && actsAtOnce(spec.effect);
       if (spec.simultaneous === true || atOnce) {
-        // "For each opponent, create …" is one creation, which a replacement
-        // ("if you would create one or more tokens, …") takes whole, asked once.
-        const token = spec.effect;
-        if (atOnce && createsOwnTokens(token)) {
-          const count = amountValue(token.count, ctx) * ctx.stackMultiplier;
-          const all = (become: (one: OwnTokens, count: number) => EffectSpec): EffectSpec => ({
-            ...spec,
-            remaining: players,
-            effect: become(token, count),
-          });
-          if (ctx.tokenEventReplaced(token, count, { each: { total: count * players.length, all } })) return;
-        }
+        // "For each opponent, create …" is one creation (`ownTokensReplaced`),
+        // how many for each their own ("for each opponent who …, create two").
+        const each = players.map((player): EffectSpec => ({ kind: "for-each-player", who: "each-player", remaining: [player], effect: spec.effect }));
+        if (each.length > 1 && ownTokensReplaced({ kind: "sequence", simultaneous: true, effects: each }, ctx)) return;
         // One token event too: token copies made this way enter together, and
         // any choice one has as it enters is made before any of them does
         // (`carryOutTokenCopies`).

@@ -486,6 +486,7 @@ import type {
 } from "./filter.js";
 import {
   addToSet,
+  COPIED_INSTEAD,
   exileLinkStint,
   linkedExileCards,
   memberCount,
@@ -12232,11 +12233,16 @@ export class Game {
           this.chosenTokensInstead = outer;
         }
       } else if (copyHost !== undefined) {
-        // How many there are counts every firing already (`stackMultiplier`).
+        // What they copy, by name (`COPIED_INSTEAD`) and in the slot after the
+        // effect's targets (encore). How many there are counts every firing
+        // already (`stackMultiplier`).
+        const host: SetMember = { object: copyHost, stint: this.state.objects[copyHost]?.zoneChangeCount ?? 0, permanent: true };
+        const { sets } = steps.lastKnownRefs;
         goOn({
           controller: creator,
           targets: [...steps.targets, { kind: "object", object: copyHost }],
           targetZones: [...steps.targets.map((_, slot) => steps.targetZones[slot] ?? null), "battlefield"],
+          lastKnownRefs: { ...steps.lastKnownRefs, sets: { ...sets, remembered: { ...sets?.remembered, [COPIED_INSTEAD]: [host] } } },
           stackMultiplier: 1,
         });
       } else {
@@ -62113,7 +62119,7 @@ controlledBy,
     parkedAs: (effect: EffectSpec) => ParkedSteps,
     opts: Parameters<ResolutionContext["tokenEventReplaced"]>[2] = {},
   ): boolean {
-    if (count <= 0) return false;
+    if ((opts?.each?.total ?? count) <= 0) return false;
     // Several an instruction creates, one for each opponent or of several
     // kinds, are one event, of all of those tokens.
     const whole = (become: (part: typeof spec, count: number) => EffectSpec): EffectSpec =>
@@ -62163,7 +62169,7 @@ controlledBy,
         // Copies of what it's attached to: anything else the effect making the
         // tokens says of them still applies (Divine Visitation's ruling), so
         // they're made as that effect, reading its targets and X, with the
-        // permanent they copy in the slot after its targets.
+        // permanent they copy beside them (`COPIED_INSTEAD`).
         const copiesHost =
           r.becomes.effect.kind === "create-token-copy" && (r.becomes.effect.of === "enchanted" || r.becomes.effect.of === "equipped");
         const copyHost = copiesHost && by.attachedTo !== null ? by.attachedTo : undefined;
@@ -62171,10 +62177,10 @@ controlledBy,
         let instead = becomes;
         if (copyHost !== undefined) {
           const copies = r.becomes.effect;
-          const slot = steps.targets.length;
+          const of = { remembered: COPIED_INSTEAD };
           const made =
-            opts?.copying?.(slot) ??
-            whole((part, n) => ({ ...copies, ...tokenRiders(part), ...opts?.riders, of: slot, count: n, replacementAsked: true }) as EffectSpec);
+            opts?.copying?.(steps.targets.length) ??
+            whole((part, n) => ({ ...copies, ...tokenRiders(part), ...opts?.riders, of, count: n, replacementAsked: true }) as EffectSpec);
           instead = after === undefined ? made : { kind: "sequence", effects: [made, after] };
         }
         this.state.awaiting = {
