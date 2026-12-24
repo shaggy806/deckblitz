@@ -6329,6 +6329,8 @@ export interface ExtraTurnRider {
    * (rule 603.7) that turn sets up, as its effect's controller made it. */
   readonly atEndStep?: {
     readonly source: ObjectId;
+    /** Its name: a copy of the spell has ceased to exist by then. */
+    readonly sourceName: string;
     readonly controller: PlayerId;
     readonly effect: EffectSpec;
     readonly text: string;

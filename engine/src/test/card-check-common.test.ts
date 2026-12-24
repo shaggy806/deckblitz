@@ -19,6 +19,11 @@ type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 /** The ways to cast `card` that alice is offered now. */
 const castsOf = (game: Game, card: ObjectId): CastOffer[] =>
   game.legalActions(A).filter((o): o is CastOffer => o.kind === "cast-spell" && o.card === card);
+/** Bob copies `id`, on the stack, with Return the Favor's first mode; alice passes priority first. */
+const bobCopies = (game: Game, id: ObjectId): void => {
+  game.dispatch({ type: "pass-priority", player: A });
+  cast(game, toHand(game, "Return the Favor", B), { player: B, modes: [0], targets: [ref(id)], settle: false });
+};
 
 describe("a mana ability with {Q} in its cost (rules 107.6, 605.3a)", () => {
   it("Pili-Pala: '{2}, {Q}: Add one mana of any color' can be activated while it is tapped", () => {
@@ -580,5 +585,41 @@ describe("Clever Concealment: its targets are chosen before anything is tapped f
       return tokensNamed(game, "Soldier Token", A);
     };
     expect([left(7, 4), left(10, 4)]).toEqual([0, 0]);
+  });
+});
+
+describe("Final Fortune: \"at the beginning of that turn's end step, you lose the game\", of a copy that has ceased to exist by then", () => {
+  const atEndOf = (game: Game, turn: number): void =>
+    game.advanceUntil((s) => s.turn.number === turn && s.turn.step === "end" && s.zones.shared.stack.length === 1);
+
+  it("Final Fortune copied off Isochron Scepter: 'you lose the game' goes on the stack, named for it", () => {
+    const { game, a } = table({ players: 3 });
+    lands(game, "Mountain", 2);
+    const scepter = spawn(game, "Isochron Scepter");
+    const card = game.debugSpawn("Final Fortune", A, "exile");
+    game.state.objects[card].exiledWith = { source: scepter, zoneChangeCount: game.state.objects[scepter].zoneChangeCount ?? 0 };
+    a.chooseCastNowFn = (_view, offer) => ({ type: "cast-spell", player: A, card: offer.casts[0].card, targets: [], via: "effect", free: true });
+    pickModes(a, 0);
+    activate(game, scepter, 0);
+    pickModes(a);
+    atEndOf(game, 2);
+    expect(game.state.objects[game.state.zones.shared.stack[0]].cardName).toBe("Final Fortune");
+    for (const player of [A, B]) expect(() => game.viewFor(player)).not.toThrow();
+    settle(game);
+    expect(game.state.players[A].hasLost).toBe(true);
+  });
+
+  it("Final Fortune copied by Return the Favor: the same at bob's extra turn", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Mountain", 2);
+    lands(game, "Mountain", 3, B);
+    const fortune = toHand(game, "Final Fortune");
+    cast(game, fortune, { settle: false });
+    bobCopies(game, fortune);
+    settle(game);
+    // Alice's extra turn is taken first, then bob's.
+    atEndOf(game, 3);
+    expect(game.activePlayer).toBe(B);
+    expect(() => game.viewFor(B)).not.toThrow();
   });
 });

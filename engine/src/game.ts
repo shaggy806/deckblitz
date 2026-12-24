@@ -13598,8 +13598,8 @@ export class Game {
       if (rider.damageCantBePrevented === true) this.state.damageUnpreventableThisTurn = true;
       if (rider.noPowerUps === true) this.state.powerUpsBarredThisTurn = true;
       if (rider.atEndStep !== undefined) {
-        const { source, controller, effect, text } = rider.atEndStep;
-        this.createDelayedTrigger(source, controller, delayedStep("end", "any", "this-turn"), effect, text, []);
+        const { source, sourceName, controller, effect, text } = rider.atEndStep;
+        this.createDelayedTrigger(source, controller, delayedStep("end", "any", "this-turn"), effect, text, [], [], { sourceName });
       }
     }
     for (const player of this.state.turnOrder) {
@@ -54756,7 +54756,9 @@ controlledBy,
               at: this.state.extraTurns.length,
               ...(thatTurn.damageCantBePrevented === true ? { damageCantBePrevented: true as const } : {}),
               ...(thatTurn.noPowerUps === true ? { noPowerUps: true as const } : {}),
-              ...(thatTurn.atEndStep !== undefined ? { atEndStep: { ...thatTurn.atEndStep, source, controller } } : {}),
+              ...(thatTurn.atEndStep !== undefined
+                ? { atEndStep: { ...thatTurn.atEndStep, source, sourceName: this.effectSourceName(source), controller } }
+                : {}),
             },
           ];
         }
@@ -73479,6 +73481,9 @@ controlledBy,
       readonly if?: StaticCondition;
       /** See `DelayedTrigger.unlessPaid`. */
       readonly unlessPaid?: DelayedTrigger["unlessPaid"];
+      /** Its source's name, which may have ceased to exist since: a copy of
+       * Final Fortune, by the time its turn begins. */
+      readonly sourceName?: string;
     } = {},
   ): void {
     let when:
@@ -73617,7 +73622,7 @@ controlledBy,
       sourceName:
         object !== undefined
           ? printedCardName(object)
-          : (this.state.ceasedTokens?.[source]?.name ?? "a spell"),
+          : (this.state.ceasedTokens?.[source]?.name ?? creator.sourceName ?? "a spell"),
       ...(object?.isCopy === true && typeof when === "object" && "whenever" in when ? { sourceCopy: { ...object } } : {}),
       // Captured by value: the ability chooses no new targets when it fires
       // (its text doesn't say "target", rule 115.10a; it acts on these,
