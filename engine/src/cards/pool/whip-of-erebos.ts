@@ -45,6 +45,7 @@ export default defineCard({
           { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
           {
             kind: "delayed-trigger",
+            about: "put-onto-battlefield",
             at: { step: "end" },
             // `target: 0` is still the same object — it kept its id across the
             // graveyard-to-battlefield move.

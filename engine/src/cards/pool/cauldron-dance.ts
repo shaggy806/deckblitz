@@ -16,6 +16,7 @@ export default defineCard({
       { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
       {
         kind: "delayed-trigger",
+        about: "put-onto-battlefield",
         at: { step: "end" },
         effect: { kind: "return-to-hand", target: 0 },
         text: "Return the creature Cauldron Dance returned to the battlefield to your hand.",

@@ -34,6 +34,7 @@ export default defineCard({
         attacking: { player: "trigger-player", orTheirPlaneswalker: true },
         then: {
           kind: "delayed-trigger",
+          about: "put-onto-battlefield",
           at: { step: "end" },
           text: "Return that creature to its owner's hand.",
           effect: { kind: "return-to-hand", target: 0 },

@@ -34,6 +34,7 @@ export default defineCard({
           { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
           {
             kind: "delayed-trigger",
+            about: "put-onto-battlefield",
             at: { step: "end" },
             effect: { kind: "sacrifice-target", target: 0 },
             text: "Sacrifice the artifact Kami of Industry returned to the battlefield.",

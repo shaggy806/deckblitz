@@ -36,6 +36,7 @@ export default defineCard({
           { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
           {
             kind: "delayed-trigger",
+            about: "put-onto-battlefield",
             at: { step: "end", whose: "you" },
             // Whip of Erebos's shape: the delayed ability remembers the
             // creature as the object it is once on the battlefield, so one

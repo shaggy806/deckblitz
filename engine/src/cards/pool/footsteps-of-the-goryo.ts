@@ -16,6 +16,7 @@ export default defineCard({
       { kind: "put-onto-battlefield", target: 0 },
       {
         kind: "delayed-trigger",
+        about: "put-onto-battlefield",
         at: { step: "end" },
         effect: { kind: "sacrifice-target", target: 0 },
         text: "Sacrifice the creature Footsteps of the Goryo returned to the battlefield.",

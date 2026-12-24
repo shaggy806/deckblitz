@@ -2080,8 +2080,10 @@ export const unearth = (cost: string): ActivatedAbility => ({
       { kind: "grant-keyword", target: "source", keyword: "haste", duration: "permanent" },
       {
         kind: "delayed-trigger",
+        // Nothing to exile of a card that never entered (Grafdigger's Cage).
+        about: "put-onto-battlefield",
         at: { step: "end" },
-        effect: { kind: "exile", target: "source" },
+        effect: { kind: "exile", target: 0 },
         text: "Exile the unearthed card.",
       },
     ],

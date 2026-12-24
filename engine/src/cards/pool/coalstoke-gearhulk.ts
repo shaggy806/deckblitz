@@ -47,6 +47,7 @@ export default defineCard({
           { kind: "grant-keyword", target: 0, keyword: "haste", duration: "permanent" },
           {
             kind: "delayed-trigger",
+            about: "put-onto-battlefield",
             at: { step: "end", whose: "you" },
             effect: { kind: "exile", target: 0 },
             text: "At the beginning of your next end step, exile that creature.",

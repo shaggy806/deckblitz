@@ -1,9 +1,10 @@
 // The last faults of the check of the 2,000 most played cards against their text and rulings (2026-12-24): each rare, or left before
 // because it had grown. Every test here failed before its fix.
 import { describe, expect, it } from "vitest";
+import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
-  A, B, activate, cast, checkStateBased, controller, counters, keywords, lands, named, nextTurn, ref, settle, spawn, table, toGraveyard,
-  toHand, toLibrary, toStep, zone,
+  A, B, activate, attack, cast, checkStateBased, controller, counters, keywords, lands, named, nextTurn, pickFromZone, ref, settle, spawn,
+  table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
 type Game = ReturnType<typeof table>["game"];
@@ -72,5 +73,74 @@ describe("Necromancy", () => {
     nextTurn(game);
     // Sacrificed by bob, and the Bears by alice as it leaves: with nobody having taken it, it goes (aura-enchants-graveyard-card.test.ts).
     expect([zone(game, necromancy), zone(game, bears)]).toEqual(["graveyard", "graveyard"]);
+  });
+});
+
+describe("Whip of Erebos: exile it at the beginning of the next end step", () => {
+  // "It" is the creature the ability returned, expected on the battlefield; one that isn't there as the delayed
+  // ability resolves isn't affected (rule 603.7c). Grafdigger's Cage kept this one in the graveyard.
+  it("a card that never entered the battlefield stays in the graveyard (Grafdigger's Cage)", () => {
+    const { game } = table();
+    const whip = spawn(game, "Whip of Erebos");
+    spawn(game, "Grafdigger's Cage", B);
+    lands(game, "Swamp", 4);
+    const giant = toGraveyard(game, "Hill Giant");
+    activate(game, whip, 0, { targets: [ref(giant)] });
+    expect(zone(game, giant)).toBe("graveyard");
+    nextTurn(game);
+    expect(zone(game, giant)).toBe("graveyard");
+  });
+
+  it("an unearthed card that never entered stays too, and one that did is exiled", () => {
+    const after = (cage: boolean): string => {
+      const { game } = table();
+      if (cage) spawn(game, "Grafdigger's Cage", B);
+      lands(game, "Swamp", 1);
+      const zombie = toGraveyard(game, "Dregscape Zombie");
+      activate(game, zombie, 0);
+      expect(zone(game, zombie)).toBe(cage ? "graveyard" : "battlefield");
+      nextTurn(game);
+      return zone(game, zombie);
+    };
+    expect(after(false)).toBe("exile");
+    expect(after(true)).toBe("graveyard");
+  });
+
+  it("a card exiled instead of entering isn't returned to its owner's hand (Ilharg, the Raze-Boar beside Containment Priest)", () => {
+    const after = (priest: boolean): string => {
+      const { game, a } = table();
+      const boar = spawn(game, "Ilharg, the Raze-Boar");
+      if (priest) spawn(game, "Containment Priest", B);
+      const giant = toHand(game, "Hill Giant");
+      pickFromZone(a, giant);
+      attack(game, a, [boar]);
+      expect(zone(game, giant)).toBe(priest ? "exile" : "battlefield");
+      nextTurn(game);
+      return zone(game, giant);
+    };
+    expect(after(false)).toBe("hand");
+    expect(after(true)).toBe("exile");
+  });
+
+  // "It" is what this resolution put there: every such ability says so (`about`), so that one which put nothing there isn't set up.
+  it("every ability that puts a card onto the battlefield and later exiles, returns or sacrifices it means the one it put there", () => {
+    const wrong: string[] = [];
+    for (const def of BUILTIN_CARDS) {
+      const walk = (node: unknown): void => {
+        if (node === null || typeof node !== "object") return;
+        const spec = node as { kind?: string; effects?: { kind?: string; target?: unknown; about?: unknown; effect?: { target?: unknown } }[] };
+        if (spec.kind === "sequence" && Array.isArray(spec.effects)) {
+          const put = spec.effects.findIndex((e) => e.kind === "put-onto-battlefield");
+          if (put >= 0) {
+            for (const e of spec.effects.slice(put + 1)) {
+              if (e.kind === "delayed-trigger" && e.about === undefined && e.effect?.target === spec.effects[put].target) wrong.push(def.name);
+            }
+          }
+        }
+        for (const value of Object.values(node)) walk(value);
+      };
+      walk([def.effect, def.triggered, def.activated, def.modal]);
+    }
+    expect(wrong).toEqual([]);
   });
 });
