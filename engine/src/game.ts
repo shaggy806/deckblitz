@@ -42776,13 +42776,17 @@ export class Game {
    * (`queueTrigger`), not as one object standing for them, so each instance
    * triggers it (rule 603.2c). Read only for such a trigger: rare. */
   private abilityTriggersWatched(): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
-      for (const ability of this.effectiveTriggered(id)) {
-        const on = ability.trigger;
-        if (on.on === "event" && TRIGGER_EVENTS[on.event].type === "ability-triggered") return true;
-      }
-    }
-    return false;
+    return computedCacheMemo("abilityTriggersWatched", () => {
+      const grantors = this.triggeredGrantSources();
+      const granted = grantors.some(({ abilities }) => eventsHeard(abilities).has("ability-triggered"));
+      return this.state.zones.shared.battlefield.some(
+        (id) =>
+          this.mayHear(id, "ability-triggered", granted) &&
+          this.effectiveTriggered(id, grantors).some(
+            ({ trigger }) => trigger.on === "event" && TRIGGER_EVENTS[trigger.event].type === "ability-triggered",
+          ),
+      );
+    });
   }
 
   /** Whether something triggers on each loss of life by itself ("whenever an
