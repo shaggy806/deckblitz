@@ -7269,9 +7269,10 @@ export class Game {
 
   /**
    * What answers a filter's `{ amount }` operand (`DynamicOperand`) on behalf
-   * of `env.source` — the same `amountValue` an effect's own amounts go
-   * through, so a target filter's "lesser mana value" and an effect's "equal
-   * to its mana value" can't disagree. The resolution context is built on
+   * of `env.source` — the same read an effect's own amounts go through, so a
+   * target filter's "lesser mana value" and an effect's "equal to its mana
+   * value" can't disagree, but as it stands: a comparison uses a negative
+   * power as it is (rule 107.1b). The resolution context is built on
    * first use: almost no filter asks, and this is made for every source.
    */
   private filterAmounts(env: {
@@ -7283,8 +7284,6 @@ export class Game {
     readonly triggerObject?: ObjectId;
     readonly targetZones?: readonly (ZoneType | null)[];
     readonly lastKnownRefs?: LastKnownRefs;
-    /** As it stands, a negative power included, for a comparison. */
-    readonly signed?: true;
     /** Bind the amount's dynamic compares first (`bindAmountCompares`): an
      * intervening-if's, read outside any effect. */
     readonly bindCompares?: true;
@@ -7304,7 +7303,7 @@ export class Game {
         env.lastKnownRefs,
       );
       const read = env.bindCompares === true ? bindAmountCompares(amount, ctx) : amount;
-      return env.signed === true ? signedAmountValue(read, ctx, each) : amountValue(read, ctx, each);
+      return signedAmountValue(read, ctx, each);
     };
   }
 
@@ -22564,7 +22563,7 @@ export class Game {
           you: chooser,
           source: cloneId,
           x: clone.xValue ?? 0,
-          amount: (amount, each) => amountValue(amount, ctx, each),
+          amount: (amount, each) => signedAmountValue(amount, ctx, each),
         })
       );
     });
@@ -47235,7 +47234,6 @@ export class Game {
       amounts: this.filterAmounts({
         source: source.id,
         controller: you,
-        signed: true,
         bindCompares: true,
         ...(x !== undefined ? { x } : {}),
         ...(triggerValue !== undefined ? { triggerValue } : {}),
@@ -47466,7 +47464,6 @@ export class Game {
           source: self.id,
           controller: self.controller,
           triggerObject,
-          signed: true,
         }),
       })
     );
@@ -50272,7 +50269,6 @@ export class Game {
             targets,
             x,
             triggerValue,
-            signed: true,
             ...(triggerObject !== undefined ? { triggerObject } : {}),
             targetZones,
             lastKnownRefs: refs,
@@ -50900,7 +50896,7 @@ export class Game {
         matchesFilter(this.state, this.registry, id, filter, {
           you: controller,
           source,
-          amount: (amount, each) => amountValue(amount, context, each),
+          amount: (amount, each) => signedAmountValue(amount, context, each),
           ...(was !== undefined ? { snapshot: was } : {}),
         }),
       showCardFromHand: (owner, cards, how) => {

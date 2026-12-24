@@ -22561,7 +22561,8 @@ export function bindDynamicCompares(spec: EffectSpec, ctx: ResolutionContext): E
       // or equal to the greatest mana value among Equipment attached to
       // Tetsuo" is an aggregate over `wasAttachedTo: "source"`, which read
       // unbound would match nothing.
-      return { ...record, n: amountValue(walk(operand.amount) as EffectAmount, ctx) };
+      // As it stands: a comparison uses a negative value as it is (107.1b).
+      return { ...record, n: signedAmountValue(walk(operand.amount) as EffectAmount, ctx) };
     }
     if (isBareXCompare(record)) return { ...record, n: ctx.x };
     // A delayed ability binds as it resolves, when its source may be a new

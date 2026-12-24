@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
-  A, B, activate, attack, cast, checkStateBased, controller, counters, hand, keywords, lands, named, nextTurn, pickFromZone, pickTargets,
-  ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
+  A, B, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickFromZone,
+  pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
 type Game = ReturnType<typeof table>["game"];
@@ -182,5 +182,25 @@ describe("a Class blinked with a trigger of its level waiting", () => {
     triggerWaiting(game);
     flicker(game, cleric);
     expect(counters(game, bears)).toBe(1);
+  });
+});
+
+describe("Fell the Mighty", () => {
+  it("Fell the Mighty: \"power greater than target creature's power\" takes a power below 0 as it is (rule 107.1b)", () => {
+    const { game } = table();
+    lands(game, "Plains", 5, A);
+    const ids = ["Char-Rumbler", "Wall of Omens", "Grizzly Bears"].map((name) => spawn(game, name, B));
+    expect(ids.map((id) => pt(game, id).power)).toEqual([-1, 0, 2]);
+    cast(game, toHand(game, "Fell the Mighty", A), { targets: [ref(ids[0])] });
+    expect(ids.map((id) => zone(game, id))).toEqual(["battlefield", "graveyard", "graveyard"]);
+  });
+
+  it("Pelt Collector, the same comparison: with its power below 0 a creature with power 0 entering triggers it (its ruling)", () => {
+    const { game } = table();
+    const collector = spawn(game, "Pelt Collector", A);
+    game.debugApplyEffect(A, { kind: "modify-pt", target: 0, power: -2, toughness: 0, duration: "end-of-turn" }, [ref(collector)]);
+    expect(pt(game, collector).power).toBe(-1);
+    enter(game, "Wall of Omens", A);
+    expect(counters(game, collector)).toBe(1);
   });
 });
