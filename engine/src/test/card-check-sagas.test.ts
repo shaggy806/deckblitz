@@ -653,3 +653,23 @@ describe("a permanent that becomes a copy of another hasn't chosen anything as t
     expect(after).toEqual({ abilities: 0, mana: 0, protection: ["U"] });
   });
 });
+
+it("Animate Dead's ability triggering twice leaves its creature where the first put it (Elesh Norn, Starfield Vocalist)", () => {
+  const animated = (aura: string, doubler?: string): readonly unknown[] => {
+    const { game } = table();
+    if (doubler !== undefined) spawn(game, doubler);
+    const giant = toGraveyard(game, "Hill Giant");
+    lands(game, "Swamp", 3);
+    const card = toHand(game, aura);
+    cast(game, card, { targets: [ref(giant)] });
+    const there = [zone(game, giant), zone(game, card), game.state.objects[card].attachedTo === giant];
+    // It goes with the Aura all the same, once.
+    destroy(game, card);
+    return [...there, zone(game, giant)];
+  };
+  for (const aura of ["Animate Dead", "Dance of the Dead"]) {
+    for (const doubler of [undefined, "Elesh Norn, Mother of Machines", "Starfield Vocalist"]) {
+      expect([aura, doubler, ...animated(aura, doubler)]).toEqual([aura, doubler, "battlefield", "battlefield", true, "graveyard"]);
+    }
+  }
+});

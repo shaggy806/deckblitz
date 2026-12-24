@@ -55722,6 +55722,11 @@ controlledBy,
         // that came back isn't the one that "becomes an Aura".
         const object = sourceStillOn() ? this.state.objects[source] : undefined;
         if (object === undefined || object.zone !== "battlefield") return;
+        // Its ability has triggered twice (Elesh Norn, Mother of Machines) and
+        // this time nothing was put onto the battlefield: the creature the
+        // first put there was "put onto the battlefield with this Aura" still
+        // (rule 607.2c), so the enchant ability it gains is the one it has.
+        if ("put" in enchant && enchant.put === undefined && object.enchantSwap?.put !== undefined) return;
         // A layer-4 effect (becoming an Aura) and a layer-6 one (the enchant
         // ability swapped) from now (rule 613.7).
         this.state.timestampSeq += 1;
