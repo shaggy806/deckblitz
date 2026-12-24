@@ -112,7 +112,7 @@ describe("Tempt with Discovery", () => {
     expect(wastes(game, A)).toBe(2);
   });
 
-  it("can't search: nobody's asked who can't, and you still shuffle (Mindlock Orb)", () => {
+  it("can't search: nobody's asked who can't, and nobody shuffles, having searched nothing (Mindlock Orb)", () => {
     const { game, b } = table();
     spawn(game, "Mindlock Orb");
     lands(game, "Forest", 4);
@@ -124,7 +124,7 @@ describe("Tempt with Discovery", () => {
     cast(game, toHand(game, "Tempt with Discovery"));
     expect(asked).toBe(0);
     expect(wastes(game, A)).toBe(0);
-    expect(shuffles(game, A)).toBe(1);
+    expect(shuffles(game, A)).toBe(0);
     expect(shuffles(game, B)).toBe(0);
   });
 });

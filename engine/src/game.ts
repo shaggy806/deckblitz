@@ -57965,14 +57965,17 @@ controlledBy,
     // all a search of several zones says, doesn't.
     const forbidden = searched.library && this.cantSearchLibrary(player, owner);
     const library = searched.library && !outsideOnly && !forbidden;
-    if (library && owner === player) this.journal({ kind: "library-searched", player });
+    // Told to search it again before the one shuffle, they search it once
+    // (rule 701.23h).
+    const again = more?.shufflesLater !== undefined && this.state.searchShufflesOwed?.includes(owner) === true;
+    if (library && owner === player && !again) this.journal({ kind: "library-searched", player });
     // Whatever it finds, even nothing (rule 701.23f: a search of part of it
     // still counts). One that can't happen didn't (Archivist of Oghma).
-    if (library) this.emit({ type: "library-searched", player, owner });
-    const shuffles = library || (forbidden && zones === "library" && !outsideOnly);
+    if (library && !again) this.emit({ type: "library-searched", player, owner });
+    const shuffles = library || (forbidden && zones === "library" && !outsideOnly && more?.shufflesLater !== "if-searched");
     // "Then each player who searched a library this way shuffles": owed, once.
-    const shufflesLater = shuffles && more?.shufflesLater === true;
-    if (shufflesLater && this.state.searchShufflesOwed?.includes(owner) !== true) {
+    const shufflesLater = shuffles && more?.shufflesLater !== undefined;
+    if (shufflesLater && !again) {
       this.state.searchShufflesOwed = [...(this.state.searchShufflesOwed ?? []), owner];
     }
     const inGraveyard = searched.graveyard && !outsideOnly ? matching("graveyard") : [];

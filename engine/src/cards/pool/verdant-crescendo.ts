@@ -19,6 +19,7 @@ export default defineCard({
         enterTapped: true,
         min: 0,
         max: 1,
+        shufflesLater: true,
       },
       {
         kind: "search-library",
@@ -28,7 +29,9 @@ export default defineCard({
         min: 0,
         max: 1,
         zones: "library-and-graveyard",
+        shufflesLater: true,
       },
+      { kind: "shuffle-library", searchers: true },
     ],
   },
 });

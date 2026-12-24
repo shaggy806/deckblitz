@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, activate, B, C, cast, counters, D, hand, keywords, lands, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep,
+  A, activate, B, C, cast, counters, D, hand, keywords, lands, life, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep,
 } from "./harness.js";
 
 const emptyHand = (game: Game, player = A): void => {
@@ -24,6 +24,7 @@ const newTargetsAtBob = (seat: ReturnType<typeof table>["a"]): void => {
   seat.chooseTargetsFn = (_view, _name, _specs, legal) =>
     legal.map((slot) => slot.find((t) => t.kind === "player" && t.player === B) ?? slot[0] ?? null);
 };
+const first = (_view: unknown, eligible: readonly string[]): readonly string[] => eligible.slice(0, 1);
 const top = (game: Game): ObjectId => game.state.zones.shared.stack.at(-1)!;
 /** What alice may aim `card`'s mode `mode` at. */
 const aims = (game: Game, card: ObjectId, mode: number): string[] => {
@@ -216,5 +217,54 @@ describe("Twinning Staff: one additional copy for one instruction to copy, howev
     };
     expect(finale(false)).toBe(2);
     expect(finale(true)).toBe(3);
+  });
+});
+
+describe("Tempt with Discovery", () => {
+  it("Tempt with Discovery: told to search more than once before the one shuffle, its caster searches once (rule 701.23h): an opponent's Archivist of Oghma", () => {
+    const { game, a, b, c } = table({ players: 3 });
+    spawn(game, "Archivist of Oghma", B); // "Whenever an opponent searches their library, you gain 1 life and draw a card."
+    lands(game, "Forest", 4);
+    pickModes(b);
+    pickModes(c, 0);
+    a.chooseFromZoneFn = first as never;
+    c.chooseFromZoneFn = first as never;
+    cast(game, toHand(game, "Tempt with Discovery"));
+    expect(named(game, "Wastes", A)).toHaveLength(2);
+    expect(named(game, "Wastes", C)).toHaveLength(1);
+    // Alice searched, and Carol.
+    expect(life(game, B)).toBe(22);
+  });
+
+  it("Tempt with Discovery: 'each player who searched a library this way shuffles', so not a caster who can't search (Ashiok, Dream Render)", () => {
+    const { game, b } = table();
+    spawn(game, "Ashiok, Dream Render", B); // "Spells and abilities your opponents control can't cause their controller to search their library."
+    lands(game, "Forest", 4);
+    pickModes(b, 0);
+    b.chooseFromZoneFn = first as never;
+    cast(game, toHand(game, "Tempt with Discovery"));
+    const shuffles = (player: string): number => game.eventsOfType("library-shuffled").filter((e) => e.player === player).length;
+    expect(named(game, "Wastes", A)).toHaveLength(0);
+    expect(named(game, "Wastes", B)).toHaveLength(1);
+    expect(shuffles(B)).toBe(1);
+    expect(shuffles(A)).toBe(0);
+  });
+
+  it.each(["Firemind's Foresight", "Verdant Crescendo"])("%s: one search and one shuffle", (name) => {
+    const { game, a } = table();
+    spawn(game, "Archivist of Oghma", B);
+    for (const land of ["Island", "Mountain", "Forest"]) lands(game, land, 4);
+    a.chooseFromZoneFn = first as never;
+    cast(game, toHand(game, name));
+    expect(life(game, B)).toBe(21);
+    expect(game.eventsOfType("library-shuffled").filter((e) => e.player === A)).toHaveLength(1);
+  });
+
+  it("Firemind's Foresight, \"then shuffle\": its caster shuffles even where they can't search (Ashiok, Dream Render)", () => {
+    const { game } = table();
+    spawn(game, "Ashiok, Dream Render", B);
+    for (const land of ["Island", "Mountain"]) lands(game, land, 4);
+    cast(game, toHand(game, "Firemind's Foresight"));
+    expect(game.eventsOfType("library-shuffled").filter((e) => e.player === A)).toHaveLength(1);
   });
 });

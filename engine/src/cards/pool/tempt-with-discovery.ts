@@ -10,7 +10,7 @@ const SEARCH = {
   destination: "battlefield",
   min: 0,
   max: 1,
-  shufflesLater: true,
+  shufflesLater: "if-searched",
 } as const;
 
 export default defineCard({

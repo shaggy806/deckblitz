@@ -21,7 +21,7 @@ const SEARCH: EffectSpec = {
     enterTapped: true,
     min: 0,
     max: 1,
-    shufflesLater: true,
+    shufflesLater: "if-searched",
   },
 };
 

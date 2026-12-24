@@ -178,7 +178,7 @@ export interface SearchMore {
   /** Its `exileRest`. */
   readonly exileRest?: true;
   /** Its `shufflesLater`. */
-  readonly shufflesLater?: true;
+  readonly shufflesLater?: true | "if-searched";
   /** Its `inAnyOrder`. */
   readonly inAnyOrder?: true;
   /** Its `upTo`. */
@@ -13788,9 +13788,13 @@ export type EffectSpec =
        * search your library … . **Then each player who searched a library
        * this way shuffles**" (Tempt with Discovery). Whoever's it is owes one
        * shuffle (`GameState.searchShufflesOwed`), which a `shuffle-library` of
-       * `searchers` pays, however many times they searched.
+       * `searchers` pays, however many times they searched: told to search
+       * more than once before it, they search once (rule 701.23h).
+       * `"if-searched"`: one who can't search doesn't shuffle ("each player
+       * who searched", "if you search your library this way"), where "then
+       * shuffle" has them shuffle all the same.
        */
-      readonly shufflesLater?: true;
+      readonly shufflesLater?: true | "if-searched";
       /**
        * With `destination: "library-top"`, "put the chosen cards on top of
        * your library **in any order**" (Doomsday): the order is asked once
@@ -29526,7 +29530,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           ...(spec.outside !== undefined ? { outside: spec.outside } : {}),
           ...(spec.faceUpExile === true ? { faceUpExile: true } : {}),
           ...(spec.exileRest === true ? { exileRest: true } : {}),
-          ...(spec.shufflesLater === true ? { shufflesLater: true } : {}),
+          ...(spec.shufflesLater !== undefined ? { shufflesLater: spec.shufflesLater } : {}),
           ...(spec.inAnyOrder === true ? { inAnyOrder: true } : {}),
           ...(spec.upTo === true ? { upTo: true } : {}),
           ...(spec.alongExiledThisWay === true ? { alongExiledThisWay: true } : {}),
