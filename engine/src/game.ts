@@ -8721,7 +8721,7 @@ export class Game {
               harmonizeTap: {
                 object: harmonizeTap,
                 cardName: printedCardName(this.state.objects[harmonizeTap]),
-                power: Math.max(0, computeCharacteristics(this.state, this.registry, harmonizeTap).power),
+                power: this.harmonizePower,
               },
             }
           : {}),
