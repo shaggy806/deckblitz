@@ -3011,6 +3011,10 @@ interface ManaSourceArrangement {
   readonly first?: ReadonlySet<ObjectId>;
   readonly last?: ReadonlySet<ObjectId>;
   readonly withheld?: ReadonlySet<ObjectId>;
+  /** What the cost itself sacrifices or exiles: it may be tapped for mana
+   * first, but a Treasure sacrificed for its mana is gone by the time the cost is
+   * paid (rules 601.2g–h). A fact, as `withheld` is. */
+  readonly kept?: ReadonlySet<ObjectId>;
   /** Permanents a mana ability that taps others as its cost (Springleaf Drum)
    * leaves alone: they could be tapped toward the cost being paid. */
   readonly sparing?: ReadonlySet<ObjectId>;
@@ -3021,7 +3025,7 @@ interface ManaSourceArrangement {
 
 function arrangeManaSources(
   sources: readonly ManaSource[],
-  { first, last, withheld }: ManaSourceArrangement,
+  { first, last, withheld, kept }: ManaSourceArrangement,
 ): ManaSource[] {
   // A withheld permanent is being tapped for something else, which only
   // rules out its `{T}` options — an untapped ability (Vivi Ornitier's
@@ -3029,18 +3033,21 @@ function arrangeManaSources(
   // Nor may an option tap one as its cost (Springleaf Drum's creature —
   // `ManaOption.tapsOthers`).
   const tapsWithheld = (o: ManaOption): boolean => o.tapsOthers?.some((id) => withheld?.has(id) === true) === true;
-  const kept =
-    withheld === undefined
+  const usable =
+    withheld === undefined && kept === undefined
       ? [...sources]
       : sources.flatMap((s) => {
           const options = s.options.filter(
-            (o) => !tapsWithheld(o) && (!withheld.has(s.id) || (o.untapped === true && o.sacrifices !== true)),
+            (o) =>
+              !tapsWithheld(o) &&
+              (withheld?.has(s.id) !== true || (o.untapped === true && o.sacrifices !== true)) &&
+              (kept?.has(s.id) !== true || o.sacrifices !== true),
           );
           if (options.length === s.options.length) return [s];
           return options.length === 0 ? [] : [{ ...s, options }];
         });
   const ordered =
-    first === undefined ? kept : [...kept.filter((s) => first.has(s.id)), ...kept.filter((s) => !first.has(s.id))];
+    first === undefined ? usable : [...usable.filter((s) => first.has(s.id)), ...usable.filter((s) => !first.has(s.id))];
   if (last === undefined) return ordered;
   return [...ordered.filter((s) => !last.has(s.id)), ...ordered.filter((s) => last.has(s.id))];
 }
@@ -5254,7 +5261,9 @@ export class Game {
           sacrifice !== "granter" &&
           sacrificeCostParts(sacrifice, action.xValue ?? 0) === null &&
           (action.sacrifice === undefined ||
-            !this.sacrificeCandidates(action.player, action.source, ability, undefined, action.xValue ?? 0).includes(action.sacrifice))
+            !this.payableSacrifices(action.player, action.source, ability, undefined, action.xValue ?? 0, normalizeTargets(action.targets)).includes(
+              action.sacrifice,
+            ))
         ) {
           return "the ability requires sacrificing a permanent you control";
         }
@@ -6341,6 +6350,7 @@ export class Game {
                 ability.cost.tap || ability.zone !== undefined ? undefined : source,
                 ability.cost.tap ? source : undefined,
                 { kind: "ability", source, ability },
+                sacrificeCostParts(ability.cost.sacrifice, 0) === null ? this.sacrificeCandidates(player, source, ability) : [],
               )
           : undefined;
       // "Sacrifice X Treasures": as many as there are to sacrifice once the
@@ -7718,7 +7728,12 @@ export class Game {
       const delvePool = this.delvePoolFor(player, def, card);
       /** Whether this variant can be cast with `targetCount` distinct
        * targets and `delve` exiled, mana paying the rest. */
-      const castsWith = (targetCount: number, delve?: readonly ObjectId[], x = xFloor): boolean =>
+      const castsWith = (
+        targetCount: number,
+        delve?: readonly ObjectId[],
+        x = xFloor,
+        giving?: { readonly sacrifice: ObjectId; readonly taps: readonly PaidConvoke[] },
+      ): boolean =>
         this.whyCannotCastSpell(
           player,
           card,
@@ -7726,10 +7741,10 @@ export class Game {
           face ?? 0,
           undefined,
           kicked,
-          undefined,
+          giving?.sacrifice,
           overload,
           free,
-          undefined,
+          giving !== undefined && giving.taps.length > 0 ? giving.taps : undefined,
           altCost === true,
           costOption,
           harmonizeTap !== undefined ? [harmonizeTap] : undefined,
@@ -8125,12 +8140,22 @@ export class Game {
           : paidBase === null ? null : paidBase + kickedOn;
       // An additional "waterbend {X}" makes it an {X} spell (rule 701.67a).
       const cost = costBeforeWaterbend === null ? null : costBeforeWaterbend + this.keywordCostsString(card, def, player) + Game.waterbendCostString(def);
-      const sacrifices = this.additionalCostSacrifices(
+      // Those that can be given up with the mana still paid, at the price the
+      // offer is made at (`sacrificesBeside`).
+      const givable = (candidates: readonly ObjectId[], x: number | undefined, taps: readonly PaidConvoke[]): ObjectId[] =>
+        this.sacrificesBeside(player, candidates, (id) => {
+          const most = delvePool.length === 0 ? 0 : this.delveReach(delvePool, genericManaOf(priceAt(x ?? xFloor, variantCost, pricedAt)), def);
+          return [undefined, ...(most > 0 ? [delvePool.slice(0, most)] : [])].some((delve) =>
+            castsWith(pricedAt, delve, x, { sacrifice: id, taps }),
+          );
+        });
+      const sacrificed = this.additionalCostSacrifices(
         player,
         def,
         costOption,
         this.castRouteSacrifice(player, card, face ?? 0, via, graveyardGrant),
       );
+      const sacrifices = sacrificeAtX ? sacrificed : givable(sacrificed, undefined, provenTaps);
       const manaXPlan =
         parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
       // "{X}{B}, pay X life" (Bond of Agony): no more than the life there is to
@@ -8797,7 +8822,9 @@ export class Game {
               : null;
           if (xGroupAtX === "none") continue;
           // "A creature with mana value X": only the permanents that pay at this X.
-          const xSacrifices = sacrificeAtX ? this.additionalCostSacrifices(player, def, costOption, undefined, x) : null;
+          const xSacrifices = sacrificeAtX
+            ? givable(this.additionalCostSacrifices(player, def, costOption, undefined, x), x, tapsAtX.get(x) ?? [])
+            : null;
           out.push({
             ...offer,
             targetOptions: xOptions,
@@ -25134,12 +25161,18 @@ export class Game {
     avoid?: ObjectId,
     exclude?: ObjectId,
     purpose: ManaPurpose = null,
+    /** What the cost's one sacrifice may take, if it has one: X leaves one of
+     * them to give up ({@link sacrificesBeside}). */
+    victims: readonly ObjectId[] = [],
   ): number {
     const pool = this.state.players[player].manaPool;
     const cap =
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
       poolSize(pool);
-    return Game.largestPayable(cap, (k) => this.payMana(player, costAt(k), avoid, exclude, purpose) !== null);
+    return Game.largestPayable(cap, (k) => {
+      const pays = (arrange?: ManaSourceArrangement): boolean => this.payMana(player, costAt(k), avoid, exclude, purpose, arrange) !== null;
+      return pays() && (victims.length === 0 || this.sacrificesBeside(player, victims, (id) => pays(Game.givingUp(id))).length > 0);
+    });
   }
 
   /** The mana-cost string `player` would pay to cast `cardId` under `via`
@@ -26915,11 +26948,13 @@ export class Game {
       via !== "harmonize" ? [] : (tap ?? (this.harmonizeCreature !== null ? [this.harmonizeCreature] : []));
     const arrangementWith = (tapped: Iterable<ObjectId>): ManaSourceArrangement | undefined => {
       const withheld = new Set([...convoked.map((p) => p.creature), ...harmonized, ...tapped]);
-      return withheld.size === 0 && sacrificeCandidates === undefined
+      return withheld.size === 0 && sacrificeCandidates === undefined && sacrifice === undefined
         ? undefined
         : {
             ...(withheld.size > 0 ? { withheld } : {}),
             ...(sacrificeCandidates !== undefined ? { last: sacrificeCandidates } : {}),
+            // What the cast gives up can't be sacrificed for its mana too.
+            ...(sacrifice !== undefined ? { kept: new Set([sacrifice]) } : {}),
           };
     };
     const waterbent = this.waterbendTaps(
@@ -26931,15 +26966,20 @@ export class Game {
       (rest, withheld) => this.payMana(player, rest, undefined, undefined, purpose, arrangementWith(withheld)) !== null,
     );
     if (typeof waterbent === "string") return waterbent;
-    const plan = this.payMana(
-      player,
-      { ...cost, generic: cost.generic - waterbent.length },
-      undefined,
-      undefined,
-      purpose,
-      arrangementWith(waterbent),
-    );
+    const manaLeft = { ...cost, generic: cost.generic - waterbent.length };
+    const plan = this.payMana(player, manaLeft, undefined, undefined, purpose, arrangementWith(waterbent));
     if (plan === null) return `${player} cannot pay the cost of ${def.name}`;
+    // None named yet: one of those it could sacrifice has to leave it payable.
+    if (sacrifice === undefined) {
+      const victims = this.additionalCostSacrifices(player, def, costOption, permissionSacrifice, Math.floor(xValue));
+      const arranged = arrangementWith(waterbent);
+      const beside = this.sacrificesBeside(
+        player,
+        victims,
+        (id) => this.payMana(player, manaLeft, undefined, undefined, purpose, { ...arranged, kept: new Set([id]) }) !== null,
+      );
+      if (victims.length > 0 && beside.length === 0) return `${player} cannot pay the cost of ${def.name} with what it sacrifices`;
+    }
     if (sacrificeParts !== null && sacrificeCandidates !== undefined) {
       const left = this.costSacrificeLeftAfter(sacrificeCandidates, plan);
       // The one named on the cast (Fling's own) is sacrificed before these
@@ -29346,8 +29386,7 @@ export class Game {
       this.castRouteSacrifice(player, cardId, face, via, graveyardGrant),
       chosenX,
     );
-    const sacrificeVictim =
-      sacrificeCandidates.length === 0 ? undefined : (sacrifice ?? sacrificeCandidates[0]);
+    let sacrificeVictim = sacrificeCandidates.length === 0 ? undefined : (sacrifice ?? sacrificeCandidates[0]);
 
     const badTarget = this.whyTargetsInvalid(
       targetSpecs,
@@ -29440,8 +29479,21 @@ export class Game {
       // 601.2g: mana abilities before costs): Crop Rotation's land taps for
       // its {G} before it goes, rather than going untapped while another
       // land pays and its mana is lost (a bug report, 2026-10-05).
+      const arranged = manaArrangement;
+      if (sacrifice === undefined) {
+        const beside = this.sacrificesBeside(
+          player,
+          sacrificeCandidates,
+          (id) => this.payMana(player, cost, undefined, undefined, castFor, { ...arranged, kept: new Set([id]) }) !== null,
+        );
+        sacrificeVictim = beside[0] ?? sacrificeVictim;
+      }
       manaArrangement = { ...(manaArrangement ?? {}), first: new Set([sacrificeVictim]) };
     }
+    // What the cast sacrifices for its cost, this way or by emerge, can't be
+    // sacrificed for mana as well.
+    const givenUp = sacrificeVictim ?? sacrifice;
+    if (givenUp !== undefined) manaArrangement = { ...(manaArrangement ?? {}), kept: new Set([givenUp]) };
     // Waterbend (rule 701.67a): the artifacts and creatures tapped for the
     // waterbend part pay generic mana, and none of them taps for mana too.
     const arrangementBefore = manaArrangement;
@@ -30911,7 +30963,7 @@ export class Game {
     manaColors: readonly ManaType[] | undefined,
     x?: number,
   ): ObjectId[] {
-    const candidates = this.sacrificeCandidates(player, sourceId, ability, undefined, x);
+    const candidates = this.payableSacrifices(player, sourceId, ability, undefined, x);
     const effect = ability.effect;
     if (effect?.kind !== "add-mana" || typeof effect.mana !== "object" || !("sacrificedCouldProduce" in effect.mana)) {
       return candidates;
@@ -33328,12 +33380,13 @@ export class Game {
       }
     } else if (
       ability.cost.sacrifice !== undefined &&
-      this.sacrificeCandidates(
+      this.payableSacrifices(
         player,
         sourceId,
         ability,
         ability.cost.sacrifice === "granter" ? this.granterNow(this.activatedRefFor(sourceId, abilityIndex)) : undefined,
         x,
+        targets,
       ).length === 0
     ) {
       return `${player} has nothing to sacrifice for ${def.name}'s ability`;
@@ -33904,7 +33957,8 @@ export class Game {
         // that land for its {1} before it goes, as a cast's sacrifice does
         // (a bug report, 2026-10-05). Excluded from paying, when it's the
         // source with a {T} in the cost, it still is.
-        manaArrangement = { first: new Set([sacrificeVictim]) };
+        // One it would sacrifice for mana isn't there to pay with twice.
+        manaArrangement = Game.givingUp(sacrificeVictim);
       }
       // Waterbend (rule 701.67a): what taps for it pays generic mana, and
       // none of it taps for mana as well.
@@ -37124,9 +37178,76 @@ export class Game {
     // Paradise put first paid the {B} of Grim Backwoods' {2}{B}{G}, leaving no
     // {G} once a painful Talisman was out at 1 life, while the legality check,
     // which orders nothing, had found a way (a fuzzer crash, 2026-10-11). Any
-    // order that pays will do; `withheld` is a fact and stays.
-    const withheld = arrange.withheld !== undefined ? { withheld: arrange.withheld } : undefined;
-    return planPayment(this.manaPlanningView(player, purpose, withheld), cost, purpose, avoid, exclude);
+    // order that pays will do; `withheld` and `kept` are facts and stay.
+    const facts =
+      arrange.withheld === undefined && arrange.kept === undefined
+        ? undefined
+        : {
+            ...(arrange.withheld !== undefined ? { withheld: arrange.withheld } : {}),
+            ...(arrange.kept !== undefined ? { kept: arrange.kept } : {}),
+          };
+    return planPayment(this.manaPlanningView(player, purpose, facts), cost, purpose, avoid, exclude);
+  }
+
+  /** How a payment is arranged whose cost sacrifices (or exiles) `victim`
+   * alone: it pays first where it can by being tapped (rule 601.2g), Crop
+   * Rotation's land for its {G}, and is still there to be given up. */
+  private static givingUp(victim: ObjectId): ManaSourceArrangement {
+    const only = new Set([victim]);
+    return { first: only, kept: only };
+  }
+
+  /** Which of `candidates`, the permanents a cost could sacrifice, leave it
+   * payable. Only one whose own mana ability sacrifices it may not: with one
+   * Treasure and no lands there is no paying "{R}, sacrifice an artifact". `pays`:
+   * whether the mana can be paid with this one given up, asked once of those that
+   * are alike. */
+  private sacrificesBeside(player: PlayerId, candidates: readonly ObjectId[], pays: (victim: ObjectId) => boolean): ObjectId[] {
+    const asked = new Map<string, boolean>();
+    const giveThemselves = new Map(
+      this.manaSources(player).flatMap((s) => (s.options.some((o) => o.sacrifices === true) ? [[s.id, s.options] as const] : [])),
+    );
+    return candidates.filter((id) => {
+      const options = giveThemselves.get(id);
+      if (options === undefined) return true;
+      const alike = `${printedCardName(this.state.objects[id])}|${JSON.stringify(options)}`;
+      const known = asked.get(alike) ?? pays(id);
+      asked.set(alike, known);
+      return known;
+    });
+  }
+
+  /** {@link sacrificeCandidates}, for the one permanent an ability's cost
+   * sacrifices, less any that would then not be there to pay its mana
+   * ({@link sacrificesBeside}). */
+  private payableSacrifices(
+    player: PlayerId,
+    sourceId: ObjectId,
+    ability: ActivatedAbility,
+    granter?: ObjectId,
+    x?: number,
+    targets?: readonly (TargetRef | null | undefined)[],
+  ): ObjectId[] {
+    const candidates = this.sacrificeCandidates(player, sourceId, ability, granter, x);
+    // What waterbend pays (rule 701.67a) isn't worked out here.
+    if (ability.cost.mana === null || candidates.length === 0 || Game.abilityTapsToPay(ability) !== undefined) return candidates;
+    const { cost } = this.activatedAbilityManaCost(player, sourceId, ability, x ?? ability.minX ?? 0, targets);
+    return this.sacrificesBeside(player, candidates, (victim) => this.paysAbilityGiving(player, sourceId, ability, cost, victim));
+  }
+
+  /** Whether `cost`, the mana of `ability`, can be paid with `victim` given up
+   * for the rest of it, as `activateAbility` pays it. */
+  private paysAbilityGiving(player: PlayerId, sourceId: ObjectId, ability: ActivatedAbility, cost: ManaCost, victim: ObjectId): boolean {
+    return (
+      this.payMana(
+        player,
+        cost,
+        ability.cost.tap || ability.zone !== undefined ? undefined : sourceId,
+        ability.cost.tap ? sourceId : undefined,
+        { kind: "ability", source: sourceId, ability },
+        Game.givingUp(victim),
+      ) !== null
+    );
   }
 
   /** The sources of `sources` that tap one of `ids` as the cost of their mana

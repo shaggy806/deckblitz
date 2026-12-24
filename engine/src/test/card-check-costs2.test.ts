@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, cast, checkStateBased, enter, hand, lands, named, settle, spawn, table, toHand, toStep, tokensNamed, zone } from "./harness.js";
+import {
+  A, B, activate, cast, checkStateBased, enter, hand, lands, life, named, pickTargets, ref, settle, spawn, table, toGraveyard, toHand, toStep, tokensNamed,
+  zone,
+} from "./harness.js";
 
 /**
  * What a cost comes to, what may pay it and whether it can be paid: faults found when the most
@@ -208,5 +211,84 @@ describe("a stack of tokens that each have a mana ability", () => {
     // By hand each taps alone, as it always has.
     activate(game, named(game, "Soldier Token", A)[0], 0);
     expect(tappedTokens(game)).toBe(1);
+  });
+});
+
+describe("what a cost sacrifices isn't sacrificed for its mana as well (rules 601.2g-h, 602.2b)", () => {
+  /** What alice is offered to sacrifice for `source`'s ability `index`; null where the ability isn't offered. */
+  const choices = (game: Game, source: ObjectId, index: number): readonly ObjectId[] | null => {
+    const offer = game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === source && o.abilityIndex === index);
+    return offer?.kind === "activate-ability" ? (offer.sacrifice?.choices ?? []) : null;
+  };
+  const onBattlefield = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => game.state.objects[id]?.zone === "battlefield").length;
+
+  it("Goblin Engineer: one Treasure can't be sacrificed for the {R} and for the cost", () => {
+    const board = (...artifacts: string[]) => {
+      const { game, a } = table({ openingHandSize: 0 });
+      const engineer = spawn(game, "Goblin Engineer", A);
+      const ids = artifacts.map((name) => spawn(game, name, A));
+      const ring = toGraveyard(game, "Sol Ring", A);
+      return { game, a, engineer, ids, ring, offered: choices(game, engineer, 0) };
+    };
+    // An artifact land taps for the {R} and is then sacrificed.
+    const furnace = board("Great Furnace");
+    expect(furnace.offered).toEqual(furnace.ids);
+    activate(furnace.game, furnace.engineer, 0, { targets: [ref(furnace.ring)], sacrifice: furnace.ids[0] });
+    expect([zone(furnace.game, furnace.ids[0]), zone(furnace.game, furnace.ring)]).toEqual(["graveyard", "battlefield"]);
+    // Two Treasures: one for the {R}, the other for the cost, and Mayhem Devil sees two.
+    const two = board("Treasure Token", "Treasure Token");
+    spawn(two.game, "Mayhem Devil", A);
+    pickTargets(two.a, B);
+    activate(two.game, two.engineer, 0, { targets: [ref(two.ring)], sacrifice: two.ids[0] });
+    expect([onBattlefield(two.game, two.ids), life(two.game, B)]).toEqual([0, 18]);
+    // One alone isn't there to sacrifice once it has made the {R}, a Lotus Petal no more.
+    expect(board("Treasure Token").offered).toBeNull();
+    expect(board("Lotus Petal").offered).toBeNull();
+    // Beside a Mountain either may go; beside a Mind Stone, whose {C} pays no {R}, the Stone alone.
+    const mountain = board("Treasure Token", "Mountain");
+    expect(mountain.offered).toEqual([mountain.ids[0]]);
+    const stone = board("Treasure Token", "Mind Stone");
+    expect(stone.offered).toEqual([stone.ids[1]]);
+    expect(stone.game.canDispatch({ type: "activate-ability", player: A, source: stone.engineer, abilityIndex: 0, targets: [ref(stone.ring)], sacrifice: stone.ids[0] })).not.toBeNull();
+  });
+
+  it('Fountainport: "{2}, {T}, Sacrifice a token: Draw a card" with a land and one Treasure', () => {
+    const board = (treasures: number) => {
+      const game = bare();
+      const port = spawn(game, "Fountainport", A);
+      spawn(game, "Forest", A);
+      make(game, "Treasure Token", treasures);
+      return { game, port, tokens: named(game, "Treasure Token", A) };
+    };
+    const one = board(1);
+    expect(choices(one.game, one.port, 1)).toBeNull();
+    const two = board(2);
+    expect(choices(two.game, two.port, 1)).toEqual(two.tokens);
+    activate(two.game, two.port, 1, { sacrifice: two.tokens[0] });
+    expect(onBattlefield(two.game, two.tokens)).toBe(0);
+  });
+
+  it("Deadly Dispute: off a Swamp and one Treasure it can't be cast, off two Swamps it can", () => {
+    const board = (...names: string[]) => {
+      const game = bare();
+      const ids = names.map((name) => spawn(game, name, A));
+      const dispute = toHand(game, "Deadly Dispute", A); // {1}{B}, sacrifice an artifact or creature
+      const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === dispute);
+      return { game, ids, dispute, offered: offer?.kind === "cast-spell" ? offer.sacrifice?.choices : undefined };
+    };
+    expect(board("Swamp", "Treasure Token").offered).toBeUndefined();
+    expect(board("Swamp", "Lotus Petal").offered).toBeUndefined();
+    expect(board("Swamp", "Swamp", "Treasure Token").offered).toHaveLength(1);
+    // A Treasure and Grizzly Bears: the Bears go, and the Treasure's mana pays.
+    const bears = board("Swamp", "Treasure Token", "Grizzly Bears");
+    expect(bears.offered).toEqual([bears.ids[2]]);
+    // With none named the engine finds the one that can.
+    cast(bears.game, bears.dispute);
+    expect(onBattlefield(bears.game, bears.ids)).toBe(1);
+    // Two Treasures: both go.
+    const two = board("Swamp", "Treasure Token", "Treasure Token");
+    expect(two.offered).toHaveLength(2);
+    cast(two.game, two.dispute, { sacrifice: two.ids[1] });
+    expect(onBattlefield(two.game, two.ids)).toBe(1);
   });
 });
