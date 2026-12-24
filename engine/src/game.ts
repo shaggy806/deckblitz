@@ -2171,6 +2171,14 @@ interface PlannedTokenCopies extends Omit<EnteringTokenCopies, "tokens"> {
 interface EnterOptions {
   /** "…onto the battlefield tapped". */
   readonly tapped?: boolean;
+  /** What the effect putting it there, or the spell it was, has it enter with
+   * (rule 122.6): "with a finality counter on it", impending's time counters.
+   * One placement with what its own text and other permanents give it, so what
+   * changes how many are put changes their total once (616.1), and never what
+   * enters with it (614.12). Read as it enters, the permanent it is there in
+   * place to be judged. Its controller puts them, whoever's effect it is
+   * (122.6a). */
+  readonly counters?: () => readonly { readonly kind: string; readonly amount: number }[];
   /** A land being played (rule 305.1) — `EntryRecord.played`. */
   readonly played?: true;
   /** The player an instruction tells to put it there, when that isn't the
@@ -10425,11 +10433,9 @@ export class Game {
     this.withEnterBatch(() => {
       for (const id of chosen) {
         const begins = this.registry.get(this.state.objects[id].cardName).beginsOnBattlefield;
-        const moved = this.moveObject(id, "battlefield");
-        if (typeof begins !== "object") continue;
-        owed += begins.thenExileFromHand ?? 0;
-        if (!moved) continue;
-        for (const c of begins.counters ?? []) this.addCounter({ kind: "object", object: id }, c.kind, c.amount);
+        const how = typeof begins === "object" ? begins : undefined;
+        this.moveObject(id, "battlefield", this.entersWith(id, how?.counters, player));
+        owed += how?.thenExileFromHand ?? 0;
       }
     });
     if (chosen.length > 0) this.emit({ type: "cards-chosen-from-zone", player, objects: [...chosen], to: "battlefield" });
@@ -16160,6 +16166,7 @@ export class Game {
         ...(putBy !== undefined ? { putBy } : {}),
         ...enterTypesEntry(enterAs),
         ...faceDownEntry(enterAs),
+        ...this.entersWith(id, awaiting.enterWithCounters, player),
       });
       const entered = this.state.objects[id];
       if (moved && to === "battlefield") {
@@ -16171,7 +16178,6 @@ export class Game {
         // "…onto the battlefield tapped and attacking" (rule 508.4): as it
         // enters, before anything sees it arrive.
         if (awaiting.enterAttacking !== undefined) this.putIntoAttack([id], player, awaiting.enterAttacking);
-        this.enterWithCounters(id, awaiting.enterWithCounters, player);
         if (host !== undefined) this.attachEntered(id, host);
         this.emit({ type: "permanent-entered-battlefield", object: id });
       }
@@ -39685,6 +39691,29 @@ export class Game {
     const extraCounters = object.entersWithCounters;
     // What each devour it gained as a spell ate (Jund), in the same order.
     const gainedDevoured = [...(object.enterChoice?.gainedDevoured ?? [])];
+    // What the spell has the permanent enter with, one placement with what its
+    // own text and other permanents' give it (`EnterOptions.counters`).
+    const counters = (): readonly { readonly kind: string; readonly amount: number }[] => {
+      const permanent = this.state.objects[id];
+      const given = (extraCounters ?? []).flatMap((c) => {
+        // "It gains bloodthirst 3" (Bloodlord of Vaasgoth): asked as it enters.
+        if (c.condition !== undefined && !staticConditionMet(this.state, this.registry, permanent, c.condition)) return [];
+        // A granted sunburst (Solar Array — rule 702.44a): +1/+1 counters if
+        // it entered as a creature by its copiable types, else charge.
+        const kind = c.kind === "sunburst" ? (def.types.includes("creature") ? "+1/+1" : "charge") : c.kind;
+        const amount =
+          c.amountAsItEnters !== undefined
+            ? this.enteringCounterAmount(id, permanent.controller, id, c.amountAsItEnters)
+            : c.devour === true
+              ? c.amount * (gainedDevoured.shift()?.count ?? 0)
+              : c.amount;
+        return [{ kind, amount }];
+      });
+      // "This creature escapes with a +1/+1 counter on it."
+      if (escapedWith !== undefined) given.push(escapedWith);
+      if (impendingWith !== undefined) given.push({ kind: "time", amount: impendingWith });
+      return given;
+    };
     // Read before the move, which ends it with the stack.
     const offspringPaid = object.offspringGrantPaid === true;
     const evoked = object.evokePaid === true;
@@ -39712,6 +39741,7 @@ export class Game {
       ...(under !== undefined ? { under } : {}),
       ...(down !== undefined ? { faceDown: down } : {}),
       ...(sneakAt !== undefined || castTapped ? { tapped: true } : {}),
+      counters,
     });
     object.targets = null;
     if (!entered) return;
@@ -39774,28 +39804,6 @@ export class Game {
         ],
       });
     }
-    if (extraCounters !== undefined && this.state.objects[id]?.zone === "battlefield") {
-      for (const c of extraCounters) {
-        // "It gains bloodthirst 3" (Bloodlord of Vaasgoth): asked as it enters.
-        if (c.condition !== undefined && !staticConditionMet(this.state, this.registry, this.state.objects[id], c.condition)) continue;
-        // A granted sunburst (Solar Array — rule 702.44a): +1/+1 counters if
-        // it entered as a creature by its copiable types, else charge.
-        const kind = c.kind === "sunburst" ? (def.types.includes("creature") ? "+1/+1" : "charge") : c.kind;
-        const amount =
-          c.amountAsItEnters !== undefined
-            ? this.enteringCounterAmount(id, this.state.objects[id].controller, id, c.amountAsItEnters)
-            : c.devour === true
-              ? c.amount * (gainedDevoured.shift()?.count ?? 0)
-              : c.amount;
-        if (amount > 0) this.addCounter({ kind: "object", object: id }, kind, amount);
-      }
-    }
-    // "This creature escapes with a +1/+1 counter on it" — before the
-    // enters-battlefield event, so an ETB trigger reads the counter the
-    // permanent genuinely arrived with (rule 614.1c).
-    if (escapedWith !== undefined && this.state.objects[id]?.zone === "battlefield") {
-      this.addCounter({ kind: "object", object: id }, escapedWith.kind, escapedWith.amount);
-    }
     // Linked to it from here, as long as it stays (rule 607.2a), each still the
     // same card in exile (rule 400.7).
     if (escapeExiled !== undefined && this.state.objects[id]?.zone === "battlefield") {
@@ -39804,10 +39812,6 @@ export class Game {
         const card = this.state.objects[cardId];
         if (card?.zone === "exile") card.exiledWith = { source: id, zoneChangeCount: stint };
       }
-    }
-    // Before the entry is announced, so nothing sees it arrive as a creature.
-    if (impendingWith !== undefined && this.state.objects[id]?.zone === "battlefield") {
-      this.addCounter({ kind: "object", object: id }, "time", impendingWith);
     }
     this.emit({ type: "permanent-entered-battlefield", object: id });
     // Warp (rule 702.185a): its warp cost was paid, so it's exiled at the
@@ -51197,8 +51201,13 @@ export class Game {
         this.withGraveyardLeaveBatch(() =>
           this.withEnterBatch(() => {
             for (const id of still) {
-              if (this.moveObject(id, "battlefield", { under: under(id), ...(spec.enterTapped === true ? { tapped: true } : {}) })) {
-                this.enterWithCounters(id, spec.withCounters, controller);
+              if (
+                this.moveObject(id, "battlefield", {
+                  under: under(id),
+                  ...(spec.enterTapped === true ? { tapped: true } : {}),
+                  ...this.entersWith(id, spec.withCounters, controller),
+                })
+              ) {
                 this.emit({ type: "permanent-entered-battlefield", object: id });
               }
             }
@@ -61361,15 +61370,18 @@ controlledBy,
           if (token === undefined) continue;
           const copyName = printedCardName(token);
           const copiedAgain = token.enterChoice?.copyOf !== undefined && token.enterChoice.copyOf !== null;
-          if (!this.moveObject(id, "battlefield", group.tapped ? { tapped: true } : {})) {
+          if (
+            !this.moveObject(id, "battlefield", {
+              ...(group.tapped ? { tapped: true } : {}),
+              ...this.entersWith(id, group.withCounters, group.controller),
+            })
+          ) {
             delete this.state.objects[id];
             continue;
           }
           if (group.goadedForGameBy !== undefined) this.state.objects[id].goadedForGameBy = [group.goadedForGameBy];
           // An Equipment created attached to something (301.5e).
           if (group.attachTo !== undefined) this.attachEntered(id, group.attachTo);
-          // What the effect has it enter with, before its entry is announced.
-          this.enterWithCounters(id, group.withCounters, group.controller);
           this.noteTokensCreated(group.controller);
           if (!copiedAgain && group.created !== true) this.emit({ type: "permanent-copied", object: id, copyOf: copyName });
           this.emit({ type: "permanent-entered-battlefield", object: id });
@@ -61740,7 +61752,7 @@ controlledBy,
         // (rule 714.3a), as `moveObject` gives a Saga card: before this, a
         // token copy of one sat on no counters and never read chapter I.
         if (this.registry.get(printedName).chapters !== null) {
-          this.addLoreCounter(id, this.counterTotal(id, "lore", 1));
+          this.addLoreCounter(id, this.counterTotal(id, "lore", 1, true));
         }
       }
       return made;
@@ -70126,6 +70138,7 @@ controlledBy,
       ...(flipped ? { flipped: true } : {}),
       ...enterTypesEntry(types),
       ...faceDownEntry(types),
+      ...this.entersWith(target.object, withCounters, under ?? controller),
     });
     const entered = this.state.objects[target.object];
     if (entered === undefined || entered.zone !== "battlefield") return false;
@@ -70147,10 +70160,6 @@ controlledBy,
       });
       invalidateComputedCache();
     }
-    // Every kind of counter it names (Perennation). "If a creature enters
-    // this way, it enters with …" (an `ifType`): what it is on the
-    // battlefield, every effect applying (rule 614.12).
-    this.enterWithCounters(target.object, withCounters, under ?? controller);
     // "…tapped and attacking" (rule 508.4): as it enters, before anything
     // sees it arrive.
     if (attacking !== undefined) this.putIntoAttack([target.object], entered.controller, attacking);
@@ -71693,6 +71702,16 @@ controlledBy,
      * on it as it enters (rule 122.6). */
     noted?: readonly NotedCounters[],
   ): void {
+    // "Return it with a counter on it" (Planar Incision), or with those it had
+    // (`noted`): on it as it enters (rule 122.6). Essence Flux's "put a counter
+    // on it" comes after the return.
+    const returnedWith = (id: ObjectId): readonly EnterCounter[] => {
+      const out = (noted ?? []).flatMap((each) => (each.object === id ? [...each.counters] : []));
+      for (let c = counters?.entering === true ? counters : undefined; c !== undefined; c = c.and) {
+        out.push({ kind: c.kind, amount: c.amount, ...(c.onlyIf !== undefined ? { ifMatches: c.onlyIf } : {}) });
+      }
+      return out;
+    };
     const entered: ObjectId[] = [];
     this.withEnterBatch(() => {
       for (const id of ids) {
@@ -71708,20 +71727,13 @@ controlledBy,
           ...(transformed ? { transformed: true } : {}),
           ...(tapped ? { tapped: true } : {}),
           ...(faceDown ? { faceDown: "effect" as const } : {}),
+          ...this.entersWith(id, returnedWith(id), returnUnder ?? this.state.objects[id]?.owner),
         });
         if (this.state.objects[id]?.zone === "battlefield") entered.push(id);
       }
     });
     // Announced once every one of them is back: they return simultaneously,
     // so each one's enters triggers see the others (rule 603.6a).
-    // "Return it with a counter on it" (Planar Incision): on it as it
-    // enters (rule 122.6), so its enter triggers see it. Essence Flux's
-    // "put a counter on it" comes after the return.
-    if (counters?.entering === true) this.putFlickerCounters(entered, counters);
-    for (const each of noted ?? []) {
-      if (!entered.includes(each.object)) continue;
-      for (const counter of each.counters) this.addCounter({ kind: "object", object: each.object }, counter.kind, counter.amount);
-    }
     // "…tapped and attacking" (rule 508.4): as they enter, before anything
     // sees them arrive — each by its controller (`putIntoAttack` leaves one
     // that isn't the attacking player's, or out of combat, where it is).
@@ -75233,6 +75245,7 @@ controlledBy,
               ...(under !== undefined ? { under } : {}),
               ...enterTypesEntry(enterAs),
               ...faceDownEntry(enterAs),
+              ...this.entersWith(id, withCounters, player),
             });
             const entered = this.state.objects[id];
             if (moved && destination === "battlefield") {
@@ -75240,7 +75253,6 @@ controlledBy,
               if (opts.exileIfItWouldLeave === true && entered?.zone === "battlefield") {
                 entered.exileIfItWouldLeave = true;
               }
-              this.enterWithCounters(id, withCounters, player);
               if (host !== undefined) this.attachEntered(id, host);
               this.emit({ type: "permanent-entered-battlefield", object: id });
             }
@@ -75307,20 +75319,20 @@ controlledBy,
     invalidateComputedCache();
   }
 
-  /** Put `withCounters` on `id`, just put onto the battlefield by `player`'s
-   * effect — "with a finality counter on it". Its controller puts them,
-   * whoever's effect it is (rule 122.6a). Before its entry is announced, so
-   * its enters triggers see them. */
-  private enterWithCounters(id: ObjectId, withCounters: EnterCounters | undefined, player: PlayerId): void {
-    if (withCounters === undefined || this.state.objects[id]?.zone !== "battlefield") return;
+  /** What `player`'s effect has `id` enter with — "with a finality counter on
+   * it" — as `moveObject` takes it ({@link EnterOptions}). "If a creature
+   * enters this way, it enters with …" (an `ifType`) is asked of what it is on
+   * the battlefield, every effect applying (rule 614.12). */
+  private entersWith(id: ObjectId, withCounters: EnterCounters | undefined, player: PlayerId): Pick<EnterOptions, "counters"> {
+    if (withCounters === undefined) return {};
     const each: readonly EnterCounter[] = Array.isArray(withCounters) ? withCounters : [withCounters as EnterCounter];
-    for (const c of each) {
-      if (c.amount <= 0) continue;
-      if (c.ifType !== undefined && !effectiveTypes(this.state, this.registry, this.state.objects[id]).includes(c.ifType)) continue;
-      if (c.ifSubtype !== undefined && !hasSubtype(effectiveSubtypes(this.state, this.registry, this.state.objects[id]), c.ifSubtype)) continue;
-      if (c.ifMatches !== undefined && !matchesFilter(this.state, this.registry, id, c.ifMatches, { you: player })) continue;
-      this.addCounter({ kind: "object", object: id }, c.kind, c.amount);
-    }
+    const applies = (c: EnterCounter): boolean => {
+      const object = this.state.objects[id];
+      if (c.ifType !== undefined && !effectiveTypes(this.state, this.registry, object).includes(c.ifType)) return false;
+      if (c.ifSubtype !== undefined && !hasSubtype(effectiveSubtypes(this.state, this.registry, object), c.ifSubtype)) return false;
+      return c.ifMatches === undefined || matchesFilter(this.state, this.registry, id, c.ifMatches, { you: player });
+    };
+    return { counters: () => each.filter(applies) };
   }
 
   /** Target player discards `amount` cards. If their hand is that small or
@@ -75964,13 +75976,10 @@ controlledBy,
         ...(putBy !== undefined ? { putBy } : {}),
         ...enterTypesEntry(enterAs),
         ...faceDownEntry(enterAs),
+        ...this.entersWith(id, counters, to ?? this.state.objects[id]?.owner),
       })
     ) {
       return;
-    }
-    const entered = this.state.objects[id];
-    if (counters !== undefined && entered?.zone === "battlefield") {
-      this.addCounter({ kind: "object", object: id }, counters.kind, counters.amount, true, to ?? entered.owner);
     }
     this.emit({ type: "permanent-entered-battlefield", object: id });
   }
@@ -82941,6 +82950,7 @@ controlledBy,
     rolledAsEnters?: number,
     basePtRolls?: readonly number[],
     paidLife?: boolean,
+    given?: EnterOptions["counters"],
   ): EnteringReplacement {
     // It isn't on the battlefield yet as these are judged (rule 614.12), so
     // its mana cost — and what enters with it — doesn't count toward a
@@ -82963,6 +82973,7 @@ controlledBy,
         rolledAsEnters,
         basePtRolls,
         paidLife,
+        given,
       ),
     );
     this.enterBatch?.add(id);
@@ -83605,6 +83616,8 @@ controlledBy,
     basePtBefore?: readonly number[],
     /** Its `mayPayLife` was paid before it moved (`askEnterChoice`). */
     paidLife?: boolean,
+    /** What the effect putting it there has it enter with. */
+    given?: EnterOptions["counters"],
   ): EnteringReplacement {
     const object = this.state.objects[id];
     // Its text as changed (rule 612.2), a permanent spell's change kept (400.7a).
@@ -83641,6 +83654,7 @@ controlledBy,
       if (c.ifType !== undefined && !effectiveTypes(this.state, this.registry, object).includes(c.ifType)) continue;
       addCounters(c.kind, c.amount);
     }
+    for (const c of given?.() ?? []) addCounters(c.kind, c.amount);
     // Under a static loss of all abilities that would reach it there (rule
     // 614.12 — Humility, Toxicrene), none of its own entering abilities
     // apply: no "enters tapped", no counters of its own, no riot.
@@ -83978,10 +83992,22 @@ controlledBy,
     // enters tapped": what it asks of its life decides only with neither.
     const lifeDecides = mayPayLife > 0 && !tapped && !untapped;
     // Each kind it enters with is one placement (rule 122.6), changed once:
-    // Hardened Scales adds one to the total, not to each source of it.
+    // Hardened Scales adds one to the total, not to each source of it. What
+    // changes them is asked of the permanent with those counters on it (614.12):
+    // an Overlord with its time counters is no creature.
+    const had = object.counters;
+    if (counters.length > 0) {
+      object.counters = { ...had };
+      for (const c of counters) object.counters[c.kind] = (had[c.kind] ?? 0) + c.amount;
+      invalidateComputedCache();
+    }
     const placed = counters
       .map((c) => ({ kind: c.kind, amount: this.counterTotal(id, c.kind, c.amount, true) }))
       .filter((c) => c.amount > 0);
+    if (counters.length > 0) {
+      object.counters = had;
+      invalidateComputedCache();
+    }
     return {
       tapped: tapped || (lifeDecides && paidLife !== true),
       ...(tappedBy !== undefined && untappedBy !== undefined ? { tapOrder: { tapped: tappedBy, untapped: untappedBy } } : {}),
@@ -84268,9 +84294,11 @@ controlledBy,
    * past that, the order taken is the one best for them: additions before
    * doublings, the most counters — or for -1/-1 counters, which they'd want
    * fewest of, doublings first. `entering`: counters it enters with, which
-   * its own replacements don't see (it isn't on the battlefield yet). `by`:
-   * who is putting them, its controller unless an effect names another (rule
-   * 122.6, and "if you would put" — Vorinclex).
+   * neither its own replacements nor those of what enters with it change (rule
+   * 614.12: none of them is on the battlefield yet). Every "enters with" comes
+   * here so, once for each kind (`enteringReplacementOf`). `by`: who is putting
+   * them, its controller unless an effect names another (rule 122.6, and "if
+   * you would put" — Vorinclex).
    */
   private counterTotal(
     target: ObjectId,
@@ -84297,7 +84325,7 @@ controlledBy,
     by: PlayerId | undefined,
   ): readonly CounterStep[] {
     return this.counterReplacementStepList(kind, asCost, by ?? target.controller, (r, source, id) =>
-      !(entering && id === target.id) &&
+      !(entering && (id === target.id || this.enterBatch?.has(id) === true)) &&
       // A permanent's "enters with" counters aren't put by an ability
       // resolving (modular's static half, rule 702.43a).
       !(entering && r.byKeywordAbility !== undefined) &&
@@ -87184,6 +87212,19 @@ controlledBy,
       // (`EnterTypes.notAura`): no Aura, and no enchant ability, from the
       // moment it enters.
       if (enterChoice?.enterNotAura === true) object.enchantSwap = { at: object.timestamp, lostAura: true };
+      // A Saga enters with a lore counter (rule 714.3a) — two under Doubling
+      // Season, firing chapter II as well. A read-ahead Saga enters with the
+      // number chosen as it entered instead (714.3b), and `triggerChapters`
+      // lets only the chapter it landed on trigger this turn (702.155a).
+      const sagaDef = this.registry.get(rulesTextName(object));
+      // A granted read ahead's number was chosen the same way: a Saga with
+      // no choice of its own to make as it enters that made one all the
+      // same (`nextEnterChoice`).
+      const readAhead =
+        sagaDef.readAhead ||
+        (sagaDef.chooseOnEnter === null && !sagaDef.chooseCreatureTypeOnEnter && enterChoice?.chosen !== undefined);
+      const chapterChosen = readAhead ? Number(object.chosenOnEnter) : 1;
+      const lore = Number.isInteger(chapterChosen) && chapterChosen > 0 ? chapterChosen : 1;
       // Replacement effects that apply as it enters (rule 614.1c) — tapped /
       // enters-with-counters, its own and other permanents'. `object.counters`
       // was just reset above (unless it keeps them across zones, when these
@@ -87205,9 +87246,13 @@ controlledBy,
         enterChoice?.rolledAsEnters,
         enterChoice?.basePtRolls,
         enterChoice?.paidLife,
+        () => [...(enter.counters?.() ?? []), ...(sagaDef.chapters !== null ? [{ kind: "lore", amount: lore }] : [])],
       );
       object.tapped = entering.tapped;
-      for (const c of entering.counters) {
+      // A Saga's lore counters go on last, firing its chapters.
+      const loreCounters = sagaDef.chapters !== null ? entering.counters.find((c) => c.kind === "lore") : undefined;
+      const enteredWith = entering.counters.filter((c) => c !== loreCounters);
+      for (const c of enteredWith) {
         object.counters[c.kind] = (object.counters[c.kind] ?? 0) + c.amount;
       }
       invalidateComputedCache();
@@ -87265,28 +87310,13 @@ controlledBy,
       if (this.state.dayNight === null && this.registry.get(rulesTextName(object)).becomesDayAsEnters) {
         this.setDayNight("day");
       }
-      // A Saga enters with a lore counter (rule 714.3a), firing its chapter I
-      // ability — two under Doubling Season, firing chapter II as well. A
-      // read-ahead Saga enters with the number chosen as it entered instead
-      // (714.3b), and `triggerChapters` lets only the chapter it landed on
-      // trigger this turn (702.155a).
-      const sagaDef = this.registry.get(rulesTextName(object));
-      if (sagaDef.chapters !== null) {
-        // A granted read ahead's number was chosen the same way: a Saga with
-        // no choice of its own to make as it enters that made one all the
-        // same (`nextEnterChoice`).
-        const readAhead =
-          sagaDef.readAhead ||
-          (sagaDef.chooseOnEnter === null && !sagaDef.chooseCreatureTypeOnEnter && enterChoice?.chosen !== undefined);
-        const chosen = readAhead ? Number(object.chosenOnEnter) : 1;
-        this.addLoreCounter(id, this.counterTotal(id, "lore", Number.isInteger(chosen) && chosen > 0 ? chosen : 1));
-      }
+      if (loreCounters !== undefined) this.addLoreCounter(id, loreCounters.amount);
       // Counters it entered with were *put* on it (rule 122.6), so a
       // "whenever counters are put on" trigger sees them. Announced last, once
       // the permanent is fully itself (face, tapped state) on the battlefield.
       // Permanents entering together see each other's (rule 603.6a), whichever
       // the engine moved first: Bioessence Hydra's ruling.
-      for (const c of entering.counters) {
+      for (const c of enteredWith) {
         const put: GameEventInput = {
           type: "counter-added",
           object: id,

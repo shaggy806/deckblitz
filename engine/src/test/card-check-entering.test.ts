@@ -14,6 +14,7 @@ import {
   activate,
   B,
   cast,
+  counters,
   destroy,
   hand,
   lands,
@@ -400,5 +401,105 @@ describe("a shock land's 2 life is paid, or not, before it enters (rule 614.12a)
     expect([zone(game, pool), ...under.map((id) => zone(game, id))]).toEqual(["battlefield", "exile", "exile"]);
     expect(game.state.objects[pool].tapped).toBe(false);
     expect(life(game)).toBe(20);
+  });
+});
+
+describe("the counters a permanent enters with are one placement, part of how it enters (rules 122.6, 614.12)", () => {
+  it("Vorinclex: doesn't change those of a permanent entering at the same time (Winding Constrictor's ruling)", () => {
+    // Rise of the Dark Realms returns both at once; Triskelion enters with three.
+    const triskelionBeside = (doubler: string, moved: "first" | "last"): number => {
+      const { game } = table();
+      lands(game, "Swamp", 9);
+      const early = moved === "first" ? toGraveyard(game, doubler) : null;
+      const triskelion = toGraveyard(game, "Triskelion");
+      const id = early ?? toGraveyard(game, doubler);
+      cast(game, toHand(game, "Rise of the Dark Realms"));
+      expect([zone(game, id), zone(game, triskelion)]).toEqual(["battlefield", "battlefield"]);
+      return counters(game, triskelion);
+    };
+    for (const doubler of ["Vorinclex, Monstrous Raider", "Lae'zel, Vlaakith's Champion", "Winding Constrictor", "Corpsejack Menace"]) {
+      expect([doubler, triskelionBeside(doubler, "last"), triskelionBeside(doubler, "first")]).toEqual([doubler, 3, 3]);
+    }
+  });
+
+  it("Doubling Season: nor the lore counter of a Saga entering with it (rule 714.3a)", () => {
+    const { game } = table();
+    lands(game, "Plains", 4);
+    const season = toGraveyard(game, "Doubling Season");
+    const saga = toGraveyard(game, "History of Benalia");
+    cast(game, toHand(game, "Replenish")); // "Return all enchantment cards from your graveyard to the battlefield."
+    expect([zone(game, season), zone(game, saga)]).toEqual(["battlefield", "battlefield"]);
+    expect(counters(game, saga, "lore")).toBe(1);
+  });
+
+  /** `name`, with no +1/+1 counter on it, dies beside Mikaeus (and `beside`) and comes back: its +1/+1 counters. */
+  const undying = (name: string, beside: string | null = null): number => {
+    const { game } = table();
+    spawn(game, "Mikaeus, the Unhallowed");
+    if (beside !== null) spawn(game, beside);
+    const id = spawn(game, name);
+    delete game.state.objects[id].counters["+1/+1"];
+    destroy(game, id);
+    expect(zone(game, id)).toBe("battlefield");
+    return counters(game, id);
+  };
+
+  it("a permanent's own ability doesn't change the counter an effect returns it with (Kami of Whispered Hopes' ruling)", () => {
+    expect(undying("Grizzly Bears")).toBe(1);
+    expect(undying("Grizzly Bears", "Vorinclex, Monstrous Raider")).toBe(2);
+    for (const name of ["Lae'zel, Vlaakith's Champion", "Vorinclex, Monstrous Raider", "Winding Constrictor", "Corpsejack Menace"]) {
+      expect([name, undying(name)]).toEqual([name, 1]);
+    }
+    const blinked = (name: string): number => {
+      const { game } = table();
+      lands(game, "Island", 2);
+      const id = spawn(game, name);
+      cast(game, toHand(game, "Planar Incision"), { targets: [ref(id)] }); // "… return it … with a +1/+1 counter on it"
+      return counters(game, id);
+    };
+    expect(["Grizzly Bears", "Vorinclex, Monstrous Raider", "Kami of Whispered Hopes"].map(blinked)).toEqual([1, 1, 1]);
+  });
+
+  it("Mikaeus: Triskelion comes back with three and one, which Lae'zel makes one more, not two (rule 616.1)", () => {
+    expect(undying("Triskelion")).toBe(4);
+    expect(undying("Triskelion", "Lae'zel, Vlaakith's Champion")).toBe(5);
+    expect(undying("Triskelion", "Vorinclex, Monstrous Raider")).toBe(8);
+  });
+
+  it("Opal Palace: Vorinclex isn't there to double his own, and what Ghave enters with is changed once", () => {
+    const palace = (commander: string, casts: number, beside: string | null): number => {
+      const { game } = table({ commanders: [commander] });
+      if (beside !== null) spawn(game, beside);
+      game.state.players[A].commanderCastCounts[commander] = casts - 1;
+      const land = spawn(game, "Opal Palace");
+      lands(game, "Wastes", 1);
+      game.dispatch({ type: "activate-ability", player: A, source: land, abilityIndex: 1, targets: [], manaColors: ["G"] });
+      for (const basic of ["Swamp", "Plains", "Forest", "Forest"]) lands(game, basic, 3);
+      const id = game.state.zones.shared.command.find((each) => game.state.objects[each].cardName === commander)!;
+      cast(game, id);
+      expect(zone(game, id)).toBe("battlefield");
+      return counters(game, id);
+    };
+    expect(palace("Vorinclex, Monstrous Raider", 1, null)).toBe(1);
+    expect(palace("Vorinclex, Monstrous Raider", 2, null)).toBe(2);
+    expect(palace("Ghave, Guru of Spores", 1, null)).toBe(6);
+    // "That many plus one": 5 + 1 + 1.
+    expect(palace("Ghave, Guru of Spores", 1, "Hardened Scales")).toBe(7);
+  });
+
+  it("Lae'zel: an Overlord cast for its impending cost is no creature as it enters, so it gets its four time counters", () => {
+    const timeCounters = (beside: string | null): number => {
+      const { game } = table();
+      if (beside !== null) spawn(game, beside);
+      lands(game, "Forest", 3);
+      const overlord = toHand(game, "Overlord of the Hauntwoods");
+      cast(game, overlord, { via: "impending" });
+      expect(types(game, overlord)).toEqual(["enchantment"]);
+      return counters(game, overlord, "time");
+    };
+    expect(timeCounters(null)).toBe(4);
+    expect(timeCounters("Vorinclex, Monstrous Raider")).toBe(8); // any permanent
+    expect(timeCounters("Lae'zel, Vlaakith's Champion")).toBe(4);
+    expect(timeCounters("Winding Constrictor")).toBe(4);
   });
 });
