@@ -37,9 +37,20 @@ export default defineCard({
       trigger: { on: "leaves-battlefield", who: "attached", to: ["graveyard"] },
       targets: [],
       effect: {
-        kind: "may",
-        prompt: "Return Genju of the Realm from your graveyard to your hand?",
-        effect: { kind: "return-to-hand", target: "source", from: "graveyard" },
+        kind: "conditional",
+        // "This card from your graveyard": only while it's in its owner's — your — graveyard.
+        condition: {
+          kind: "all",
+          of: [
+            { kind: "source-zone", zones: ["graveyard"] },
+            { kind: "source", filter: { ownedBy: "you" } },
+          ],
+        },
+        then: {
+          kind: "may",
+          prompt: "Return Genju of the Realm from your graveyard to your hand?",
+          effect: { kind: "return-to-hand", target: "source", from: "graveyard" },
+        },
       },
       resolve: null,
       text: RETURN,

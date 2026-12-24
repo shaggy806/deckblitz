@@ -758,3 +758,17 @@ describe("\"You and target opponent each draw a card\": the active player draws 
     expect([...wrong]).toEqual([]);
   });
 });
+
+describe("\"return this card from your graveyard to your hand\" as its host dies", () => {
+  // A Genju you took from another player lies in that player's graveyard.
+  it("every card that says so asks that the graveyard is yours", () => {
+    const asked = TRIGGERS.filter(
+      ({ card, ability: { trigger, text, fromGraveyard } }) =>
+        fromGraveyard !== true &&
+        (trigger.on === "dies" || trigger.on === "leaves-battlefield") &&
+        /\breturn this card from your graveyard\b/i.test((text ?? "").replaceAll(card, "this card")),
+    );
+    expect(asked.length).toBeGreaterThan(6);
+    expect(asked.filter(({ ability }) => !JSON.stringify(ability.effect).includes('"ownedBy":"you"')).map(({ card }) => card)).toEqual([]);
+  });
+});
