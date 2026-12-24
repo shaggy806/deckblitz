@@ -9,8 +9,8 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, B, activate, cast, checkStateBased, counters, enter, hand, keywords, lands, named, pickModes, pt, ref, settle,
-  spawn, subtypes, table, toHand, types, zone,
+  A, B, activate, cast, checkStateBased, counters, enter, hand, keywords, lands, named, pickModes, pickTargets, pt, ref,
+  settle, spawn, subtypes, table, toHand, types, zone,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -205,5 +205,25 @@ describe("Maskwood Nexus: the same is true for creature spells you control", () 
     const hydra = toHand(game, "Hooded Hydra");
     cast(game, hydra, { via: "face-down", settle: false });
     expect([...effectiveColors(game.state, game.registry, game.state.objects[hydra])]).toEqual(["U"]);
+  });
+});
+
+describe("Maskwood Nexus: a creature card that isn't yours", () => {
+  // The card is on the stack, under its caster's control, before its cost is worked out (rules 601.2a, 601.2f), so
+  // Hill Giant is a creature spell alice controls and an Elf. `reachingCostModifications` asks the card still in
+  // exile, where `outsideReaches` goes by its owner.
+  it("another player's creature card is every creature type as its cost is worked out (Herald's Horn)", () => {
+    const { game, a } = table();
+    spawn(game, "Maskwood Nexus");
+    choosing(game, "Herald's Horn", "Elf");
+    const theirs = spawn(game, "Hill Giant", B);
+    pickTargets(a, theirs);
+    enter(game, "Hostage Taker");
+    expect(zone(game, theirs)).toBe("exile");
+    lands(game, "Mountain", 3);
+
+    // Her own, right today: {3}{R} less the Horn's {1}, off three Mountains.
+    expect(castable(game, toHand(game, "Hill Giant")), "her own Hill Giant").toBe(true);
+    expect(castable(game, theirs), "the one she took").toBe(true);
   });
 });

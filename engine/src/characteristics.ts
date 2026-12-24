@@ -4882,7 +4882,9 @@ function selfOutsideBattlefield(
 /** Whether a static's `outsideBattlefield` reaches `object`, a card or a
  * spell off the battlefield whose card types as they stand without it are
  * `types`: yours (a spell's controller, a card's owner) unless it says
- * `whose: "all"`, of its card types, in its zones. */
+ * `whose: "all"`, of its card types, in its zones. A card's `controller` off
+ * the battlefield and the stack is its owner, but while what it costs is worked
+ * out: its caster by then, whoever owns it (`Game.asSpellOf`, rule 601.2f). */
 function outsideReaches(
   state: GameState,
   registry: CardRegistry,
@@ -4892,7 +4894,7 @@ function outsideReaches(
   types: readonly CardType[],
 ): boolean {
   const grant = ability.outsideBattlefield!;
-  if (grant.whose !== "all" && (object.zone === "stack" ? object.controller : object.owner) !== source.controller) return false;
+  if (grant.whose !== "all" && object.controller !== source.controller) return false;
   if (grant.ofType !== undefined && !grant.ofType.some((t) => types.includes(t))) return false;
   if (grant.notType !== undefined && types.includes(grant.notType)) return false;
   if (grant.zones !== undefined && !(grant.zones as readonly string[]).includes(object.zone)) return false;
