@@ -794,9 +794,7 @@ export function manaCombinations(colors: readonly ManaType[], amount: number): M
  * pip, prefer a coloured half the player can still afford, then the twobrid
  * `{2}`, then paying 2 life — and never take yourself below 1 life. Each
  * tentative choice is re-checked against the running total with
- * {@link planManaPayment}; since that planner is itself greedy, a cost that
- * needs genuine cross-pip coordination (`{W/U}{W/U}` off one W source and one
- * U source) can still misresolve, but ordinary hybrid costs are fine.
+ * {@link planManaPayment}.
  *
  * A cost carrying a `twobridReduction` — a generic reduction that outran the
  * generic part and is left for the `{2}` halves of twobrid pips paid
@@ -808,9 +806,10 @@ export function manaCombinations(colors: readonly ManaType[], amount: number): M
  * still spare pays a colour-paid pip's generic half outright, handing its land
  * back.
  *
- * The pips are settled in the cost's order, and where that finds no way, once
- * more with those life can pay after the rest: first come, one of them may have
- * taken the mana (or the reduction) a pip with no such way out needed.
+ * The pips are settled in the cost's order and each in its symbol's, and where
+ * that finds no way, once more so that they leave most for one another
+ * ({@link leavingMostForOthers}): first come, one may have taken the mana (or
+ * the reduction) another had no way without.
  */
 export function resolveHybridCost(
   view: ManaPlanningView,
@@ -820,10 +819,30 @@ export function resolveHybridCost(
 ): ReturnType<typeof settleHybrids> {
   const settled = settleHybrids(view, cost, avoid, exclude);
   if (settled !== null) return settled;
-  const lifePays = (pip: HybridPip): boolean => pip.some((o) => o.kind === "phyrexian");
-  const hybrid = [...cost.hybrid.filter((pip) => !lifePays(pip)), ...cost.hybrid.filter(lifePays)];
+  const hybrid = leavingMostForOthers(cost.hybrid);
   if (hybrid.every((pip, i) => pip === cost.hybrid[i])) return null;
   return settleHybrids(view, { ...cost, hybrid }, avoid, exclude);
+}
+
+/**
+ * `pips`, each taking first the mana the fewest of them could be paid with, and
+ * those life can pay after the rest. Ulalek, Fused Atrocity's {C/W}{C/U}… take
+ * their colours before the {C} all five could: in the printed order the first
+ * four took four Wastes, and an Island was no use to the {C/G}. A pip this
+ * changes nothing in is the same one.
+ */
+function leavingMostForOthers(pips: readonly HybridPip[]): readonly HybridPip[] {
+  const isMana = (o: HybridOption): boolean => o.kind === "color" || o.kind === "colorless" || o.kind === "snow";
+  const takes = (pip: HybridPip, what: HybridOption): boolean =>
+    pip.some((o) => o.kind === what.kind && (o.kind !== "color" || what.kind !== "color" || o.color === what.color));
+  const wanted = (what: HybridOption): number => pips.filter((pip) => takes(pip, what)).length;
+  const turned = pips.map((pip) => {
+    const mana = pip.filter(isMana);
+    const leastFirst = [...mana].sort((a, b) => wanted(a) - wanted(b));
+    return leastFirst.every((o, i) => o === mana[i]) ? pip : [...leastFirst, ...pip.filter((o) => !isMana(o))];
+  });
+  const lifePays = (pip: HybridPip): boolean => pip.some((o) => o.kind === "phyrexian");
+  return [...turned.filter((pip) => !lifePays(pip)), ...turned.filter(lifePays)];
 }
 
 /** {@link resolveHybridCost}, the pips in the order `cost` has them. */

@@ -273,6 +273,32 @@ describe("pips paid with life by choice, under a discount past the generic mana"
   });
 });
 
+describe("hybrid symbols that could each use the mana another needs", () => {
+  /** Whether alice can cast `name` with just `held`. */
+  const castable = (name: string, ...held: readonly string[]): boolean => {
+    const { game } = table();
+    for (const land of held) spawn(game, land);
+    return game.canDispatch({ type: "cast-spell", player: A, card: toHand(game, name), targets: [] }) === null;
+  };
+
+  it("are paid whichever way there is: Ulalek, Fused Atrocity off colored lands and colorless ones", () => {
+    const ulalek = (...held: readonly string[]): boolean => castable("Ulalek, Fused Atrocity", ...held);
+    const wastes = (n: number): string[] => Array<string>(n).fill("Wastes");
+    // {C/W}{C/U}{C/B}{C/R}{C/G}: one is a color's, the other four the colorless.
+    for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) expect([land, ulalek(land, ...wastes(4))]).toEqual([land, true]);
+    expect(ulalek("Plains", "Island", "Swamp", "Mountain", ...wastes(1))).toBe(true);
+    // But a second Plains has no symbol to pay.
+    expect(ulalek("Plains", "Plains", ...wastes(3))).toBe(false);
+  });
+
+  it("and Leyline of the Guildpact, whose four all take {G}", () => {
+    const leyline = (...held: readonly string[]): boolean => castable("Leyline of the Guildpact", ...held);
+    expect(leyline("Plains", "Island", "Swamp", "Forest")).toBe(true);
+    expect(leyline("Forest", "Forest", "Forest", "Mountain")).toBe(true);
+    expect(leyline("Forest", "Plains", "Plains", "Forest")).toBe(false);
+  });
+});
+
 describe("lands that read what other lands could produce (rule 106.7)", () => {
   /** The types `land` could produce. */
   const could = (game: Game, land: ObjectId): string =>
