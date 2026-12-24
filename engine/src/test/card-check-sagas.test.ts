@@ -359,6 +359,17 @@ describe("what the cost a creature was cast for turns on is its own ability (rul
     settle(game);
     expect([game.state.objects[ragavan].copyOf, keywords(game, ragavan).has("haste")]).toEqual(["Grizzly Bears", false]);
   });
+
+  it("Ragavan dashed keeps it under a creature mutated on top, which has every card's abilities (rule 702.140e)", () => {
+    const { game, a } = table();
+    lands(game, "Mountain", 2);
+    lands(game, "Forest", 4);
+    const ragavan = toHand(game, "Ragavan, Nimble Pilferer");
+    cast(game, ragavan, { via: "dash" });
+    pickModes(a, 0);
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(ragavan)] });
+    expect([...keywords(game, ragavan)].sort()).toEqual(["haste", "reach"]);
+  });
 });
 
 it("a creature sacrificed 'at end of combat' that has left and come back isn't that creature (Fog Elemental, rule 400.7)", () => {

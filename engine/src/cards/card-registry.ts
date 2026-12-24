@@ -138,7 +138,9 @@ export class CardRegistry {
    * component order (topmost first, so the topmost card's own indices are
    * unchanged), and their texts one after another. Fields that work only off
    * the battlefield — casting, cycling, a graveyard's — are the topmost's:
-   * a merged permanent that leaves comes apart into its cards (730.3).
+   * a merged permanent that leaves comes apart into its cards (730.3). Blitz,
+   * dash and evoke have a part that works on it (702.152a, 702.109a, 702.74a;
+   * `PtModifier.ownKeyword`), so they are any component's.
    */
   private mergedDefinition(key: string): CardDefinition {
     const known = this.merged.get(key);
@@ -148,6 +150,9 @@ export class CardRegistry {
     if (top === undefined) throw new Error("a merged key with no components");
     const def: CardDefinition = {
       ...top,
+      blitz: parts.find((p) => p.blitz !== null)?.blitz ?? null,
+      dash: parts.find((p) => p.dash !== null)?.dash ?? null,
+      evoke: parts.find((p) => p.evoke !== null)?.evoke ?? null,
       keywords: [...new Set(parts.flatMap((p) => p.keywords))],
       toxic: parts.reduce((n, p) => n + p.toxic, 0),
       activated: parts.flatMap((p) => p.activated),
