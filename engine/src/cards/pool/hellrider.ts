@@ -6,8 +6,8 @@ import { defineCard } from "../define.js";
 //   [2017-03-14] Creatures you control may attack multiple players and/or planeswalkers. For each
 //     attacking creature, Hellrider will deal damage to the corresponding player or planeswalker.
 //
-// Raid Bombardment's shape: the player or planeswalker each attacker was
-// declared attacking is fixed as the trigger fires.
+// Raid Bombardment's shape: the player or planeswalker each attacker is
+// attacking as the ability resolves.
 
 const TEXT =
   "Whenever a creature you control attacks, this creature deals 1 damage to the player or planeswalker it's attacking.";
@@ -26,7 +26,7 @@ export default defineCard({
     {
       trigger: { on: "attacks", who: "you-control", filter: { type: "creature" } },
       targets: [],
-      effect: { kind: "damage", amount: 1, toTriggerRecipient: true },
+      effect: { kind: "damage", amount: 1, toAttacked: true },
       resolve: null,
       text: TEXT,
     },

@@ -17,11 +17,7 @@ export default defineCard({
     {
       trigger: { on: "attacks", who: "self" },
       targets: [],
-      effect: {
-        kind: "conditional",
-        condition: { kind: "trigger-object", filter: { attacking: true } },
-        then: { kind: "damage", amount: 1, toTriggerRecipient: true },
-      },
+      effect: { kind: "damage", amount: 1, toAttacked: true },
       resolve: null,
       text: ATTACK_TEXT,
     },

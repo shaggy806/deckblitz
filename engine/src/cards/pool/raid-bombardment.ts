@@ -23,12 +23,11 @@ export default defineCard({
   text: "Whenever a creature you control with power 2 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking.",
   triggered: [
     {
-      // Power is checked only as it triggers, and the player or planeswalker
-      // it was declared attacking is fixed then: the damage still lands if the
-      // creature has left or grown since (the rulings).
+      // Power is checked only as it triggers: the damage still lands if the
+      // creature has grown since, or left (the rulings).
       trigger: { on: "attacks", who: "you-control", filter: { type: "creature", power: { op: "lte", n: 2 } } },
       targets: [],
-      effect: { kind: "damage", amount: 1, toTriggerRecipient: true },
+      effect: { kind: "damage", amount: 1, toAttacked: true },
       resolve: null,
       text: "Whenever a creature you control with power 2 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking.",
     },

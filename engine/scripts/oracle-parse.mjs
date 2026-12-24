@@ -10059,13 +10059,9 @@ export function parseSentence(sentence, ctx) {
       }
     }
     // "It deals 1 damage to the player or planeswalker it's attacking" (Rakdos
-    // Roustabout): the attack's recipient, nothing once it's out of combat.
+    // Roustabout): nothing once it's out of combat.
     if (it === "source" && (m = re(`it deals ${N} damage to the player or planeswalker it's attacking`).exec(s))) {
-      return {
-        kind: "conditional",
-        condition: { kind: "trigger-object", filter: { attacking: true } },
-        then: { kind: "damage", amount: amount(m[1]), toTriggerRecipient: true },
-      };
+      return { kind: "damage", amount: amount(m[1]), toAttacked: true };
     }
     // A damage source is only the ability's own or the trigger's object
     // (`ObjectRef`): "enchanted creature deals …" has no shape.

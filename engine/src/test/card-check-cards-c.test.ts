@@ -26,6 +26,7 @@ import {
   nextTurn,
   pickFromZone,
   pickModes,
+  pickPermanents,
   pickTargets,
   pt,
   ref,
@@ -658,5 +659,62 @@ describe("\"attacks that opponent if able\" binds nobody to pay to attack them (
     activate(game, siren, 0, { player: B, targets: [ref(bears)] });
     game.advanceUntil((s) => s.awaiting?.kind === "attackers");
     expect(mayAttackWith(game, []) === null).toBe(taxed);
+  });
+});
+
+describe("\"deals 1 damage to the player or planeswalker it's attacking\"", () => {
+  /** Alice's `attacker` declared at `at`, its trigger (or `watcher`'s about it) on the stack with bob to answer. */
+  const declared = (watcher: string | null, attacker: string, at: (t: Table) => PlayerId | ObjectId): Table & { attacker: ObjectId; at: PlayerId | ObjectId } => {
+    const t = table({ players: 3 });
+    if (watcher !== null) spawn(t.game, watcher);
+    const id = spawn(t.game, attacker);
+    if (watcher === "Mage Slayer") t.game.debugApplyEffect(A, { kind: "attach", target: 0 }, [ref(id)], { source: named(t.game, watcher)[0] });
+    lands(t.game, "Island", 3, B);
+    const defender = at(t);
+    t.a.declareAttackersFn = () => [{ attacker: id, defender }];
+    t.game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length === 1 && s.priority.holder === B);
+    return { ...t, attacker: id, at: defender };
+  };
+  /** Alice's own Siege, which bob protects. */
+  const siege = ({ game }: Table): ObjectId => {
+    const id = enter(game, "Invasion of Zendikar");
+    expect(counters(game, id, "defense")).toBe(3);
+    return id;
+  };
+  const CARDS = [["Hellrider", "Grizzly Bears"], ["Raid Bombardment", "Grizzly Bears"], ["Mage Slayer", "Memnite"], [null, "Scorch Spitter"]] as const;
+
+  it.each(CARDS)("not to a battle: %s, %s", (watcher, attacker) => {
+    const { game, at } = declared(watcher, attacker, siege);
+    game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    expect(counters(game, at as ObjectId, "defense")).toBe(3);
+  });
+
+  it.each(CARDS)("the one it's attacking as it resolves, once Misleading Signpost has sent it on (rules 508.7a, 608.2h): %s, %s", (watcher, attacker) => {
+    const t = declared(watcher, attacker, () => B);
+    const { game, b } = t;
+    pickTargets(b, t.attacker);
+    b.chooseAttackTargetsFn = (_view, creatures) => creatures.map((c) => ({ object: c.object, target: C }));
+    cast(game, toHand(game, "Misleading Signpost", B), { player: B, settle: false });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    expect([game.state.objects[t.attacker].attacking, life(game, B), life(game, C)]).toEqual([C, 20, 19]);
+  });
+
+  it("the one it was attacking, if it has left the battlefield (Raid Bombardment's ruling); nobody, if it has only left combat (Fathom Fleet Swordjack's)", () => {
+    const after = (effect: { kind: "exile" | "remove-from-combat" }): number => {
+      const t = declared("Raid Bombardment", "Grizzly Bears", () => B);
+      t.game.debugApplyEffect(B, { ...effect, target: 0 }, [ref(t.attacker)]);
+      t.game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+      return life(t.game, B);
+    };
+    expect([after({ kind: "exile" }), after({ kind: "remove-from-combat" })]).toEqual([19, 20]);
+  });
+
+  it("Myr Battlesphere, attacking a battle, gets +X/+0 and deals nothing", () => {
+    const t = declared(null, "Myr Battlesphere", (board) => {
+      pickPermanents(board.a, spawn(board.game, "Myr Retriever"), spawn(board.game, "Myr Retriever"));
+      return siege(board);
+    });
+    t.game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    expect([pt(t.game, t.attacker).power, counters(t.game, t.at as ObjectId, "defense")]).toEqual([6, 3]);
   });
 });

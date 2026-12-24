@@ -21,15 +21,7 @@ export default defineCard({
       // Mage Slayer's shape: one removed from combat since isn't attacking
       // anything, so deals nothing; one that has left the battlefield still
       // deals it, as it last existed (the rulings).
-      effect: {
-        kind: "conditional",
-        condition: { kind: "trigger-object", filter: { attacking: true } },
-        then: {
-          kind: "damage",
-          amount: { countOf: { type: "artifact", controlledBy: "you" } },
-          toTriggerRecipient: true,
-        },
-      },
+      effect: { kind: "damage", amount: { countOf: { type: "artifact", controlledBy: "you" } }, toAttacked: true },
       resolve: null,
       text: ATTACK_TEXT,
     },

@@ -2737,6 +2737,9 @@ export interface LastKnownInfo {
   readonly dealtDamageToCreatureOnTurn?: number;
   readonly dealtDamage?: DealtDamageRecord;
   readonly attacking: boolean;
+  /** What it was attacking as it left, if anything still: "the player or
+   * planeswalker it's attacking" (`damage`'s `toAttacked`). */
+  readonly attacked?: PlayerId | ObjectId;
   readonly blocking: boolean;
   /** It was attacking / blocking alone (rule 506.5, `inCombatAlone`) as it
    * left — read before anything in its event moved, so creatures leaving
@@ -3070,10 +3073,7 @@ export interface LastKnownRefs {
   /**
    * What the triggering event was aimed at, for a trigger whose event has a
    * recipient — the permanent or player a `damage-dealt` event hit
-   * (`deals-damage`, `dealt-damage`, `deals-combat-damage-to-player`), or
-   * the player or planeswalker an attacker is attacking (`attacks`,
-   * `becomes-blocked`, `attacks-alone`, `attacks-unblocked` — Mage Slayer's
-   * and Rakdos Roustabout's "the player or planeswalker it's attacking").
+   * (`deals-damage`, `dealt-damage`, `deals-combat-damage-to-player`).
    * `zoneChangeCount` is a permanent recipient's battlefield stint: "that
    * permanent" is gone, rather than read as it last was, once it has left
    * (Ghyrson Starn's 2 damage to a creature that has since died hits

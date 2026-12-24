@@ -48,11 +48,7 @@ export default defineCard({
             toughness: 0,
             duration: "end-of-turn",
           },
-          {
-            kind: "conditional",
-            condition: { kind: "trigger-object", filter: { attacking: true } },
-            then: { kind: "damage", amount: { thisWay: "tapped" }, toTriggerRecipient: true },
-          },
+          { kind: "damage", amount: { thisWay: "tapped" }, toAttacked: true },
         ],
       },
       resolve: null,

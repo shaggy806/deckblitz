@@ -3901,11 +3901,17 @@ export type EffectSpec =
        * damage is. */
       readonly whoseIf?: StaticCondition;
       /** Untargeted damage to whatever the triggering event was aimed at —
-       * "deals 2 damage to **that permanent or player**" (Ghyrson Starn), or
-       * "the player or planeswalker **it's attacking**" (Mage Slayer).
+       * "deals 2 damage to **that permanent or player**" (Ghyrson Starn).
        * See `LastKnownRefs.recipient`: a permanent that has left the
        * battlefield since is not dealt anything. */
       readonly toTriggerRecipient?: true;
+      /** To "the player or planeswalker **it's attacking**" (Mage Slayer,
+       * Hellrider), "it" the trigger's object: whichever that is as this
+       * applies, an attacker sent at another since included (rule 508.7a,
+       * Misleading Signpost), or as it last was once it has left the
+       * battlefield (608.2h). Nothing once it has only left combat (Fathom
+       * Fleet Swordjack's ruling), and never a battle (Raid Bombardment's). */
+      readonly toAttacked?: true;
       /** Who deals it, when that isn't the effect's own source: `"trigger-
        * object"` is the object that fired the trigger — "**it** deals damage
        * equal to its power to any target" (Be'lakor, the Dark Master: the
@@ -14841,6 +14847,9 @@ export interface EffectApi {
    * `read`: for reading rather than acting on it, a permanent that has left
    * still answers, to be read as it last existed there (rule 608.2h). */
   triggerRecipient(read?: boolean): TargetRef | undefined;
+  /** The player or planeswalker the trigger's object is attacking — see
+   * `damage`'s `toAttacked`. */
+  attackedByTriggerObject(): TargetRef | undefined;
   /** What an {@link ObjectRef} `"attached-as-triggered"` names: the
    * permanent the source was attached to as this ability triggered — while
    * it's still that object, or (`read`) as it last existed. */
@@ -23915,6 +23924,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const target =
         spec.toTriggerRecipient === true
           ? ctx.triggerRecipient()
+          : spec.toAttacked === true
+          ? ctx.attackedByTriggerObject()
           : spec.target !== undefined
             ? objectRefAct(spec.target, ctx)
             : undefined;

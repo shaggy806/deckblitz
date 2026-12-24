@@ -16,7 +16,7 @@ export default defineCard({
     {
       trigger: { on: "attacks", who: "you-control", filter: { type: "creature", power: { op: "lte", n: 1 } } },
       targets: [],
-      effect: { kind: "damage", amount: 1, toTriggerRecipient: true },
+      effect: { kind: "damage", amount: 1, toAttacked: true },
       resolve: null,
       text: TEXT,
     },

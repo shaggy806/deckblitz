@@ -22,11 +22,7 @@ export default defineCard({
     {
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
-      effect: {
-        kind: "conditional",
-        condition: { kind: "trigger-object", filter: { attacking: true } },
-        then: { kind: "damage", amount: 1, toTriggerRecipient: true },
-      },
+      effect: { kind: "damage", amount: 1, toAttacked: true },
       resolve: null,
       text: BLOCKED_TEXT,
     },

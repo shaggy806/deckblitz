@@ -44561,7 +44561,6 @@ export class Game {
           : this.state.objects[event.object]?.controller;
     } else if (event.type === "attacker-declared") {
       player = this.defendingPlayerOf(event.defender);
-      recipient = this.attackedRecipient(event.defender);
     } else if (event.type === "player-attacked" || event.type === "player-attacked-unblocked") {
       player = event.defender;
     } else if (event.type === "planeswalker-attacked") {
@@ -44620,9 +44619,7 @@ export class Game {
       // one the lone or unblocked attacker attacks (Strategic Intervention,
       // Mindstab Thrull).
       const attacker = this.state.objects[event.attacker];
-      const attacked = attacker === undefined ? null : attackedBy(attacker);
       player = (attacker === undefined ? null : defenderAgainst(this.state, attacker)) ?? player;
-      if (attacked !== null) recipient = this.attackedRecipient(attacked);
     } else if (event.type === "object-targeted" || event.type === "player-targeted") {
       // Whoever controls the targeting spell or ability — "that player" of a
       // becomes-target trigger (Black Bolt, Inhuman King: "destroy target
@@ -44714,20 +44711,6 @@ export class Game {
       ...(stickerKind !== undefined ? { stickerKind } : {}),
       ...(manaSpent !== undefined ? { manaSpent } : {}),
     };
-  }
-
-  /** "The player or planeswalker it's attacking" (Mage Slayer, Rakdos
-   * Roustabout), as a trigger's recipient: `defender` is an attacker's
-   * `attacking`, a player or a permanent. A permanent that has left has no
-   * recipient to be. */
-  private attackedRecipient(defender: PlayerId | ObjectId): LastKnownRefs["recipient"] {
-    if (this.state.players[defender as PlayerId] !== undefined) {
-      return { target: { kind: "player", player: defender as PlayerId } };
-    }
-    const attacked = this.state.objects[defender as ObjectId];
-    return attacked?.zone === "battlefield"
-      ? { target: { kind: "object", object: defender as ObjectId }, zoneChangeCount: attacked.zoneChangeCount ?? 0 }
-      : undefined;
   }
 
   /**
@@ -50027,6 +50010,19 @@ export class Game {
         const object = this.state.objects[target.object];
         return object?.zone === "battlefield" &&
           (object.zoneChangeCount ?? 0) === (recipient.zoneChangeCount ?? 0)
+          ? target
+          : undefined;
+      },
+      attackedByTriggerObject: () => {
+        if (triggerObject === undefined) return undefined;
+        const was = triggerLastKnown();
+        const attacker = this.state.objects[triggerObject];
+        const attacked = was !== undefined ? was.attacked : attacker?.attackingNothing === true ? undefined : attacker?.attacking;
+        if (attacked === undefined || attacked === null) return undefined;
+        const target = this.attackTargetRef(attacked);
+        if (target.kind === "player") return this.state.players[target.player]?.hasLost === false ? target : undefined;
+        const permanent = this.state.objects[target.object];
+        return permanent?.zone === "battlefield" && effectiveTypes(this.state, this.registry, permanent).includes("planeswalker")
           ? target
           : undefined;
       },
@@ -86261,6 +86257,7 @@ controlledBy,
         : {}),
       ...(object.dealtDamage !== undefined ? { dealtDamage: object.dealtDamage } : {}),
       attacking: object.attacking !== null,
+      ...(object.attacking !== null && object.attackingNothing !== true ? { attacked: object.attacking } : {}),
       blocking: object.blocking !== null,
       ...(inCombatAlone(this.state, id, "attacking") ? { attackingAlone: true as const } : {}),
       ...(inCombatAlone(this.state, id, "blocking") ? { blockingAlone: true as const } : {}),

@@ -13155,11 +13155,7 @@ describe("the turn's blocks", () => {
     });
     const ogre = face("Creature — Ogre Warrior", "Whenever this creature becomes blocked, it deals 1 damage to the player or planeswalker it's attacking.");
     expect(ogre.complete).toBe(true);
-    expect(ogre.triggered[0].effect).toEqual({
-      kind: "conditional",
-      condition: { kind: "trigger-object", filter: { attacking: true } },
-      then: { kind: "damage", amount: 1, toTriggerRecipient: true },
-    });
+    expect(ogre.triggered[0].effect).toEqual({ kind: "damage", amount: 1, toAttacked: true });
   });
 });
 
