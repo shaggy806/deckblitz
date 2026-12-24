@@ -48563,12 +48563,17 @@ export class Game {
      * one: it isn't `TargetSource.triggered`. */
     readonly activated?: boolean;
   }): TargetSource {
-    const base: TargetSource =
-      this.state.objects[trigger.sourceObjectId] !== undefined
-        ? permanentSource(this.state, this.registry, trigger.sourceObjectId)
-        : { colors: [], types: [] };
     const triggerPlayer = trigger.lastKnownRefs?.player;
     const sourceStint = trigger.lastKnownRefs?.source;
+    // A permanent that has left since is read as it last existed there (rules
+    // 113.7a, 608.2b): not as its card is now, and a token none the less.
+    const gone = sourceStint === undefined ? undefined : this.lastKnownOfStint(trigger.sourceObjectId, sourceStint);
+    const base: TargetSource =
+      gone !== undefined
+        ? { colors: gone.colors, types: gone.types, object: trigger.sourceObjectId, lastKnown: gone }
+        : this.state.objects[trigger.sourceObjectId] !== undefined
+          ? permanentSource(this.state, this.registry, trigger.sourceObjectId)
+          : { colors: [], types: [] };
     return {
       ...base,
       ...(trigger.activated === true ? {} : { triggered: true as const }),

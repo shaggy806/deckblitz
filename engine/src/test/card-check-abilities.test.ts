@@ -36,6 +36,7 @@ import {
   toLibrary,
   toStep,
   types,
+  watchTargets,
   zone,
 } from "./harness.js";
 
@@ -670,5 +671,61 @@ describe("an ability is activated once its costs are paid (rules 602.2b, 601.2i;
     const before = hand(game).length;
     activate(game, sai);
     expect([zone(game, rings), hand(game).length - before]).toEqual(["graveyard", 1]);
+  });
+});
+
+describe("an ability whose source has left the battlefield has that source as it last existed there (rules 113.7a, 608.2b)", () => {
+  /** A Grizzly Bears of alice's with Spirit Mantle, protection from creatures. */
+  const mantled = () => {
+    const t = table();
+    const bears = spawn(t.game, "Grizzly Bears");
+    auraOn(t.game, "Spirit Mantle", bears, A);
+    return { ...t, bears };
+  };
+
+  it("a creature token's dies trigger can't target what has protection from creatures", () => {
+    const { game, b, bears } = mantled();
+    game.debugApplyEffect(B, { kind: "create-token", token: "Devil Token", count: 1 });
+    const asked = watchTargets(b, () => [A]); // "When this token dies, it deals 1 damage to any target."
+    destroy(game, named(game, "Devil Token", B)[0]);
+    expect(asked.asked).toBe(1);
+    expect(asked.offered[0]).not.toContain(bears);
+    expect(asked.offered[0]).toContain(A);
+  });
+
+  it("nor from black, or hexproof from it, where the source was a black token or a Clone that was black", () => {
+    const { game, b } = table();
+    lands(game, "Island", 4, B);
+    const goblin = spawn(game, "Festering Goblin", B);
+    const [white, grace, bears] = ["White Knight", "Knight of Grace", "Grizzly Bears"].map((name) => spawn(game, name));
+    b.chooseCopyFn = () => goblin;
+    toStep(game, "precombat-main", B);
+    const clone = toHand(game, "Clone", B);
+    cast(game, clone, { player: B });
+    game.debugApplyEffect(B, { kind: "create-token-copy", of: 0, count: 1 }, [ref(goblin)]);
+    settle(game);
+    const token = named(game, "Festering Goblin", B).find((id) => game.state.objects[id].isToken)!;
+    // "When this creature dies, target creature gets -1/-1 until end of turn."
+    for (const id of [clone, token]) {
+      const asked = watchTargets(b, () => [bears]);
+      destroy(game, id);
+      expect(asked.offered[0]).toContain(bears);
+      expect([asked.offered[0].includes(white), asked.offered[0].includes(grace)], id).toEqual([false, false]);
+    }
+  });
+
+  it("while a permanent that was no creature as it left doesn't become one for being a creature card: an impending Overlord", () => {
+    const { game, b, bears } = mantled();
+    toStep(game, "precombat-main", B);
+    lands(game, "Mountain", 4, B);
+    lands(game, "Plains", 2);
+    const overlord = toHand(game, "Overlord of the Boilerbilges", B);
+    pickTargets(b, bears); // "Whenever this permanent enters or attacks, it deals 4 damage to any target."
+    cast(game, overlord, { player: B, via: "impending", settle: false });
+    game.advanceUntil(
+      (s) => s.objects[overlord].zone === "battlefield" && s.awaiting === null && s.zones.shared.stack.length === 1 && s.priority.holder === A,
+    );
+    cast(game, toHand(game, "Disenchant"), { targets: [ref(overlord)] });
+    expect([zone(game, overlord), zone(game, bears)]).toEqual(["graveyard", "graveyard"]); // 4 damage to a 3/3
   });
 });
