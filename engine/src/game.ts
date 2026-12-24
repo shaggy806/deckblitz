@@ -36574,6 +36574,7 @@ export class Game {
     const reserved = purpose?.kind === "cast" ? this.commanderTaxLife(player, purpose.card) : 0;
     const spend = this.spendAsFor(player, purpose);
     const lifeForPips = this.lifeForPipsOf(player);
+    const paying = purpose?.kind === "cast" ? purpose.card : undefined;
     return {
       pool: this.state.players[player].manaPool,
       life: this.state.players[player].life - reserved,
@@ -36585,7 +36586,9 @@ export class Game {
       sources: arrange === undefined ? sources : arrangeManaSources(sources, arrange),
       canPay: (unit) => this.manaUnitCanPay(player, unit, purpose),
       preferred: this.deckColors(player),
-      keepCosts: this.otherCardCosts(player, purpose?.kind === "cast" ? purpose.card : undefined),
+      // Read off the whole battlefield, and the same for every payment planned
+      // for one card: once per cache region.
+      keepCosts: computedCacheMemo(`keepCosts:${player}:${paying ?? ""}`, () => this.otherCardCosts(player, paying)),
       ...(spend.wide !== undefined ? { spendAs: spend.wide } : {}),
       ...(spend.units.length > 0 ? { spendUnits: spend.units } : {}),
       ...(spend.onlyAsColorless !== undefined ? { onlyAsColorless: spend.onlyAsColorless } : {}),
