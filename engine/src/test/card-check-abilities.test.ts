@@ -274,3 +274,66 @@ describe("a permanent turns over with day and night only while it has daybound o
     expect(face(game, late)).toBe(1);
   });
 });
+
+describe("\"creatures with no abilities\" passes by one that was given any (rule 113.3; Ruxa's and Muraganda Petroglyphs' rulings)", () => {
+  /** What a vanilla creature of alice's is with Muraganda Petroglyphs out
+   * ("Creatures with no abilities get +2/+2") and then `given` something. */
+  const after = (creature: string, given: (game: Game, id: ObjectId) => void): { power: number; toughness: number } => {
+    const { game } = table();
+    lands(game, "Wastes", 4);
+    lands(game, "Forest", 4);
+    spawn(game, "Muraganda Petroglyphs");
+    const id = spawn(game, creature);
+    given(game, id);
+    return pt(game, id);
+  };
+  const equipped = (name: string) => (game: Game, id: ObjectId) => activate(game, spawn(game, name), 0, { targets: [ref(id)] });
+  const beside = (name: string) => (game: Game) => void spawn(game, name);
+
+  it("landwalk of a kind, toxic, hexproof from a colour, a quoted static ability, as much as a keyword", () => {
+    expect({
+      nothing: after("Grizzly Bears", () => {}),
+      "Swiftfoot Boots": after("Grizzly Bears", equipped("Swiftfoot Boots")),
+      "Trailblazer's Boots": after("Grizzly Bears", equipped("Trailblazer's Boots")),
+      "Prosthetic Injector (+0/+2)": after("Grizzly Bears", equipped("Prosthetic Injector")),
+      "Lymph Sliver": after("Metallic Sliver", beside("Lymph Sliver")),
+      "Tam, Mindful First-Year": after("Grizzly Bears", beside("Tam, Mindful First-Year")),
+      "Traveler's Cloak": after("Grizzly Bears", (game, id) => void auraOn(game, "Traveler's Cloak", id, A)),
+      "Bewitching Leechcraft": after("Grizzly Bears", (game, id) => void auraOn(game, "Bewitching Leechcraft", id, B)),
+    }).toEqual({
+      nothing: { power: 4, toughness: 4 },
+      "Swiftfoot Boots": { power: 2, toughness: 2 },
+      "Trailblazer's Boots": { power: 2, toughness: 2 },
+      "Prosthetic Injector (+0/+2)": { power: 2, toughness: 4 },
+      "Lymph Sliver": { power: 1, toughness: 1 },
+      "Tam, Mindful First-Year": { power: 2, toughness: 2 },
+      "Traveler's Cloak": { power: 2, toughness: 2 },
+      "Bewitching Leechcraft": { power: 2, toughness: 2 },
+    });
+  });
+
+  it("the ability a copy effect says it has is one too: Sakashima of a Thousand Faces as a Grizzly Bears", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    spawn(game, "Muraganda Petroglyphs");
+    const bears = spawn(game, "Grizzly Bears");
+    a.chooseCopyFn = () => bears;
+    const sakashima = toHand(game, "Sakashima of a Thousand Faces");
+    cast(game, sakashima);
+    expect([pt(game, bears), pt(game, sakashima)]).toEqual([{ power: 4, toughness: 4 }, { power: 2, toughness: 2 }]);
+  });
+
+  it("but not \"can't be the target of …\", which is no ability (113.12): Dense Foliage", () => {
+    expect(after("Grizzly Bears", beside("Dense Foliage"))).toEqual({ power: 4, toughness: 4 });
+  });
+
+  it("asked outside the layers too: Ruxa, Patient Professor and a Boots-wearer", () => {
+    const { game } = table();
+    lands(game, "Wastes", 2);
+    spawn(game, "Ruxa, Patient Professor");
+    const bears = spawn(game, "Grizzly Bears");
+    expect(pt(game, bears)).toEqual({ power: 3, toughness: 3 });
+    activate(game, spawn(game, "Trailblazer's Boots"), 0, { targets: [ref(bears)] });
+    expect(pt(game, bears)).toEqual({ power: 2, toughness: 2 });
+  });
+});

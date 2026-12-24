@@ -2426,6 +2426,7 @@ export interface FilterContext {
      * absent, printed toxic (less ability loss). */
     readonly toxic?: (() => number) | undefined;
     readonly hasProtection?: (() => boolean) | undefined;
+    readonly hasUnlistedAbility?: (() => boolean) | undefined;
   };
 }
 
@@ -4695,7 +4696,7 @@ export function matchesFilter(
             registry,
             live,
             layered !== undefined
-              ? { inFold: true, types: layered.types, subtypes: layered.subtypes, supertypes: layered.supertypes, keywords: layered.keywords, hasProtection: layered.hasProtection }
+              ? { inFold: true, types: layered.types, subtypes: layered.subtypes, supertypes: layered.supertypes, keywords: layered.keywords, hasUnlistedAbility: layered.hasUnlistedAbility }
               : ctx.spellGrantAmount !== undefined
                 ? { spellGrantAmount: ctx.spellGrantAmount }
                 : {},

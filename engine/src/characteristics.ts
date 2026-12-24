@@ -6272,8 +6272,12 @@ export interface TargetView {
    * with toxic", Skrelv's Hive). Without one, printed toxic. */
   readonly toxic?: () => number;
   /** Whether the layer fold has granted the target a protection so far, for a
-   * scope asking whether it has any ability (`hasAnyAbility`). */
+   * scope asking whether it has one. */
   readonly hasProtection?: () => boolean;
+  /** Whether it has granted the target any ability `keywords` doesn't list so
+   * far (`givesUnlistedAbility`: protection, toxic, …), for a scope asking
+   * whether it has any ability at all (`hasAnyAbility`). */
+  readonly hasUnlistedAbility?: () => boolean;
   /** The caller is the layer fold computing this target's characteristics:
    * a `filter` scope's clauses must not ask for them again (see
    * `FilterContext.layered`). */
@@ -6343,7 +6347,7 @@ export function staticAffects(
       source: source.id,
       layered:
         view.inFold === true
-          ? { types: view.types, subtypes: view.subtypes, supertypes: view.supertypes, keywords: view.keywords, toxic: view.toxic, hasProtection: view.hasProtection }
+          ? { types: view.types, subtypes: view.subtypes, supertypes: view.supertypes, keywords: view.keywords, toxic: view.toxic, hasProtection: view.hasProtection, hasUnlistedAbility: view.hasUnlistedAbility }
           : undefined,
       amount: view.amount,
       enteringUnder: view.enteringUnder,
@@ -6537,8 +6541,8 @@ function hasGrantedAbility(
   view: TargetView,
   grants: (ability: StaticAbility) => boolean,
   lostAt: number | null,
+  sources: readonly ContributingStatic[] = abilityGrantSources(state, registry),
 ): boolean {
-  const sources = abilityGrantSources(state, registry);
   if (sources.length === 0 || grantedAbilitiesInProgress.has(object.id)) return false;
   const reach: TargetView =
     view.inFold === true
@@ -6915,6 +6919,25 @@ function anyIsAnAbility(keywords: ReadonlySet<Keyword>): boolean {
   return keywords.size > (keywords.has("unblockable") ? 1 : 0);
 }
 
+/** Whether what a static or an effect does to a permanent gives it an ability
+ * that no keyword stands for ({@link anyIsAnAbility} asks for those): protection,
+ * hexproof from a quality, toxic, a landwalk of a kind. "Can't be the target of
+ * …" is no ability (rule 113.12). */
+function givesUnlistedAbility(
+  given: Pick<AppliedEffect | PtModifier, "protection" | "landwalk" | "toxic"> & {
+    readonly hexproofFrom?: StaticAbility["hexproofFrom"] | null;
+  },
+): boolean {
+  const walk = given.landwalk ?? null;
+  const hexproof = given.hexproofFrom ?? null;
+  return (
+    (given.protection ?? null) !== null ||
+    (hexproof !== null && !isQualifiedHexproof(hexproof)) ||
+    (given.toxic ?? 0) > 0 ||
+    (Array.isArray(walk) ? walk.length > 0 : walk !== null)
+  );
+}
+
 /**
  * Whether `object` has **any ability** at all (rule 113) — the other side of
  * "a creature with no abilities" (Jasmine Boreal of the Seven). Its own, as
@@ -6922,12 +6945,13 @@ function anyIsAnAbility(keywords: ReadonlySet<Keyword>): boolean {
  * ability, a spell's instructions, flashback, a partner ability, …), unless it
  * has lost them; or anything granted to it:
  *
- * - a keyword or protection — its computed characteristics, which fold in
- *   anthems, Auras and Equipment, emblems, keyword counters, `grant-keyword`,
- *   and on the stack what grants keywords to spells;
- * - an activated or triggered ability a static grants it, or a one-shot
- *   modifier's triggered ability (once it has lost its abilities, only one
- *   granted it since — rule 613.7 — as `Game` has it);
+ * - a keyword, protection, hexproof from a quality, toxic or a landwalk of a
+ *   kind — its computed characteristics, which fold in anthems, Auras and
+ *   Equipment, emblems, keyword counters, `grant-keyword`, and on the stack
+ *   what grants keywords to spells;
+ * - an activated, triggered or static ability a static grants it, or an
+ *   effect on it does (once it has lost its abilities, only one granted it
+ *   since — rule 613.7 — as `Game` has it);
  * - on the stack, a triggered ability or split second a `grantsToSpells`
  *   static gives it;
  * - in a graveyard, a keyword a `grantsToGraveyard` static gives it (Iroh,
@@ -6957,38 +6981,39 @@ export function hasAnyAbility(
   if (object.hastyUntilItLeaves === true) return true;
   if (view.inFold === true) {
     const granted = view.keywords?.();
-    if ((granted !== undefined && anyIsAnAbility(granted)) || view.hasProtection?.() === true) return true;
+    if ((granted !== undefined && anyIsAnAbility(granted)) || view.hasUnlistedAbility?.() === true) return true;
   } else {
     const c = computeCharacteristics(state, registry, object.id);
-    if (anyIsAnAbility(c.keywords)) return true;
-    const protection = c.protectionFrom;
-    if (
-      protection.colors.size > 0 ||
-      protection.types.size > 0 ||
-      protection.filters.length > 0 ||
-      protection.boundFilters.length > 0 ||
-      protection.players.size > 0
-    ) {
-      return true;
+    if (anyIsAnAbility(c.keywords) || c.toxic > 0 || c.landwalk.length > 0) return true;
+    for (const from of [c.protectionFrom, c.hexproofFrom]) {
+      if (from.colors.size > 0 || from.types.size > 0 || from.filters.length > 0) return true;
     }
+    if (c.protectionFrom.boundFilters.length > 0 || c.protectionFrom.players.size > 0) return true;
   }
   if (
     object.modifiers.some(
       (m) =>
         modifierGrantApplies(registry, object, m, lostAt) &&
-        ((m.grantsTriggered?.length ?? 0) > 0 || (m.grantsActivated?.length ?? 0) > 0),
+        ((m.grantsTriggered?.length ?? 0) > 0 ||
+          (m.grantsActivated?.length ?? 0) > 0 ||
+          (m.grantsStatic?.length ?? 0) > 0 ||
+          m.grantsExileIfLeaves === true ||
+          m.legendRuleOff !== undefined),
     )
   ) {
     return true;
   }
   if (onBattlefield) {
-    return hasGrantedAbility(
-      state,
-      registry,
-      object,
-      view.inFold === true ? view : {},
-      (ability) => (ability.grantsActivated?.length ?? 0) > 0 || (ability.grantsTriggered?.length ?? 0) > 0,
-      lostAt,
+    const reach = view.inFold === true ? view : {};
+    return (
+      hasGrantedAbility(
+        state,
+        registry,
+        object,
+        reach,
+        (ability) => (ability.grantsActivated?.length ?? 0) > 0 || (ability.grantsTriggered?.length ?? 0) > 0,
+        lostAt,
+      ) || hasGrantedAbility(state, registry, object, reach, () => true, lostAt, staticGrantSources(state, registry))
     );
   }
   if (object.zone === "stack" && object.kind === "card") {
@@ -7980,17 +8005,19 @@ function collectStaticEffects(
     // "Creatures with no abilities" last, seeing what those keyword-scoped
     // statics just granted.
     keywords = null;
-    const hasProtection = (): boolean => {
+    const given = (fits: (effect: AppliedEffect | PtModifier) => boolean) => (): boolean => {
       const lostAt = target.zone === "battlefield" ? abilitiesLostAt(state, registry, target) : null;
       return (
-        out.some((effect) => effect.protection !== null && grantOutlastsLoss(lostAt, effect.timestamp)) ||
-        target.modifiers.some((modifier) => modifier.protection !== undefined && modifierGrantApplies(registry, target, modifier, lostAt))
+        out.some((effect) => fits(effect) && grantOutlastsLoss(lostAt, effect.timestamp)) ||
+        target.modifiers.some((modifier) => fits(modifier) && modifierGrantApplies(registry, target, modifier, lostAt))
       );
     };
+    const hasProtection = given((effect) => (effect.protection ?? null) !== null);
+    const hasUnlistedAbility = given(givesUnlistedAbility);
     const third: AppliedEffect[] = [];
     for (const { source, ability, timestamp } of sources) {
       if (!scopedByAbilities(ability.affects) || isPtScopedRestriction(ability)) continue;
-      if (!staticReaches(state, registry, source, ability, target, { inFold: true, keywords: targetKeywords, toxic: targetToxic, hasProtection })) continue;
+      if (!staticReaches(state, registry, source, ability, target, { inFold: true, keywords: targetKeywords, toxic: targetToxic, hasProtection, hasUnlistedAbility })) continue;
       const effect = applied(source, ability, timestamp);
       if (effect !== null) third.push(effect);
     }
