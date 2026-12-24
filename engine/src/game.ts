@@ -3219,7 +3219,7 @@ export class Game {
      * kept on its journal entries (`seq`) so they count as one event — "is
      * dealt damage for the first time each turn" (`timingCount`). */
     readonly id: number;
-    readonly lifelink: Map<ObjectId, { controller: PlayerId; amount: number }>;
+    readonly lifelink: Map<ObjectId, { controller: PlayerId; amount: number; sources: number }>;
     /** "Next time" shields used in this event (rule 615.8): they cover the
      * whole of it — a creature's combat damage to two blockers, a sweeper's
      * to every creature — and go once it's dealt. */
@@ -76262,10 +76262,12 @@ controlledBy,
      * lifelink and deathtouch, and its controller for the life. */
     sourceLastKnown?: LastKnownInfo,
     /** How many identical sources deal `amount` each, at once: a counted
-     * attacking stack's tokens (`attackingStackPart`). A per-source
-     * replacement (Torbran's +2) applies to each; the damage, the life, the
-     * poison and the lifelink are the total, and the event says how many
-     * sources (`damage-dealt`'s `sources`). */
+     * attacking stack's tokens (`attackingStackPart`), or a stack's an effect
+     * has deal damage. A per-source replacement (Torbran's +2) applies to each,
+     * and each deals as much as the next: a shield too small for all of them
+     * splits the stack. The damage, the life and the poison are the total,
+     * lifelink's a gain for each, and the event says how many sources
+     * (`damage-dealt`'s `sources`). */
     sources = 1,
     /** The replacements already applied to this event — redirected damage's
      * (rule 614.5). */
@@ -76543,7 +76545,7 @@ controlledBy,
         const loss = this.lifeLossFromDamage(target.player, this.lifeLossReplaced(target.player, amount));
         if (loss > 0) this.changeLife(target.player, -loss, true);
       }
-      this.applyLifelink(source, amount, sourceLastKnown);
+      this.applyLifelink(source, amount, sources, sourceLastKnown);
       // Toxic (rules 120.3g, 702.164c): combat damage dealt to a player by a
       // creature with toxic also has its controller give that player its
       // total toxic value in poison counters — however much damage it was
@@ -76601,7 +76603,7 @@ controlledBy,
         this.emit({ type: "counter-removed", object: target.object, counter: "defense", amount: removed, after });
       }
       if (!recipientTypes.includes("planeswalker") && !recipientTypes.includes("creature")) {
-        this.applyLifelink(source, amount, sourceLastKnown);
+        this.applyLifelink(source, amount, sources, sourceLastKnown);
         return amount;
       }
     }
@@ -76618,7 +76620,7 @@ controlledBy,
         loyalty: object.counters.loyalty,
       });
       this.emitLoyaltyRemovedByDamage(target.object, had, removing);
-      this.applyLifelink(source, amount, sourceLastKnown);
+      this.applyLifelink(source, amount, sources, sourceLastKnown);
       return amount;
     }
     // A creature planeswalker's loyalty before, for the event below.
@@ -76670,7 +76672,7 @@ controlledBy,
       const by = sourceLastKnown?.controller ?? this.state.objects[source]?.controller;
       this.addCounter(target, "-1/-1", amount, false, by);
     }
-    this.applyLifelink(source, amount, sourceLastKnown);
+    this.applyLifelink(source, amount, sources, sourceLastKnown);
     return amount;
   }
 
@@ -76787,7 +76789,10 @@ controlledBy,
     this.emit({ type: "counter-removed", object, counter: "loyalty", amount: removed, after: Math.max(0, had - amount) });
   }
 
-  private applyLifelink(source: ObjectId, amount: number, sourceLastKnown?: LastKnownInfo): void {
+  /** The life for `amount` damage a source with lifelink dealt, or `sources`
+   * identical ones between them (a token stack's tokens): a gain of its own
+   * for each (rule 702.15e). */
+  private applyLifelink(source: ObjectId, amount: number, sources: number, sourceLastKnown?: LastKnownInfo): void {
     if (amount <= 0 || !this.sourceHasKeyword(source, "lifelink", sourceLastKnown)) return;
     // Its controller then: a stolen lifelinker's life is the thief's.
     const controller = sourceLastKnown?.controller ?? this.state.objects[source].controller;
@@ -76795,10 +76800,23 @@ controlledBy,
     if (batch !== null) {
       const owed = batch.lifelink.get(source);
       if (owed !== undefined) owed.amount += amount;
-      else batch.lifelink.set(source, { controller, amount });
+      else batch.lifelink.set(source, { controller, amount, sources });
       return;
     }
-    this.changeLife(controller, amount);
+    this.perSource(amount, sources, (gain) => this.changeLife(controller, gain));
+  }
+
+  /** `run` for each of `sources` identical sources (a token stack's tokens)
+   * with its even share of the `total` they dealt — past
+   * {@link MAX_EFFECT_INSTANCES} of them, that many times, sharing out all of
+   * it. */
+  private perSource(total: number, sources: number, run: (share: number) => void): void {
+    let left = total;
+    for (let n = Math.min(sources, Game.MAX_EFFECT_INSTANCES); n > 0; n -= 1) {
+      const share = Math.ceil(left / n);
+      run(share);
+      left -= share;
+    }
   }
 
   /**
@@ -76906,7 +76924,7 @@ controlledBy,
    *   "each creature", "each opponent") is one life-gain event, so "whenever
    *   you gain life" triggers once for it, not once per recipient (the
    *   Sanguine Bond / Vito / Oloro rulings; rule 119.9). Two lifelinkers are
-   *   two sources, and two gains.
+   *   two sources, and two gains, as are two tokens of one stack.
    * - A "whenever this is dealt damage" trigger **once per permanent**. A
    *   creature blocked by two creatures is dealt damage by both at once
    *   (rule 510.2), which is one event: enrage triggers once, and "that much"
@@ -76924,7 +76942,7 @@ controlledBy,
     this.dryRunHitGroup += 1;
     const batch = {
       id: this.state.eventSeq,
-      lifelink: new Map<ObjectId, { controller: PlayerId; amount: number }>(),
+      lifelink: new Map<ObjectId, { controller: PlayerId; amount: number; sources: number }>(),
       nextTimeSpent: [] as ActiveReplacement[],
       shieldThens: new Map<
         NonNullable<ActiveReplacement["then"]>,
@@ -77017,7 +77035,9 @@ controlledBy,
       if (owed.ability === null) this.state.pendingTriggers.push(settled);
       else this.queueTrigger(owed.ability, settled, owed.multiplier);
     }
-    for (const { controller, amount } of batch.lifelink.values()) this.changeLife(controller, amount);
+    for (const { controller, amount, sources } of batch.lifelink.values()) {
+      this.perSource(amount, sources, (gain) => this.changeLife(controller, gain));
+    }
   }
 
   /**

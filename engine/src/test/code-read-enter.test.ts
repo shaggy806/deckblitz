@@ -10,6 +10,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   B,
+  C,
   activate,
   attack,
   cast,
@@ -475,6 +476,39 @@ describe("a stack of tokens deals damage as its tokens would one by one (Rakdos 
     // Two of the Goblins' 120, and so 1 of the Bears' 2.
     expect(asked).toEqual([[1, 3]]);
     expect([dealt, gained]).toEqual([119, each(1, 119)]);
+  });
+
+  it("a lifelinker's gain is its own (702.15e): Ajani's Pridemate grows for each", () => {
+    for (const count of [7, 12]) {
+      const { game, ids, gained } = charm({ "Ajani's Pridemate": B }, "Lifelink Vampire Token", count);
+      expect(gained).toEqual(each(1, count));
+      expect(counters(game, ids[0])).toBe(count);
+      expect(charm({}, "Lifelink Vampire Token", count, 3).gained).toEqual(each(1, count - 3));
+    }
+    const { game, ids, gained } = swing(["Ajani's Pridemate"], "Lifelink Vampire Token");
+    expect(gained).toEqual(each(1, 120));
+    expect(counters(game, ids[0])).toBe(120);
+  });
+
+  it("wherever the damage is moved to (Palisade Giant)", () => {
+    for (const count of [7, 12]) {
+      const { lost, gained } = charm({ "Palisade Giant": B }, "Lifelink Vampire Token", count);
+      expect([lost, gained]).toEqual([-count, each(1, count)]);
+    }
+  });
+
+  it("and to several players, a gain for all each token deals (Lukka, Coppercoat Outcast)", () => {
+    for (const count of [7, 12]) {
+      const { game } = table({ players: 3 });
+      const lukka = spawn(game, "Lukka, Coppercoat Outcast", A);
+      made(game, "Lifelink Vampire Token", count, A);
+      game.debugApplyEffect(B, { kind: "prevent-damage", target: 0, amount: 3 }, [ref(B)]);
+      loyalty(game, lukka, -7, { atLeast: 7 });
+      expect([life(game, B), life(game, C)]).toEqual([23 - count, 20 - count]);
+      const gained = game.eventsOfType("life-changed").flatMap((e) => (e.player === A ? [e.delta] : []));
+      // Three of them dealt bob nothing.
+      expect([...gained].sort()).toEqual([...each(1, 3), ...each(2, count - 3)]);
+    }
   });
 
   it("with first strike, one split off meanwhile has dealt its damage (rule 510.4)", () => {
