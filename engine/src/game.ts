@@ -27,6 +27,7 @@ import {
   isDelayedManaAbility,
   isTriggeredManaAbility,
   loyaltyDelta,
+  meansDefendingPlayer,
   sacrificeCostFilters,
   sacrificeCostParts,
   sacrificeCostFilterReadsX,
@@ -16905,8 +16906,9 @@ export class Game {
   /**
    * The attack triggers' intervening-ifs (rule 603.4), asked again as the
    * ability resolves: an `attacks` trigger's `aloneAgainstDefender` (see
-   * `stillAttackingAlone`) and a `"more-than-another-opponent"`
-   * `defenderLife`, of the player attacked as it triggered.
+   * `stillAttackingAlone`), its `youDefend`, and a
+   * `"more-than-another-opponent"` `defenderLife`, of the player attacked as
+   * it triggered.
    */
   private attackConditionsStillHold(ability: StackAbility, object: GameObject): boolean {
     // A delayed or reflexive trigger carries no `trigger` of its own.
@@ -16929,6 +16931,9 @@ export class Game {
       return this.stillAttackingWith(trigger, object);
     }
     if (trigger?.on !== "attacks" && trigger?.on !== "attacks-player") return true;
+    // "If you're the defending player": of what it attacks now, or last did
+    // (rule 508.5, `attacksInstead`).
+    if (trigger.on === "attacks" && trigger.youDefend === true && object.lastKnownRefs?.player !== object.controller) return false;
     if (trigger.defenderLife === "more-than-another-opponent") {
       const defender = object.lastKnownRefs?.player;
       if (defender === undefined || !this.defenderLifeRanks(trigger.defenderLife, defender, object.controller)) {
@@ -68549,10 +68554,26 @@ controlledBy,
       const object = this.state.objects[id];
       if (object?.zone !== "battlefield" || object.attacking === null || object.attacking === player) continue;
       if (!this.legalDefenders(object.controller).includes(player)) continue;
-      object.attacking = player;
-      unset(object, "attackingNothing");
-      invalidateComputedCache();
-      this.emit({ type: "attack-reselected", object: id, defender: player });
+      this.attacksInstead(object, player);
+    }
+  }
+
+  /** The attacker `object` now attacks `target` instead (rule 508.7). Its
+   * abilities on the stack that speak of the "defending player" mean the new
+   * one from here on (508.5, and Misleading Signpost's rulings), whatever
+   * becomes of it before they resolve. */
+  private attacksInstead(object: GameObject, target: PlayerId | ObjectId): void {
+    object.attacking = target;
+    unset(object, "attackingNothing");
+    invalidateComputedCache();
+    this.emit({ type: "attack-reselected", object: object.id, defender: target });
+    const player = this.defendingPlayerOf(target);
+    for (const id of this.state.zones.shared.stack) {
+      const ability = this.state.objects[id];
+      const refs = ability.lastKnownRefs;
+      if (ability.abilityKind !== "triggered" || ability.triggerObject !== object.id || refs?.player === undefined) continue;
+      if ((refs.triggerObject ?? object.zoneChangeCount ?? 0) !== (object.zoneChangeCount ?? 0)) continue;
+      if (meansDefendingPlayer(this.stackAbilityOf(ability))) ability.lastKnownRefs = { ...refs, player };
     }
   }
 
@@ -68597,11 +68618,7 @@ controlledBy,
       if (object?.zone !== "battlefield" || object.attacking === null) continue;
       if (asked.find((c) => c.object === id)?.reselect === true) {
         // Rule 508.7a: still in combat, never declared again. Staying is no event.
-        if (object.attacking === target) continue;
-        object.attacking = target;
-        unset(object, "attackingNothing");
-        invalidateComputedCache();
-        this.emit({ type: "attack-reselected", object: id, defender: target });
+        if (object.attacking !== target) this.attacksInstead(object, target);
         continue;
       }
       object.attacking = target;

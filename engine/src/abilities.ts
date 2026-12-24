@@ -3706,3 +3706,36 @@ export function isDelayedManaAbility(
 ): boolean {
   return whenever.on === "tapped-for-mana" && (targets === undefined || targets.length === 0) && effect.kind === "add-mana";
 }
+
+/** What an `attacks` trigger's filter says of whom the attacker attacks. */
+const ATTACKED_IN_FILTER = [
+  "attackingPlayer", "attackingYou", "attackingOpponent", "attackingChosenPlayer", "attackingEnchantedPlayer", "attackingPlayerRef",
+  "attackingIn", "attackingBattle",
+] as const satisfies readonly (keyof CardFilter)[];
+
+/**
+ * Whether an attack trigger's `"trigger-player"` is the **defending player**,
+ * whoever that creature is attacking, or last was, as the ability is read (rule
+ * 508.5): Annihilator, Goblin Guide, "if you're the defending player" — and not
+ * "that player", the one its event names ("attacks one of your opponents").
+ * It's the first where nothing in the trigger says whom is attacked, as a
+ * `whileCondition` about them does too (Owlbear Cub).
+ */
+export function meansDefendingPlayer(ability: {
+  readonly trigger?: TriggerSpec;
+  readonly whileCondition?: StaticCondition;
+}): boolean {
+  const trigger = ability.trigger;
+  const during = ability.whileCondition;
+  if (trigger === undefined || (during?.kind === "of-player" && during.player === "defending-player")) return false;
+  if (trigger.on !== "attacks" && trigger.on !== "attacks-alone") return false;
+  if (trigger.defender !== undefined || ATTACKED_IN_FILTER.some((clause) => trigger.filter?.[clause] !== undefined)) return false;
+  return (
+    trigger.on === "attacks-alone" ||
+    (trigger.attackingYou === undefined &&
+      trigger.attackedPlayer === undefined &&
+      trigger.attackedPlayerOrPlaneswalker === undefined &&
+      trigger.attackedMonarch === undefined &&
+      trigger.defenderLife === undefined)
+  );
+}

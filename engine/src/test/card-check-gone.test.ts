@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import * as abilities from "../abilities.js";
+import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
@@ -349,4 +351,82 @@ it("Selvala, Heart of the Wilds: the creature blinked in response is another one
   expect(draws((game, giant) => game.debugApplyEffect(B, { kind: "flicker", target: 0 }, [ref(giant)]))).toBe(1);
   // Destroyed instead, it's read as it last was, and nothing there matches it.
   expect(draws((game, giant) => game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(giant)]))).toBe(1);
+});
+
+// "The defending player it's referring to is the player that creature is attacking … If that creature is no longer
+// attacking, … the player that creature was attacking before it was removed from combat" (rule 508.5).
+describe("the defending player is whoever the attacker attacks as the ability resolves (rule 508.5)", () => {
+  /** Alice's `attacker` attacks bob; with its trigger on the stack bob's Misleading Signpost may send it on to carol. */
+  const attackSentOn = (attacker: string, sentOn: boolean, setUp: (game: Game) => void, after?: (game: Game, attacker: ObjectId) => void): Game => {
+    const { game, a, b } = table({ players: 3 });
+    setUp(game);
+    const id = spawn(game, attacker);
+    lands(game, "Island", 3, B);
+    const signpost = toHand(game, "Misleading Signpost", B);
+    a.declareAttackersFn = () => [{ attacker: id, defender: B }];
+    b.chooseTargetsFn = () => [ref(id)];
+    b.chooseAttackTargetsFn = (_view, creatures) => creatures.map((c) => ({ object: c.object, target: C }));
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length === 1 && s.priority.holder === B);
+    const triggered = game.state.zones.shared.stack[0];
+    if (sentOn) {
+      cast(game, signpost, { player: B, settle: false });
+      game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.zones.shared.stack[0] === triggered && s.awaiting === null);
+    }
+    after?.(game, id);
+    settle(game);
+    return game;
+  };
+  const landsLeft = (game: Game): number[] => [B, C].map((p) => named(game, "Forest", p).length + named(game, "Island", p).length);
+  const forests = (game: Game): void => {
+    lands(game, "Forest", 3, B);
+    lands(game, "Forest", 3, C);
+  };
+
+  it("Kazuul, Tyrant of the Cliffs: 'if you're the defending player', asked again", () => {
+    const ogres = (sentOn: boolean): number =>
+      tokensNamed(attackSentOn("Grizzly Bears", sentOn, (game) => spawn(game, "Kazuul, Tyrant of the Cliffs", B)), "Ogre Token", B);
+    expect(ogres(false)).toBe(1);
+    expect(ogres(true)).toBe(0);
+  });
+
+  it("Ulamog's Crusher: annihilator has the player it was sent on to sacrifice", () => {
+    expect(landsLeft(attackSentOn("Ulamog's Crusher", false, forests))).toEqual([4, 3]);
+    expect(landsLeft(attackSentOn("Ulamog's Crusher", true, forests))).toEqual([6, 1]);
+  });
+
+  it("the same once the attacker is gone: whom it attacked last", () => {
+    const dies = (game: Game, id: ObjectId): void => game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(id)]);
+    expect(landsLeft(attackSentOn("Ulamog's Crusher", false, forests, dies))).toEqual([4, 3]);
+    expect(landsLeft(attackSentOn("Ulamog's Crusher", true, forests, dies))).toEqual([6, 1]);
+  });
+
+  it("'that player' of an event that names one stays: Calculating Lich", () => {
+    const game = attackSentOn("Grizzly Bears", true, (g) => spawn(g, "Calculating Lich"));
+    expect([life(game, B), life(game, C)]).toEqual([19, 20]);
+  });
+
+  // The one word, `"trigger-player"`, says both; which of them it means is read off the trigger.
+  it("every card that says one or the other is told apart", () => {
+    const wrong: string[] = [];
+    let defending = 0;
+    let that = 0;
+    const walk = (value: unknown, name: string): void => {
+      if (value === null || typeof value !== "object") return;
+      const ability = value as Partial<abilities.TriggeredAbility>;
+      if (ability.trigger !== undefined && (ability.trigger.on === "attacks" || ability.trigger.on === "attacks-alone")) {
+        const { effect, condition, targets, text = "" } = ability;
+        if (JSON.stringify({ effect, condition, targets }).includes('"trigger-player"') || "youDefend" in ability.trigger) {
+          const says = /defending player|annihilator/i.test(text);
+          if (says) defending += 1;
+          else that += 1;
+          if (abilities.meansDefendingPlayer(ability) !== says) wrong.push(`${name}: ${text}`);
+        }
+      }
+      for (const inner of Object.values(value)) walk(inner, name);
+    };
+    for (const def of BUILTIN_CARDS) walk(def, def.name);
+    expect(wrong.join("\n")).toBe("");
+    expect(defending).toBeGreaterThan(80);
+    expect(that).toBeGreaterThan(5);
+  });
 });
