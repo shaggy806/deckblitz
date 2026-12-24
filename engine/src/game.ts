@@ -2274,6 +2274,25 @@ function faceDownEntry(types: EnterTypes | undefined): Pick<EnterOptions, "faceD
 
 /** A face-down entry's `GameObject.faceDown`: its kind, what its effect
  * listed, and what a text change made of those words. */
+/** One of a cast's costs that exiles cards from its caster's graveyard: how
+ * many, and the cards that could pay it. */
+interface GraveyardToll {
+  readonly count: number;
+  readonly cards: readonly ObjectId[];
+}
+
+/** What a cast says of itself that its costs turn on. */
+interface CastWay {
+  readonly via: CastVia | undefined;
+  readonly face: number;
+  readonly grant: GraveyardGrant | undefined;
+  readonly x: number;
+  readonly kicked: boolean | number;
+  readonly altCost: boolean;
+  readonly costOption: number | undefined;
+  readonly modes?: readonly number[];
+}
+
 function faceDownStatus(kind: FaceDownKind, enter: EnterOptions): NonNullable<GameObject["faceDown"]> {
   return {
     kind,
@@ -7839,7 +7858,15 @@ export class Game {
       const undoKickedReduction = this.enterKickedReduction(card, def, kicked);
       // A splice variant is priced and targeted with its spliced cards'.
       const undoSplice = this.enterSplice(card, face ?? 0, splice);
+      const keptBefore = this.keptFromDelve;
       try {
+      // What this cast's other costs take from the graveyard isn't delved as
+      // well, nor offered for it before the rest (rules 118.3, 601.2h).
+      const way: CastWay = { via, face: face ?? 0, grant: graveyardGrant, x: 0, kicked: kicked ?? false, altCost: altCost === true, costOption };
+      const route = this.routeToll(player, card, way);
+      const { routed, kept } =
+        route === undefined && !this.hasDelve(player, def) ? { routed: [], kept: [] } : this.graveyardKeeps(player, card, def, way, route);
+      this.keptFromDelve = { card, ids: kept };
       // Madness's cost (rule 702.35b), miracle's (702.94a) and a fixed
       // `byPaying`, as `castCostString` reads them: an {X} in one is
       // announced (107.3), so the offer carries its X (From Under the
@@ -8292,7 +8319,7 @@ export class Game {
         def,
         costOption,
         this.castRouteSacrifice(player, card, face ?? 0, via, graveyardGrant),
-      );
+      ).filter((id) => via !== "escape" || this.whyGraveyardPaysTwice(player, card, def, way, id, undefined, undefined) === null);
       const sacrifices = sacrificeAtX ? sacrificed : givable(sacrificed, undefined, provenTaps);
       const manaXPlan =
         parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
@@ -8377,7 +8404,10 @@ export class Game {
               this.flashbackOf(card, graveyardGrant, def)?.discard === "x"
             ? this.state.zones.perPlayer[player].hand.length
           : xPlan === null && sacrificeX === undefined && graveyardExileCost?.count === "x"
-            ? this.graveyardCostCandidates(player, graveyardExileCost.filter, card).length
+            ? Math.min(
+                this.graveyardCostCandidates(player, graveyardExileCost.filter, card).length,
+                this.graveyardCostCandidates(player, undefined, card).length - (route?.count ?? 0),
+              )
           // "Return X Swamps you control" (Infernal Harvest): as many as there
           // are, lands tapped for the spell's mana among them.
           : xPlan === null && sacrificeX === undefined && def.additionalCost?.returnToHandX !== undefined
@@ -8673,10 +8703,7 @@ export class Game {
               return count === undefined || permission === undefined
                 ? {}
                 : {
-                    escapeExile: {
-                      count,
-                      choices: this.graveyardExileChoices(player, card, permission),
-                    },
+                    escapeExile: { count, choices: routed },
                   };
             })()
           : {}),
@@ -8687,14 +8714,10 @@ export class Game {
               const escape = this.escapeOf(card, face ?? 0, graveyardGrant);
               // Nethergoyf's "with four or more card types among them" is
               // asked once the spell is on the stack, not with the cast.
-              return escape === null || escape.exileTypesAmong !== undefined
+              // Nor is one whose spell discards or sacrifices for its cost.
+              return escape === null || escape.exileTypesAmong !== undefined || this.escapeExiledLast(player, card, def, way)
                 ? {}
-                : {
-                    escapeExile: {
-                      count: escape.exileCount,
-                      choices: this.state.zones.perPlayer[player].graveyard.filter((id) => id !== card),
-                    },
-                  };
+                : { escapeExile: { count: escape.exileCount, choices: routed } };
             })()
           : {}),
         // Delve (rule 702.66a): which graveyard cards pay generic mana is the
@@ -8716,13 +8739,17 @@ export class Game {
               const reduces = def.additionalCost?.exileFromHandReduces;
               const handCount = delvePool.filter((id) => this.state.objects[id]?.zone === "hand").length;
               const fromHand = reduces === undefined ? {} : { fromHand: { count: handCount, each: reduces.each } };
+              // Any card may be delved, so long as the other costs have enough.
+              const keeping = this.hasDelve(player, def) ? kept : [];
+              const choices = [...delvePool, ...keeping];
+              const beside = keeping.length === 0 ? {} : { kept: keeping.length };
               // Cards from both zones (a March under Teval): what a set of picks
               // must obey beyond its size (`delvePicksFit`).
               const fitAt = (x: number): { generic?: number; needed?: number } =>
                 reduces === undefined || handCount === delvePool.length
                   ? {}
                   : this.delveFit(player, card, def, variantCost, face ?? 0, via, x, pricedAt);
-              if (xPlan === null) return { delve: { choices: delvePool, minCards, maxCards, ...fromHand, ...fitAt(0) } };
+              if (xPlan === null) return { delve: { choices, minCards, maxCards, ...beside, ...fromHand, ...fitAt(0) } };
               // At each X: the fewest it needs never falls as X rises, so
               // one pass walks it up.
               const byX: { minCards: number; maxCards: number; generic?: number; needed?: number }[] = [];
@@ -8739,7 +8766,7 @@ export class Game {
                 byX.push({ minCards: Math.min(fewest, most), maxCards: most, ...fitAt(x) });
               }
               if (byX.every((r) => r.maxCards === 0)) return {};
-              return { delve: { choices: delvePool, minCards, maxCards, byX, ...fromHand } };
+              return { delve: { choices, minCards, maxCards, byX, ...beside, ...fromHand } };
             })()
           : {}),
         ...(this.tapsToPay(def, card, player)
@@ -9015,6 +9042,7 @@ export class Game {
         }
       }
       } finally {
+        this.keptFromDelve = keptBefore;
         undoSplice();
         undoBestowed();
         undoPrototype();
@@ -26291,6 +26319,16 @@ export class Game {
     // exiled, "can't be cast as its triggered ability resolves" (the ruling).
     if (this.state.objects[cardId]?.isToken === true) return "a token that has left the battlefield can't be cast";
     const def = this.faceDef(cardId, face);
+    const wayCast: CastWay = {
+      via,
+      face,
+      grant: graveyardGrant,
+      x: xValue,
+      kicked: kicked ?? false,
+      altCost,
+      costOption,
+      ...(modes !== undefined ? { modes } : {}),
+    };
     // "Of an opponent's choice" (rules 601.2c, 700.2e): cast naming the
     // opponent who chooses (the cast's `otherChooser`).
     if (this.castNeedsOtherChooser(def) && this.otherChoice?.for !== cardId) {
@@ -26466,13 +26504,16 @@ export class Game {
         return `${def.name} is not in ${player}'s graveyard`;
       }
       const others = this.state.zones.perPlayer[player].graveyard.filter((id) => id !== cardId);
-      if (others.length < escape.exileCount) {
+      if (
+        others.length < escape.exileCount &&
+        others.length + (this.buriedForCost(player, cardId, def, wayCast, sacrifice) ?? 0) < escape.exileCount
+      ) {
         return `${def.name}'s escape needs ${escape.exileCount} other cards in the graveyard`;
       }
       // "…with four or more card types among them" (Nethergoyf): which, chosen
       // once the spell is on the stack (601.2h); here, only whether they can be.
       if (escape.exileTypesAmong !== undefined) {
-        if (this.cardTypesAmongCount(others) < escape.exileTypesAmong) {
+        if (this.cardTypesAmongCount(others.filter((id) => delve?.includes(id) !== true)) < escape.exileTypesAmong) {
           return `${def.name}'s escape needs ${escape.exileTypesAmong} card types among the other cards in the graveyard`;
         }
         if (escapeExile !== undefined && escapeExile.length > 0) {
@@ -27194,6 +27235,8 @@ export class Game {
       const wrong = this.whyDelveIsWrong(player, cardId, def, delve, baseCost);
       if (wrong !== null) return wrong;
     }
+    const twice = this.whyGraveyardPaysTwice(player, cardId, def, wayCast, sacrifice, escapeExile, delve);
+    if (twice !== null) return twice;
     const delved = this.reduceCostByDelve(baseCost, delve, def);
     const purpose: ManaPurpose = { kind: "cast", card: cardId, face, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) };
     let convoked: readonly PaidConvoke[] = [];
@@ -29695,15 +29738,17 @@ export class Game {
     // X is announced before targets are chosen (rule 601.2b–c): a group tied
     // to X, and a filter reading it, are judged at the X chosen.
     const targetSpecs = specsAtX(this.effectiveTargetSpecs(def, sortedModes, kicked, overload, player, cardId), chosenX);
+    const wayCast: CastWay = { via, face, grant: graveyardGrant, x: chosenX, kicked, altCost, costOption, ...(modes !== undefined ? { modes } : {}) };
     // An additional sacrifice cost the driver didn't name (only one candidate,
-    // or a driver that doesn't care): take the first eligible permanent.
+    // or a driver that doesn't care): take the first eligible permanent, one
+    // that escape can exile where it needs that.
     const sacrificeCandidates = this.additionalCostSacrifices(
       player,
       def,
       costOption,
       this.castRouteSacrifice(player, cardId, face, via, graveyardGrant),
       chosenX,
-    );
+    ).filter((id) => via !== "escape" || this.whyGraveyardPaysTwice(player, cardId, def, wayCast, id, escapeExile, delve) === null);
     let sacrificeVictim = sacrificeCandidates.length === 0 ? undefined : (sacrifice ?? sacrificeCandidates[0]);
 
     const badTarget = this.whyTargetsInvalid(
@@ -29900,9 +29945,15 @@ export class Game {
     let escapeLinked: readonly ObjectId[] | undefined;
     // Nethergoyf's "with four or more card types among them": once the spell
     // is on the stack, below.
-    if (escape !== null && escape.exileTypesAmong === undefined) {
-      const others = this.state.zones.perPlayer[player].graveyard.filter((id) => id !== cardId);
-      const exiled = escapeExile !== undefined ? [...escapeExile] : others.slice(0, escape.exileCount);
+    // What the cast discards or sacrifices may be among them (Underworld
+    // Breach's ruling), so then they're chosen once that's done.
+    const exiledLast = escape !== null && escapeExile === undefined && this.escapeExiledLast(player, cardId, def, wayCast);
+    if (escape !== null && escape.exileTypesAmong === undefined && !exiledLast) {
+      const route = this.routeToll(player, cardId, wayCast);
+      const exiled =
+        escapeExile !== undefined || route === undefined
+          ? [...(escapeExile ?? [])]
+          : Game.tollPicks(route, this.ownTolls(player, cardId, def, wayCast), new Set(delve));
       // One cost, paid at once — and a separate move from the card's own to
       // the stack below (rules 601.2a / 601.2h), so each is its own
       // "cards leave your graveyard" event.
@@ -30308,8 +30359,9 @@ export class Game {
     // that doesn't choose the oldest — one move, as escape's is.
     const permissionExile = permissionTerms?.exileOthers;
     if (permissionExile !== undefined && permissionTerms !== undefined) {
-      const others = this.graveyardExileChoices(player, cardId, permissionTerms);
-      const exiled = escapeExile !== undefined ? [...escapeExile] : others.slice(0, permissionExile);
+      const route = { count: permissionExile, cards: this.graveyardExileChoices(player, cardId, permissionTerms) };
+      const exiled =
+        escapeExile !== undefined ? [...escapeExile] : Game.tollPicks(route, this.ownTolls(player, cardId, def, wayCast), new Set());
       this.withGraveyardLeaveBatch(() => {
         for (const id of exiled) this.moveObject(id, "exile");
       });
@@ -30485,6 +30537,7 @@ export class Game {
         ...this.castAlsoCosts(cardId, def, kicked, altCost, costOption, via, graveyardGrant, modes, keywordAlsoOf(alternativeCost)),
         ...(permissionTerms?.do !== undefined ? [{ text: "", do: permissionTerms.do }] : []),
         ...(returnsX !== undefined && chosenX > 0 ? [{ text: "", returnToHand: { filter: returnsX, count: chosenX } }] : []),
+        ...(exiledLast && escape !== null ? [{ text: "", exileFromGraveyard: { count: escape.exileCount } }] : []),
       ],
       asEffect ? this.activePlayer : player,
     );
@@ -61239,6 +61292,185 @@ controlledBy,
     return null;
   }
 
+  /** What escape exiles for its cost, or the graveyard permission `cardId` is
+   * cast under does (Kotis, Sibsig Champion): that many other cards of its
+   * caster's graveyard. Not Nethergoyf's escape, which asks for card types. */
+  private routeToll(
+    player: PlayerId,
+    cardId: ObjectId,
+    { via, face, grant }: Pick<CastWay, "via" | "face" | "grant">,
+  ): GraveyardToll | undefined {
+    if (via === "escape") {
+      const escape = this.escapeOf(cardId, face, grant);
+      return escape === null || escape.exileTypesAmong !== undefined
+        ? undefined
+        : { count: escape.exileCount, cards: this.graveyardCostCandidates(player, undefined, cardId) };
+    }
+    const underVia = this.permissionVia(via, cardId, player);
+    const permission = underVia === undefined ? undefined : this.castPermission(player, cardId, face, underVia, grant);
+    return permission?.exileOthers === undefined
+      ? undefined
+      : { count: permission.exileOthers, cards: this.graveyardExileChoices(player, cardId, permission) };
+  }
+
+  /** A cast's other costs that exile cards from its caster's graveyard, chosen
+   * once it's on the stack: the spell's own (Stitched Drake), a flashback's, a
+   * kicker's. */
+  private ownTolls(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay): GraveyardToll[] {
+    const own: NonNullable<CardDefinition["additionalCost"]>["exileFromGraveyard"] =
+      def.additionalCost?.exileFromGraveyard ??
+      (way.via === "flashback" ? this.flashbackOf(cardId, way.grant, def)?.exileFromGraveyard : undefined);
+    const also = this.castAlsoCosts(cardId, def, way.kicked, way.altCost, way.costOption, way.via, way.grant, way.modes);
+    return [
+      ...(own === undefined || own.optional === true
+        ? []
+        : [{ filter: own.filter, count: own.count === "x" ? Math.max(0, Math.floor(way.x)) : own.count }]),
+      ...countsByFilter(also.flatMap((cost) => cost.exileFromGraveyard ?? [])),
+    ].map(({ filter, count }) => ({ count, cards: this.graveyardCostCandidates(player, filter, cardId) }));
+  }
+
+  /** Whether each of `tolls` can be paid with cards of its own, none of them
+   * among `taken`: one card doesn't pay two costs (rules 118.3, 601.2h). So it is
+   * when any of them together ask for no more cards than there are between them. */
+  private static tollsPayable(tolls: readonly GraveyardToll[], taken: ReadonlySet<ObjectId>): boolean {
+    for (let some = 1; some < 1 << tolls.length; some += 1) {
+      const asked = tolls.filter((_toll, i) => (some >> i) % 2 === 1);
+      const between = new Set(asked.flatMap((toll) => toll.cards.filter((id) => !taken.has(id))));
+      if (between.size < asked.reduce((n, toll) => n + toll.count, 0)) return false;
+    }
+    return true;
+  }
+
+  /** What pays `toll` where nobody chose: its first cards, none of `taken`,
+   * that leave enough for `others`. */
+  private static tollPicks(toll: GraveyardToll, others: readonly GraveyardToll[], taken: ReadonlySet<ObjectId>): ObjectId[] {
+    const picks: ObjectId[] = [];
+    for (const id of toll.cards) {
+      if (picks.length >= toll.count) break;
+      if (!taken.has(id) && Game.tollsPayable(others, new Set([...taken, ...picks, id]))) picks.push(id);
+    }
+    return picks;
+  }
+
+  /** How many cards a cast's own discards and sacrifices are sure to put into
+   * its caster's graveyard, `sacrifice` the permanent named for one: costs are
+   * paid in any order (rule 601.2h), so escape may exile those too (Underworld
+   * Breach's ruling). `undefined` where it discards and sacrifices nothing. */
+  private buriedForCost(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay, sacrifice?: ObjectId): number | undefined {
+    const x = Math.max(0, Math.floor(way.x));
+    const own = def.additionalCost;
+    const discards = [
+      ...(own?.discard === undefined ? [] : [{ count: own.discard === "x" ? x : own.discard, filter: own.discardFilter }]),
+      ...this.castAlsoCosts(cardId, def, way.kicked, way.altCost, way.costOption, way.via, way.grant, way.modes).flatMap((cost) =>
+        cost.discard !== undefined
+          ? [{ count: cost.discard, filter: cost.discardFilter }]
+          : cost.do?.kind === "discard" && typeof cost.do.amount === "number"
+            ? [{ count: cost.do.amount, filter: cost.do.filter }]
+            : [],
+      ),
+    ];
+    const several = this.spellSacrificeParts(player, way.face, cardId, def, way.via, way.grant, x, way.kicked, way.altCost, way.costOption) ?? [];
+    const one = own?.exilesSacrifice === true ? [] : this.additionalCostSacrifices(player, def, way.costOption, undefined, x);
+    if (discards.length === 0 && several.length === 0 && one.length === 0) return undefined;
+    /** Whether `id` ends in its caster's graveyard: a card of theirs, and
+     * nothing exiles it instead. */
+    const buried = (id: ObjectId, fromBattlefield: boolean): boolean => {
+      const object = this.state.objects[id];
+      return (
+        object !== undefined &&
+        !object.isToken &&
+        object.owner === player &&
+        (fromBattlefield || this.registry.get(printedCardName(object)).madness === null) &&
+        !this.graveyardIsReplacedWithExile(id, fromBattlefield)
+      );
+    };
+    const elsewhere = (ids: readonly ObjectId[], fromBattlefield: boolean): number =>
+      permanentCount(this.state, ids.filter((id) => !buried(id, fromBattlefield)));
+    return (
+      discards.reduce((n, { count, filter }) => n + Math.max(0, count - elsewhere(this.discardCandidates(player, filter, cardId), false)), 0) +
+      several.reduce(
+        (n, { filter, count }) => n + Math.max(0, count - elsewhere(this.costSacrificeEligible(player, filter, undefined), true)),
+        0,
+      ) +
+      ((sacrifice === undefined ? one : [sacrifice]).some((id) => one.length > 0 && buried(id, true)) ? 1 : 0)
+    );
+  }
+
+  /** Of `route`'s cards, in the order a driver that takes the last of them
+   * should have them (`routed`), and the ones it and the spell's own costs would
+   * take there (`kept`), escape's last. */
+  private graveyardKeeps(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    way: CastWay,
+    route: GraveyardToll | undefined,
+  ): { readonly routed: readonly ObjectId[]; readonly kept: readonly ObjectId[] } {
+    const own = this.ownTolls(player, cardId, def, way);
+    if (route === undefined && own.length === 0) return { routed: [], kept: [] };
+    const last =
+      route === undefined
+        ? []
+        : Game.tollPicks(
+            {
+              count: route.count - (this.escapeExiledLast(player, cardId, def, way) ? (this.buriedForCost(player, cardId, def, way) ?? 0) : 0),
+              cards: route.cards.toReversed(),
+            },
+            own,
+            new Set(),
+          ).reverse();
+    const kept = new Set<ObjectId>(last);
+    own.forEach((toll, i) => {
+      for (const id of Game.tollPicks(toll, own.slice(i + 1), kept)) kept.add(id);
+    });
+    return {
+      routed: route === undefined ? [] : [...route.cards.filter((id) => !last.includes(id)), ...last],
+      kept: [...[...kept].filter((id) => !last.includes(id)), ...last],
+    };
+  }
+
+  /** Whether what escape exiles for this cast is chosen after its other costs
+   * are paid: where it discards or sacrifices, those cards may be among them. Not
+   * an escape that remembers what it exiled (`exileLinked`), chosen with the cast. */
+  private escapeExiledLast(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay): boolean {
+    if (way.via !== "escape") return false;
+    const escape = this.escapeOf(cardId, way.face, way.grant);
+    if (escape === null || escape.exileTypesAmong !== undefined) return false;
+    if (escape.grantor === undefined && def.escape?.exileLinked === true) return false;
+    return this.buriedForCost(player, cardId, def, way) !== undefined;
+  }
+
+  /** Why the graveyard of its caster can't pay every cost of a cast that takes
+   * cards from it, or null: what escape or its permission exiles isn't delved as
+   * well, and leaves the creature card Stitched Drake asks for (rules 118.3,
+   * 601.2h). What's named is held to it, and for the rest there are cards enough. */
+  private whyGraveyardPaysTwice(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    way: CastWay,
+    sacrifice: ObjectId | undefined,
+    escapeExile: readonly ObjectId[] | undefined,
+    delve: readonly ObjectId[] | undefined,
+  ): string | null {
+    const delved = (delve ?? []).filter((id) => this.state.objects[id]?.zone === "graveyard");
+    const route = this.routeToll(player, cardId, way);
+    if (route === undefined && delved.length === 0) return null;
+    const taken = new Set([...(escapeExile ?? []), ...delved]);
+    if (taken.size < (escapeExile?.length ?? 0) + delved.length) return `one card can't pay two of ${def.name}'s costs`;
+    const tolls = this.ownTolls(player, cardId, def, way);
+    if (route !== undefined && escapeExile === undefined) {
+      const buried = way.via === "escape" ? (this.buriedForCost(player, cardId, def, way, sacrifice) ?? 0) : 0;
+      tolls.push({ ...route, count: Math.max(0, route.count - buried) });
+    }
+    return Game.tollsPayable(tolls, taken) ? null : `${player} has too few cards in their graveyard for all of ${def.name}'s costs`;
+  }
+
+  /** The graveyard cards a cast being offered needs for its costs besides
+   * delve, left out of what it delves (`delvePoolFor`). Set around one way to
+   * cast it, never part of the state. */
+  private keptFromDelve: { readonly card: ObjectId; readonly ids: readonly ObjectId[] } | undefined = undefined;
+
   /** Why `delve` can't pay toward `cost` (rule 702.66a): distinct cards
    * in `player`'s graveyard other than the spell itself, no more of them
    * than the total cost has generic mana. A March's matching cards in hand
@@ -61282,12 +61514,16 @@ controlledBy,
   /** The cards a cast of `def` could exile to pay less, in the order a driver
    * takes them: its `additionalCost.exileFromHandReduces` matches in hand (the
    * March cycle), then the graveyard if it has delve (rule 702.66a). The spell
-   * itself is never one. */
+   * itself is never one, nor what its other costs need (`keptFromDelve`). */
   private delvePoolFor(player: PlayerId, def: CardDefinition, card: ObjectId): readonly ObjectId[] {
     const reduces = def.additionalCost?.exileFromHandReduces;
     return [
       ...(reduces === undefined ? [] : this.discardCandidates(player, reduces.filter, card)),
-      ...(this.hasDelve(player, def) ? this.state.zones.perPlayer[player].graveyard.filter((id) => id !== card) : []),
+      ...(this.hasDelve(player, def)
+        ? this.state.zones.perPlayer[player].graveyard.filter(
+            (id) => id !== card && !(this.keptFromDelve?.card === card && this.keptFromDelve.ids.includes(id)),
+          )
+        : []),
     ];
   }
 

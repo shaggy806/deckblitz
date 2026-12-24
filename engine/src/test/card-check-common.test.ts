@@ -5,8 +5,8 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, C, D, cast, counters, enter, grant, hand, keywords, lands, life, pickPermanents, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand,
-  tokensNamed, toStep, types, zone,
+  A, B, C, D, activate, cast, counters, destroy, enter, grant, graveyard, hand, keywords, lands, life, pickFromZone, pickPermanents, pickTargets, pt,
+  ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep, types, zone,
 } from "./harness.js";
 import type { Table } from "./harness.js";
 
@@ -222,6 +222,112 @@ describe("riot a static gives is the permanent's as it enters, not the card's (r
     const neither = { counters: 0, haste: false };
     expect(together("Courser of Kruphix", "Rhythm of the Wild")).toEqual(neither);
     expect(together("Rhythm of the Wild", "Courser of Kruphix")).toEqual(neither);
+  });
+});
+
+describe("a card exiled from the graveyard pays one of a cast's costs (rules 118.3, 601.2h)", () => {
+  /** Alice has Underworld Breach, `lands` and, in her graveyard, `others`. */
+  const breach = (others: readonly string[], land: string, n: number): { game: Game; a: Table["a"]; others: readonly ObjectId[] } => {
+    const { game, a } = table();
+    spawn(game, "Underworld Breach");
+    lands(game, land, n);
+    return { game, a, others: others.map((name) => toGraveyard(game, name)) };
+  };
+  const times = (n: number, name: string): string[] => Array<string>(n).fill(name);
+
+  it("Underworld Breach: what escape exiles isn't delved as well (Treasure Cruise)", () => {
+    // {7}{U} off one Island: escape's three and delve's seven are ten other cards.
+    const ten = breach(times(10, "Island"), "Island", 1);
+    const cruise = toGraveyard(ten.game, "Treasure Cruise");
+    const [offer] = castsOf(ten.game, cruise);
+    expect([offer.escapeExile?.choices.length, offer.delve?.choices.length, offer.delve?.maxCards]).toEqual([10, 10, 7]);
+    const before = hand(ten.game).length;
+    cast(ten.game, cruise, { via: "escape", escapeExile: ten.others.slice(0, 3), delve: ten.others.slice(3) });
+    expect([hand(ten.game).length - before, graveyard(ten.game).length]).toEqual([3, 1]);
+
+    const nine = breach(times(9, "Island"), "Island", 1);
+    const short = toGraveyard(nine.game, "Treasure Cruise");
+    expect(castsOf(nine.game, short)).toHaveLength(0);
+    expect(() => cast(nine.game, short, { via: "escape", escapeExile: nine.others.slice(0, 3), delve: nine.others.slice(2) })).toThrow(/two of/);
+    expect(() => cast(nine.game, short, { via: "escape", delve: nine.others.slice(2) })).toThrow(/too few/);
+  });
+
+  it("Underworld Breach: nor does it pay the spell's own cost (Stitched Drake, Harvest Pyre)", () => {
+    // "As an additional cost to cast this spell, exile a creature card from your graveyard."
+    const left = (...others: readonly string[]): number => {
+      const { game } = breach(others, "Island", 3);
+      const drake = toGraveyard(game, "Stitched Drake");
+      if (castsOf(game, drake).length === 0) return -1;
+      cast(game, drake, { via: "escape" });
+      return graveyard(game).length;
+    };
+    // Four cards, whichever of them is the creature; three creature cards are one short.
+    expect(left("Island", "Island", "Island", "Grizzly Bears")).toBe(0);
+    expect(left("Grizzly Bears", "Island", "Island", "Island")).toBe(0);
+    expect(left("Grizzly Bears", "Grizzly Bears", "Grizzly Bears")).toBe(-1);
+    // "Exile X cards from your graveyard": five others, less escape's three.
+    const { game } = breach(times(5, "Island"), "Mountain", 2);
+    spawn(game, "Grizzly Bears", B);
+    expect(castsOf(game, toGraveyard(game, "Harvest Pyre"))[0].xCost?.maxX).toBe(2);
+  });
+
+  it("Kotis, Sibsig Champion: nor what his permission exiles (Gurmag Angler)", () => {
+    const angler = (others: number): number => {
+      const { game } = table();
+      spawn(game, "Kotis, Sibsig Champion");
+      lands(game, "Swamp", 1);
+      for (let i = 0; i < others; i += 1) toGraveyard(game, "Island");
+      return castsOf(game, toGraveyard(game, "Gurmag Angler")).length;
+    };
+    // {6}{B} off one Swamp: six delved and three exiled.
+    expect([angler(9), angler(8)]).toEqual([1, 0]);
+  });
+
+  it("a delved creature card isn't the one Stitched Drake exiles, with delve given by Teval, Arbiter of Virtue", () => {
+    const { game } = table();
+    spawn(game, "Teval, Arbiter of Virtue");
+    lands(game, "Island", 2);
+    const [bears, land] = [toGraveyard(game, "Grizzly Bears"), toGraveyard(game, "Island")];
+    const drake = toHand(game, "Stitched Drake");
+    expect(() => cast(game, drake, { delve: [bears] })).toThrow(/too few/);
+    const [offer] = castsOf(game, drake);
+    expect(offer.delve).toMatchObject({ maxCards: 1, kept: 1 });
+    cast(game, drake, { delve: [land] });
+    expect(zone(game, drake)).toBe("battlefield");
+  });
+
+  it("Underworld Breach: a card discarded or sacrificed for the spell may be one of the three (ruling 2020-01-24)", () => {
+    const offered = (spell: string, land: string, others: number): number => {
+      const { game } = breach(times(others, "Island"), land, 2);
+      toHand(game, "Shock");
+      spawn(game, "Grizzly Bears");
+      return castsOf(game, toGraveyard(game, spell)).length;
+    };
+    for (const [spell, land] of [["Tormenting Voice", "Mountain"], ["Village Rites", "Swamp"]] as const) {
+      expect([1, 2, 3].map((others) => offered(spell, land, others)), spell).toEqual([0, 1, 1]);
+    }
+    // With cards to spare, which three is asked once the Shock is discarded.
+    const { game, a, others } = breach(times(3, "Island"), "Mountain", 2);
+    const shock = toHand(game, "Shock");
+    const voice = toGraveyard(game, "Tormenting Voice");
+    expect(castsOf(game, voice)[0].escapeExile).toBeUndefined();
+    a.chooseDiscardsFn = () => [shock];
+    const asked = pickFromZone(a, shock, others[0], others[1]);
+    cast(game, voice, { via: "escape" });
+    expect(asked.offered).toContain(shock);
+    // One Island is left, and the Voice itself.
+    expect([zone(game, shock), graveyard(game).length]).toEqual(["exile", 2]);
+  });
+
+  it("Underworld Breach: only a card of yours helps, never a token (Village Rites)", () => {
+    const { game } = breach(times(2, "Island"), "Swamp", 1);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Goblin Token", count: 1 }, []);
+    const rites = toGraveyard(game, "Village Rites");
+    expect(castsOf(game, rites)).toHaveLength(0);
+    const bears = spawn(game, "Grizzly Bears");
+    expect(castsOf(game, rites)[0].sacrifice?.choices).toEqual([bears]);
+    cast(game, rites, { via: "escape" });
+    expect([zone(game, bears), graveyard(game).length]).toEqual(["exile", 1]);
   });
 });
 

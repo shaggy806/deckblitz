@@ -1818,6 +1818,10 @@ export type LegalAction =
         readonly choices: readonly ObjectId[];
         readonly minCards: number;
         readonly maxCards: number;
+        /** How many of the last `choices` the cast's other costs would take
+         * from the graveyard (escape's, Stitched Drake's own): one of them may be
+         * delved where another pays in its place, never both. */
+        readonly kept?: number;
         /** For a spell with `{X}` (delve pays X too, and `xCost.maxX`
          * counts it): `minCards` and `maxCards` at each X from 0 to
          * `xCost.maxX`, the driver reading the X it chose. */
@@ -3097,5 +3101,6 @@ export function delvePicks(
   if (offer.fromHand !== undefined) return range.minCards <= 0 ? undefined : offer.choices.slice(0, range.minCards);
   const n = take === "most" ? range.maxCards : range.minCards;
   if (n <= 0) return undefined;
-  return take === "most" ? offer.choices.slice(0, n) : offer.choices.slice(offer.choices.length - n);
+  const spare = offer.choices.length - (offer.kept ?? 0);
+  return take === "most" ? offer.choices.slice(0, n) : offer.choices.slice(spare - n, spare);
 }

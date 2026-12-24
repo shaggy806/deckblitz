@@ -3653,7 +3653,11 @@ function Table({
       // Delve (rule 702.66a): which graveyard cards pay generic mana, and how
       // many. Asked next, unless there's no choice: every card it may exile,
       // all of them needed.
-      const delve = cast.delve
+      // Not one of the cards exiled for escape: a card pays one cost.
+      const delve =
+        cast.delve === undefined || paid.escapeExile === undefined
+          ? cast.delve
+          : { ...cast.delve, choices: cast.delve.choices.filter((id) => paid.escapeExile?.includes(id) !== true) }
       const noDelveChoice =
         delve !== undefined &&
         delve.minCards === delve.maxCards &&
