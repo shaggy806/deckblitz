@@ -38037,13 +38037,17 @@ export class Game {
   }
 
   /** What mana made by `id` is from, as it is now (see `ManaOrigin`): its
-   * computed card types and subtypes, and its printed supertypes. */
+   * computed card types and subtypes, and its printed supertypes. A card that
+   * made it from a hand or a graveyard was no creature and no artifact, which
+   * are permanents (rule 109.2): Elvish Spirit Guide's mana doesn't cast Myr
+   * Superion. One sacrificed for its mana still was. */
   private manaOriginOf(id: ObjectId): ManaOrigin | undefined {
     const object = this.state.objects[id];
     if (object === undefined) return undefined;
+    const permanent = object.zone === "battlefield" || object.lastKnown?.zoneChangeCount === (object.zoneChangeCount ?? 0) - 1;
     return {
-      types: [...effectiveTypes(this.state, this.registry, object)],
-      subtypes: [...effectiveSubtypes(this.state, this.registry, object)],
+      types: permanent ? [...effectiveTypes(this.state, this.registry, object)] : [],
+      subtypes: permanent ? [...effectiveSubtypes(this.state, this.registry, object)] : [],
       supertypes: [...effectiveSupertypes(this.state, this.registry, object)],
       object: id,
       stint: object.zoneChangeCount ?? 0,

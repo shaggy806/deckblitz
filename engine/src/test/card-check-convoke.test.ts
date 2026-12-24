@@ -359,4 +359,17 @@ describe("which floating mana pays", () => {
     expect(life(game, B)).toBe(14);
     expect(pool(game)).toBe("RR");
   });
+
+  it("Elvish Spirit Guide: its mana wasn't produced by a creature on the battlefield (Myr Superion's ruling)", () => {
+    const { game } = table();
+    const superion = toHand(game, "Myr Superion");
+    for (const guide of [toHand(game, "Elvish Spirit Guide"), toHand(game, "Elvish Spirit Guide")]) activate(game, guide);
+    expect(pool(game)).toBe("GG");
+    expect(game.canDispatch({ type: "cast-spell", player: A, card: superion, targets: [] })).not.toBeNull();
+    // A creature sacrificed for its mana made it as one.
+    const { game: other } = table();
+    const pets = [spawn(other, "Blood Pet"), spawn(other, "Blood Pet")];
+    for (const pet of pets) activate(other, pet);
+    expect(other.canDispatch({ type: "cast-spell", player: A, card: toHand(other, "Myr Superion"), targets: [] })).toBeNull();
+  });
 });
