@@ -2923,6 +2923,9 @@ function everySubsetHolds<T>(
  * `useManaSource` knows it for what it is. The player comes last, whatever
  * characters their id has. */
 const HELD_MANA_PREFIX = "held-mana:";
+/** And one use of a mana ability its player would activate by hand, in a
+ * payment that is only asked about (`Game.handManaSources`). */
+const HAND_MANA_PREFIX = "hand-mana:";
 function heldManaSourceId(player: PlayerId, ability: number, use: number): ObjectId {
   return `${HELD_MANA_PREFIX}${ability}:${use}:${player}` as ObjectId;
 }
@@ -6792,17 +6795,22 @@ export class Game {
    * windows without losing the ability to *manually* hold priority with
    * mana up (e.g. to bluff having an instant) when they haven't opted in.
    *
+   * A mana ability that gives up another permanent is no such thing: it's how
+   * a Goblin aimed at by Swords to Plowshares goes to Skirk Prospector instead.
+   * Nor is a window where mana they make by hand would pay for something
+   * (`allIdle`).
+   *
    * `offers`, here and in the two questions below, is `offersFor(player)` as
    * the game stands, from a caller that has it already: listing it is nearly
    * all these cost.
    */
   isDeadForMana(player: PlayerId, offers?: readonly LegalAction[]): boolean {
     if (this.state.priority.holder !== player) return false;
-    return (offers ?? this.offersFor(player)).every((action) => {
+    return this.allIdle(player, offers ?? this.offersFor(player), (action) => {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
       const ability = this.effectiveActivated(action.source)[action.abilityIndex];
-      return ability !== undefined && isManaAbility(ability);
+      return ability !== undefined && isManaAbility(ability) && !Game.givesUpAnother(ability);
     });
   }
 
@@ -6817,7 +6825,7 @@ export class Game {
    */
   isDeadButForAbilities(player: PlayerId, offers?: readonly LegalAction[]): boolean {
     if (this.state.priority.holder !== player) return false;
-    return (offers ?? this.offersFor(player)).every((action) => {
+    return this.allIdle(player, offers ?? this.offersFor(player), (action) => {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
       return this.state.objects[action.source]?.zone === "battlefield" || this.isFaceUpPlanar(action.source);
@@ -35716,9 +35724,115 @@ export class Game {
     // an action is dispatched) each permanent asked afresh for every
     // prohibition on the battlefield, 127,000 statics read for a board of
     // 356 permanents.
-    return computedCacheMemo(`manaSources:${player}`, () =>
+    const listed = computedCacheMemo(`manaSources:${player}`, () =>
       withComputedCache(() => this.manaSourcesUncached(player), this.state),
     );
+    return this.countingHandMana ? [...listed, ...computedCacheMemo(`handMana:${player}`, () => this.handManaSources(player))] : listed;
+  }
+
+  /** Whether the auto-payer leaves `ability`, a mana ability, to its player
+   * (`manaSourcesUncached` passes it over): what it costs is a choice or more
+   * than a tap, or nothing bounds how often it's used. */
+  private static leftToThePlayer(ability: ActivatedAbility): boolean {
+    const { cost } = ability;
+    return (
+      (cost.sacrifice !== undefined && (cost.sacrifice !== "self" || !cost.tap)) ||
+      cost.removeCounter !== undefined ||
+      cost.payEnergy !== undefined ||
+      cost.discard !== undefined ||
+      cost.returnToHand !== undefined ||
+      cost.exileFromGraveyard !== undefined ||
+      cost.exileFromHand !== undefined ||
+      ability.exilesFromHand === true ||
+      (!cost.tap && ability.oncePerTurn !== true && cost.mana === null && cost.tapOthers === undefined)
+    );
+  }
+
+  /** Whether mana ability `ability` gives up a permanent its player picks:
+   * Skirk Prospector, Phyrexian Altar. */
+  private static givesUpAnother(ability: ActivatedAbility): boolean {
+    const { sacrifice } = ability.cost;
+    return sacrifice !== undefined && sacrifice !== "self" && sacrifice !== "granter";
+  }
+
+  /**
+   * What `player` could make by hand and the auto-payer leaves to them
+   * (`leftToThePlayer`), as sources a payment can be asked about with: one for
+   * each permanent that could be given up, whichever ability takes it
+   * (Phyrexian Altar, Skirk Prospector, an Eldrazi Spawn's own), and one for each
+   * use of another (Simian Spirit Guide in hand, a counter off Gemstone Array).
+   * Nothing is ever paid with them: which permanent goes is the player's call.
+   */
+  private handManaSources(player: PlayerId): ManaSource[] {
+    const out: ManaSource[] = [];
+    const givenUp = new Map<ObjectId, ManaOption[]>();
+    const add = (use: string, options: readonly ManaOption[]): void => {
+      out.push({ id: `${HAND_MANA_PREFIX}${use}` as ObjectId, isLand: false, options, sacrificeSelf: false });
+    };
+    const counting = this.countingHandMana;
+    this.countingHandMana = false;
+    try {
+      this.withEffectAskingMana(player, () => {
+        const mine = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
+        for (const id of [...mine, ...this.state.zones.perPlayer[player].hand]) {
+          this.effectiveActivated(id).forEach((ability, index) => {
+            const { cost, effect } = ability;
+            if (!isManaAbility(ability) || !Game.leftToThePlayer(ability) || cost.mana !== null || effect === null) return;
+            if (this.whyCannotActivateAbility(player, id, index) !== null) return;
+            const makes = this.standaloneManaVariants(id, ability, player)?.map((v) => v.makes) ?? [this.fixedManaOutput(effect, id, player) ?? []];
+            const tag = effect.kind === "add-mana" ? this.manaTagFor(this.state.objects[id], effect) : undefined;
+            const lifeCost = typeof cost.payLife === "number" ? cost.payLife : 0;
+            const options = makes
+              .filter((fixed) => fixed.length > 0)
+              .map((fixed): ManaOption => ({ fixed, anyColor: 0, pain: 0, lifeCost, genericCost: 0, untapped: true, ...(tag !== undefined ? { tag } : {}) }));
+            if (options.length === 0) return;
+            if (cost.sacrifice !== undefined && !cost.tap) {
+              for (const given of this.sacrificeCandidates(player, id, ability)) givenUp.set(given, [...(givenUp.get(given) ?? []), ...options]);
+              return;
+            }
+            const { count } = cost.removeCounter ?? {};
+            const uses =
+              cost.tap || cost.sacrifice !== undefined || ability.exilesFromHand === true
+                ? 1
+                : typeof count === "number" && count > 0 && cost.removeCounter?.from === undefined
+                  ? Math.floor((this.state.objects[id].counters[cost.removeCounter?.kind ?? ""] ?? 0) / count)
+                  : lifeCost > 0
+                    ? Math.floor((this.state.players[player].life - 1) / lifeCost)
+                    : 1;
+            for (let use = 0; use < Math.min(uses, Game.MAX_TAP_COST_MANA_USES); use += 1) add(`${index}:${use}:${id}`, options);
+          });
+        }
+      });
+    } finally {
+      this.countingHandMana = counting;
+    }
+    for (const [id, options] of givenUp) {
+      const tokens = Math.min(this.state.objects[id].stackCount ?? 1, Game.MAX_TAP_COST_MANA_USES);
+      for (let use = 0; use < tokens; use += 1) add(`given:${use}:${id}`, options);
+    }
+    return out;
+  }
+
+  /** While set, a payment counts what its player could make by hand too
+   * (`handManaSources`): only ever around a question of what could be paid. */
+  private countingHandMana = false;
+  private withHandMana<T>(run: () => T): T {
+    this.countingHandMana = true;
+    invalidateComputedCache();
+    try {
+      return run();
+    } finally {
+      this.countingHandMana = false;
+      invalidateComputedCache();
+    }
+  }
+
+  /** Whether every one of `offers` is `idle`, and everything else `player`
+   * could do had they first made by hand what the auto-payer leaves to them:
+   * a Goblin sacrificed to Skirk Prospector for a Lightning Bolt. */
+  private allIdle(player: PlayerId, offers: readonly LegalAction[], idle: (action: LegalAction) => boolean): boolean {
+    if (!offers.every(idle)) return false;
+    return this.handManaSources(player).length === 0 || this.withHandMana(() => this.offersFor(player)).every(idle);
   }
 
   private manaSourcesUncached(player: PlayerId, spokenFor?: ReadonlySet<ObjectId>): ManaSource[] {

@@ -10,7 +10,7 @@ import type { LegalAction } from "../actions.js";
 import { candidateActions } from "../bot/candidates.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, cast, enter, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, activate, cast, enter, lands, life, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -271,5 +271,63 @@ describe("the generic half of a monocolored hybrid symbol (rules 107.4e, 601.2b)
       spawn(game, "Craw Wurm", B);
       expect(offered(game, card), land).toBe(true);
     }
+  });
+});
+
+describe("mana a player makes by hand", () => {
+  // A deck of Bears: nothing else to play without mana.
+  const bare = () => table({ openingHandSize: 0, deck: "Grizzly Bears" });
+
+  it("Skirk Prospector: 'Sacrifice a Goblin: Add {R}' is something to do while its mana would cast the card in hand", () => {
+    const { game } = bare();
+    const prospector = spawn(game, "Skirk Prospector");
+    const goblin = spawn(game, "Raging Goblin");
+    const bolt = toHand(game, "Lightning Bolt");
+    expect(game.isDeadForMana(A)).toBe(false);
+    activate(game, prospector, 0, { sacrifice: goblin });
+    cast(game, bolt, { targets: [ref(B)] });
+    expect(life(game, B)).toBe(17);
+  });
+
+  it("Skirk Prospector: and in answer to a removal spell, with nothing in hand", () => {
+    const { game } = bare();
+    spawn(game, "Skirk Prospector");
+    const goblin = spawn(game, "Raging Goblin");
+    lands(game, "Plains", 1, B);
+    const swords = toHand(game, "Swords to Plowshares", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, swords, { player: B, targets: [ref(goblin)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(game.state.priority.holder).toBe(A);
+    expect(game.isDeadForMana(A)).toBe(false);
+  });
+
+  it("Simian Spirit Guide, an Eldrazi Spawn: a window is kept where their mana casts something, and passed where it doesn't", () => {
+    for (const [name, where] of [["Simian Spirit Guide", "hand"], ["Eldrazi Spawn Token", "battlefield"]] as const) {
+      for (const spell of ["Lightning Bolt", "Darksteel Relic", "Serra Angel"]) {
+        const { game } = bare();
+        if (where === "hand") toHand(game, name);
+        else spawn(game, name);
+        // Something else in play, so that the window holds a land's mana too.
+        spawn(game, "Forest", A, { tapped: true });
+        toHand(game, spell);
+        // {R} for the Bolt off the Guide alone; the Relic is free, so never dead; five mana for the Angel off neither.
+        const castable = spell === "Darksteel Relic" || (spell === "Lightning Bolt" && where === "hand");
+        expect(game.isDeadForMana(A), `${name}, ${spell}`).toBe(!castable);
+      }
+    }
+  });
+
+  it("asking what hand-made mana could do changes nothing", () => {
+    const { game } = bare();
+    spawn(game, "Phyrexian Altar");
+    for (let i = 0; i < 3; i += 1) spawn(game, "Raging Goblin");
+    toHand(game, "Hill Giant");
+    const before = JSON.stringify(game.snapshot());
+    const offers = JSON.stringify(game.legalActions(A));
+    expect(game.isDeadForMana(A)).toBe(false);
+    expect(game.isDeadButForAbilities(A)).toBe(false);
+    expect(JSON.stringify(game.snapshot())).toBe(before);
+    expect(JSON.stringify(game.legalActions(A))).toBe(offers);
   });
 });
