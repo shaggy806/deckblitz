@@ -622,3 +622,39 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
     }
   });
 });
+
+describe("an ability asks what its source was attached to, or had chosen, of the permanent it came from (rule 608.2h)", () => {
+  const lost: Record<string, (game: Game, id: ObjectId) => void> = {
+    "still there": () => {},
+    gone: (game, id) => void game.debugMove(id, "graveyard"),
+    "back as a new object": asNewObject,
+  };
+  for (const [how, leave] of Object.entries(lost)) {
+    it(`the creature Robe of Stars equipped phases out, the Robe ${how}`, () => {
+      const { game } = table();
+      lands(game, "Plains", 3);
+      const bears = spawn(game, "Grizzly Bears");
+      const robe = spawn(game, "Robe of Stars");
+      activate(game, robe, 1, { targets: [ref(bears)] });
+      expect(game.state.objects[robe].attachedTo).toBe(bears);
+      activate(game, robe, 0, { settle: false });
+      leave(game, robe);
+      settle(game);
+      expect(zone(game, bears)).toBe("phased-out");
+    });
+  }
+
+  it("the type chosen for the Progenitor's Icon that left, not for the one that came back", () => {
+    const { game } = table();
+    lands(game, "Forest", 2);
+    const icon = spawn(game, "Progenitor's Icon");
+    game.state.objects[icon].chosenCreatureType = "Bear";
+    activate(game, icon, 1, { settle: false });
+    asNewObject(game, icon);
+    game.state.objects[icon].chosenCreatureType = "Elf";
+    settle(game);
+    const [bear, elf] = [toHand(game, "Grizzly Bears"), toHand(game, "Llanowar Elves")];
+    toStep(game, "end");
+    expect([bear, elf].map((id) => playable(game, id))).toEqual([true, false]);
+  });
+});

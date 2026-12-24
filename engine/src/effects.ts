@@ -10579,8 +10579,9 @@ export type EffectSpec =
       /**
        * Phase out (rule 702.26b): the permanent `target` names (a slot,
        * `"source"` — "he phases out" — or `"trigger-object"`), the one the
-       * effect's source is attached to as this resolves (`attachedToSource` —
-       * Robe of Stars' "equipped creature phases out"), or every permanent
+       * effect's source is attached to as this resolves, or last was once it
+       * has left (608.2h; `attachedToSource` — Robe of Stars' "equipped
+       * creature phases out"), or every permanent
        * matching `filter` from the controller's side at once ("all permanents
        * you control phase out" — Teferi's Protection; with
        * `controlledByTarget`, "each creature target player controls" —
@@ -27031,7 +27032,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         return;
       }
       if (spec.attachedToSource === true) {
-        if (ctx.sourceLost !== true) ctx.phaseOut({ attachedToSource: true, ...until });
+        ctx.phaseOut({ attachedToSource: true, ...until });
         return;
       }
       const targets = [...(spec.target === undefined ? [] : [spec.target]), ...(spec.also ?? [])].flatMap((ref) => objectRefAct(ref, ctx) ?? []);

@@ -52686,10 +52686,8 @@ controlledBy,
           // chosen for the source as this resolves — as it last existed, if
           // it has left (608.2h) — fixed from then on. Nothing chosen: no
           // effect (its ruling).
-          const from = this.state.objects[source];
-          const chosen =
-            from?.chosenCreatureType ?? (from?.zone === "battlefield" ? null : from?.lastKnown?.chosenCreatureType);
-          if (chosen == null) return;
+          const chosen = context.chosenCreatureTypeOfSource();
+          if (chosen === undefined) return;
           const { ofChosenType: _chosen, ...rest } = flash.filter;
           effect = { ...effect, castAsThoughFlash: { ...flash, filter: { ...rest, subtype: chosen } } };
         }
@@ -53566,26 +53564,14 @@ controlledBy,
           return;
         }
         // The one new target there may be: this effect's own permanent, or
-        // what it's attached to ("enchanted creature") — as it is, or as it
-        // last was if the source has left (rule 608.2h), and only while that
-        // host is the same object, in the stint it was enchanted in (400.7).
-        // Nothing attached: no new target at all.
-        const self = this.state.objects[source];
-        const attachedHost = (): ObjectId | null => {
-          if (self === undefined) return null;
-          if (self.zone === "battlefield") return self.attachedTo ?? null;
-          const known = self.lastKnown;
-          if (known?.attachedTo === undefined) return self.attachedTo ?? null;
-          const stint = known.attachedToStint;
-          if (stint !== undefined && (this.state.objects[known.attachedTo]?.zoneChangeCount ?? 0) !== stint) return null;
-          return known.attachedTo;
-        };
-        const host = to === "attached" ? attachedHost() : null;
-        if (to === "attached" && host === null) return;
+        // what it's attached to ("enchanted creature"). Attached to nothing:
+        // no new target at all.
+        const host = to === "attached" ? attachedHostNow() : undefined;
+        if (to === "attached" && host === undefined) return;
         // "To this creature", which has left or is back as a new object (400.7):
         // the targets remain unchanged (Spellskite's and Mizzium Meddler's rulings).
         if (to === "source" && !sourceStillOn()) return;
-        const only = to === "source" ? source : host;
+        const only = to === "source" ? source : (host ?? null);
         return this.changeStackTargets(
           (byItsController && target.kind === "object" ? this.state.objects[target.object]?.controller : undefined) ??
             controller,
@@ -54100,10 +54086,10 @@ controlledBy,
           return;
         }
         if (what.attachedToSource === true) {
-          // "Equipped creature phases out": the one it's attached to now.
-          const src = this.state.objects[source];
-          const host = src?.zone === "battlefield" ? src.attachedTo : null;
-          if (host !== null && host !== undefined) this.phaseOut([host], until, held);
+          // "Equipped creature phases out", the one it last was once the
+          // Equipment has left.
+          const host = attachedHostNow();
+          if (host !== undefined && this.state.objects[host]?.zone === "battlefield") this.phaseOut([host], until, held);
           return;
         }
         const there = (what.targets ?? []).flatMap((target) =>
