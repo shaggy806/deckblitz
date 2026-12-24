@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, cast, hand, keywords, lands, life, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toStep } from "./harness.js";
+import { A, B, C, cast, hand, keywords, lands, life, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toStep } from "./harness.js";
 
 /** Every object inside `value`. */
 function nodesOf(value: unknown): readonly Record<string, unknown>[] {
@@ -121,5 +121,21 @@ describe("“your hand” and “your graveyard” are your own", () => {
         .map(() => def.name),
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("“that player” of an attack is who attacked, whoever has the attacker by then", () => {
+  it("Archnemesis goes to Bob, whose Hill Giant alice has taken in response", () => {
+    const { game, a, b } = table({ players: 3 });
+    const aura = spawn(game, "Archnemesis");
+    game.state.objects[aura].attachedToPlayer = C;
+    const giant = spawn(game, "Hill Giant", B);
+    a.chooseModesFn = () => [0];
+    b.declareAttackersFn = () => [{ attacker: giant, defender: A }];
+    toStep(game, "declare-attackers", B);
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: true }, [ref(giant)]);
+    settle(game);
+    expect(game.state.objects[aura].attachedToPlayer).toBe(B);
   });
 });

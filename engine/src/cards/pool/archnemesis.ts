@@ -27,7 +27,7 @@ export default defineCard({
     {
       trigger: { on: "attacks-player", who: "any", defender: "you" },
       targets: [],
-      effect: { kind: "may", prompt: "Attach Archnemesis to that player?", effect: { kind: "attach", target: { player: "trigger-controller" } } },
+      effect: { kind: "may", prompt: "Attach Archnemesis to that player?", effect: { kind: "attach", target: { player: "active-player" } } },
       resolve: null,
       text: "Whenever a player attacks you, you may attach this Aura to that player.",
     },
