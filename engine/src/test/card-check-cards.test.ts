@@ -591,3 +591,19 @@ describe("several cards that one instruction moves go at once", () => {
     expect(wrong).toEqual([]);
   });
 });
+
+describe("Boseiju, Who Endures: a land card with a basic land type, not a basic land card", () => {
+  it("no question speaks of a basic land card where the search takes others", () => {
+    const wrong = BUILTIN_CARDS.filter((def) => {
+      let misled = false;
+      JSON.parse(JSON.stringify(def), (_key, node: { prompt?: string; effect?: { kind?: string; filter?: object } } | null) => {
+        const { prompt, effect } = node ?? {};
+        const basic = JSON.stringify(effect?.filter ?? null).includes('"supertype":"basic"');
+        if (effect?.kind === "search-library" && /\bbasic land card/.test(prompt ?? "") && !basic) misled = true;
+        return node;
+      });
+      return misled;
+    }).map((def) => def.name);
+    expect(wrong).toEqual([]);
+  });
+});

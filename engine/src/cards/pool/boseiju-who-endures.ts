@@ -35,7 +35,7 @@ export default defineCard({
             // so declining neither searches nor shuffles their library.
             kind: "each-player-may",
             who: { controllerOf: 0 },
-            prompt: "Search your library for a basic land card?",
+            prompt: "Search your library for a land card with a basic land type?",
             effect: {
               kind: "search-library",
               // "a land card with a basic land type" — any of the five, so a
