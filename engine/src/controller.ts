@@ -2916,6 +2916,24 @@ function lifeDelta(
   return 0;
 }
 
+/** Whether `effect` exiles its own source and brings it straight back, as a
+ * creature of `me`'s: Jill, Shiva's Dominant's "exile Jill, then return it to
+ * the battlefield transformed", a new object and untapped (rule 400.7). */
+function comesStraightBack(
+  state: GameState,
+  registry: CardRegistry,
+  effect: EffectSpec | null | undefined,
+  source: ObjectId,
+  me: PlayerId,
+): boolean {
+  if (effect?.kind !== "flicker" || effect.target !== "source" || effect.returnAt !== undefined) return false;
+  const object = state.objects[source];
+  if (object === undefined || object.isToken || (object.owner !== me && effect.underYourControl !== true)) return false;
+  const front = registry.has(object.cardName) ? registry.get(object.cardName) : undefined;
+  const back = effect.transformed === true ? front?.faces?.[1] : object.cardName;
+  return back !== undefined && registry.has(back) && registry.get(back).types.includes("creature");
+}
+
 /** Whether every amount `effect` has is X — so at X = 0 it does nothing.
  * False for an effect with no amounts at all, or a fixed one beside X. */
 function onlyScalesWithX(effect: EffectSpec | null | undefined): boolean {
@@ -6756,7 +6774,14 @@ export class HeuristicBotController extends AutomaticController {
       state.objects[id]?.controller === this.playerId &&
       state.objects[id]?.zone === "battlefield" &&
       computeCharacteristics(state, this.registry, id).types.includes("creature");
-    if (printedAbilityOf(this.registry, legal)?.cost.tap === true && isMyCreature(legal.source)) lost.add(legal.source);
+    const effect = printedEffectOf(this.registry, legal);
+    if (
+      printedAbilityOf(this.registry, legal)?.cost.tap === true &&
+      isMyCreature(legal.source) &&
+      !comesStraightBack(state, this.registry, effect, legal.source, this.playerId)
+    ) {
+      lost.add(legal.source);
+    }
     if (legal.tapCost !== undefined || legal.sacrifice !== undefined) {
       const action = this.toActivateAbility(state, legal);
       if (action.type === "activate-ability") {
@@ -6776,7 +6801,6 @@ export class HeuristicBotController extends AutomaticController {
     if (lost.size === 0) return false;
     // The life the activation itself sets or gains counts on its side of the
     // check: Tree of Redemption's exchange takes our life to its toughness.
-    const effect = printedEffectOf(this.registry, legal);
     const gained = effect !== undefined ? lifeDelta(state, this.registry, effect, legal.source, this.playerId) : 0;
     const dead = (weights: typeof DEFAULT_WEIGHTS, without: { readonly lost?: ReadonlySet<ObjectId>; readonly gained?: number } = {}): boolean =>
       crackbackLethal(state, this.registry, this.playerId, weights, without);

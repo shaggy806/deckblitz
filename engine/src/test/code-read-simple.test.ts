@@ -76,6 +76,20 @@ describe("the swing back, read the same way wherever it is asked", () => {
       // live with it home at 12 and not without it.
       expect(taps(12, 1, 3)).toBe(false);
     });
+
+    it("but not a creature its own ability brings straight back, untapped", () => {
+      // "{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield
+      // transformed": a 4/5 blocks for the 2/2 that was tapped.
+      const flips = (dominant: string, land: string): boolean => {
+        const { game } = table({ players: 4, life: 10, openingHandSize: 0 });
+        spawn(game, dominant);
+        lands(game, land, 7);
+        army(game, C, { "Craw Wurm": 2 });
+        return afterLands(game, new HeuristicBotController(A, game.registry)).type === "activate-ability";
+      };
+      expect(flips("Jill, Shiva's Dominant", "Island")).toBe(true);
+      expect(flips("Clive, Ifrit's Dominant", "Mountain")).toBe(true);
+    });
   });
 
   it("an untap spell's mana isn't made with the blockers that keep us alive", () => {
