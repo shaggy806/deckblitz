@@ -684,6 +684,7 @@ import {
   playedFrom,
   spellCaster,
   spellThatWas,
+  roomOf,
   rulesTextName,
   copyOfText,
   ownTextOf,
@@ -6237,6 +6238,7 @@ export class Game {
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
       if (object.doors === undefined || object.controller !== player) continue;
+      if (roomOf(object) === undefined) continue;
       for (const door of ["left", "right"] as const) {
         if (this.whyCannotUnlock(player, id, door) !== null) continue;
         out.push({
@@ -11083,7 +11085,7 @@ export class Game {
    * `except`, which win where they differ. */
   private copyEffectModifiers(copied: GameObject, except: CopyExceptions | undefined, copy?: GameObject): PtModifier[] {
     if (copy !== undefined) except = this.keepingOwnColors(copy, except);
-    const name = this.unflippedName(printedCardName(copied));
+    const name = this.copiedName(copied);
     // A card in a graveyard or exile has only what's printed on it.
     const its = copied.zone === "battlefield" ? copiableModifiersOf(copied) : [];
     return [
@@ -11150,7 +11152,7 @@ export class Game {
     const ends = spec?.untilEndOfTurn === true || spec?.untilTurnedFaceDown === true;
     entering.enterChoice = {
       ...choices,
-      copyOf: this.unflippedName(printedCardName(copied)),
+      copyOf: this.copiedName(copied),
       copyModifiers: this.copyEffectModifiers(copied, except, clone),
       copied: [...(choices.copied ?? []), copied.id],
       ...(under !== undefined && ends ? { copyUnder: under } : {}),
@@ -54830,12 +54832,14 @@ controlledBy,
         return rooms.flatMap((id) => {
           const object = this.state.objects[id];
           if (object?.zone !== "battlefield" || object.doors === undefined) return [];
+          const roomName = roomOf(object);
+          if (roomName === undefined) return [];
           const doors = object.doors;
           return (["left", "right"] as const).map((door) => ({
             object: id,
             door,
             name: this.doorDef(id, door).name,
-            roomName: this.registry.get(object.cardName).name,
+            roomName,
             unlocked: doors[door],
           }));
         });
@@ -61912,7 +61916,7 @@ controlledBy,
   ): void {
     const of = this.state.objects[ofId];
     if (of === undefined && departed === undefined) return;
-    const copyName = this.unflippedName(departed !== undefined ? departed.name : printedCardName(of!));
+    const copyName = departed !== undefined ? (departed.room ?? this.unflippedName(departed.name)) : this.copiedName(of!);
     const copied = this.registry.get(copyName); // validate it's a known definition
     // "If this creature would enter and it wasn't cast …, exile it instead"
     // (Primeval Spawn): a token is never cast, and one in exile ceases to be.
@@ -62372,7 +62376,7 @@ controlledBy,
     if (!asCard && departed !== undefined) {
       this.registry.get(departed.name); // validate it's a known definition
       return {
-        copyOf: this.unflippedName(departed.name),
+        copyOf: departed.room ?? this.unflippedName(departed.name),
         modifiers: withoutDuration(departed.copiable ?? []),
       };
     }
@@ -62380,7 +62384,7 @@ controlledBy,
     if (of === undefined || of.kind !== "card") return undefined;
     if (!asCard && (of.zone === "battlefield" || of.zone === "stack")) {
       return {
-        copyOf: this.unflippedName(printedCardName(of)),
+        copyOf: this.copiedName(of),
         modifiers: withoutDuration(copiableModifiersOf(of)),
       };
     }
@@ -62458,6 +62462,11 @@ controlledBy,
     if (object.copyAt !== values.at && !values.modifiers.some(keepsExiled)) this.relinkExiled(object, object.copyAt, values.at);
     if (values.at === undefined) unset(object, "copyAt");
     else object.copyAt = values.at;
+    // One that becomes a copy of a Room has neither of its doors unlocked,
+    // unless it had when it was one before (rule 709.5c).
+    if (object.doors === undefined && object.zone === "battlefield" && this.isRoom(object.id)) {
+      object.doors = { left: false, right: false };
+    }
   }
 
   /** The {@link relinkExiled}s waiting on an ability that has its permanent
@@ -62842,6 +62851,8 @@ controlledBy,
         this.noteEnterShieldsSpent(copiers.flatMap((c) => (c.shield !== undefined ? [c.shield] : [])));
       }
     }
+    // A copy of a Room enters with both doors locked (rule 709.5d).
+    if (this.isRoom(id)) this.setDoors(this.state.objects[id], { left: false, right: false });
     // "If a creature would enter and it wasn't cast, exile it instead"
     // (Hallowed Moonlight — a token is never cast): "it's put into exile
     // instead and then ceases to exist" (its ruling; rules 614.6, 111.7). It
@@ -63022,6 +63033,7 @@ controlledBy,
       ...this.delvedFor(object, cardName),
       ...(object.convokedBy !== undefined ? { convokedBy: [...object.convokedBy] } : {}),
       ...(object.lastKnownRefs?.sets?.paid !== undefined ? { paidCost: object.lastKnownRefs.sets.paid } : {}),
+      ...(object.faces !== undefined && this.isRoom(object.id) ? { room: { faces: object.faces, face: object.face ?? 0 } } : {}),
       ...(object.sneakAttacking !== undefined ? { sneakAttacking: object.sneakAttacking } : {}),
       // A copy of a spell cast for its mutate cost is a mutating spell too
       // (rule 707.10), whatever gave the card that cost.
@@ -63189,6 +63201,9 @@ controlledBy,
       controlEndsAtCleanup: false,
       copyOf: null,
     });
+    // A Room's other half too, though it's ignored until the copy resolves
+    // (rule 709.5b, the Rooms' ruling).
+    if (spell.room !== undefined) Object.assign(this.state.objects[id], { cardName: spell.room.faces[0], ...spell.room });
     this.state.zones.shared.stack.push(id);
     // What it gains, once it is there: "if the copy is a permanent spell"
     // (rule 110.4b) reads the copy, its exceptions included.
@@ -66304,12 +66319,21 @@ controlledBy,
   }
 
   /** Is `id` a Room — a split card with a shared type line, whose halves
-   * are permanents (rule 709.5)? Judged by the card, wherever it is. */
+   * are permanents (rule 709.5)? Judged by the card, wherever it is, or by
+   * the one it's a copy of, both of whose halves a copy has (709.5b). */
   private isRoom(id: ObjectId): boolean {
     const object = this.state.objects[id];
-    if (object === undefined || object.kind !== "card" || object.faces === undefined) return false;
-    const def = this.registry.get(object.cardName);
-    return def.split && this.isPermanentSpell(def);
+    if (object === undefined || object.kind !== "card") return false;
+    const def = this.registry.get(object.copyOf ?? object.cardName);
+    return def.split && def.faces?.[0] === def.name && this.isPermanentSpell(def);
+  }
+
+  /** Give the Room `object` these unlocked designations (rule 709.5c). A Room
+   * card's face goes by them; a copy of one has no such face, and
+   * `printedCardName` reads the doors alone. */
+  private setDoors(object: GameObject, doors: NonNullable<GameObject["doors"]>): void {
+    object.doors = doors;
+    if (object.copyOf === null && object.faces !== undefined) object.face = doorsFace(doors);
   }
 
   /**
@@ -66321,22 +66345,25 @@ controlledBy,
    * isn't a Room on the battlefield.
    */
   private unlockDoor(id: ObjectId, door: "left" | "right", player: PlayerId): void {
+    // One token of a stack of copies is unlocked alone (rule 111.1).
+    id = this.splitOneFromStack(id);
     const object = this.state.objects[id];
-    if (object?.zone !== "battlefield" || object.doors === undefined || object.doors[door]) return;
-    object.doors = { ...object.doors, [door]: true };
-    object.face = doorsFace(object.doors);
+    if (object?.zone !== "battlefield" || object.doors === undefined || roomOf(object) === undefined || object.doors[door]) return;
+    const doors = { ...object.doors, [door]: true };
+    this.setDoors(object, doors);
     // The door's static abilities start to apply now: they take this
     // timestamp, not the Room's earlier one (rule 613.7a, Steaming Sauna's
     // ruling — `staticTimestamp`).
     object.doorUnlockedAt = { ...object.doorUnlockedAt, [door]: this.freshTimestamp() };
     invalidateComputedCache();
-    this.emit({ type: "door-unlocked", object: id, door, player, fully: object.doors.left && object.doors.right });
+    this.emit({ type: "door-unlocked", object: id, door, player, fully: doors.left && doors.right });
   }
 
   /** The definition of a Room's door: its card's left half (face 1) or
-   * right half (face 2). */
+   * right half (face 2), or that of the Room it's a copy of. */
   private doorDef(id: ObjectId, door: "left" | "right"): CardDefinition {
-    return this.faceDef(id, door === "left" ? 1 : 2);
+    const whole = this.registry.get(roomOf(this.state.objects[id]) ?? this.state.objects[id].cardName);
+    return this.registry.get(whole.faces?.[door === "left" ? 1 : 2] ?? whole.name);
   }
 
   /** What unlocking `door` costs `player` (rule 709.5e): the half's mana
@@ -66375,7 +66402,7 @@ controlledBy,
     const blocked = this.whyCannotAct(player);
     if (blocked !== null) return blocked;
     const object = this.state.objects[id];
-    if (object === undefined || object.zone !== "battlefield" || object.doors === undefined) {
+    if (object === undefined || object.zone !== "battlefield" || object.doors === undefined || roomOf(object) === undefined) {
       return "that isn't a Room";
     }
     if (object.controller !== player) return `${player} doesn't control that Room`;
@@ -66406,9 +66433,8 @@ controlledBy,
    * designation, and that half's text with it. */
   private lockDoor(id: ObjectId, door: "left" | "right"): void {
     const object = this.state.objects[id];
-    if (object?.zone !== "battlefield" || object.doors === undefined || !object.doors[door]) return;
-    object.doors = { ...object.doors, [door]: false };
-    object.face = doorsFace(object.doors);
+    if (object?.zone !== "battlefield" || object.doors === undefined || roomOf(object) === undefined || !object.doors[door]) return;
+    this.setDoors(object, { ...object.doors, [door]: false });
     const other = door === "left" ? "right" : "left";
     const kept = object.doorUnlockedAt?.[other];
     if (kept === undefined) unset(object, "doorUnlockedAt");
@@ -66531,6 +66557,14 @@ controlledBy,
     if (def.flip && def.faces !== null && def.faces[0] === base && def.faces[1] !== undefined) {
       object.flippedName = def.faces[1];
     }
+  }
+
+  /** The card whose printed values a copy of `of` has (rule 707.2): a
+   * Room's is the whole of it, whichever door is unlocked or was cast (rule
+   * 709.5b). */
+  private copiedName(of: GameObject): string {
+    if (roomOf(of) !== undefined || (of.zone === "stack" && of.faceDown === undefined && this.isRoom(of.id))) return of.copyOf ?? of.cardName;
+    return this.unflippedName(printedCardName(of));
   }
 
   /** The name a copy records for `name` (rule 707.2): a flip card's normal
@@ -72122,7 +72156,7 @@ controlledBy,
     // copy of (708.11, the ruling): chosen first, and it turns face up as
     // that form (the ruling: never the 0/0 between).
     const copiedFirst = copySpec !== null && copyAnswer !== undefined && copyAnswer !== null ? this.state.objects[copyAnswer] : undefined;
-    const becomes = (copiedFirst !== undefined ? this.registry.get(this.unflippedName(printedCardName(copiedFirst))) : text)?.becomesOnEnter;
+    const becomes = (copiedFirst !== undefined ? this.registry.get(this.copiedName(copiedFirst)) : text)?.becomesOnEnter;
     const form =
       becomes?.orTurnedFaceUp === true && becomes.flip !== true && formAnswer !== undefined
         ? becomes.forms.find((f) => f.label === formAnswer)
@@ -72156,7 +72190,7 @@ controlledBy,
     // 708.8); then what it chose to copy, if anything.
     const copied = copySpec !== null && copyAnswer !== undefined && copyAnswer !== null ? this.state.objects[copyAnswer] : undefined;
     if (copySpec !== null && copied !== undefined) {
-      const copyOf = this.unflippedName(printedCardName(copied));
+      const copyOf = this.copiedName(copied);
       const modifiers = this.copyEffectModifiers(copied, copySpec.except, object).map((m) => ({ ...m, timestamp: -2 }));
       this.setCopiableValues(
         object,
@@ -86531,7 +86565,7 @@ controlledBy,
       manaCost: printedManaCost(this.registry, object),
       ...(object.zone === "stack" && object.xValue !== null ? { xValue: object.xValue } : {}),
       ...(object.manaSpent !== undefined ? { manaSpent: object.manaSpent } : {}),
-      ...(object.doors !== undefined ? { doors: object.doors } : {}),
+      ...((room) => (room !== undefined && object.doors !== undefined ? { doors: object.doors, room } : {}))(roomOf(object)),
       isToken: isTokenNow(object),
       isCommander: object.isCommander,
       tapped: object.tapped,
@@ -88320,9 +88354,10 @@ controlledBy,
       // A Room enters with the door that was cast unlocked, or with both
       // locked if neither was (rule 709.5d) — before anything sees it arrive,
       // so a locked door's text isn't the permanent's even as it enters.
+      // A copy of one, cast as something else, has neither (709.5d).
       if (object.faceDown === undefined && this.isRoom(id)) {
-        object.doors = { left: castHalf === 1, right: castHalf === 2 };
-        object.face = doorsFace(object.doors);
+        const half = object.copyOf === null ? castHalf : 0;
+        this.setDoors(object, { left: half === 1, right: half === 2 });
       }
       object.enteredBattlefieldOnTurn = this.state.turn.number;
       object.summoningSick = true;

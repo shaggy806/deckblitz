@@ -64,6 +64,7 @@ import {
   phasedOutIds,
   printedCardName,
   revealedCompanion,
+  roomOf,
   rulesTextName,
   sideboardOf,
 } from "./state.js";
@@ -775,8 +776,9 @@ function visible(
   // public, locked or not — with what each door is in `doors`; the rest
   // here is what it has (rule 709.5: a locked door's name, cost and text
   // aren't the permanent's).
-  const roomDoors = zone === "battlefield" ? object.doors : undefined;
-  const cardDef = roomDoors !== undefined ? registry.get(object.cardName) : def;
+  const roomName = zone === "battlefield" ? roomOf(object) : undefined;
+  const roomDoors = roomName !== undefined ? object.doors : undefined;
+  const cardDef = roomName !== undefined ? registry.get(roomName) : def;
   const chosen = chosenOf(state, object);
   const secret: "hidden" | "yours" | null =
     object.secretChoice === undefined || object.secretChoice.revealed === true
@@ -943,8 +945,8 @@ function visible(
     faceName:
       faceDown !== undefined
         ? printedName
-        : roomDoors !== undefined
-          ? object.cardName
+        : roomName !== undefined
+          ? roomName
           : object.copyOf === null && object.merged === undefined && object.flippedName !== undefined
             ? object.flippedName
             : faceName(object),

@@ -53,7 +53,7 @@ import { hasRingBearerDesignation, isRingBearer } from "./ring.js";
 import type { Color, ManaCost, ManaOrigin, ManaSpentQuery, ManaType } from "./mana.js";
 import { COLORS, colorSymbols, manaValue, parseManaCost, spentManaCount } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import { playedFrom, spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone, isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf, attackedBy, defenderAgainst } from "./state.js";
+import { playedFrom, spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone, isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, roomOf, rulesTextName, seatingOf, attackedBy, defenderAgainst } from "./state.js";
 import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnownInfo, Sector, ZoneType } from "./state.js";
 import { CREATURE_TYPES } from "./creature-types.js";
 import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker, LAND_TYPES } from "./subtypes.js";
@@ -5448,7 +5448,8 @@ export function aggregateValueOf(
   if (typeof of === "object") return state.objects[id]?.counters[of.counters] ?? 0;
   if (of === "counters") return totalCounters(state.objects[id]?.counters);
   if (of === "unlocked-doors") {
-    const doors = state.objects[id]?.doors;
+    const object = state.objects[id];
+    const doors = object !== undefined && roomOf(object) !== undefined ? object.doors : undefined;
     return doors === undefined ? 0 : (doors.left ? 1 : 0) + (doors.right ? 1 : 0);
   }
   if (of === "mana-value") {

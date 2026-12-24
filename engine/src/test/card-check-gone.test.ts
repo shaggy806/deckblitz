@@ -625,3 +625,122 @@ describe("the spell an ability triggered on, its card cast again meanwhile", () 
     expect(u.game.state.players[A].energy).toBe(5 + 3 + 2);
   });
 });
+
+// "The existence of each half of an object with a shared type line is part of that object's copiable values" (rule 709.5b);
+// "if it's entering the battlefield and neither half was cast as a spell, it enters with neither unlocked designation" (709.5d).
+describe("a copy of a Room has both its doors", () => {
+  /** The doors alice is offered to unlock, as "<permanent's name for the test> <door>". */
+  const offered = (game: Game, names: Readonly<Record<ObjectId, string>>): string[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "unlock-door" ? [`${names[o.permanent] ?? o.permanent} ${o.door} ${o.cost}`] : [])).sort();
+  /** What alice draws and loses in her end step: one card and 2 life for each Unholy Annex unlocked. */
+  const endStep = (game: Game): [number, number] => {
+    const [cards, before] = [hand(game).length, life(game)];
+    toStep(game, "end");
+    settle(game);
+    return [hand(game).length - cards, before - life(game)];
+  };
+  const annex = "Unholy Annex // Ritual Chamber";
+  /** Unholy Annex cast by alice, its door open. */
+  const roomCast = (game: Game): ObjectId => {
+    lands(game, "Swamp", 3);
+    const room = toHand(game, annex);
+    cast(game, room, { face: 1 });
+    expect(game.state.objects[room].doors).toEqual({ left: true, right: false });
+    return room;
+  };
+
+  it("Ondu Spiritdancer's token enters with both locked, and either may be unlocked", () => {
+    const { game, a } = table();
+    spawn(game, "Ondu Spiritdancer");
+    pickModes(a, 0);
+    const room = roomCast(game);
+    const [token] = game.battlefield.filter((id) => game.state.objects[id].isToken);
+    lands(game, "Swamp", 13);
+    const names = { [room]: "card", [token]: "token" };
+    expect(offered(game, names)).toEqual(["card right {3}{B}{B}", "token left {2}{B}", "token right {3}{B}{B}"]);
+    expect(types(game, token)).toEqual(["enchantment"]);
+    // Ritual Chamber: "When you unlock this door, create a 6/6 black Demon creature token with flying."
+    game.dispatch({ type: "unlock-door", player: A, permanent: token, door: "right" });
+    settle(game);
+    expect(tokensNamed(game, "Demon Token")).toBe(1);
+    expect(offered(game, names)).toEqual(["card right {3}{B}{B}", "token left {2}{B}"]);
+    // The token's other half is locked still: the card's Annex alone draws, with a Demon there.
+    expect(endStep(game)[0]).toBe(1);
+  });
+
+  it("Copy Enchantment enters as the Room, both doors locked, and unlocks them as its own", () => {
+    const { game, a } = table();
+    const room = roomCast(game);
+    lands(game, "Island", 3);
+    const copy = toHand(game, "Copy Enchantment");
+    pickModes(a, 0);
+    a.choosePermanentsFn = () => [room];
+    cast(game, copy);
+    expect(game.state.objects[copy].copyOf).toBe(annex);
+    expect(offered(game, { [copy]: "copy", [room]: "card" })).toEqual([]);
+    lands(game, "Swamp", 5);
+    expect(offered(game, { [copy]: "copy", [room]: "card" })).toEqual(["card right {3}{B}{B}", "copy left {2}{B}", "copy right {3}{B}{B}"]);
+    game.dispatch({ type: "unlock-door", player: A, permanent: copy, door: "left" });
+    settle(game);
+    expect(endStep(game)).toEqual([2, 4]);
+    // Back in a hand it's Copy Enchantment, with no doors.
+    game.debugApplyEffect(A, { kind: "return-to-hand", target: 0 }, [ref(copy)]);
+    expect([zone(game, copy), game.state.objects[copy].copyOf, game.state.objects[copy].doors]).toEqual(["hand", null, undefined]);
+  });
+
+  it("a copy of the copy, and of a Room destroyed since, has both halves too", () => {
+    const { game } = table();
+    const room = roomCast(game);
+    game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1 }, [ref(room)]);
+    const [token] = game.battlefield.filter((id) => game.state.objects[id].isToken);
+    lands(game, "Swamp", 3);
+    game.dispatch({ type: "unlock-door", player: A, permanent: token, door: "left" });
+    settle(game);
+    game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1 }, [ref(token)]);
+    const second = game.battlefield.find((id) => game.state.objects[id].isToken && id !== token)!;
+    lands(game, "Swamp", 5);
+    expect(offered(game, { [room]: "card", [token]: "token", [second]: "second" })).toEqual([
+      "card right {3}{B}{B}",
+      "second left {2}{B}",
+      "second right {3}{B}{B}",
+      "token right {3}{B}{B}",
+    ]);
+  });
+
+  // "The copy retains the choice of which door was cast but also retains the full characteristics of the spell … the token
+  // it becomes will enter with the appropriate door unlocked" (the Rooms' ruling).
+  it("the copy of a Room spell unlocks the door that was cast, and has the other", () => {
+    for (const [face, open, shut] of [[1, "left", "right"], [2, "right", "left"]] as const) {
+      const { game } = table();
+      lands(game, "Swamp", 5);
+      const room = toHand(game, annex);
+      cast(game, room, { face, settle: false });
+      game.debugApplyEffect(A, { kind: "copy-spell", target: 0 }, [ref(room)]);
+      const [copy] = game.state.zones.shared.stack.filter((id) => game.state.objects[id].isCopy);
+      settle(game);
+      expect(game.state.objects[copy].doors).toEqual({ [open]: true, [shut]: false });
+      // Ritual Chamber's door makes a Demon as it is unlocked, the copy's as the card's.
+      expect(tokensNamed(game, "Demon Token")).toBe(face === 2 ? 2 : 0);
+      lands(game, "Swamp", 5);
+      expect(offered(game, { [room]: "card", [copy]: "copy" })).toHaveLength(2);
+      expect(endStep(game)).toEqual(face === 1 ? [2, 4] : [0, 0]);
+    }
+  });
+
+  it("Mirage Mirror is the Room until end of turn, and keeps the door it unlocked", () => {
+    const { game } = table();
+    const room = roomCast(game);
+    const mirror = spawn(game, "Mirage Mirror");
+    lands(game, "Swamp", 9);
+    activate(game, mirror, 0, { targets: [ref(room)] });
+    game.dispatch({ type: "unlock-door", player: A, permanent: mirror, door: "left" });
+    settle(game);
+    expect(endStep(game)).toEqual([2, 4]);
+    nextTurn(game);
+    expect([types(game, mirror), offered(game, {})]).toEqual([["artifact"], []]);
+    toStep(game, "precombat-main");
+    activate(game, mirror, 0, { targets: [ref(room)] });
+    expect(offered(game, { [mirror]: "mirror", [room]: "card" })).not.toContain("mirror left {2}{B}");
+    expect(endStep(game)).toEqual([2, 4]);
+  });
+});

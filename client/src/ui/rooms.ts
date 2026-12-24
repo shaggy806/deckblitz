@@ -14,8 +14,10 @@ export function roomLabel(
   const doors = obj.doors
   if (doors === undefined) return null
   const open = doors.filter((d) => d.unlocked)
-  if (open.length === doors.length) return { name: obj.cardName, lock: null, text: obj.cardName }
-  if (open.length === 0) return { name: obj.cardName, lock: 'before', text: `${obj.cardName} (locked)` }
+  // A Copy Enchantment that's a copy of one is called what it copies.
+  const room = obj.copyOf ?? obj.cardName
+  if (open.length === doors.length) return { name: room, lock: null, text: room }
+  if (open.length === 0) return { name: room, lock: 'before', text: `${room} (locked)` }
   const name = open.map((d) => d.name).join(' // ')
   return { name, lock: 'after', text: `${name} (a door locked)` }
 }

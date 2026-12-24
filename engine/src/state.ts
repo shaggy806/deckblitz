@@ -1602,6 +1602,8 @@ export interface GameObject {
    * permanent's (709.5): with one door unlocked it is that half (`face` 1 or
    * 2), with both the whole card (`face` 0), and with neither the internal
    * {@link LOCKED_ROOM} definition that {@link printedCardName} reads.
+   * A copy of a Room has its own (709.5b), and a permanent keeps them while
+   * it's something else: ask {@link roomOf} whether it's a Room now.
    * Cleared on any zone change.
    */
   doors?: { readonly left: boolean; readonly right: boolean };
@@ -2076,6 +2078,10 @@ export interface SpellSnapshot {
   readonly delvedKeywords?: GameObject["delvedKeywords"];
   /** Its copiable modifiers (a prototyped spell's — rule 718.3c). */
   readonly modifiers: readonly PtModifier[];
+  /** A Room's halves, and the one that was cast, where `cardName` is that
+   * half: a copy of the spell has the other too (rule 709.5b), and unlocks the
+   * door that was cast as it enters. */
+  readonly room?: { readonly faces: readonly string[]; readonly face: number };
   /** A copy without its epic ability (`GameObject.withoutEpic`). */
   readonly withoutEpic?: true;
   /** What the creature its sneak cost returned was attacking
@@ -2721,6 +2727,9 @@ export interface LastKnownInfo {
   /** A Room's unlocked doors as it was (`GameObject.doors`), for the
    * `"unlocked-doors"` aggregate once it has gone. */
   readonly doors?: { readonly left: boolean; readonly right: boolean };
+  /** The Room it was, both halves of it (`roomOf`), which a copy of it has
+   * (rule 709.5b), where `name` is what its unlocked doors gave it. */
+  readonly room?: string;
   readonly isToken: boolean;
   readonly isCommander: boolean;
   readonly tapped: boolean;
@@ -8955,12 +8964,12 @@ export const adventurerOf = (object: GameObject | undefined): PlayerId | undefin
  * of (rule 707 / layer 1), else its up face (rule 712), else its own. Every `registry.get` for an object's name, cost, colors, types or
  * P/T goes through this; one for its abilities goes through
  * {@link rulesTextName}. */
-export const printedCardName = (object: GameObject): string =>
-  object.faceDown !== undefined
-    ? faceDownCardName(object.faceDown)
-    : object.doors !== undefined && !object.doors.left && !object.doors.right
-      ? LOCKED_ROOM
-      : (object.flippedName ?? mergedTopName(object) ?? object.copyOf ?? faceName(object));
+export const printedCardName = (object: GameObject): string => {
+  if (object.faceDown !== undefined) return faceDownCardName(object.faceDown);
+  const room = roomOf(object);
+  if (room !== undefined) return unlockedPartOf(room, object.doors!);
+  return object.flippedName ?? mergedTopName(object) ?? object.copyOf ?? faceName(object);
+};
 
 /** Who put the spell `object` on the stack, cast it if it was cast: its
  * controller, unless something has changed that since (rule 112.2). "You" on
@@ -8989,6 +8998,27 @@ const mergedTopName = (object: GameObject): string | undefined => {
  * definition, like {@link FACE_DOWN_CARDS}, registered by
  * `createDefaultRegistry` (`cards/locked-room.ts`). */
 export const LOCKED_ROOM = "Room (Both Doors Locked)";
+
+/** The Room `object` is on the battlefield, by its whole card's name
+ * ("Unholy Annex // Ritual Chamber"): its own, or the one it's a copy of, both
+ * of whose halves it has (rule 709.5b). `undefined` for anything else, a Room
+ * card made a copy of something else included. */
+export const roomOf = (object: GameObject): string | undefined => {
+  if (object.doors === undefined) return undefined;
+  const name = object.copyOf ?? object.cardName;
+  return name.includes(ROOM_HALVES) ? name : undefined;
+};
+
+/** What stands between the names of a Room's halves in its whole card's. */
+const ROOM_HALVES = " // ";
+
+/** The registry name of what a Room is with `doors` unlocked (rule 709.5). */
+const unlockedPartOf = (room: string, doors: { readonly left: boolean; readonly right: boolean }): string => {
+  if (doors.left && doors.right) return room;
+  if (!doors.left && !doors.right) return LOCKED_ROOM;
+  const at = room.indexOf(ROOM_HALVES);
+  return doors.left ? room.slice(0, at) : room.slice(at + ROOM_HALVES.length);
+};
 
 /** The face a Room's doors give it (`GameObject.doors`): the whole card with
  * both unlocked, one half with one, and 0 with neither (when
