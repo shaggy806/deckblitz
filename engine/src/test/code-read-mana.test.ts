@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 
 import { matchesFilter } from "../filter.js";
 import type { Game } from "../game.js";
+import type { ManaSource } from "../mana-payment.js";
 import { MANA_TYPES, poolCounts } from "../mana.js";
 import type { ManaType } from "../mana.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import { A, activate, B, C, cast, lands, life, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 
 /** Alice's mana, the types she has some of. */
@@ -75,6 +76,17 @@ describe("a triggered mana ability triggers an additional time too (rules 603.2d
     activate(game, spawn(game, "Forest"));
     expect(pool(game)).toEqual({ G: 3 });
     expect(life(game)).toBe(18);
+  });
+
+  it("and a payment lists what a land can make once, not every order of what each trigger adds", () => {
+    const game = fractured();
+    for (const name of ["Mirari's Wake", "Zendikar Resurgent", "Heartbeat of Spring", "Dictate of Karametra"]) spawn(game, name);
+    const turf = spawn(game, "Gruul Turf");
+    game.state.objects[turf].tapped = false;
+    const sources = (game as unknown as { manaSources(player: PlayerId): readonly ManaSource[] }).manaSources(A);
+    const options = sources.find((source) => source.id === turf)?.options ?? [];
+    // {R}{G}, and eight more of either: from none of them {R} to all.
+    expect(options.map(({ fixed }) => fixed.filter((type) => type === "R").length).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it("not one the doubler doesn't reach: Annie Joins Up speaks of legendary creatures, hers", () => {

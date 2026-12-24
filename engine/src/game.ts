@@ -35604,6 +35604,7 @@ export class Game {
       const printedLost =
         abilityLostAt(this.state, this.registry, object, true) !== null ? this.registry.get(rulesTextName(object)).activated.length : 0;
       const options: ManaOption[] = [];
+      const listed = new Set<string>();
       // `sacrificeSelf` is tracked per source, not per option: no real card
       // mixes a tap-only and a sacrifice mana ability on one permanent.
       let sacrificeSelf = false;
@@ -35930,11 +35931,10 @@ export class Game {
         // Triggered mana abilities (rule 605.1b) — the extra mana tapping
         // this permanent for mana makes — are part of what it's worth to a
         // payment, and `useManaSource` makes them along with the rest.
-        const extras = this.tappedForManaExtras(object, !ability.cost.tap);
-        const withExtras = extras.reduce(
-          (options, extra) => options.flatMap((option) => this.withManaExtra(option, extra, player)),
-          multiplied,
-        );
+        let withExtras: readonly ManaOption[] = multiplied;
+        for (const extra of this.tappedForManaExtras(object, !ability.cost.tap)) {
+          withExtras = this.eachManaOnce(withExtras.flatMap((option) => this.withManaExtra(option, extra, player)));
+        }
         if (plainTapOthers && tapOthers !== undefined) {
           tapCosts.push({
             id,
@@ -35948,7 +35948,10 @@ export class Game {
         }
         for (const built of withExtras) {
           const option = hybridCost.length > 0 ? { ...built, hybridCost } : built;
-          if (!options.some((o) => key(o) === key(option))) options.push(option);
+          const as = key(option);
+          if (listed.has(as)) continue;
+          listed.add(as);
+          options.push(option);
         }
         if (ability.cost.sacrifice === "self") sacrificeSelf = true;
       });
@@ -37198,6 +37201,35 @@ export class Game {
   }
 
   /**
+   * `options` of one mana ability, each mana they make once: {R} off one
+   * trigger and {G} off another like it is {G} and {R}. Listed both ways, four
+   * cards' "one mana of any type that land produced", each triggering an
+   * additional time, made 256 options of a land that made two types, where
+   * there are nine, and every payment planned reads them all. (By hand:
+   * `standaloneManaVariants`' `alike`.)
+   */
+  private eachManaOnce(options: readonly ManaOption[]): readonly ManaOption[] {
+    if (options.length < 2) return options;
+    const seen = new Set<string>();
+    return options.filter(({ fixed, anyColor, anyColorOf, extras = [] }) => {
+      const own = fixed.slice(0, fixed.length - extras.filter((e) => e.type !== undefined).length);
+      const added = extras.map((e) => `${e.type ?? "*"} ${e.may ?? ""} ${this.extraManaKind(e.from, e.tag)}`).sort();
+      const makes = JSON.stringify([own, anyColor, anyColorOf, added]);
+      if (seen.has(makes)) return false;
+      seen.add(makes);
+      return true;
+    });
+  }
+
+  /** All that tells the mana a triggered ability of `holder` adds, carrying
+   * `tag`, from what another adds, as one string: what kind of thing made it
+   * (a snow Aura's mana is snow mana) and what it carries. */
+  private extraManaKind(holder: ObjectId, tag: ManaExtra["tag"]): string {
+    const from = this.manaOriginOf(holder);
+    return JSON.stringify([from?.types, from?.subtypes, from?.supertypes, tag]);
+  }
+
+  /**
    * The ways of activating mana ability `ability` of `sourceId` on its own
    * (by hand, not to pay a cost) that end differently, one per outcome the
    * player picks between — or `null` when there's only the one, which is
@@ -37343,8 +37375,7 @@ export class Game {
               : combos.map((c) => ({ ...c, makes: [...c.makes, ...extra.units] }));
           continue;
         }
-        const from = this.manaOriginOf(extra.holder);
-        const kind = JSON.stringify([extra.amount, extra.choices, extra.tag, from?.types, from?.subtypes, from?.supertypes]);
+        const kind = JSON.stringify([extra.amount, extra.choices, this.extraManaKind(extra.holder, extra.tag)]);
         const last = alike.get(kind);
         alike.set(kind, combos[0].manaColors.length);
         combos = combos.flatMap((c) =>
