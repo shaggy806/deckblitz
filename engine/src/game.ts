@@ -3098,22 +3098,23 @@ function arrangeManaSources(
     if (tapsFrom.length === 0) return [];
     return [{ ...o, tapsFrom, ...(o.tapsOthers.some(barred) ? { lastTry: true as const } : {}) }];
   };
-  const tapped = (s: ManaSource): number => tokensTapped?.get(s.id) ?? 0;
-  const listed = tokensTapped === undefined ? sources : sources.map((s) => (tapped(s) === 0 ? s : { ...s, count: (s.count ?? 1) - tapped(s) }));
-  const usable =
-    withheld === undefined && kept === undefined
-      ? [...listed]
-      : listed.flatMap((s) => {
-          const options = s.options
-            .filter(
-              (o) =>
-                (withheld?.has(s.id) !== true || (o.untapped === true && o.sacrifices !== true)) &&
-                (kept?.has(s.id) !== true || o.sacrifices !== true),
-            )
-            .flatMap(around);
-          if (options.length === s.options.length && options.every((o, i) => o === s.options[i])) return [s];
-          return options.length === 0 ? [] : [{ ...s, options }];
-        });
+  const usable: ManaSource[] = [];
+  for (const s of sources) {
+    const isWithheld = withheld?.has(s.id) === true;
+    const isKept = kept?.has(s.id) === true;
+    const tapped = tokensTapped?.get(s.id) ?? 0;
+    // Nearly every source, for each of the payments a board's offers ask about.
+    if (!isWithheld && !isKept && tapped === 0 && s.options.every((o) => o.tapsOthers === undefined)) {
+      usable.push(s);
+      continue;
+    }
+    const options = s.options
+      .filter((o) => (!isWithheld || (o.untapped === true && o.sacrifices !== true)) && (!isKept || o.sacrifices !== true))
+      .flatMap(around);
+    if (options.length === 0) continue;
+    const same = tapped === 0 && options.length === s.options.length && options.every((o, i) => o === s.options[i]);
+    usable.push(same ? s : { ...s, options, ...(tapped > 0 ? { count: (s.count ?? 1) - tapped } : {}) });
+  }
   const ordered =
     first === undefined ? usable : [...usable.filter((s) => first.has(s.id)), ...usable.filter((s) => !first.has(s.id))];
   if (last === undefined) return ordered;
