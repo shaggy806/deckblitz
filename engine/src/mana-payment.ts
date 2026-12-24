@@ -2553,6 +2553,10 @@ interface AlikeMember {
    * cost, or as another option's. */
   readonly tokens: number;
   tapped: number;
+  /** How many of those may be tapped toward the cost, and are: of a stack, no
+   * more than its player named. */
+  readonly toward: number;
+  helping: number;
 }
 
 /** Permanents that do the same for a payment, so that which of them is used
@@ -2608,7 +2612,7 @@ function alikesFor(
     const key = `${rank}|${taps}|${source?.snow === true}|${text}`;
     let kind = kinds.get(key);
     if (kind === undefined) kinds.set(key, (kind = { members: [], makings, snow: source?.snow === true, taps, rank }));
-    kind.members.push({ id, source, makings, count: source?.count ?? 1, used: 0, tokens: Math.max(tapper?.count ?? 1, tokensOf(view, id)), tapped: 0 });
+    kind.members.push({ id, source, makings, count: source?.count ?? 1, used: 0, tokens: Math.max(tapper?.count ?? 1, tokensOf(view, id)), tapped: 0, toward: tapper?.count ?? 0, helping: 0 });
   };
   const sources = new Map(usable.map(({ source }) => [source.id, source]));
   // Two of Urza's uses are alike where what they tap is: which of five Treasures
@@ -2910,13 +2914,15 @@ export function searchPayment(
 
   /** Tap one of `kind` toward the cost; null where none is left. */
   const tap = (kind: Alike, pays: CostTap["pays"]): (() => void) | null => {
-    const member = kind.members.find((m) => m.tapped < m.tokens);
+    const member = kind.members.find((m) => m.tapped < m.tokens && m.helping < m.toward);
     if (member === undefined) return null;
     member.tapped += 1;
+    member.helping += 1;
     taps.push({ id: member.id, pays });
     return () => {
       taps.pop();
       member.tapped -= 1;
+      member.helping -= 1;
     };
   };
 
@@ -3037,12 +3043,10 @@ export function searchPayment(
   function withConverter(missing: number): boolean {
     // What nothing has used yet could bring at most.
     let left = 0;
-    for (const { members: of, taps: helps } of kinds) {
-      for (const m of of) {
-        const untapped = m.tokens - m.tapped;
-        const open = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
-        left += bestOf(open, net, m.count - m.used, helps === 0 ? 0 : untapped);
-      }
+    for (const m of members.values()) {
+      const untapped = m.tokens - m.tapped;
+      const open = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
+      left += bestOf(open, net, m.count - m.used, Math.min(untapped, m.toward - m.helping));
     }
     if (left < missing) return false;
     const from = nextConverter;

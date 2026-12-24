@@ -196,6 +196,26 @@ describe("what is tapped toward the cost and what for its mana (rules 702.51a, 7
     expect(offered(game, toHand(game, "Kappa Cannoneer"))).toBe(false);
   });
 
+  it("a stack of Saprolings: as many of them convoke as are named, no more and no others", () => {
+    const stacked = (...names: readonly string[]) => {
+      const { game } = table();
+      const [saprolings, ...others] = board(game, "Saproling Token", ...names);
+      game.state.objects[saprolings].stackCount = 9;
+      return { game, saprolings, others };
+    };
+    // {2}{R}{W} at X = 1: the Chancery's {W}{U}, the Swiftblade's {R} and one Saproling.
+    const one = stacked("Boros Swiftblade", "Azorius Chancery");
+    const awakener = toHand(one.game, "Wildfire Awakener");
+    cast(one.game, awakener, { x: 1, convoke: [one.others[0], one.saprolings].map((creature) => ({ creature })), settle: false });
+    expect(one.game.state.objects[one.others[0]].tapped).toBe(true);
+    // {G}{G}{G}: two named and the Elves' own {G}; the Myr can pay for none of it, and no third Saproling does instead.
+    const two = stacked("Iron Myr", "Llanowar Elves");
+    const chord = toHand(two.game, "Chord of Calling");
+    const named = (...ids: readonly ObjectId[]) => ({ type: "cast-spell", player: A, card: chord, targets: [], xValue: 0, convoke: ids.map((creature) => ({ creature })) }) as const;
+    expect(two.game.canDispatch(named(two.saprolings, two.saprolings))).toBeNull();
+    expect(two.game.canDispatch(named(two.saprolings, two.saprolings, two.others[0]))).not.toBeNull();
+  });
+
   it("Barricade Breaker ({7}): Castle Garenbrig's six {G}, paid for with a Lotus and a Mind Stone, and a Relic improvising", () => {
     const { game } = table();
     board(game, "Castle Garenbrig", "Mind Stone", "Gilded Lotus", "Darksteel Relic");
