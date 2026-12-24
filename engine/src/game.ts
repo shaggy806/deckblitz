@@ -2584,20 +2584,19 @@ function ownEntryHeard(
   return { tokens, times: entered * tokens };
 }
 
-/** Whether what `ability` does, or an "if" of it, says anything of the object
- * that set it off ("that creature") or of its own source; `doesTo`, whether it
- * does something to it, where "life equal to its toughness" only reads it. */
-const saysOf = (ability: TriggeredAbility, of: "trigger-object" | "source"): boolean => wordsOf(ability).includes(`"${of}"`);
-const doesTo = (ability: TriggeredAbility, of: "trigger-object" | "source"): boolean => wordsOf(ability).includes(`"target":"${of}"`);
-function wordsOf(ability: TriggeredAbility): string {
-  let words = ABILITY_WORDS.get(ability);
-  if (words === undefined) {
-    words = JSON.stringify([ability.effect, ability.condition, ability.targets]);
-    ABILITY_WORDS.set(ability, words);
+/** Whether `ability` does something to the object that set it off ("that
+ * creature") or to its own source, where "life equal to its toughness" only
+ * reads it. */
+function doesTo(ability: TriggeredAbility, of: "trigger-object" | "source"): boolean {
+  let done = DOES_TO.get(ability);
+  if (done === undefined) {
+    const words = JSON.stringify(ability.effect);
+    done = { "trigger-object": words.includes('"target":"trigger-object"'), source: words.includes('"target":"source"') };
+    DOES_TO.set(ability, done);
   }
-  return words;
+  return done[of];
 }
-const ABILITY_WORDS = new WeakMap<TriggeredAbility, string>();
+const DOES_TO = new WeakMap<TriggeredAbility, Readonly<Record<"trigger-object" | "source", boolean>>>();
 
 /** Whether an ability that makes tokens asks something of the board that the
  * ones made just before may have changed: an "if" (asked again as each
@@ -43194,10 +43193,11 @@ export class Game {
    * Queue a fired trigger `multiplier` times over (see the stacked-source
    * note in `detectTriggersUncached`): once with its amounts scaled when the
    * effect allows it, else once per real firing up to `MAX_EFFECT_INSTANCES`.
-   * One that says something of the token it fired for, "that creature" or its
-   * own source, is that token's alone (`PendingTrigger.eachOf`), but for one that
-   * only reads it where they are more than {@link MAX_MATERIALIZED}. `entered`:
-   * how many tokens the stack it's about was joined by, where that's what fired it.
+   * One that does something to the token it fired for, "that creature" or its
+   * own source, is that token's alone (`PendingTrigger.eachOf`); one that only
+   * reads it (Mana Echoes) stays one object, whose windows a bot searches once.
+   * `entered`: how many tokens the stack it's about was joined by, where that's
+   * what fired it.
    */
   private queueTrigger(
     ability: TriggeredAbility,
@@ -43216,15 +43216,15 @@ export class Game {
     const of =
       multiplier <= 1
         ? undefined
-        : inStack(trigger.triggerObject) > 1 && saysOf(ability, "trigger-object")
+        : inStack(trigger.triggerObject) > 1 && doesTo(ability, "trigger-object")
           ? "trigger-object"
-          : !scaled && inStack(trigger.sourceObjectId) > 1 && saysOf(ability, "source")
+          : !scaled && inStack(trigger.sourceObjectId) > 1 && doesTo(ability, "source")
             ? "source"
             : undefined;
     const tokens = entered ?? inStack(of === "trigger-object" ? trigger.triggerObject : trigger.sourceObjectId);
     if (multiplier <= 1) {
       this.state.pendingTriggers.push(trigger);
-    } else if (of !== undefined && multiplier % tokens === 0 && (tokens <= Game.MAX_MATERIALIZED || doesTo(ability, of))) {
+    } else if (of !== undefined && multiplier % tokens === 0) {
       const apart = watched || ability.targets.length > 0;
       const eachOf = { of, tokens, times: multiplier / tokens, at: this.state.eventSeq, ...(apart ? { apart: true as const } : {}) } as const;
       this.state.pendingTriggers.push({ ...trigger, eachOf });

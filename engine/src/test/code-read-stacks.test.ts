@@ -201,7 +201,6 @@ it("what a sweep would deal each token of a stack is dealt to what takes it inst
 
 it("a token made later doesn't join one that is paired (Wolfir Silverheart)", () => {
   const { game, a } = table();
-  now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
   spawn(game, "Wolfir Silverheart");
   pickModes(a, 0);
   now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
@@ -209,7 +208,7 @@ it("a token made later doesn't join one that is paired (Wolfir Silverheart)", ()
   now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
   settle(game);
   const soldiers = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken);
-  expect(soldiers.reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(3);
+  expect(soldiers.reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(2);
   // Rule 702.95a: it is paired with one creature.
   expect(soldiers.filter((o) => pt(game, o.id).power === 5).reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(1);
 });

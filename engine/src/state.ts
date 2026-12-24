@@ -3120,8 +3120,8 @@ export interface PendingTrigger {
    * each copy is its own resolution, one at a time, with priority between;
    * this only spares minting hundreds of identical objects. */
   readonly copies?: number;
-  /** It fired `times` for each of so many `tokens` of a token stack, and says
-   * something of the one it fired for: "that creature" (`triggerObject`), or
+  /** It fired `times` for each of so many `tokens` of a token stack, and does
+   * something to the one it fired for: "that creature" (`triggerObject`), or
    * its own source. As it goes on the stack each of those tokens is woken, with
    * its own (`Game.placeTokensTriggersApart`). `at`: the event, for two entries
    * into one stack; `apart`: not as copies, each choosing for itself. */
