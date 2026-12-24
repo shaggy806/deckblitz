@@ -476,7 +476,7 @@ describe("\"An Elemental you control\" is any permanent with the type, not only 
     for (const { name, triggered } of BUILTIN_CARDS) {
       for (const { trigger, text, condition, fromGraveyard } of triggered) {
         if (trigger.on !== "dies" || trigger.who === "self" || condition !== undefined || fromGraveyard === true) continue;
-        const [event] = (text ?? "").split(/[,.]/);
+        const [event] = (text ?? "").replace(/\bthis creature\b/gi, "it").split(/[,.]/);
         if (!/\bdies?\b/.test(event) || /creature|token|enchanted|equipped|artifact/i.test(event) || !JSON.stringify(trigger.filter ?? null).includes('"subtype')) continue;
         // Jason Bright's asks for a power that was changed, which no noncreature has.
         if (name === "Jason Bright, Glowing Prophet") continue;
@@ -517,7 +517,7 @@ describe("\"An Elemental you control\" is any permanent with the type, not only 
 
   it("no trigger whose words name a creature type alone asks for a creature", () => {
     const wrong = TRIGGERS.filter(({ ability: { trigger, text } }) => {
-      const event = (text ?? "").replace(/\([^)]*\)/g, "").split(/[,.]/)[0];
+      const event = (text ?? "").replace(/\([^)]*\)/g, "").replace(/\bthis creature\b/gi, "it").split(/[,.]/)[0];
       if (/\bcreature/i.test(event)) return false;
       let asks = false;
       JSON.parse(JSON.stringify(trigger), (_key, node: { type?: unknown; subtype?: unknown; subtypes?: unknown } | null) => {

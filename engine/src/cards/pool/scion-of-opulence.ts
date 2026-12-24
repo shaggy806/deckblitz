@@ -33,7 +33,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { type: "creature", subtype: "Vampire", token: false },
+        filter: { subtype: "Vampire", token: false },
         otherOnly: true,
       },
       targets: [],

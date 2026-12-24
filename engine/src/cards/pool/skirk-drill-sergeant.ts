@@ -38,7 +38,7 @@ export default defineCard({
   triggered: [
     { trigger: { on: "dies", who: "self" }, targets: [], effect: EFFECT, resolve: null, text: TEXT },
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature", subtype: "Goblin" }, otherOnly: true },
+      trigger: { on: "dies", who: "any", filter: { subtype: "Goblin" }, otherOnly: true },
       targets: [],
       effect: EFFECT,
       resolve: null,

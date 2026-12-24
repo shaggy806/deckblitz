@@ -30,7 +30,7 @@ export default defineCard({
   ],
   triggered: [
     ...thisOrAnother({
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Aetherborn" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Aetherborn" } },
       targets: [],
       effect: {
         kind: "sequence",

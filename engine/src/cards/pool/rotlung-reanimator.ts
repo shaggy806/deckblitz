@@ -21,7 +21,7 @@ export default defineCard({
       text: TEXT,
     },
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature", subtype: "Cleric" }, otherOnly: true },
+      trigger: { on: "dies", who: "any", filter: { subtype: "Cleric" }, otherOnly: true },
       targets: [],
       effect: { kind: "create-token", token: "Zombie Token", count: 1 },
       resolve: null,
