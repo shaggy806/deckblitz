@@ -378,6 +378,64 @@ describe("mana a player makes by hand", () => {
     }
   });
 
+  /** Alice's window, with `battlefield` hers and `inHand` all her hand. */
+  const window = (battlefield: readonly string[], inHand: readonly string[], set: (game: Game) => void = () => {}): Game => {
+    const { game } = bare();
+    game.state.zones.perPlayer[A].hand.splice(0); // the turn's draw
+    board(game, ...battlefield);
+    for (const name of inHand) toHand(game, name);
+    set(game);
+    return game;
+  };
+  const nothingButMana = (...holding: Parameters<typeof window>): boolean => window(...holding).isDeadForMana(A);
+  const nothingToCast = (...holding: Parameters<typeof window>): boolean => window(...holding).isDeadButForAbilities(A);
+
+  it("Simian Spirit Guide: exiled for mana it isn't there to be cast, but another one is", () => {
+    expect(nothingButMana(["Mountain", "Mountain"], ["Simian Spirit Guide"])).toBe(true);
+    expect(nothingButMana(["Mountain", "Mountain"], ["Simian Spirit Guide", "Simian Spirit Guide"])).toBe(false);
+  });
+
+  it("Lion's Eye Diamond: its mana casts nothing of the hand it discards, but does what waits in the graveyard", () => {
+    expect(nothingButMana(["Lion's Eye Diamond"], ["Lightning Bolt"])).toBe(true);
+    expect(nothingButMana(["Lion's Eye Diamond"], ["Lightning Bolt"], (game) => void toGraveyard(game, "Faithless Looting"))).toBe(false);
+  });
+
+  it("Cadaverous Bloom: the card exiled for {G}{G} isn't the one cast with it", () => {
+    expect(nothingButMana(["Cadaverous Bloom"], ["Grizzly Bears"])).toBe(true);
+    expect(nothingButMana(["Cadaverous Bloom"], ["Grizzly Bears", "Wrath of God"])).toBe(false);
+  });
+
+  it("Gilded Goose: the one Food it sacrifices for mana isn't there for Shrapnel Blast to sacrifice, but another one is", () => {
+    expect(nothingToCast(["Mountain", "Gilded Goose", "Food Token"], ["Shrapnel Blast"])).toBe(true);
+    expect(nothingToCast(["Mountain", "Gilded Goose", "Food Token", "Food Token"], ["Shrapnel Blast"])).toBe(false);
+  });
+
+  it("Phyrexian Altar and a stack of Saprolings: one of them makes Village Rites' {B}, and a second is its sacrifice", () => {
+    const stacked = (tokens: number) => (game: Game): void => {
+      const saprolings = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].cardName === "Saproling Token");
+      if (saprolings !== undefined) game.state.objects[saprolings].stackCount = tokens;
+    };
+    expect(nothingToCast(["Phyrexian Altar", "Saproling Token"], ["Village Rites"], stacked(1))).toBe(true);
+    expect(nothingToCast(["Phyrexian Altar", "Saproling Token"], ["Village Rites"], stacked(2))).toBe(false);
+  });
+
+  it("Food Chain: a creature makes as much as it costs and one more, for creature spells alone", () => {
+    expect(nothingToCast(["Food Chain", "Memnite"], ["Hill Giant"])).toBe(true);
+    expect(nothingToCast(["Food Chain", "Hill Giant"], ["Lava Axe"])).toBe(true);
+    expect(nothingToCast(["Food Chain", "Hill Giant"], ["Hill Giant"])).toBe(false);
+  });
+
+  it("Aether Hub: tapped for {C} or for a color, not for both", () => {
+    const charged = (game: Game): void => void (game.state.players[A].energy = 1);
+    expect(nothingButMana(["Aether Hub"], ["Goblin Piker"], charged)).toBe(true);
+    expect(nothingButMana(["Aether Hub"], ["Raging Goblin"], charged)).toBe(false);
+  });
+
+  it("Deadly Dispute: an Eldrazi Spawn sacrificed for its {C} isn't there to be sacrificed as its cost", () => {
+    expect(nothingButMana(["Swamp", "Eldrazi Spawn Token"], ["Deadly Dispute"])).toBe(true);
+    expect(nothingButMana(["Swamp", "Eldrazi Spawn Token", "Darksteel Relic"], ["Deadly Dispute"])).toBe(false);
+  });
+
   it("asking what hand-made mana could do changes nothing", () => {
     const { game } = bare();
     spawn(game, "Phyrexian Altar");
@@ -452,6 +510,21 @@ describe("mana a player makes by hand while something is being paid for (rules 6
     // The Prospector is a Goblin itself; the Altar has no creature to take.
     expect(asked(studied("Phyrexian Altar"))).toBeUndefined();
     expect(asked(studied("Skirk Prospector"))?.payFirst).toBe(true);
+  });
+
+  it("Mana Leak: nobody is asked for {3} that Phyrexian Tower and a creature can't make, tapped once", () => {
+    for (const [others, pays] of [[["Grizzly Bears"], false], [["Grizzly Bears", "Swamp"], true]] as const) {
+      const { game } = table();
+      board(game, "Phyrexian Tower", ...others);
+      const opt = toHand(game, "Ornithopter");
+      cast(game, opt, { settle: false });
+      game.dispatch({ type: "pass-priority", player: A });
+      board(game);
+      for (const id of [spawn(game, "Island", B), spawn(game, "Island", B)]) game.state.objects[id].tapped = false;
+      cast(game, toHand(game, "Mana Leak", B), { player: B, targets: [ref(opt)], settle: false });
+      game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+      expect(asked(game)?.payFirst, others.join(", ")).toBe(pays ? true : undefined);
+    }
   });
 
   it("Simian Spirit Guide: exiled for mana as an attack's cost is paid under Propaganda", () => {

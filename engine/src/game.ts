@@ -31465,8 +31465,9 @@ export class Game {
     const remaining = new Map<ObjectId, number>();
     for (const id of candidates) remaining.set(id, this.state.objects[id].stackCount ?? 1);
     for (const step of plan.steps) {
-      if (!step.sacrifice || !remaining.has(step.source)) continue;
-      remaining.set(step.source, Math.max(0, (remaining.get(step.source) ?? 0) - 1));
+      const gone = step.takes?.length === 1 ? (step.takes[0] as ObjectId) : step.source;
+      if (!step.sacrifice || !remaining.has(gone)) continue;
+      remaining.set(gone, Math.max(0, (remaining.get(gone) ?? 0) - 1));
     }
     return remaining;
   }
@@ -36429,7 +36430,17 @@ export class Game {
     const listed = computedCacheMemo(`manaSources:${player}`, () =>
       withComputedCache(() => this.manaSourcesUncached(player), this.state),
     );
-    return this.countingHandMana ? [...listed, ...computedCacheMemo(`handMana:${player}`, () => this.handManaSources(player))] : listed;
+    if (!this.countingHandMana) return listed;
+    // One more way to tap what is listed already, or to sacrifice it: Phyrexian
+    // Tower's {T} makes {C} or {B}{B}, never both.
+    return computedCacheMemo(`handMana:${player}`, () => {
+      const byHand = this.handManaSources(player);
+      const own = (s: ManaSource): readonly ManaOption[] => byHand.filter(({ id }) => id === s.id).flatMap(({ options }) => options);
+      return [
+        ...listed.map((s) => (own(s).length === 0 ? s : { ...s, options: [...s.options, ...own(s)] })),
+        ...byHand.filter(({ id }) => !listed.some((s) => s.id === id)),
+      ];
+    });
   }
 
   /** Whether the auto-payer leaves `ability`, a mana ability, to its player
@@ -36461,22 +36472,28 @@ export class Game {
    * What `player` could make by hand and the auto-payer leaves to them
    * (`leftToThePlayer`), as sources a payment can be asked about with: one for
    * each permanent that could be given up, whichever ability takes it
-   * (Phyrexian Altar, Skirk Prospector, an Eldrazi Spawn's own), and one for each
-   * use of another (Simian Spirit Guide in hand, a counter off Gemstone Array).
-   * Nothing is ever paid with them: which permanent goes is the player's call.
+   * (Phyrexian Altar, Skirk Prospector, an Eldrazi Spawn's own), one for each
+   * card that could be discarded or exiled for it, and one for each use of
+   * another (a counter off Gemstone Array). One that taps its permanent, or
+   * gives up what a source listed anyway sacrifices, goes by that permanent's
+   * own id: it is one of the two. Nothing is ever paid with them: which
+   * permanent goes is the player's call.
    */
   private handManaSources(player: PlayerId): ManaSource[] {
     const out: ManaSource[] = [];
     const givenUp = new Map<ObjectId, ManaOption[]>();
-    const add = (use: string, options: readonly ManaOption[]): void => {
-      out.push({ id: `${HAND_MANA_PREFIX}${use}` as ObjectId, isLand: false, options });
+    const add = (id: ObjectId, options: readonly ManaOption[], takes?: ManaOption["takes"]): void => {
+      out.push({ id, isLand: false, options: takes === undefined ? options : options.map((o) => ({ ...o, takes })) });
     };
+    const byHand = (use: string): ObjectId => `${HAND_MANA_PREFIX}${use}` as ObjectId;
     const counting = this.countingHandMana;
     this.countingHandMana = false;
+    const usedUpAnyway = new Set(this.manaSources(player).flatMap((s) => (s.options.some((o) => o.sacrifices === true) ? [s.id] : [])));
+    const { hand } = this.state.zones.perPlayer[player];
     try {
       this.withEffectAskingMana(player, () => {
         const mine = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
-        for (const id of [...mine, ...this.state.zones.perPlayer[player].hand]) {
+        for (const id of [...mine, ...hand]) {
           this.effectiveActivated(id).forEach((ability, index) => {
             const { cost, effect } = ability;
             if (!isManaAbility(ability) || !Game.leftToThePlayer(ability) || cost.mana !== null || effect === null) return;
@@ -36491,24 +36508,51 @@ export class Game {
               this.standaloneManaVariants(id, { ...ability, effect: asked }, player)?.map((v) => v.makes) ?? [this.fixedManaOutput(asked, id, player) ?? []];
             const tag = effect.kind === "add-mana" ? this.manaTagFor(this.state.objects[id], effect) : undefined;
             const lifeCost = typeof cost.payLife === "number" ? cost.payLife : 0;
-            const options = makes
-              .filter((fixed) => fixed.length > 0)
-              .map((fixed): ManaOption => ({ fixed, anyColor: 0, pain: 0, lifeCost, genericCost: 0, untapped: true, ...(tag !== undefined ? { tag } : {}) }));
-            if (options.length === 0) return;
-            if (cost.sacrifice !== undefined && !cost.tap) {
-              for (const given of this.sacrificeCandidates(player, id, ability)) givenUp.set(given, [...(givenUp.get(given) ?? []), ...options]);
-              return;
+            const optionsOf = (made: readonly (readonly ManaType[])[]): ManaOption[] =>
+              made
+                .filter((fixed) => fixed.length > 0)
+                .map((fixed) => ({
+                  fixed,
+                  anyColor: 0,
+                  pain: 0,
+                  lifeCost,
+                  genericCost: 0,
+                  ...(cost.tap ? {} : { untapped: true as const }),
+                  ...(cost.sacrifice !== undefined && (!cost.tap || cost.sacrifice === "self") ? { sacrifices: true as const } : {}),
+                  ...(tag !== undefined ? { tag } : {}),
+                }));
+            const options = optionsOf(makes);
+            // What it takes: a permanent or a card, or the whole hand where that
+            // holds no more cards than it asks for.
+            const cards = cost.discard?.count ?? cost.exileFromHand?.count ?? 0;
+            const oneOf =
+              cost.sacrifice !== undefined ? this.sacrificeCandidates(player, id, ability) : ability.exilesFromHand === true ? [id] : cards !== 0 ? hand : [];
+            // Food Chain makes as much as what it exiles is worth, and one more.
+            const read = effect.kind === "add-mana" && JSON.stringify(effect.amount)?.includes('"paid":"sacrificed"') ? effect : undefined;
+            const optionsGiving = (given: ObjectId): ManaOption[] => {
+              if (read === undefined) return options;
+              const amount = this.liveManaAmount(id, player, read.amount, undefined, read.first, undefined, given);
+              const sized = { ...ability, effect: { ...read, amount } };
+              return optionsOf(this.standaloneManaVariants(id, sized, player)?.map((v) => v.makes) ?? [this.fixedManaOutput(sized.effect, id, player) ?? []]);
+            };
+            if (options.length === 0 && read === undefined) return;
+            if (cost.do?.kind === "discard-hand" || (cards !== 0 && !(typeof cards === "number" && cards < hand.length))) {
+              return add(byHand(`${index}:${id}`), options, "hand");
             }
+            if (cost.tap && read === undefined) return add(id, options, oneOf.length === 0 ? undefined : oneOf);
+            for (const given of oneOf) {
+              if (cost.tap) add(id, optionsGiving(given), [given]);
+              else givenUp.set(given, [...(givenUp.get(given) ?? []), ...optionsGiving(given)]);
+            }
+            if (oneOf.length > 0) return;
             const { count } = cost.removeCounter ?? {};
             const uses =
-              cost.tap || cost.sacrifice !== undefined || ability.exilesFromHand === true
-                ? 1
-                : typeof count === "number" && count > 0 && cost.removeCounter?.from === undefined
-                  ? Math.floor((this.state.objects[id].counters[cost.removeCounter?.kind ?? ""] ?? 0) / count)
-                  : lifeCost > 0
-                    ? Math.floor((this.state.players[player].life - 1) / lifeCost)
-                    : 1;
-            for (let use = 0; use < Math.min(uses, Game.MAX_TAP_COST_MANA_USES); use += 1) add(`${index}:${use}:${id}`, options);
+              typeof count === "number" && count > 0 && cost.removeCounter?.from === undefined
+                ? Math.floor((this.state.objects[id].counters[cost.removeCounter?.kind ?? ""] ?? 0) / count)
+                : lifeCost > 0
+                  ? Math.floor((this.state.players[player].life - 1) / lifeCost)
+                  : 1;
+            for (let use = 0; use < Math.min(uses, Game.MAX_TAP_COST_MANA_USES); use += 1) add(byHand(`${index}:${use}:${id}`), options);
           });
         }
       });
@@ -36516,10 +36560,32 @@ export class Game {
       this.countingHandMana = counting;
     }
     for (const [id, options] of givenUp) {
-      const tokens = Math.min(this.state.objects[id].stackCount ?? 1, Game.MAX_TAP_COST_MANA_USES);
-      for (let use = 0; use < tokens; use += 1) add(`given:${use}:${id}`, options);
+      const tokens = usedUpAnyway.has(id) ? 1 : Math.min(this.state.objects[id].stackCount ?? 1, Game.MAX_TAP_COST_MANA_USES);
+      for (let use = 0; use < tokens; use += 1) add(usedUpAnyway.has(id) ? id : byHand(`given:${use}:${id}`), options, [id]);
     }
     return out;
+  }
+
+  /** `sources` without the mana whose making by hand takes what it would pay
+   * for, or with: Simian Spirit Guide exiled to cast itself, any card of the
+   * hand Lion's Eye Diamond discards, the one creature Phyrexian Tower could
+   * take, where that convokes or is what the cost sacrifices (rules 601.2g–h).
+   * Of a stack of tokens only one is gone so: an altar may take the others. */
+  private withoutWhatItPays(sources: readonly ManaSource[], purpose: ManaPurpose, arrange: ManaSourceArrangement | undefined): readonly ManaSource[] {
+    const paidFor = purpose?.kind === "cast" ? purpose.card : purpose?.kind === "ability" ? purpose.source : undefined;
+    const fromHand = paidFor !== undefined && this.state.objects[paidFor]?.zone === "hand";
+    const spoken = (id: ObjectId): boolean => id === paidFor || arrange?.withheld?.has(id) === true || arrange?.kept?.has(id) === true;
+    const oneGone = new Set<ObjectId>();
+    return sources.flatMap((s) => {
+      const isGone = (id: ObjectId): boolean => spoken(id) && !oneGone.has(id);
+      const options = s.options.filter(({ takes }) => takes === undefined || (takes === "hand" ? !fromHand : !takes.every(isGone)));
+      if (options.length === s.options.length) return [s];
+      for (const { takes } of s.options) {
+        const [id] = takes === undefined || takes === "hand" || takes.length > 1 ? [] : takes;
+        if (id !== undefined && (this.state.objects[id].stackCount ?? 1) > 1) oneGone.add(id);
+      }
+      return options.length === 0 ? [] : [{ ...s, options }];
+    });
   }
 
   /** While set, a payment counts what its player could make by hand too
@@ -37247,16 +37313,21 @@ export class Game {
      * mana, which "for each other land you control with the same name **as
      * it**" (Sasaya's Essence) reads as `"trigger-object"`. */
     triggerObject?: ObjectId,
+    /** What its cost would sacrifice, which `{ paid: "sacrificed" }` reads:
+     * Food Chain's "1 plus the exiled creature's mana value". */
+    given?: ObjectId,
   ): number {
     const counter = first !== undefined && Game.sizesManaFirst(first) ? first : undefined;
-    const tapped = triggerObject === undefined ? "" : `:t${triggerObject}`;
+    const tapped = `${triggerObject === undefined ? "" : `:t${triggerObject}`}${given === undefined ? "" : `:g${given}`}`;
+    const refs: LastKnownRefs =
+      given === undefined ? {} : { sets: addToSet(undefined, { paid: "sacrificed" }, this.paidMembers("sacrificed", [given])) };
     // Asked for every mana source, every offer and every "could produce"
     // read, and a resolution context is dear to build: once per cache region.
     return computedCacheMemo(
       `liveMana:${source}:${player}:${manaColor ?? ""}:${JSON.stringify(amount)}${counter === undefined ? "" : `:first${counter.counter}${counter.amount}`}${tapped}`,
       () => {
         const ctx = computedCacheMemo(`liveManaCtx:${source}:${player}${tapped}`, () =>
-          this.makeResolutionContext(source, player, [], 0, 0, triggerObject),
+          this.makeResolutionContext(source, player, [], 0, 0, triggerObject, 1, 0, [], refs),
         );
         let read = manaColor === undefined ? ctx : { ...ctx, manaColor };
         if (counter !== undefined) {
@@ -37547,7 +37618,12 @@ export class Game {
   private sacrificesBeside(player: PlayerId, candidates: readonly ObjectId[], pays: (victim: ObjectId) => boolean): ObjectId[] {
     const asked = new Map<string, boolean>();
     const giveThemselves = new Map(
-      this.manaSources(player).flatMap((s) => (s.options.some((o) => o.sacrifices === true) ? [[s.id, s.options] as const] : [])),
+      this.manaSources(player).flatMap((s) =>
+        s.options.flatMap((o) => {
+          const given = o.takes === undefined || o.takes === "hand" ? (o.sacrifices === true ? [s.id] : []) : o.takes;
+          return given.map((id) => [id, s.options] as const);
+        }),
+      ),
     );
     return candidates.filter((id) => {
       const options = giveThemselves.get(id);
@@ -37627,7 +37703,8 @@ export class Game {
     // What this cost taps itself (`withheld`) may be what a mana ability's cost
     // was to tap (`ManaOption.tapsOthers`, picked before anything was known of
     // this payment): the planner's last try picks another (`arrangeManaSources`).
-    const listed = this.manaSources(player);
+    const all = this.manaSources(player);
+    const listed = this.countingHandMana ? this.withoutWhatItPays(all, purpose, arrange) : all;
     // Nearly every payment: nothing limits where its mana comes from or what
     // type it is, and no source carries extra units. The list then is the one
     // `manaSources` made, as it stands — which the passes below would come to

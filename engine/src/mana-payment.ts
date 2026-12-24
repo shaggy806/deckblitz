@@ -131,6 +131,10 @@ export interface ManaOption {
    * nothing up ({@link priceOf}). A Treasure isn't one, which its own mana
    * would use up. */
   readonly tapsSource?: true;
+  /** What making it by hand takes, in a payment only asked about
+   * (`Game.handManaSources`): one of these permanents or cards, or every card of
+   * the `hand`. None of them is there to be paid for, or with. */
+  readonly takes?: readonly ObjectId[] | "hand";
   /** The activation sacrifices the source ("{T}, Sacrifice this artifact: Add
    * …", a Treasure). The option's own, since a permanent may have an ability
    * that does beside one that doesn't: Crystal Vein, or a Treasure under Jaheira,
@@ -313,6 +317,8 @@ export interface ManaPlanStep {
   readonly floating?: readonly ManaExtraUnit[];
   /** See {@link ManaOption.tapsOthers}. */
   readonly tapsOthers?: readonly ObjectId[];
+  /** See {@link ManaOption.takes}. */
+  readonly takes?: ManaOption["takes"];
 }
 
 /** One unit a plan has a source make: its type, and whose it is when a
@@ -345,6 +351,7 @@ function planStep(src: ManaSource, o: ManaOption, units: readonly PlannedUnit[],
     ...(o.counterCost !== undefined ? { counterCost: o.counterCost } : {}),
     ...(o.floating !== undefined ? { floating: o.floating } : {}),
     ...(o.tapsOthers !== undefined ? { tapsOthers: o.tapsOthers } : {}),
+    ...(o.takes !== undefined ? { takes: o.takes } : {}),
   };
 }
 
@@ -2564,7 +2571,11 @@ function optionsText(options: readonly ManaOption[]): string {
   let text = optionTexts.get(options);
   if (text === undefined) {
     text = JSON.stringify(
-      options.map((o) => (o.tapsOthers === undefined ? o : { ...o, tapsOthers: tapsHowMany(o), tapsFrom: lendersOf(o), tapsSource: undefined, lastTry: undefined })),
+      options.map((o) => ({
+        ...o,
+        takes: undefined,
+        ...(o.tapsOthers === undefined ? {} : { tapsOthers: tapsHowMany(o), tapsFrom: lendersOf(o), tapsSource: undefined, lastTry: undefined }),
+      })),
     );
     optionTexts.set(options, text);
   }
