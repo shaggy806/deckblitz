@@ -4873,7 +4873,9 @@ function subtypesFitting(subtypes: readonly string[], types: readonly CardType[]
  * Moon's "nonbasic lands"), and an effect that adds it changes what such a
  * scope applies to (Rootpath Purifier's ruling), so it depends on that effect
  * whatever their timestamps (rule 613.8a). So after the first pass every scope
- * sees the supertypes the pass before ended with, rather than those so far.
+ * sees the supertypes the pass before ended with, rather than those so far. A
+ * type can be taken away too ("it isn't a creature"): a scope it kept off
+ * waits for that the same way.
  */
 
 /** The statics as steps in timestamp order (rule 613.7), kept for the last
@@ -4894,6 +4896,9 @@ interface LayerFourSeen {
   readonly types: readonly CardType[];
   readonly subtypes: readonly string[];
   readonly supertypes: readonly Supertype[];
+  /** The types and subtypes the pass ended with: `types` and `subtypes`
+   * without what a step took away. */
+  readonly ended: { readonly types: readonly CardType[]; readonly subtypes: readonly string[] };
 }
 
 function foldLayerFour(
@@ -4924,6 +4929,7 @@ function foldLayerFour(
         types: union(seen.types, next.seen.types),
         subtypes: union(seen.subtypes, next.seen.subtypes),
         supertypes: next.seen.supertypes,
+        ended: next.seen.ended,
       };
       const settled =
         next.four.applied.length === result.applied.length &&
@@ -5081,9 +5087,22 @@ function foldLayerFourOnce(
     // A deferred static is matched again against the real types once every
     // step has applied, so a creature another effect made is still passed over.
     const own = ability.addTypes;
-    if (own === undefined || !previous.types.some((t) => own.includes(t))) continue;
-    const lessOwn = { ...later, types: union(types, previous.types.filter((t) => !own.includes(t))) };
-    if (staticAffects(state, registry, ability.affects, source, object, lessOwn)) deferred.push(step.grant);
+    if (own !== undefined && previous.types.some((t) => own.includes(t))) {
+      const lessOwn = { ...later, types: union(types, previous.types.filter((t) => !own.includes(t))) };
+      if (staticAffects(state, registry, ability.affects, source, object, lessOwn)) {
+        deferred.push(step.grant);
+        continue;
+      }
+    }
+    // Kept off by a type a later step takes away: a reconfigured Equipment
+    // "stops being a creature", and March of the Machines, there before it,
+    // waits for that (613.8a; Lion Sash's ruling). Matched against what the
+    // pass before ended with, less what this static adds, where anything had
+    // gone by then — and against the real types with the rest.
+    const ended = own === undefined ? previous.ended.types : previous.ended.types.filter((t) => !own.includes(t));
+    if (types.every((t) => ended.includes(t)) && subtypes.every((s) => previous.ended.subtypes.includes(s))) continue;
+    const without = { ...later, types: ended, subtypes: previous.ended.subtypes };
+    if (staticAffects(state, registry, ability.affects, source, object, without)) deferred.push(step.grant);
   }
   for (const grant of deferred) {
     const view = { types, subtypes, supertypes: supertypesSeen(), inFold: true };
@@ -5100,7 +5119,7 @@ function foldLayerFourOnce(
       removedSupertypes: baseSupertypes.filter((s) => !supertypes.includes(s)),
       applied,
     },
-    seen: { types: seenTypes, subtypes: seenSubtypes, supertypes },
+    seen: { types: seenTypes, subtypes: seenSubtypes, supertypes, ended: { types, subtypes } },
     untouched,
   };
 }

@@ -29,6 +29,7 @@ import {
   pickTargets,
   pt,
   ref,
+  registryOf,
   settle,
   spawn,
   subtypes,
@@ -808,5 +809,38 @@ describe("a copy of a mutated creature has the abilities of every card of it (ru
     expect(words(game, bears)).toEqual(["reach", "unblockable"]);
     nextTurn(game);
     expect([nameOf(game.state.objects[bears]), words(game, bears)]).toEqual(["Grizzly Bears", []]);
+  });
+});
+
+describe("an Equipment creature reconfigured with March of the Machines about (rules 613.8a, 704.5p; Lion Sash's ruling)", () => {
+  /** What `name` is and what it's on, once it has been attached to a creature and state-based actions checked. */
+  const reconfigured = (name: string, march: "before" | "after"): readonly unknown[] => {
+    const { game } = table();
+    const equipment = spawn(game, name);
+    const bears = spawn(game, "Grizzly Bears");
+    for (const land of ["Island", "Mountain"]) lands(game, land, 5);
+    if (march === "before") spawn(game, "March of the Machines");
+    const index = registryOf(game).get(name).activated.findIndex((a) => a.reconfigure !== undefined && a.targets.length > 0);
+    activate(game, equipment, index, { targets: [ref(bears)] });
+    if (march === "after") cast(game, toHand(game, "March of the Machines"));
+    toStep(game, "postcombat-main");
+    return [name, march, types(game, equipment), game.state.objects[equipment].attachedTo];
+  };
+
+  it("is an artifact creature again at once, and comes off, whichever was there first", () => {
+    for (const name of ["Lion Sash", "Lizard Blades", "The Reality Chip"]) {
+      for (const march of ["before", "after"] as const) {
+        expect(reconfigured(name, march)).toEqual([name, march, ["artifact", "creature"], null]);
+      }
+    }
+  });
+
+  it("one that an effect has stop being a creature is made one by it, with its mana value for its size", () => {
+    const { game } = table();
+    spawn(game, "March of the Machines");
+    const golem = spawn(game, "Obsianus Golem"); // 4/6 for {6}
+    expect(pt(game, golem)).toEqual({ power: 4, toughness: 6 });
+    game.debugApplyEffect(A, { kind: "become", target: 0, removeTypes: ["creature"], duration: "end-of-turn" }, [ref(golem)]);
+    expect([types(game, golem), pt(game, golem)]).toEqual([["artifact", "creature"], { power: 6, toughness: 6 }]);
   });
 });
