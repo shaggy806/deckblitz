@@ -209,6 +209,10 @@ export interface ManaSource {
   /** A stack of tokens, each with the ability (seventeen Soldiers under
    * Cryptolith Rite): how many may be used, one a step. Absent: one permanent. */
   readonly count?: number;
+  /** The most mana it adds to what the others make, where that is less than it
+   * makes: none, for Urza's use of Sol Ring, which makes no less by itself.
+   * Counted by what bounds the largest X. */
+  readonly adds?: number;
   readonly isLand: boolean;
   /** A creature, whose tapping costs an attack or a block: generic mana
    * reaches for one last. Absent reads as not one. */
@@ -1722,15 +1726,45 @@ function planManaPaymentOrdered(
     if ((uses.get(src.id) ?? 0) >= (src.count ?? 1)) return false;
     return !shared || canTurn(view, turnedBy(src, opt), turned);
   };
-  const isTapped = (src: ManaSource): boolean =>
-    shared ? !src.options.some((o) => canUse(src, o)) : (uses.get(src.id) ?? 0) > 0;
+  // The sources with no use left, and by permanent the sources that are it or
+  // would tap it, which its being tapped may leave so: worked out as one is
+  // opened or put back, not each time a source is asked about, which is every
+  // source for every unit of generic.
+  const usedUp = new Set<ObjectId>();
+  const touching = new Map<ObjectId, ManaSource[]>();
+  if (shared) {
+    for (const s of sources) touching.set(s.id, [s]);
+    for (const s of sources) {
+      for (const o of s.options) {
+        for (const id of o.tapsOthers ?? []) {
+          const known = touching.get(id);
+          if (known === undefined) touching.set(id, [s]);
+          else if (!known.includes(s)) known.push(s);
+        }
+      }
+    }
+  }
+  /** `src` used once more for `opt`, or once less. */
+  const noteUse = (src: ManaSource, opt: ManaOption, by: 1 | -1): void => {
+    count(uses, src.id, by);
+    if (!shared) {
+      resupply(src);
+      return;
+    }
+    const taps = turnedBy(src, opt);
+    for (const id of taps) count(turned, id, by);
+    for (const id of opt.untapped === true ? [src.id, ...taps] : taps) {
+      for (const s of touching.get(id) ?? []) {
+        if (s.options.some((o) => canUse(s, o))) usedUp.delete(s.id);
+        else usedUp.add(s.id);
+        resupply(s);
+      }
+    }
+  };
+  const isTapped = (src: ManaSource): boolean => (shared ? usedUp.has(src.id) : (uses.get(src.id) ?? 0) > 0);
   /** Forget every source opened since `tapped` was `mark` long. */
   const untapFrom = (mark: number): void => {
-    for (let i = mark; i < tapped.length; i += 1) {
-      const { src, opt } = tapped[i];
-      count(uses, src.id, -1);
-      if (shared) for (const id of turnedBy(src, opt)) count(turned, id, -1);
-    }
+    for (let i = mark; i < tapped.length; i += 1) noteUse(tapped[i].src, tapped[i].opt, -1);
     tapped.length = mark;
   };
   // Which of a source's alternative outputs to commit to as it's tapped:
@@ -1815,8 +1849,7 @@ function planManaPaymentOrdered(
       lendable: [],
     };
     tapped.push(t);
-    count(uses, src.id, 1);
-    if (shared) for (const id of turnedBy(src, opt)) count(turned, id, 1);
+    noteUse(src, opt, 1);
     return t;
   };
 
@@ -2123,7 +2156,7 @@ function planManaPaymentOrdered(
     }
     return out;
   })();
-  // Kept for the whole plan: a source's options don't change, and `byKeep` asks
+  // Kept for the whole plan: a source's options don't change, and `nextByKeep` asks
   // about every source for every unit of generic (80 Treasures and an {X} spell
   // spent seconds here, 2026-11-09).
   const made = new Map<ManaSource, Set<ManaType>>();
@@ -2143,26 +2176,31 @@ function planManaPaymentOrdered(
   // twenty Islands isn't. Counted as the payment goes, not once up front: a
   // fixed count scored all three Forests below either Island, and a {3} took
   // every Forest (a live bot misplay, 2026-10-07: Urza's Incubator, then no
-  // green for Miirym). `counted` holds one ranking's counts: nothing is tapped
-  // while `byKeep` scores the sources.
-  const supplyLeft = (m: ManaType, counted: Map<ManaType, number>): number => {
-    const known = counted.get(m);
-    if (known !== undefined) return known;
-    let left = 0;
-    for (const src of sources) if (!isTapped(src) && makesOf(src).has(m)) left += (src.count ?? 1) - (uses.get(src.id) ?? 0);
-    counted.set(m, left);
-    return left;
+  // green for Miirym). Counted up the first time it's asked, then changed as a
+  // source is opened or put back (`noteUse`): `supplied` is what each adds.
+  const supply: Record<ManaType, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+  const supplied = new Map<ManaSource, number>();
+  function resupply(src: ManaSource): void {
+    if (supplied.size === 0) return;
+    const now = isTapped(src) ? 0 : (src.count ?? 1) - (uses.get(src.id) ?? 0);
+    const was = supplied.get(src) ?? 0;
+    if (now === was) return;
+    supplied.set(src, now);
+    for (const m of makesOf(src)) supply[m] += now - was;
+  }
+  const supplyLeft = (m: ManaType): number => {
+    if (supplied.size === 0) {
+      for (const src of sources) supplied.set(src, 0);
+      sources.forEach(resupply);
+    }
+    return supply[m];
   };
   // A source's worth to the rest of the hand: for each colour it makes, how
   // much that colour is wanted over how many untapped sources still make it.
   // A colour nothing wants adds nothing, and isn't counted.
-  const keepScore = (src: ManaSource, counted: Map<ManaType, number>): number => {
-    if (keep === undefined) return 0;
+  const keepScore = (wants: readonly ManaType[]): number => {
     let score = 0;
-    for (const m of makesOf(src)) {
-      const wanted = keep[m] ?? 0;
-      if (wanted !== 0) score += wanted / Math.max(1, supplyLeft(m, counted));
-    }
+    for (const m of wants) score += (keep?.[m] ?? 0) / Math.max(1, supplyLeft(m));
     return score;
   };
   // How many colours `src` can make (a fixed {C} isn't one), as bits: a set
@@ -2206,6 +2244,8 @@ function planManaPaymentOrdered(
     readonly restricted: number;
     readonly otherUse: number;
     readonly colours: number;
+    /** The colours it makes that the rest of the hand wants. */
+    readonly wants: readonly ManaType[];
   }
   // Read when the first unit of generic asks: a cost with none never does.
   let rankedOnce: Ranked[] | null = null;
@@ -2223,43 +2263,47 @@ function planManaPaymentOrdered(
         restricted: restrictedRank(src),
         otherUse: src.otherUse === true ? 1 : 0,
         colours: colourCount(src),
+        wants: keep === undefined ? [] : [...makesOf(src)].filter((m) => (keep[m] ?? 0) !== 0),
       };
     });
     return rankedOnce;
   };
-  // The colours the rest of the hand wants: the only ones a keep score reads.
-  const keptColours = keep === undefined ? [] : (["W", "U", "B", "R", "G", "C"] as const).filter((m) => (keep[m] ?? 0) !== 0);
-  // The last ranking, every source in it, and the supply of each wanted
-  // colour it was scored at. A keep score moves only when one of those
-  // supplies does, so until then the next unit of generic reads the same
-  // order with the sources tapped since left out. Sorted afresh for every
-  // unit, a {300} from 370 sources sorted them 300 times.
-  let lastRanking: { readonly supplies: string; readonly order: readonly ManaSource[] } | null = null;
-  const byKeep = (): ManaSource[] => {
-    const counted = new Map<ManaType, number>();
-    let supplies = "";
-    for (const m of keptColours) supplies += `${supplyLeft(m, counted)},`;
-    if (lastRanking === null || lastRanking.supplies !== supplies) {
-      lastRanking = {
-        supplies,
-        order: ranked()
-          .map((e) => ({ ...e, keep: keepScore(e.src, counted) }))
-          .sort(
-            (a, b) =>
-              a.group - b.group ||
-              a.avoided - b.avoided ||
-              a.toll - b.toll ||
-              a.creature - b.creature ||
-              a.restricted - b.restricted ||
-              a.keep - b.keep ||
-              a.otherUse - b.otherUse ||
-              a.colours - b.colours ||
-              a.i - b.i,
-          )
-          .map((e) => e.src),
-      };
+
+  // What puts one source ahead of another whatever is tapped, before a keep
+  // score is asked: the sources in tiers of those alike in it, the first tier to
+  // be given up first. Sorted once a plan, and then only looked through. Sorted
+  // by score for every unit, a {300} from 370 sources sorted them 300 times, and
+  // so did a large X with Urza beside fifteen Treasures, each of which moves the
+  // supply of {U}.
+  const before = (a: Ranked, b: Ranked): number =>
+    a.group - b.group || a.avoided - b.avoided || a.toll - b.toll || a.creature - b.creature || a.restricted - b.restricted;
+  let tiersOnce: Ranked[][] | null = null;
+  const tiers = (): readonly (readonly Ranked[])[] => {
+    if (tiersOnce !== null) return tiersOnce;
+    tiersOnce = [];
+    for (const e of [...ranked()].sort(before)) {
+      const last = tiersOnce[tiersOnce.length - 1];
+      if (last !== undefined && before(last[0], e) === 0) last.push(e);
+      else tiersOnce.push([e]);
     }
-    return lastRanking.order.filter((src) => !isTapped(src));
+    return tiersOnce;
+  };
+  /** The untapped source to give up next for one generic, `passed` left out. */
+  const nextByKeep = (passed: ReadonlySet<ManaSource>): ManaSource | undefined => {
+    for (const tier of tiers()) {
+      let next: Ranked | undefined;
+      let score = 0;
+      for (const e of tier) {
+        if (isTapped(e.src) || passed.has(e.src)) continue;
+        const its = keepScore(e.wants);
+        if (next === undefined || (its - score || e.otherUse - next.otherUse || e.colours - next.colours || e.i - next.i) < 0) {
+          next = e;
+          score = its;
+        }
+      }
+      if (next !== undefined) return next.src;
+    }
+    return undefined;
   };
   /** Take one generic from `t` toward the cost itself, recording it as
    * lendable. */
@@ -2271,9 +2315,11 @@ function planManaPaymentOrdered(
   };
   const coverGeneric = (): boolean => {
     for (const t of tapped) if (payGenericWith(t)) return true;
-    for (const next of byKeep()) {
+    const passed = new Set<ManaSource>();
+    for (let next = nextByKeep(passed); next !== undefined; next = nextByKeep(passed)) {
       const t = openFunded(next, null);
       if (t !== null && payGenericWith(t)) return true;
+      passed.add(next);
     }
     return false;
   };

@@ -36872,6 +36872,14 @@ export class Game {
       return ability.options.map((o) => ({ ...o, tapsOthers: taps, ...(tapsSource ? { tapsSource: true as const } : {}) }));
     };
     const out: ManaSource[] = [];
+    /** `ManaSource.adds` for a use that taps `taps`, some of them sources. */
+    const adding = (entry: ManaSource, taps: readonly ObjectId[]): { readonly adds?: number } => {
+      const own = taps.reduce((n, id) => {
+        const source = ownMana.has(id) ? (sources.find((s) => s.id === id) ?? out.find((s) => s.id === id)) : undefined;
+        return n + (source === undefined ? 0 : Game.sourceCapacity(source) / (source.count ?? 1));
+      }, 0);
+      return own === 0 ? {} : { adds: Math.max(0, Game.sourceCapacity(entry) - own) };
+    };
     // `{T}` ones first: each is one activation at most.
     for (const ability of abilities) {
       if (!ability.tapsSelf) continue;
@@ -36885,7 +36893,8 @@ export class Game {
       }
       const options = withTaps(ability, taps);
       const own = sources.find((s) => s.id === ability.id) ?? out.find((s) => s.id === ability.id);
-      const entry: ManaSource = own !== undefined ? { ...own, options: [...own.options, ...options] } : this.manaSourceEntry(ability.id, options);
+      const alone = this.manaSourceEntry(ability.id, options);
+      const entry: ManaSource = own !== undefined ? { ...own, options: [...own.options, ...options] } : { ...alone, ...adding(alone, taps) };
       if (own === undefined) out.push(entry);
       else {
         const list = sources.includes(own) ? sources : out;
@@ -36904,6 +36913,7 @@ export class Game {
         const { count: _tokens, ...entry } = this.manaSourceEntry(ability.id, withTaps(ability, taps));
         out.push({
           ...entry,
+          ...adding(entry, taps),
           id: tapCostSourceId(ability.id, ability.abilityIndex, use),
           isLand: false,
           // Tapping a creature costs it an attack or a block, so generic
@@ -37084,7 +37094,7 @@ export class Game {
   /** The most mana one activation of `s` can put in the pool (used only as a
    * loose upper bound for `{X}` affordability). */
   private static sourceCapacity(s: ManaSource): number {
-    return (s.count ?? 1) * s.options.reduce((m, o) => Math.max(m, o.fixed.length + o.anyColor), 0);
+    return s.adds ?? (s.count ?? 1) * s.options.reduce((m, o) => Math.max(m, o.fixed.length + o.anyColor), 0);
   }
 
   /** The most mana `player` could have at once — every source at its
@@ -37392,8 +37402,13 @@ export class Game {
     // own {T} is being paid. Rare, so the shared list stays the cached one.
     const shared = this.manaSources(player);
     const spoken = arrange?.sparing ?? arrange?.withheld;
+    // Urza's use of the Signet whose own ability is being paid for is only left
+    // out (`arrangeManaSources`): each source has a use of its own to be tapped
+    // for him, so there is none to pick in its place.
+    const oneOfItsOwn = (s: ManaSource): boolean =>
+      s.adds !== undefined && tapCostSourceOf(s.id) !== undefined && s.options.every((o) => o.tapsOthers?.length === 1);
     const listed =
-      spoken !== undefined && spoken.size > 0 && Game.tapsAmong(shared, spoken).length > 0
+      spoken !== undefined && spoken.size > 0 && Game.tapsAmong(shared, spoken).some((s) => arrange?.sparing !== undefined || !oneOfItsOwn(s))
         ? withComputedCache(() => this.manaSourcesUncached(player, spoken), this.state)
         : shared;
     // Nearly every payment: nothing limits where its mana comes from or what
