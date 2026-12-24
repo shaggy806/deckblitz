@@ -31439,13 +31439,17 @@ export class Game {
   }
 
   /** The key `source`'s granted ability at `abilityIndex` keeps its limit under,
-   * when it has one apart from its index: the card an `onceEach` grant read it
-   * from, or the static that grants it — the granting object in its stint (so
-   * one that has left and come back grants a new ability, rule 400.7) and
+   * when it has one apart from its index: the card or permanent it was read
+   * from (rule 602.5c: the limit is on the ability "as acquired from that
+   * object"), or the static that grants it — either object in its stint (so
+   * one that has left and come back gives a new ability, rule 400.7) and
    * which of its abilities. */
   private grantUsageKey(source: GameObject, abilityIndex: number): string | undefined {
     const ref = this.activatedRefFor(source.id, abilityIndex);
-    if (ref?.kind === "card-activated" && ref.from !== undefined) return `${ref.from}#${ref.index}`;
+    if (ref?.kind === "card-activated" && ref.from !== undefined) {
+      const from = this.state.objects[ref.from];
+      return `${ref.from}~${from?.zoneChangeCount ?? 0}#${from === undefined ? ref.index : this.ownAbilityPlace(from, "activated", ref.index)}`;
+    }
     if ((ref?.kind !== "static" && ref?.kind !== "modifier-activated") || ref.granter === undefined) return undefined;
     const which = ref.kind === "static" ? `${ref.staticIndex}:${ref.index}` : ref.ability.text;
     return `${ref.granter}~${ref.granterStint ?? 0}#${which}`;
@@ -31580,7 +31584,7 @@ export class Game {
           this.registry.get(textName).activated.forEach((ability, index) => {
             if (inactiveStandIn(this.state, this.registry, object, index)) return;
             if (ability.licid === true && object.licid !== undefined) return;
-            take(ability, { kind: "card-activated", cardName: textName, index }, instances);
+            take(ability, { kind: "card-activated", cardName: textName, index, from: id }, instances);
           });
           for (const color of this.intrinsicExtras(object)) {
             take(intrinsicManaAbility(color), { kind: "intrinsic", color }, instances);
@@ -32560,8 +32564,8 @@ export class Game {
   /** How many times this ability of `source` has been used up, a cheaper copy
    * of it (`altCostOf`) counting as it. */
   private activationsUsed(source: GameObject, ability: ActivatedAbility, abilityIndex: number): number {
-    const index = ability.altCostOf ?? abilityIndex;
-    return (source.exhaustedAbilities ?? []).filter((used) => used === index).length;
+    const which = this.activatedWhich(source, ability.altCostOf ?? abilityIndex);
+    return (source.exhaustedAbilities ?? []).filter((used) => used === which).length;
   }
 
   /** "Can be activated an additional time" (Wonder Man, Hollywood Hero): each
@@ -33724,7 +33728,7 @@ export class Game {
       this.markUsedThisTurn(source, abilityIndex);
     }
     if (ability.exhaust === true || ability.powerUp === true || ability.onlyOnce === true) {
-      source.exhaustedAbilities = [...(source.exhaustedAbilities ?? []), ability.altCostOf ?? abilityIndex];
+      source.exhaustedAbilities = [...(source.exhaustedAbilities ?? []), this.activatedWhich(source, ability.altCostOf ?? abilityIndex)];
     }
     // "As long as you haven't activated an exhaust ability this turn" (rule
     // 702.177b — begun to activate counts): read by `mayReactivateExhaust`.

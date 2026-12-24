@@ -513,10 +513,11 @@ export interface GameObject {
    * it had then (Koh, the Face Stealer's "the last chosen card"). Not the same
    * object once it leaves exile (rule 400.7). Cleared on any zone change. */
   chosenExiledCard?: { readonly card: ObjectId; readonly stint: number };
-  /** Indices of this object's exhaust abilities already activated — once
-   * each for as long as the object exists (see `ActivatedAbility.exhaust`).
-   * Cleared by any zone change. */
-  exhaustedAbilities?: number[];
+  /** This object's exhaust abilities already activated — once each for as
+   * long as the object exists (see `ActivatedAbility.exhaust`) — by which it is
+   * (`Game.activatedWhich`), an entry an activation. Cleared by any zone
+   * change. */
+  exhaustedAbilities?: string[];
   /** True once this permanent has been declared as an attacker this turn —
    * the "attacked this turn" half of Boast (rule 702.142a), and the
    * `attackedThisTurn` filter clause. Reset as each turn begins, and by any
@@ -2457,8 +2458,9 @@ export type GrantedAbilityRef =
   | { readonly kind: "cycling"; readonly cardName: string }
   /** Another card's own printed activated ability, at `index` — granted by
    * a `grantsActivatedOf` static (Steward of the Harvest gives a creature an
-   * exiled land card's abilities). `from`: under an `onceEach` grant, the card
-   * it was read from, whose ability it is for that limit (Mairsil). */
+   * exiled land card's abilities). `from`: the permanent it was read from, or
+   * under an `onceEach` grant the card (Mairsil), whose ability it is for a
+   * limit on its use. */
   | { readonly kind: "card-activated"; readonly cardName: string; readonly index: number; readonly from?: ObjectId }
   /** Another card's own printed triggered ability, at `index`: a permanent
    * whose text box came from that card (`GameObject.textFrom`, rule 612.5),

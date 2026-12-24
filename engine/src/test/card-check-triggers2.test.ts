@@ -666,3 +666,42 @@ describe("what is remembered of an ability stays with it once a creature has mut
     expect(pump()).toBe(false);
   });
 });
+
+describe("Marvin, Murderous Mimic has the activated abilities of the other creatures", () => {
+  /** The abilities Marvin is offered, by their words. */
+  const offered = (game: Game, marvin: ObjectId, words: string): boolean =>
+    game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === marvin && o.text.includes(words));
+  const use = (game: Game, marvin: ObjectId, words: string): void => {
+    const offer = game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === marvin && o.text.includes(words));
+    if (offer?.kind !== "activate-ability") throw new Error(`Marvin isn't offered "${words}"`);
+    activate(game, marvin, offer.abilityIndex);
+    game.state.objects[marvin].tapped = false;
+  };
+
+  it("one that is used up is that creature's one, whichever others leave (rule 602.5c; Loot, the Pathfinder's exhaust)", () => {
+    const { game } = table();
+    for (const land of ["Forest", "Island", "Mountain"]) lands(game, land, 4);
+    const elves = spawn(game, "Llanowar Elves");
+    spawn(game, "Loot, the Pathfinder");
+    const marvin = spawn(game, "Marvin, Murderous Mimic");
+    use(game, marvin, "Draw three cards");
+    expect(offered(game, marvin, "Draw three cards")).toBe(false);
+    game.debugMove(elves, "graveyard");
+    expect(offered(game, marvin, "Draw three cards")).toBe(false);
+    expect(offered(game, marvin, "3 damage")).toBe(true);
+  });
+
+  it("and so with one to use once each turn, until that creature is another object (Basking Rootwalla)", () => {
+    const { game } = table();
+    lands(game, "Forest", 12);
+    const elves = spawn(game, "Llanowar Elves");
+    const rootwalla = spawn(game, "Basking Rootwalla");
+    const marvin = spawn(game, "Marvin, Murderous Mimic");
+    use(game, marvin, "+2/+2");
+    game.debugMove(elves, "graveyard");
+    expect(offered(game, marvin, "+2/+2")).toBe(false);
+    game.debugMove(rootwalla, "exile");
+    game.debugMove(rootwalla, "battlefield");
+    expect(offered(game, marvin, "+2/+2")).toBe(true);
+  });
+});
