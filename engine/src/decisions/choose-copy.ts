@@ -28,7 +28,12 @@ export const chooseCopy = defineDecision({
   hasSource: true,
 
   legal: (_ctx, awaiting): LegalAction[] => [
-    { kind: "choose-copy", source: awaiting.source, options: [...awaiting.options] },
+    {
+      kind: "choose-copy",
+      source: awaiting.source,
+      options: [...awaiting.options],
+      ...(awaiting.as !== undefined ? { as: awaiting.as } : {}),
+    },
   ],
 
   whyCannot: (ctx, action, player): string | null => {

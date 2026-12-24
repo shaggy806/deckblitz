@@ -10938,9 +10938,23 @@ export class Game {
    * permanent, or a card in a graveyard or exile (`CopyOnEnter.from`), or
    * nothing: it waits on the Clone (`enterChoice`) until it moves. */
   private recordCopyChoice(cloneId: ObjectId, chooser: PlayerId, copy: ObjectId | null): void {
-    const clone = this.state.objects[cloneId];
-    const copied = copy === null ? undefined : this.state.objects[copy];
-    const spec = this.registry.get(rulesTextName(clone)).copyOnEnter;
+    const entering = this.state.objects[cloneId];
+    if (copy === null) {
+      this.copyNothing(entering);
+      // A copy is announced as it enters; declining, now.
+      if (entering.enterChoice?.copyOf === null) this.emit({ type: "permanent-copied", object: cloneId, copyOf: null });
+      return;
+    }
+    const copied = this.state.objects[copy];
+    // A copy of a permanent that enters as a copy itself chooses as that one
+    // (rule 707.5), over what it was going to be.
+    const { copyOf: soFar, copyModifiers: soFarModifiers, copyEnter: _then, copyExiled, copyUnder: _under, ...choices } = entering.enterChoice ?? {};
+    const under = soFar === undefined || soFar === null ? undefined : { copyOf: soFar, modifiers: soFarModifiers ?? [] };
+    const clone: GameObject =
+      under === undefined
+        ? entering
+        : { ...entering, copyOf: under.copyOf, modifiers: [...entering.modifiers.filter((m) => m.copiable !== true), ...under.modifiers] };
+    const spec = this.enteringAs(entering).copyOnEnter;
     // "Equal to this creature's power and toughness" (Hulking Metamorph): as
     // printed, or the prototype's it was cast with (rule 718.3c, its ruling).
     const ownDef = this.registry.get(printedCardName(clone));
@@ -10955,14 +10969,16 @@ export class Game {
         : spec?.except;
     const except = embalmedExcept === undefined ? baseExcept : { ...baseExcept, ...embalmedExcept };
     // "…if you control that creature" (Undercover Operative), as it's chosen.
-    const copiedIsYours = copied !== undefined && copied.controller === chooser;
-    clone.enterChoice = {
-      ...clone.enterChoice,
-      copyOf: copied === undefined ? null : this.unflippedName(printedCardName(copied)),
-      copyModifiers: copied === undefined ? [] : this.copyEffectModifiers(copied, except, clone),
-      // What copying adds to how it enters (rule 707.9e) — only if it copies.
-      ...(copied !== undefined &&
-      spec !== null &&
+    const copiedIsYours = copied.controller === chooser;
+    const ends = spec?.untilEndOfTurn === true || spec?.untilTurnedFaceDown === true;
+    entering.enterChoice = {
+      ...choices,
+      copyOf: this.unflippedName(printedCardName(copied)),
+      copyModifiers: this.copyEffectModifiers(copied, except, clone),
+      copied: [...(choices.copied ?? []), copied.id],
+      ...(under !== undefined && ends ? { copyUnder: under } : {}),
+      // What copying adds to how it enters (rule 707.9e): the last copy's alone.
+      ...(spec !== null &&
       (spec.tapped === true ||
         spec.gainsHaste === true ||
         spec.counters !== undefined ||
@@ -11000,7 +11016,7 @@ export class Game {
                             : c.amount === "other-exiled-power"
                               ? Math.max(
                                   0,
-                                  (clone.enterChoice?.copyExiled ?? [])
+                                  (copyExiled ?? [])
                                     .filter((card) => card !== copied.id)
                                     .reduce((sum, card) => sum + computeCharacteristics(this.state, this.registry, card).power, 0),
                                 )
@@ -11023,8 +11039,22 @@ export class Game {
           }
         : {}),
     };
-    // A copy is announced as it enters; declining, now.
-    if (copy === null) this.emit({ type: "permanent-copied", object: cloneId, copyOf: null });
+  }
+
+  /** What `object` is about to enter as, so far: its own card, what it already
+   * is a copy of (a token), or what it has chosen to copy. */
+  private enteringAs(object: GameObject): CardDefinition {
+    return this.registry.get(object.enterChoice?.copyOf ?? rulesTextName(object));
+  }
+
+  /** `object`, about to enter, copies nothing: it enters as itself, or as what
+   * it had already chosen to copy. */
+  private copyNothing(object: GameObject): void {
+    const chosen = object.enterChoice?.copyOf;
+    object.enterChoice = {
+      ...object.enterChoice,
+      ...(chosen === undefined || chosen === null ? { copyOf: null } : { copiedAll: true as const }),
+    };
   }
 
   /** Answers a pending `choose-enchant` decision (rule 303.4f) — raised by
@@ -15355,7 +15385,7 @@ export class Game {
           });
           entering.enterChoice = { ...entering.enterChoice, copyExiled: exiled };
         } else {
-          entering.enterChoice = { ...entering.enterChoice, copyOf: null };
+          this.copyNothing(entering);
         }
       }
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
@@ -20477,9 +20507,10 @@ export class Game {
       // What it gained as a spell it has all the same (rule 400.7a).
       return this.nextGainedDevour(object);
     }
-    if (def.copyOnEnter !== null && answered?.copyOf === undefined) return { kind: "copy" };
     const becoming =
       answered?.copyOf !== undefined && answered.copyOf !== null ? this.registry.get(answered.copyOf) : def;
+    // What it becomes a copy of may have it copy something in turn (rule 707.5).
+    if (becoming.copyOnEnter !== null && answered?.copyOf !== null && answered?.copiedAll !== true) return { kind: "copy" };
     // "If this land would enter, sacrifice a Swamp instead" — printed, or a
     // copy's: before anything else, since it may not enter at all.
     if (answered?.insteadDone === undefined) {
@@ -21846,7 +21877,9 @@ export class Game {
         object.enterChoice = { ...object.enterChoice, reveal: null };
         continue;
       }
-      const copySpec = this.registry.get(rulesTextName(object)).copyOnEnter;
+      const copySpec = this.enteringAs(object).copyOnEnter;
+      // Asked as the copy it is going to be (rule 707.5).
+      const asCopy = object.enterChoice?.copyOf ?? undefined;
       const exileFirst = copySpec?.exileFirst;
       const exiledFirst = object.enterChoice?.copyExiled;
       const options = this.copyOptions(id, chooser);
@@ -21870,7 +21903,7 @@ export class Game {
           };
           return true;
         }
-        object.enterChoice = { ...object.enterChoice, copyOf: null };
+        this.copyNothing(object);
         continue;
       }
       // One of those it exiled, its controller's choice: with just one, it
@@ -21901,10 +21934,10 @@ export class Game {
                     ? `Choose the card ${nameOf(object)} enters as a copy of`
                     : `You may have ${nameOf(object)} enter as a copy of a card`,
               }
-            : { kind: "choose-copy", player: chooser, source: id, options };
+            : { kind: "choose-copy", player: chooser, source: id, options, ...(asCopy !== undefined ? { as: asCopy } : {}) };
         return true;
       }
-      object.enterChoice = { ...object.enterChoice, copyOf: null };
+      this.copyNothing(object);
     }
     return this.enterTapOrderAsked(id, chooser);
   }
@@ -22152,7 +22185,7 @@ export class Game {
    * rulings). */
   private copyOptions(cloneId: ObjectId, chooser: PlayerId): ObjectId[] {
     const clone = this.state.objects[cloneId];
-    const spec = this.registry.get(rulesTextName(clone)).copyOnEnter;
+    const spec = this.enteringAs(clone).copyOnEnter;
     if (spec === null) return [];
     // "Raid — If you attacked this turn" (Protean Raider), from the side of
     // the player it's entering under.
@@ -22177,6 +22210,7 @@ export class Game {
           : this.state.zones.shared.battlefield;
     return among.filter((id) => {
       if (id === cloneId || this.enterBatch?.has(id) === true) return false;
+      if (clone.enterChoice?.copied?.includes(id) === true) return false;
       const object = this.state.objects[id];
       return (
         this.inGame(object) &&
@@ -86769,24 +86803,34 @@ controlledBy,
     if (to === "battlefield" && enterChoice !== undefined) {
       if (typeof enterChoice.copyBy === "object") this.noteEnterShieldsSpent(enterChoice.copyBy.shields);
       if (enterChoice.copyOf !== undefined && enterChoice.copyOf !== null) {
-        // A copy "until end of turn" (Cursed Mirror): it and its exceptions
-        // end in the cleanup step (rule 514.2), and it's itself again.
-        const copied = (enterChoice.copyModifiers ?? []).map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false }));
-        // One "until this creature is turned face down" (Vesuvan
-        // Shapeshifter) ends as it's turned face down (`turnFaceDown`).
-        if (enterChoice.copyEnter?.untilEndOfTurn === true) {
-          this.setCopiableValues(object, { copyOf: enterChoice.copyOf, modifiers: copied }, "end-of-turn");
-        } else if (enterChoice.copyEnter?.untilTurnedFaceDown === true) {
-          this.setCopiableValues(object, { copyOf: enterChoice.copyOf, modifiers: copied }, "turned-face-down");
-        } else {
-          object.copyOf = enterChoice.copyOf;
+        const lasting = (modifiers: readonly PtModifier[]): PtModifier[] =>
+          modifiers.map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false }));
+        const become = (values: { readonly copyOf: string; readonly modifiers: readonly PtModifier[] }): void => {
+          object.copyOf = values.copyOf;
           // A token already a copy (of a Clone) copies something else now,
           // and what it copies replaces its copiable values, the exceptions
           // of the first copy too (rule 707.3, layer 1's order — 613.7).
           if (object.isToken) {
             object.modifiers = object.modifiers.filter((m) => m.copiable !== true);
           }
-          object.modifiers.push(...copied);
+          object.modifiers.push(...lasting(values.modifiers));
+        };
+        // A copy "until end of turn" (Cursed Mirror): it and its exceptions
+        // end in the cleanup step (rule 514.2), and it's itself again, or what
+        // it entered as a copy of (a Metamorph copying the Mirror). One "until
+        // this creature is turned face down" (Vesuvan Shapeshifter) ends as
+        // it's turned face down (`turnFaceDown`).
+        const copy = { copyOf: enterChoice.copyOf, modifiers: enterChoice.copyModifiers ?? [] };
+        const ends =
+          enterChoice.copyEnter?.untilEndOfTurn === true
+            ? "end-of-turn"
+            : enterChoice.copyEnter?.untilTurnedFaceDown === true
+              ? "turned-face-down"
+              : undefined;
+        if (ends === undefined) become(copy);
+        else {
+          if (enterChoice.copyUnder !== undefined) become(enterChoice.copyUnder);
+          this.setCopiableValues(object, { ...copy, modifiers: lasting(copy.modifiers) }, ends);
         }
         this.emit({ type: "permanent-copied", object: id, copyOf: enterChoice.copyOf });
       }

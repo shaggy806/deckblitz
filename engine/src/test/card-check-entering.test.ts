@@ -17,6 +17,7 @@ import {
   counters,
   destroy,
   hand,
+  keywords,
   lands,
   life,
   named,
@@ -501,5 +502,70 @@ describe("the counters a permanent enters with are one placement, part of how it
     expect(timeCounters("Vorinclex, Monstrous Raider")).toBe(8); // any permanent
     expect(timeCounters("Lae'zel, Vlaakith's Champion")).toBe(4);
     expect(timeCounters("Winding Constrictor")).toBe(4);
+  });
+});
+
+describe("what enters as a copy of a permanent that copies as it enters is asked again as that (rule 707.5)", () => {
+  /** Alice answers each question of what to copy with the next of `picks`; who was asked as what, and offered what. */
+  const answers = (seat: ReturnType<typeof table>["a"], ...picks: readonly (ObjectId | null)[]) => {
+    const asked: { as?: string; options: readonly ObjectId[] }[] = [];
+    seat.chooseCopyFn = (view, _source, options) => {
+      const { awaiting } = view.state;
+      asked.push({ ...(awaiting?.kind === "choose-copy" && awaiting.as !== undefined ? { as: awaiting.as } : {}), options });
+      return picks[asked.length - 1] ?? null;
+    };
+    return asked;
+  };
+
+  it("Phyrexian Metamorph as Cursed Mirror: a hasty Hill Giant until end of turn, then the Mirror", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    const mirror = spawn(game, "Cursed Mirror", B);
+    const giant = spawn(game, "Hill Giant", B);
+    const asked = answers(a, mirror, giant);
+    const morph = toHand(game, "Phyrexian Metamorph");
+    cast(game, morph);
+    expect(asked).toEqual([{ options: [mirror, giant] }, { as: "Cursed Mirror", options: [giant] }]);
+    expect(shown(game, morph)).toBe("Hill Giant");
+    expect(pt(game, morph)).toEqual({ power: 3, toughness: 3 });
+    expect(keywords(game, morph).has("haste")).toBe(true);
+    expect(types(game, morph)).toEqual(["creature"]);
+    nextTurn(game);
+    expect(shown(game, morph)).toBe("Cursed Mirror");
+    expect(types(game, morph)).toEqual(["artifact"]);
+    expect(keywords(game, morph).has("haste")).toBe(false);
+  });
+
+  it("declining the second copy, it is the first: a Clone of an uncopied Clone that copies nothing dies", () => {
+    const { game, a } = table();
+    lands(game, "Island", 8);
+    const mirror = spawn(game, "Cursed Mirror", B);
+    expect(answers(a, mirror, null)).toEqual([]);
+    spawn(game, "Hill Giant", B);
+    const morph = toHand(game, "Phyrexian Metamorph");
+    cast(game, morph);
+    expect([zone(game, morph), shown(game, morph)]).toEqual(["battlefield", "Cursed Mirror"]);
+  });
+
+  it("Altered Ego as Clone: what it copies next is copied with none of Altered Ego's own counters (rule 707.9e's example)", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    lands(game, "Forest", 4);
+    // A Clone that copied nothing, kept alive by a counter no copy of it gets.
+    const clone = spawn(game, "Clone", B);
+    game.state.objects[clone].counters["+1/+1"] = 1;
+    const giant = spawn(game, "Hill Giant", B);
+    const asked = answers(a, clone, giant);
+    const ego = toHand(game, "Altered Ego");
+    cast(game, ego, { x: 2 }); // "… except it enters with X additional +1/+1 counters on it."
+    expect(asked).toEqual([{ options: [clone, giant] }, { as: "Clone", options: [giant] }]);
+    expect([shown(game, ego), counters(game, ego)]).toEqual(["Hill Giant", 0]);
+    // Copying the Giant itself, it has them.
+    lands(game, "Island", 4);
+    lands(game, "Forest", 4);
+    answers(a, giant);
+    const other = toHand(game, "Altered Ego");
+    cast(game, other, { x: 2 });
+    expect([shown(game, other), counters(game, other)]).toEqual(["Hill Giant", 2]);
   });
 });

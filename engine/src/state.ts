@@ -1037,6 +1037,16 @@ export interface GameObject {
      * before they're asked. */
     readonly transformed?: true;
     readonly copyOf?: string | null;
+    /** What it chose to copy, first first: one that enters as a copy of a
+     * permanent with a copy ability of its own (Phyrexian Metamorph copying
+     * Cursed Mirror) has that one too (rule 707.5), so it's asked again as
+     * that. Not of these: it would be the same copy. */
+    readonly copied?: readonly ObjectId[];
+    /** Asked again so, it copies nothing further. */
+    readonly copiedAll?: true;
+    /** What it entered as a copy of before one that ends (`copyEnter`'s
+     * `untilEndOfTurn`), and is again once that has. */
+    readonly copyUnder?: CopyValues & { readonly copyOf: string };
     /** The cards its `CopyOnEnter.exileFirst` exiled, once they're chosen:
      * what it copies one of, and whose others' power its
      * `"other-exiled-power"` counters count. */
@@ -5021,6 +5031,9 @@ export type AwaitingDecision =
       readonly player: PlayerId;
       readonly source: ObjectId;
       readonly options: readonly ObjectId[];
+      /** What it already enters as a copy of, whose own "you may have it enter
+       * as a copy" this is (rule 707.5: Phyrexian Metamorph as Cursed Mirror). */
+      readonly as?: string;
       /** Asked as the face-down `source` is turned face up, not as it enters
        * (`CopyOnEnter.orTurnedFaceUp`, rule 708.11): it's turned once this is
        * answered, as `Game.becomeFaceUp` was asked to turn it — `player` the

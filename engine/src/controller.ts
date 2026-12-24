@@ -8229,7 +8229,9 @@ export class HeuristicBotController extends AutomaticController {
    */
   chooseCopy(view: ControllerView, source: ObjectId, options: readonly ObjectId[]): ObjectId | null {
     const state = view.state;
-    const entering = state.objects[source] === undefined ? "" : rulesTextName(state.objects[source]);
+    const asked = state.awaiting;
+    const asCopy = asked?.kind === "choose-copy" ? asked.as : undefined;
+    const entering = asCopy ?? (state.objects[source] === undefined ? "" : rulesTextName(state.objects[source]));
     const exceptions = this.registry.has(entering) ? this.registry.get(entering).copyOnEnter?.except : undefined;
     const ownLegend = (id: ObjectId): boolean => this.copyGoesAtOnce(state, id, exceptions);
     const worth = options.filter((id) => !ownLegend(id));

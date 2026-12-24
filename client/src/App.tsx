@@ -5933,7 +5933,10 @@ function Table({
     // of one card are two buttons with the same name.
     controls = (
       <div className="controls">
-        <span>{askerName(copyChoiceAction.source)} — click the permanent to copy</span>
+        <span>
+          {askerName(copyChoiceAction.source)}
+          {copyChoiceAction.as === undefined ? '' : `, as ${copyChoiceAction.as},`} — click the permanent to copy
+        </span>
         <button
           type="button"
           onClick={() => game.dispatch({ type: 'choose-copy', player: seat, copy: null })}

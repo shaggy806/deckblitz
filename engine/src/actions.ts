@@ -2506,6 +2506,8 @@ export type LegalAction =
       readonly source: ObjectId;
       /** Permanents this Clone may copy; `null` (copy nothing) is also legal. */
       readonly options: readonly ObjectId[];
+      /** Asked as a copy of this card, what it chose first (`AwaitingDecision`'s). */
+      readonly as?: string;
     }
   | {
       /** The Aura `source` is entering without being cast: choose one of
