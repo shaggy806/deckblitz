@@ -9681,7 +9681,7 @@ export function parseSentence(sentence, ctx) {
     return { kind: "sequence", effects: [{ kind: "draw", amount: 1 }, { kind: "lose-life", amount: amount(m[1]) }] };
   }
   if (re("draw a card at the beginning of the next turn's upkeep").test(s)) {
-    return { kind: "delayed-trigger", at: { step: "upkeep" }, effect: { kind: "draw", amount: 1 }, text: "Draw a card." };
+    return { kind: "delayed-trigger", at: { step: "upkeep", which: "next-turn" }, effect: { kind: "draw", amount: 1 }, text: "Draw a card." };
   }
 
   // Counterspells with a tax (Mana Leak): the spell's controller decides.

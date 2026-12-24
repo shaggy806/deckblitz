@@ -21,7 +21,7 @@ export default defineCard({
       { kind: "damage", amount: 4, who: { lastToDamageYou: RED_SPELL } },
       {
         kind: "delayed-trigger",
-        at: { step: "upkeep" },
+        at: { step: "upkeep", which: "next-turn" },
         effect: { kind: "draw", amount: 1 },
         text: "Draw a card at the beginning of the next turn's upkeep.",
       },

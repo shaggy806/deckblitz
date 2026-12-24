@@ -13,7 +13,7 @@ export default defineCard({
       { kind: "destroy", target: 0 },
       {
         kind: "delayed-trigger",
-        at: { step: "upkeep" },
+        at: { step: "upkeep", which: "next-turn" },
         effect: { kind: "draw", amount: 1 },
         text: "Draw a card.",
       },

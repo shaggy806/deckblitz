@@ -25,7 +25,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "delayed-trigger",
-        at: { step: "upkeep" },
+        at: { step: "upkeep", which: "next-turn" },
         text: "Draw a card at the beginning of the next turn's upkeep.",
         effect: { kind: "draw", amount: 1 },
       },

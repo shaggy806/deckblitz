@@ -23,14 +23,14 @@ export default defineCard({
       { kind: "counter", target: 0 },
       {
         kind: "delayed-trigger",
-        at: { step: "upkeep" },
+        at: { step: "upkeep", which: "next-turn" },
         controller: { controllerOf: 0 },
         effect: { kind: "may", effect: { kind: "draw", amount: 2 }, prompt: "Draw two cards?" },
         text: "Draw up to two cards (Arcane Denial).",
       },
       {
         kind: "delayed-trigger",
-        at: { step: "upkeep" },
+        at: { step: "upkeep", which: "next-turn" },
         effect: { kind: "draw", amount: 1 },
         text: "Draw a card (Arcane Denial).",
       },

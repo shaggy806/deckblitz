@@ -36,7 +36,7 @@ export default defineCard({
           { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-on-library", target: 0, position: "top" } },
           {
             kind: "delayed-trigger",
-            at: { step: "upkeep" },
+            at: { step: "upkeep", which: "next-turn" },
             text: "That player draws a card.",
             effect: { kind: "draw", amount: 1, who: "that-player" },
           },

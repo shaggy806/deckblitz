@@ -1981,7 +1981,8 @@ any or none — Noctis, Heir Apparent), `"end-combat"`, `"end"` or `"cleanup"`. 
 staying yours (rule 603.7d: Suppress). `which` is `"next"` by default, `"this-turn"`
 ("at this turn's next end of combat": Venomous Breath, lapsing if there's none left)
 or `"next-turn"` (the end step of your next **turn**, never this one's: Kav Landseeker,
-lapsing if that turn's step never comes). "Next" never means a step already in
+lapsing if that turn's step never comes; "the next turn's upkeep", Mishra's Bauble's, where
+"the next upkeep" may be one added to this turn). "Next" never means a step already in
 progress: an ability created *during* an end step waits for the following turn's.
 A `blockedThisTurn` clause's `of` in its effect is bound as it's set up and it keeps
 no targets, so it can't fizzle with "it" gone. An intervening "if" (rule 603.4), on any

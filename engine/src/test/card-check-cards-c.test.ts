@@ -8,6 +8,7 @@ import {
   A,
   B,
   activate,
+  attack,
   cast,
   controller,
   counters,
@@ -19,6 +20,7 @@ import {
   life,
   loyalty,
   named,
+  nextTurn,
   pickTargets,
   pt,
   ref,
@@ -199,5 +201,57 @@ describe("Plaguecrafter: \"Each player who can't discards a card\"", () => {
     expect(bobWith("Grizzly Bears")).toBe("graveyard, 0 discarded");
     expect(bobWith("Alexios, Deimos of Kosmos")).toBe("battlefield, 1 discarded");
     expect(bobWith("Grizzly Bears", true)).toBe("battlefield, 1 discarded");
+  });
+});
+
+describe("\"at the beginning of the next turn's upkeep\" is never an upkeep step added to this turn (rules 500.8, 500.10)", () => {
+  /** Alice's cards drawn by the end of a combat in which Obeka deals 2 damage, or none, and by bob's draw step. */
+  const drawn = (attacks: boolean, use: (game: Game) => void): { thisTurn: number; byTheNext: number } => {
+    const { game, a } = table();
+    const obeka = spawn(game, "Obeka, Splitter of Seconds");
+    lands(game, "Island", 3);
+    use(game);
+    const before = hand(game).length;
+    attack(game, a, attacks ? [obeka] : []);
+    expect([game.state.turn.number, life(game, B)]).toEqual([1, attacks ? 18 : 20]);
+    const thisTurn = hand(game).length - before;
+    nextTurn(game, "draw");
+    return { thisTurn, byTheNext: hand(game).length - before };
+  };
+
+  it.each<[string, (game: Game) => void]>([
+    ["Mishra's Bauble", (game) => activate(game, spawn(game, "Mishra's Bauble"), 0, { targets: [ref(B)] })],
+    [
+      "Arcane Denial",
+      (game) => {
+        const bolt = toHand(game, "Shock");
+        lands(game, "Mountain", 1);
+        cast(game, bolt, { targets: [ref(B)], settle: false });
+        cast(game, toHand(game, "Arcane Denial"), { targets: [ref(bolt)] });
+      },
+    ],
+  ])("%s, beside Obeka, Splitter of Seconds", (_name, use) => {
+    // Alice countered her own spell with the Denial, and draws none of the two she may for it.
+    expect(drawn(false, use)).toEqual({ thisTurn: 0, byTheNext: 1 });
+    expect(drawn(true, use)).toEqual({ thisTurn: 0, byTheNext: 1 });
+  });
+
+  it("every card that says a step of the next turn waits for that turn, and no other does", () => {
+    const wrong: string[] = [];
+    for (const def of BUILTIN_CARDS) {
+      const visit = (node: unknown): void => {
+        if (node === null || typeof node !== "object") return;
+        for (const [key, child] of Object.entries(node)) {
+          if ((key === "at" || key === "returnAt") && typeof child === "object" && child !== null && "step" in child) {
+            const { which } = child as { readonly which?: string };
+            const says = /\bnext turn's upkeep|\bstep (?:of|on) (?:your|that player's) next turn|\bnext turn\b.* that turn's end step/i.test(def.text);
+            if (says !== (which === "next-turn")) wrong.push(def.name);
+          }
+          visit(child);
+        }
+      };
+      visit(def);
+    }
+    expect(wrong).toEqual([]);
   });
 });

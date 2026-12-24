@@ -22,7 +22,7 @@ export default defineCard({
         { kind: "shuffle-library" },
         {
           kind: "delayed-trigger",
-          at: { step: "upkeep" },
+          at: { step: "upkeep", which: "next-turn" },
           effect: { kind: "draw", amount: 2 },
           text: "Draw two cards.",
         },

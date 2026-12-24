@@ -28,7 +28,7 @@ export default defineCard({
         then: { kind: "gain-life", amount: 1 },
       },
       { kind: "shuffle-library", target: 0 },
-      { kind: "delayed-trigger", at: { step: "upkeep" }, text: DRAW_TEXT, effect: { kind: "draw", amount: 1 } },
+      { kind: "delayed-trigger", at: { step: "upkeep", which: "next-turn" }, text: DRAW_TEXT, effect: { kind: "draw", amount: 1 } },
     ],
   },
 });

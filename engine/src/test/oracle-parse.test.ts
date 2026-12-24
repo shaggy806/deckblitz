@@ -3122,7 +3122,7 @@ describe("templates for features built since the parser began (2026-10-11)", () 
     ],
     [
       "Draw a card at the beginning of the next turn's upkeep.",
-      { kind: "delayed-trigger", at: { step: "upkeep" }, effect: { kind: "draw", amount: 1 }, text: "Draw a card." },
+      { kind: "delayed-trigger", at: { step: "upkeep", which: "next-turn" }, effect: { kind: "draw", amount: 1 }, text: "Draw a card." },
     ],
   ])("%s", (sentence, expected) => {
     expect(parseSentence(sentence, ctx())).toEqual(expected);
