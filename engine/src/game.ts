@@ -54867,7 +54867,7 @@ controlledBy,
         };
       },
       gameOver: () => this.state.result.over,
-      storm: (sourceId) => this.stormCopy(sourceId),
+      storm: (sourceId) => this.stormCopy(sourceId, controller),
       cascade: (player, sourceId) => this.cascade(player, sourceId),
       asYouCascade: (player) =>
         this.activeStaticsOf(player, "asYouCascade", (a) => a.asYouCascade !== undefined).flatMap(({ ability }) =>
@@ -64709,10 +64709,11 @@ controlledBy,
 
   /** Storm (rule 702.40a): copy `sourceId` for each spell cast before it this
    * turn (by any player) — the count captured on the spell when it was cast —
-   * and its controller may choose new targets for each copy. The spell as it
+   * for `controller`, the ability's own (rule 109.5: "you" is whoever controls a
+   * copy of it), who may choose new targets for each copy. The spell as it
    * last was on the stack if it has gone since: countering the spell doesn't
    * stop its storm trigger (the Tempest Technique rulings). */
-  private stormCopy(sourceId: ObjectId): void {
+  private stormCopy(sourceId: ObjectId, controller: PlayerId): void {
     const source = this.state.objects[sourceId];
     if (source === undefined) return;
     const n = Math.max(0, source.stormCount ?? 0);
@@ -64720,7 +64721,7 @@ controlledBy,
       source.zone === "stack" && source.kind === "card" ? this.spellSnapshot(source) : source.lastOnStack;
     if (spell === undefined) return;
     this.withSpellCopyEvent(() => {
-      for (let i = 0; i < n; i += 1) this.copySpellFrom(spell, sourceId, source.controller, true);
+      for (let i = 0; i < n; i += 1) this.copySpellFrom(spell, sourceId, controller, true);
     });
   }
 

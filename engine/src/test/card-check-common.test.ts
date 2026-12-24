@@ -623,3 +623,23 @@ describe("Final Fortune: \"at the beginning of that turn's end step, you lose th
     expect(() => game.viewFor(B)).not.toThrow();
   });
 });
+
+describe("storm copies the spell for whoever controls the ability (rules 702.40a, 109.5)", () => {
+  it("the storm of alice's Brain Freeze, copied by bob, copies it for bob, who aims it at her", () => {
+    const { game, a, b } = table();
+    lands(game, "Island", 2);
+    lands(game, "Mountain", 1);
+    lands(game, "Mountain", 3, B);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    cast(game, toHand(game, "Brain Freeze"), { targets: [ref(B)], settle: false });
+    const storm = game.state.zones.shared.stack.at(-1)!;
+    expect(game.state.objects[storm].kind).toBe("ability");
+    pickTargets(a, B);
+    pickTargets(b, A);
+    const before = game.state.zones.perPlayer[A].library.length;
+    bobCopies(game, storm);
+    settle(game);
+    // One spell before it, so one copy from his ability: she mills three.
+    expect(before - game.state.zones.perPlayer[A].library.length).toBe(3);
+  });
+});
