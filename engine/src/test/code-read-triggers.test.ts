@@ -153,3 +153,13 @@ describe("one object on the stack that stands for the triggers of ten Scute Swar
     expect(tokensNamed(game, "Scute Swarm")).toBe(9 + 2);
   });
 });
+
+it("hundreds of abilities that nobody can pay for are countered one after another (Whirlwind Denial)", () => {
+  const { game } = table();
+  lands(game, "Island", 4, B);
+  copies(game, spawn(game, "Soul Warden"), 20);
+  const before = game.state.players[A].life;
+  respond(game, B, "Whirlwind Denial");
+  settle(game);
+  expect(game.state.players[A].life).toBe(before);
+});

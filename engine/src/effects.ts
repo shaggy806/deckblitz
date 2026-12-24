@@ -19784,8 +19784,8 @@ function exileFromZonesPrompt(zones: readonly ("battlefield" | "hand" | "graveya
   return `Choose ${one ? "" : `${count} `}${parts.join(one ? " or " : " and/or ")} to exile`;
 }
 
-/** See the `for-each-unless` {@link EffectSpec}. Each question and the rest of
- * the effect after it are a `sequence`, so an answer carries on from here. */
+/** See the `for-each-unless` {@link EffectSpec}. One question after another, the
+ * rest waiting while one is asked, as a `sequence`'s steps do. */
 /** `list` without its first entry equal to `entry`. */
 function withoutFirst<T>(list: readonly T[], entry: T): T[] {
   const at = list.indexOf(entry);
@@ -19824,45 +19824,52 @@ function applyForEachUnless(spec: Extract<EffectSpec, { kind: "for-each-unless" 
       if (left.length > 0) ctx.holdChoices();
       return { left, all: found.map(({ object }) => object) };
     })();
-  const [next] = progress.left;
-  if (next === undefined) {
-    if (spec.rest === "exile") for (const card of progress.all) ctx.exileFoundCard(card);
-    ctx.releaseHeldChoices();
-    return;
-  }
   type Entry = (typeof progress.left)[number];
   const question = (entry: Entry): EffectSpec => ({
-    kind: "sequence",
-    effects: [
-      {
-        kind: "for-found",
-        object: entry.object,
-        as: spec.as ?? 0,
-        effect: {
-          kind: "unless",
-          chooser: typeof asks === "object" && "anyOf" in asks ? asks : entry.player === undefined ? -1 : { player: entry.player },
-          options: spec.options.map((option) => ({ ...option, text: option.text.split("{it}").join(entry.name) })),
-          otherwise:
-            entry.player === undefined
-              ? spec.otherwise
-              : { kind: "about-player", player: entry.player, effect: spec.otherwise },
-          ...(entry.permanent === true ? { aboutObject: entry.object } : {}),
-        },
-      },
-      // The one answered leaves: only it, as a token stack's tokens share an
-      // object (a `thisWay` set's).
-      { ...spec, progress: { ...progress, left: withoutFirst(progress.left, entry) } },
-    ],
+    kind: "for-found",
+    object: entry.object,
+    as: spec.as ?? 0,
+    effect: {
+      kind: "unless",
+      chooser: typeof asks === "object" && "anyOf" in asks ? asks : entry.player === undefined ? -1 : { player: entry.player },
+      options: spec.options.map((option) => ({ ...option, text: option.text.split("{it}").join(entry.name) })),
+      otherwise:
+        entry.player === undefined
+          ? spec.otherwise
+          : { kind: "about-player", player: entry.player, effect: spec.otherwise },
+      ...(entry.permanent === true ? { aboutObject: entry.object } : {}),
+    },
+  });
+  // The one answered leaves: only it, as a token stack's tokens share an
+  // object (a `thisWay` set's).
+  const after = (entry: Entry, left: readonly Entry[]): EffectSpec => ({
+    ...spec,
+    progress: { ...progress, left: withoutFirst(left, entry) },
   });
   if (spec.inOrderYouChoose === true && progress.left.length > 1) {
     ctx.chooseModes(
       1,
       1,
-      progress.left.map((entry) => ({ text: entry.name, effect: question(entry) })),
+      progress.left.map((entry) => ({
+        text: entry.name,
+        effect: { kind: "sequence", effects: [question(entry), after(entry, progress.left)] },
+      })),
     );
     return;
   }
-  applyEffectSpec(question(next), ctx);
+  // Each in turn from here, not from inside the last: hundreds that nobody
+  // can pay for nest too deep.
+  const pendingBefore = ctx.decisionPending();
+  for (let left = progress.left; left.length > 0; left = left.slice(1)) {
+    const parked = ctx.parkedCount();
+    applyEffectSpec(question(left[0]), ctx);
+    if (!pendingBefore && ctx.decisionPending()) {
+      ctx.resumeAfterDecisions(after(left[0], left), parked);
+      return;
+    }
+  }
+  if (spec.rest === "exile") for (const card of progress.all) ctx.exileFoundCard(card);
+  ctx.releaseHeldChoices();
 }
 
 /** The opponents of `you` who voted for a choice one of `you`'s votes was
