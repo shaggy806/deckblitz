@@ -33616,14 +33616,20 @@ export class Game {
           : count === "opponents"
             ? this.scopedPlayers(player, "each-opponent").length
             : count;
-      const filter = written === undefined ? undefined : filterAtX(written, x ?? ability.minX ?? 0);
+      // "An artifact card with mana value X" (Osgir) reads the X announced.
+      // With none yet, any X its cards allow will do: which of those can be
+      // paid is the offer's to find (`pushActivateAbility`).
+      const except = this.graveyardCostExcept(ability.cost.exileFromGraveyard, sourceId);
+      const xs =
+        x === undefined && written !== undefined && filterReadsX(written)
+          ? this.state.zones.perPlayer[player].graveyard.map((id) => manaValueOfObject(this.registry, this.state.objects[id]))
+          : [x ?? ability.minX ?? 0];
+      const filters = xs.map((at) => (written === undefined ? undefined : filterAtX(written, at)));
       if (singleGraveyard === true) {
-        if (this.singleGraveyardCostCandidates(player, n, filter, sourceId).length < n) {
+        if (!filters.some((filter) => this.singleGraveyardCostCandidates(player, n, filter, sourceId).length >= n)) {
           return `no graveyard has enough cards to pay ${def.name}'s cost`;
         }
-      } else if (
-        this.graveyardCostCandidates(player, filter, this.graveyardCostExcept(ability.cost.exileFromGraveyard, sourceId)).length < n
-      ) {
+      } else if (!filters.some((filter) => this.graveyardCostCandidates(player, filter, except).length >= n)) {
         return `${player} has too few cards in their graveyard to pay ${def.name}'s cost`;
       }
     }
