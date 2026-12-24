@@ -51,7 +51,7 @@ describe("Cultivate: \"reveal those cards\"", () => {
 
 describe("\"gains trample and gets +X/+X, where X is its power\": X is read before the keyword changes it (rule 608.2h)", () => {
   // "Creatures with no abilities get +2/+2."
-  const petroglyphs = (): { game: Game; bears: string } => {
+  const petroglyphs = () => {
     const { game } = table();
     spawn(game, "Muraganda Petroglyphs");
     const bears = spawn(game, "Grizzly Bears");
