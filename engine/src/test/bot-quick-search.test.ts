@@ -1,13 +1,12 @@
 /**
  * What makes the bots' search quick (2026-12-15, the user: a whole bot game in
- * a minute or two): searches left unmade because they could change nothing,
- * shortcuts behind options, and a clock that counts the engine's own work, so
- * that a game played on it replays.
+ * a minute or two): searches left unmade because they could change nothing, and
+ * a clock that counts the engine's own work, so that a game played on it replays.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { EvalBotController, type EvalBotOptions } from "../bot/eval-bot.js";
+import { EvalBotController } from "../bot/eval-bot.js";
 import { wonThisTurn } from "../bot/evaluate.js";
 import { LightActingController } from "../bot/simulate.js";
 import type { ControllerView } from "../controller.js";
@@ -17,7 +16,7 @@ import { SAMPLE_DECKS } from "../sample-decks.js";
 import { stateDigest } from "../state-digest.js";
 import { keepComputedValues } from "../characteristics.js";
 import { workClock } from "../work-meter.js";
-import { A, B, enter, lands, registryOf, spawn, table, toHand, toStep } from "./harness.js";
+import { A, B, enter, lands, registryOf, spawn, table, toHand } from "./harness.js";
 
 /** Alice's main phase, the next priority hers and these cards all her hand. */
 const herMove = (game: Game, ...cards: readonly string[]): ControllerView => {
@@ -74,72 +73,6 @@ describe("a won turn is searched no further", () => {
     };
     expect(search(20)).toBeGreaterThan(3);
     expect(search(2)).toBeLessThanOrEqual(1);
-  });
-});
-
-describe("the same question from the same card", () => {
-  // Ob Nixilis, the Fallen: "you may have target player lose 3 life" at every
-  // land, for three counters each.
-  const asked = (options: EvalBotOptions): (string | null)[] => {
-    // In another's turn, where an answer isn't priced by the rest of ours.
-    const { game } = table({ life: 400, openingHandSize: 0 });
-    lands(game, "Swamp", 4);
-    spawn(game, "Ob Nixilis, the Fallen");
-    toStep(game, "upkeep", B);
-    const bot = new EvalBotController(A, registryOf(game), options);
-    const via: (string | null)[] = [];
-    for (let i = 0; i < 9; i += 1) {
-      enter(game, "Swamp", A, { settle: false });
-      for (let step = 0; step < 40 && (step === 0 || game.state.awaiting !== null || game.state.zones.shared.stack.length > 0); step += 1) {
-        const { awaiting } = game.state;
-        if (awaiting !== null) {
-          const action = bot.act(game.controllerView(A));
-          if (awaiting.kind === "choose-modes") via.push(bot.lastDecision?.via ?? null);
-          game.dispatch(action);
-        } else game.dispatch({ type: "pass-priority", player: game.state.priority.holder ?? A });
-      }
-    }
-    return via;
-  };
-
-  it("is answered unsearched once two searches agreed with v1, and searched again after four", () => {
-    const every = asked({ repeats: false });
-    expect(every.filter((via) => via === "asked again")).toHaveLength(0);
-    const spared = asked({ repeats: true });
-    expect(spared).toHaveLength(every.length);
-    expect(spared.slice(0, 7).map((via) => via === "asked again")).toEqual([false, false, true, true, true, true, false]);
-  });
-});
-
-describe("one plan of the turn for a question's answers", () => {
-  // Lotus Cobra: one mana of any color at each land, each color planned for.
-  const colors = (options: EvalBotOptions): { readonly answers: string[]; readonly simulations: number[] } => {
-    const { game } = table();
-    lands(game, "Forest", 2);
-    lands(game, "Island", 1);
-    spawn(game, "Lotus Cobra");
-    herMove(game, "Elvish Visionary", "Divination", "Llanowar Elves", "Grizzly Bears");
-    const bot = new EvalBotController(A, registryOf(game), options);
-    const answers: string[] = [];
-    const simulations: number[] = [];
-    for (let i = 0; i < 2; i += 1) {
-      enter(game, "Forest", A, { settle: false });
-      game.advanceUntil((s) => s.awaiting !== null);
-      const action = bot.act(game.controllerView(A));
-      answers.push(JSON.stringify(action));
-      simulations.push(bot.lastDecision?.simulations ?? 0);
-      game.dispatch(action);
-      game.advanceUntil((s) => s.zones.shared.stack.length === 0 && s.awaiting === null && s.priority.holder === A);
-    }
-    return { answers, simulations };
-  };
-
-  it("comes to the same colors for less, and the turn's next question starts from it", () => {
-    const each = colors({ sharedPlan: false });
-    const shared = colors({ sharedPlan: true });
-    expect(shared.answers).toEqual(each.answers);
-    expect(shared.simulations[0]).toBeLessThan(each.simulations[0]);
-    expect(shared.simulations[1]).toBeLessThan(each.simulations[1] / 2);
   });
 });
 

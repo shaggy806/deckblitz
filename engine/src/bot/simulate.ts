@@ -788,7 +788,7 @@ export class SpendingRolloutController extends PlayingRolloutController {
 
 /**
  * {@link PlayingRolloutController} without the thinking that the rest of our
- * turn, played out to price a move, doesn't turn on (`EvalBotOptions.lightActing`):
+ * turn, played out to price a card found (`rankFinds`), doesn't turn on:
  *
  * - **Nothing is cast over a stack but in answer to an opponent's spell.** It
  *   waits for the stack to resolve and is cast then. v1 reads every action

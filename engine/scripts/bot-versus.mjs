@@ -8,7 +8,7 @@
 // beside the share of games won it prints what each side's thinking took.
 // `bot:ab` is the same question of two commits.
 //
-//   npm run bot:versus -w engine -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" --seeds 1-4 --new '{"sharedPlan":true}'
+//   npm run bot:versus -w engine -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" --seeds 1-4 --new '{"dangerHold":true}'
 //   node scripts/bot-versus.mjs --pods FILE --seeds 1-2 --new-budget work:1000 --parallel 12
 //
 // Flags: --decks "A,B,C,D[;…]" (names as `bot:watch` reads them, or deck

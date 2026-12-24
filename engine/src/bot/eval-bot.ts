@@ -220,7 +220,7 @@ import {
   unknownCards,
   withOurAttackSeat,
 } from "./turn-plan.js";
-import type { PlanShare, PlanStep, PlannedLine, ScoredFirst, TurnPlanHooks, TurnPlanLimits } from "./turn-plan.js";
+import type { PlanStep, PlannedLine, ScoredFirst, TurnPlanHooks, TurnPlanLimits } from "./turn-plan.js";
 
 export interface EvalBotOptions {
   readonly weights?: EvalWeights;
@@ -356,28 +356,6 @@ export interface EvalBotOptions {
    * (`atTheLeader`): `LEADER_FIRST` by default, and `Infinity` never.
    */
   readonly leaderFirst?: number;
-  /**
-   * Answers to a question priced by the turn it leaves (`byTheTurnItLeaves`)
-   * share one plan of it (`PlanShare`, `turn-plan.ts`) instead of each making
-   * its own; `"small"`, only for a small one (`smallQuestion`: a colour of
-   * mana, a free draw). **Off by default**, as `repeats` and `lightActing` are:
-   * a seat with the three on won 52 games of 236 where even is 59, against
-   * seats without them on the same clock (2026-12-15).
-   */
-  readonly sharedPlan?: boolean | "small";
-  /**
-   * A choice of modes one card asks again and again in a turn (Ob Nixilis,
-   * the Fallen for each land) gets v1's answer unsearched once two searches
-   * running have come to it by a clear lead, with a search again after four,
-   * then eight, then sixteen of them (`askedBefore`).
-   */
-  readonly repeats?: boolean;
-  /**
-   * With a cast payoff about, rollouts play the rest of our turn as v1
-   * (`"acting"`): with this on, as a v1 that doesn't stop to think over our own
-   * triggers or look ahead at each land (`LightActingController`).
-   */
-  readonly lightActing?: boolean;
   /**
    * An instant's removal waits for its moment (`waitsForItsMoment`,
    * `docs/plans/removal-policy-review.md`). 68% of the bots' instant removal
@@ -1032,20 +1010,6 @@ function hillClimb<T>(
  * 4.9s on a four-player board at 16 and 4.
  */
 const DECISION_ROLLOUTS = 12;
-/** `EvalBotOptions.repeats`: searches running that came to v1's answer before
- * it's taken unsearched, how far it has to lead (or every answer tie), and how
- * many times it's first taken before the next search. Over 16 games' logs,
- * 1,200 of 1,800 such questions went unsearched for 16 points given up in
- * all; with no second look, 39 answers were worse (2026-12-15). */
-const REPEATS_AGREED = 2;
-const REPEAT_LEAD = 1;
-const REPEATS_SKIPPED = 4;
-/** One repeated question's searches this turn (`askedBefore`). */
-interface AskedBefore {
-  agreed: number;
-  skip: number;
-  next: number;
-}
 const NESTED_DECISION_ROLLOUTS = 2;
 
 /**
@@ -1184,27 +1148,6 @@ function freeManaOffered(state: GameState, me: PlayerId): boolean {
     effect.painToController === undefined &&
     effect.also === undefined &&
     effect.first === undefined
-  );
-}
-
-/**
- * Whether `me` is asked something small: which mana to add, or whether to
- * draw, at no cost. Its answers leave the same turn to plan but for a colour
- * or a card, so they may share one plan (`EvalBotOptions.sharedPlan`). A
- * choice that changes the turn may not: sharing one over Caesar's "sacrifice
- * another creature?" and his modes cost 67 and 21 points (bot:judge, 18
- * games, 2026-12-15).
- */
-function smallQuestion(state: GameState, me: PlayerId): boolean {
-  const asked = state.awaiting;
-  if (asked?.kind !== "choose-modes" || asked.player !== me || (asked.modesController ?? asked.player) !== me) return false;
-  if (asked.maxModes !== 1 || asked.guess !== undefined) return false;
-  if (asked.cost !== undefined || asked.costLife !== undefined || asked.costEnergy !== undefined) return false;
-  if (asked.onDecline !== undefined) return false;
-  return asked.modes.every(({ effect, cost }) =>
-    cost === undefined && effect.kind === "add-mana"
-      ? effect.painToController === undefined && effect.also === undefined && effect.first === undefined
-      : cost === undefined && effect.kind === "draw",
   );
 }
 
@@ -1537,9 +1480,6 @@ function bestDecision(
   /** The answers to play out for a decision whose module lists none (a
    * "you may cast": `HeuristicBotController.castNowAnswers`). */
   answers?: () => readonly Action[],
-  /** Given how far v1's answer came out over the next best (under 0 when
-   * another did better), where every answer was scored. */
-  ledBy?: (lead: number) => void,
   onScore?: EvalBotOptions["onScore"],
   /** Answers that begin the death of a player this turn, each with the board
    * the rest of the turn spent on it leaves (`EvalBotController.finishers`). */
@@ -1721,8 +1661,6 @@ function bestDecision(
     onScore?.(action, value);
     if (value > bestScore) [best, bestScore] = [action, value];
   }
-  let runnerUp = -Infinity;
-  let whole = inheritedScore !== null;
   // A second copy of a card is the same answer, where one card is chosen.
   const tried = new Set<string>();
   const oneCard = (action: Action): string | null =>
@@ -1745,14 +1683,11 @@ function bestDecision(
     if (value !== null && candidate.type === "choose-from-zone" && candidate.chosen.length === 1) {
       singles.push({ id: candidate.chosen[0]!, value });
     }
-    if (value === null) whole = false;
-    else runnerUp = Math.max(runnerUp, value);
     if (value !== null && value > bestScore) {
       best = candidate;
       bestScore = value;
     }
   }
-  if (whole && inheritedScore !== null) ledBy?.(inheritedScore + keptBy + aim(inherited) - runnerUp);
   if (won()) return best;
   if (gain && singles.length > 1) {
     // Greedy: the best single, then that with each of the next best two
@@ -2670,9 +2605,6 @@ export class EvalBotController extends HeuristicBotController {
    * (`swingBack`), and the same for the pass. */
   private beforeSwing = 0;
   private passBefore = Infinity;
-  private readonly sharedPlan: boolean | "small";
-  private readonly repeats: boolean;
-  private readonly lightActing: boolean;
   private readonly flashWaits: boolean;
   private readonly massBounceWaits: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
@@ -2929,9 +2861,6 @@ export class EvalBotController extends HeuristicBotController {
     this.payoffReading = options.payoffReading ?? true;
     this.dangerHold = options.dangerHold ?? false;
     this.leaderFirst = options.leaderFirst ?? LEADER_FIRST;
-    this.sharedPlan = options.sharedPlan ?? false;
-    this.repeats = options.repeats ?? false;
-    this.lightActing = options.lightActing ?? false;
     this.instantsWait = options.instantsWait ?? true;
     this.flashWaits = options.flashWaits ?? true;
     this.massBounceWaits = options.massBounceWaits ?? true;
@@ -3697,11 +3626,7 @@ export class EvalBotController extends HeuristicBotController {
     // bot's own, so with a payoff out a candidate was compared with a pass
     // rolled out differently (a diagnosis, 2026-10-07).
     this.decisionRollout =
-      this.rollout !== "acting" && castPayoff(view, this.cards, this.playerId)
-        ? this.lightActing
-          ? "acting-lightly"
-          : "acting"
-        : this.rollout;
+      this.rollout !== "acting" && castPayoff(view, this.cards, this.playerId) ? "acting" : this.rollout;
 
     const listed = early ?? this.listCandidates(view);
     const { candidates, mustKill, heldForCombat, waiting } = listed;
@@ -5726,13 +5651,6 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision = audit("decision", null, "asked again");
       return { type: "choose-modes", player: this.playerId, modes: [] };
     }
-    // The same question from the same card again this turn (`repeats`).
-    const asking = this.repeats && byTurn === undefined ? this.askedBefore(view.state) : null;
-    if (asking !== null && asking.skip > 0) {
-      asking.skip -= 1;
-      this.lastDecision = audit("decision", null, "asked again");
-      return inherited;
-    }
     // One baseline: v1's answer, which every other is compared with.
     // A free "up to N" card choice gets `GAIN_STEPS` more, to try the best
     // single card with others (`bestDecision`).
@@ -5755,7 +5673,6 @@ export class EvalBotController extends HeuristicBotController {
     // our own board.
     const asked = view.state.awaiting;
     const horizon: Horizon = asked?.kind === "cast-now" && asked.ask.free ? "stack" : this.horizon;
-    let lead = -1;
     let finishers: ReturnType<EvalBotController["finishers"]> = [];
     const search = (): Action =>
       bestDecision(
@@ -5774,9 +5691,6 @@ export class EvalBotController extends HeuristicBotController {
         byTurn !== undefined ? (action) => byTurn(action, budget) : this.byHalfSpent(view),
         this.lastOpenAnswers,
         () => this.castNowCandidates(view),
-        (by) => {
-          lead = by;
-        },
         this.onScore,
         () => (finishers = this.finishers(view.state, inherited, budget)),
       );
@@ -5790,18 +5704,6 @@ export class EvalBotController extends HeuristicBotController {
     const begun = finishers.find(({ action }) => action === answer);
     if (begun !== undefined) this.finishing = { turn: view.state.turn.number, victim: begun.victim };
     if (payment !== null) this.declinedPayment = answer.type === "choose-modes" && answer.modes.length === 0 ? payment : null;
-    if (asking !== null) {
-      if (lead >= REPEAT_LEAD || Math.abs(lead) <= TIE) {
-        asking.agreed += 1;
-        if (asking.agreed >= REPEATS_AGREED) {
-          asking.skip = asking.next;
-          asking.next *= 2;
-        }
-      } else {
-        asking.agreed = 0;
-        asking.next = REPEATS_SKIPPED;
-      }
-    }
     // A combat declaration reaches here too, already searched — and recorded —
     // by its own method on the way through `super.act`; `bestDecision` has no
     // candidates for it, so that record is the one worth keeping.
@@ -6082,47 +5984,6 @@ export class EvalBotController extends HeuristicBotController {
     ]);
   }
 
-  /** The choices of modes asked this turn, by the card and what it offers
-   * (`askedBefore`). */
-  private asked: { readonly turn: number; readonly by: Map<string, AskedBefore> } = { turn: -1, by: new Map() };
-
-  /**
-   * How this turn's searches of the choice being asked have come out: the
-   * same card's, offering the same. `null` for a question that isn't a
-   * choice of modes, or where the answer costs something: what's left to pay
-   * with shrinks each time, and the fifth payment isn't the first.
-   */
-  private askedBefore(state: GameState): AskedBefore | null {
-    const asked = state.awaiting;
-    if (asked?.kind !== "choose-modes" || asked.guess !== undefined) return null;
-    if (asked.cost !== undefined || asked.costLife !== undefined || asked.costEnergy !== undefined) return null;
-    if (asked.modes.some((mode) => mode.cost !== undefined)) return null;
-    const object = state.objects[asked.source];
-    const host = object?.sourceObjectId != null ? (state.objects[object.sourceObjectId] ?? object) : object;
-    if (host === undefined) return null;
-    if (this.asked.turn !== state.turn.number) this.asked = { turn: state.turn.number, by: new Map() };
-    const key = `${host.cardName}:${asked.maxModes}:${asked.modes.map((mode) => mode.effect.kind).join()}`;
-    let known = this.asked.by.get(key);
-    if (known === undefined) {
-      known = { agreed: 0, skip: 0, next: REPEATS_SKIPPED };
-      this.asked.by.set(key, known);
-    }
-    return known;
-  }
-
-  /** The plan our answers share this turn (`PlanShare`), carried from the
-   * turn's last question. */
-  private turnShare: { readonly turn: number; readonly share: PlanShare } | null = null;
-
-  private planShareFor(turn: number): PlanShare {
-    if (this.turnShare?.turn !== turn) this.turnShare = { turn, share: {} };
-    const { share } = this.turnShare;
-    share.plan = share.next;
-    share.next = undefined;
-    share.carried = share.plan !== undefined;
-    return share;
-  }
-
   /**
    * How an answer to "how many?" is scored in our own main phase
    * (`how-many.ts`): halfway between the board as the answer leaves it and the
@@ -6181,10 +6042,6 @@ export class EvalBotController extends HeuristicBotController {
     // The hooks read the last priority decision's pass for an interaction's
     // score; these lines are valued plainly.
     this.passOutcome = null;
-    const share =
-      this.sharedPlan === true || (this.sharedPlan === "small" && smallQuestion(state, me))
-        ? this.planShareFor(state.turn.number)
-        : undefined;
     return (action, budget) => {
       // Our seat answers what the answer goes on to ask (a search's lands,
       // a target) as v1, not as the passive stand-in, which takes nothing
@@ -6198,7 +6055,7 @@ export class EvalBotController extends HeuristicBotController {
         ...this.planLimits(),
         clock: { out: () => outOfTime(budget), timed: <T>(simulate: () => T): T => timed(budget, simulate) },
       };
-      const value = restOfTurnValue(resolved, this.cards, me, hooks, limits, unknown, share);
+      const value = restOfTurnValue(resolved, this.cards, me, hooks, limits, unknown);
       return value === null ? (rolloutAborted() ? null : undefined) : value;
     };
   }

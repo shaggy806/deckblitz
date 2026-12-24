@@ -5,7 +5,7 @@
 //   npm run bot:scenarios -w engine -- --weights-file hand.json    # as `bot:fit-scenarios --out` writes one
 //   npm run bot:scenarios -w engine -- --weights '{"life":4}'
 //   npm run bot:scenarios -w engine -- --budget 1000    # on the live rooms' clock
-//   npm run bot:scenarios -w engine -- --options '{"sharedPlan":true}'
+//   npm run bot:scenarios -w engine -- --options '{"dangerHold":true}'
 //
 // `--budget MS` gives the bot a wall-clock budget (`timeBudgetMs`), as a live
 // room does: the gate should pass the same there, the scenarios' boards being
