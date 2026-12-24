@@ -4448,7 +4448,29 @@ export class EvalBotController extends HeuristicBotController {
     // A counter at a spell it can't counter (`countersNothing`): the live
     // misplay this check was written for was made here, out of time.
     if (this.countersNothing(view.state, legal, cast)) return null;
+    if (this.paysWithTheKill(view.state, cast)) return null;
     return cast;
+  }
+
+  /**
+   * Whether paying for `cast` in our first main phase taps the attackers of a
+   * kill the board has (`killsByAttack`): the attack goes first then, and the
+   * cast after it. Jodah, Reki, Yoshimaru and Kellan paid for two spells with
+   * bob dead to them (a hunt game, a03 turn 24, 2026-12-24: 33 ± 13 points of
+   * win chance over 24 deals, and 17 ± 17 over 12 more as this plays it).
+   * Asked only where there was no time for a search: one sees the attack in
+   * its rollouts, and at the 16 kept positions where a player tapped a kill
+   * away it mostly cast and killed all the same.
+   */
+  protected paysWithTheKill(state: GameState, cast: Action): boolean {
+    const me = this.playerId;
+    if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== me) return false;
+    const kills = killsByAttack(state, this.cards, me);
+    if (kills.length === 0) return false;
+    const paid = Game.fromSnapshot(withoutLog(state), { registry: this.cards, controllers: {} });
+    paid.dispatch(cast);
+    const left = killsByAttack(paid.state, this.cards, me);
+    return kills.some((player) => !left.includes(player));
   }
 
   /**

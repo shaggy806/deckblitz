@@ -29,6 +29,7 @@ Gains are points of win chance at the turn that showed the fault.
 | Sakura-Tribe Elder cashed in during a combat it had no part in (a05 turn 25): 12 ± 5 | `holdsCreatureFetch` let go in any combat | Only when it blocks |
 | A turn ended on 1 life with Black Market Connections out (a07 turn 30): 21 ± 9 | `lifeOwedAtUpkeep` read upkeep triggers alone | The first main phase's too, a modal at its cheapest. The seat knows it is lost now; on that board it still doesn't find Elas il-Kor before the creatures that would save it |
 | Mana spent in the upkeep on saving one creature, with the winning spell in hand (a06 turn 28): 73 ± 9 | No rollout shows our main phase, so the spell it cost was in none | `keepsTheTurn`: an answer is weighed by the best turn it leaves, where a card in hand is castable only without it. 22 of about 7,200 saved windows, 3.5 ± 1.7 over 8 deals |
+| Attackers tapped for mana with a kill on the board (a03 turn 24, Jodah): 33 ± 13 over 24 deals | With the turn's clock spent, v1's casts go out unscored, and nothing asked what the payment taps | `paysWithTheKill` in `unscoredCast`: the attack goes first. 17 ± 17 over 12 deals there, dead in none against 6. A player tapped a kill away 16 times in 617 kept games; with time to search today's bot mostly casts and kills all the same, so searched casts aren't asked. Still open: the payer taps attackers before creatures that can't attack |
 
 **Held up, not fixed** (`BACKLOG.md`)
 - **A repeatable mill isn't read as a clock** (a13 turn 29: 73 ± 13, the bot dead in 12 of 12). Folio of Fancies took a hand's size, 27 cards,
@@ -36,9 +37,6 @@ Gains are points of win chance at the turn that showed the fault.
   that player's turn, and neither removal was scored at the pieces. Tried 2026-12-24 and
   taken out: the mill read as a loss and the removal aimed at Folio still lost 12 of 12, since Forced Fruition draws seven for each spell cast.
   The line that wins takes Fruition first (Despark), then Folio (Void Rend). One game of 2,648 saved boards has such a mill.
-- **Attackers tapped for mana with a kill on the board** (a03 turn 24, Jodah: about 33 ± 13 over 24 deals). With the turn's clock spent, v1's casts go out
-  unscored (`unscoredCast`), and nothing asks what the payment taps: Jodah, Reki, Yoshimaru and Kellan, beside a dozen legends that couldn't
-  attack. Refuse such a cast before combat while the attackers have a kill, and pay with creatures that can't attack first.
 - **Three combats from Moraug and an attack in none** (a14 turn 31: 37 ± 15). The first two untap the team, which the swing back doesn't see;
   taking the score on to the next combat's beginning was tried, and the attack still scored below none, since what the later combats
   add isn't in it. None in 586 kept games.

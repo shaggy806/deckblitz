@@ -145,3 +145,26 @@ it("Sakura-Tribe Elder isn't cashed in during a combat it has no part in", () =>
   expect(inCombat(false)).toBe(true);
   expect(inCombat(true)).toBe(false);
 });
+
+it("with no time to search, a cast isn't paid for with the attackers of a kill", () => {
+  class Asked extends EvalBotController {
+    spends(view: ReturnType<Game["controllerView"]>): boolean {
+      const offer = view.legalActions().find((o) => o.kind === "cast-spell" && o.cardName === "Grizzly Bears");
+      if (offer?.kind !== "cast-spell") throw new Error("Grizzly Bears can't be cast");
+      return this.paysWithTheKill(view.state, { type: "cast-spell", player: A, card: offer.card, targets: [] });
+    }
+  }
+  const spends = (life: number, forests: number): boolean => {
+    const { game } = table();
+    for (let i = 0; i < 4; i += 1) spawn(game, "Llanowar Elves");
+    lands(game, "Forest", forests);
+    toHand(game, "Grizzly Bears");
+    game.state.players[B].life = life;
+    return new Asked(A, game.registry).spends(game.controllerView(A));
+  };
+  expect(spends(4, 0)).toBe(true);
+  // Two Elves are enough, there is no kill to lose, or the lands pay.
+  expect(spends(2, 0)).toBe(false);
+  expect(spends(9, 0)).toBe(false);
+  expect(spends(4, 2)).toBe(false);
+});

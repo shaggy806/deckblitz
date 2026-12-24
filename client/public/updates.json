@@ -4,6 +4,7 @@
     "notes": [
       "Bots see kills that come from their own attack triggers, such as Shared Animosity, or an Equipment that taps the only blocker as its creature attacks.",
       "Bots no longer spend mana saving one creature in their own turn when it would cost them a much better spell they are about to cast.",
+      "On a long, crowded turn, bots attack for a kill they have before tapping those creatures for mana.",
       "Bots cast cards that count their board, such as Gray Merchant of Asphodel, after the creatures that make them bigger.",
       "Bots no longer pay their last life for cards, draw their own library empty with cards like Atraxa, Grand Unifier, or put +1/+1 counters where they do nothing.",
       "Bots attack before casting a creature that wipes the board as it enters, and no longer count a land like Maze of Ith as mana in an opening hand.",
