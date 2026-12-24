@@ -757,3 +757,35 @@ describe("damage dealt at once is modified as things stood before any of it (rul
     }
   });
 });
+
+describe("myriad's tokens are exiled together, by one delayed ability (rule 702.116a)", () => {
+  it("so Dour Port-Mage draws one card for the two: Blade of Selves at a table of four", () => {
+    const { game, a } = table({ players: 4 });
+    lands(game, "Wastes", 4);
+    spawn(game, "Dour Port-Mage"); // "Whenever one or more other creatures you control leave the battlefield without dying, draw a card."
+    const bears = spawn(game, "Grizzly Bears");
+    activate(game, spawn(game, "Blade of Selves"), 0, { targets: [ref(bears)] });
+    pickModes(a, 0);
+    a.declareAttackersFn = () => [{ attacker: bears, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "combat-damage" && s.priority.holder === A);
+    expect(named(game, "Grizzly Bears")).toHaveLength(3);
+    const held = hand(game).length;
+    toStep(game, "postcombat-main");
+    expect(named(game, "Grizzly Bears")).toEqual([bears]);
+    expect(hand(game).length - held).toBe(1);
+  });
+});
+
+describe("a copy of itself made twice is made once for each trigger, one after the other (rule 603.2d)", () => {
+  it("Vaultborn Tyrant under Teysa Karlov: the second token isn't there yet as the first enters", () => {
+    const { game } = table();
+    spawn(game, "Teysa Karlov");
+    const tyrant = spawn(game, "Vaultborn Tyrant");
+    const cards = hand(game).length;
+    destroy(game, tyrant);
+    const tokens = named(game, "Vaultborn Tyrant").filter((id) => zone(game, id) === "battlefield");
+    expect(tokens.map((id) => pt(game, id).power)).toEqual([6, 6]);
+    // The first hears itself; the second is heard by itself and the first.
+    expect({ life: life(game) - 20, drawn: hand(game).length - cards }).toEqual({ life: 9, drawn: 3 });
+  });
+});
