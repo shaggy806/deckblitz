@@ -435,6 +435,10 @@ export interface RoomCopy {
    * goes ahead (or is refused) as usual.
    */
   readonly hold?: (again: () => void) => boolean;
+  /** Whether its person puts their own triggers in order, as this copy last
+   * sent it, while that is still on its way (made out of turn, it isn't in
+   * this copy's game yet); `undefined` with nothing of the kind on the way. */
+  readonly triggersAsked?: () => TriggerOrderSetting | undefined;
   /**
    * Whether the room keeps its frames to itself for now: the copy is in the
    * middle of putting its game right (an undo: the game put back, then each
@@ -1689,9 +1693,10 @@ export class Room {
     seat.pass = pass;
     // The engine asks; a bot standing in for the seat answers with the
     // engine's own order. The one setting here the game itself reads, so the
-    // one that is an input: sent only when it changes anything.
+    // one that is an input: sent only when it changes anything — in a copy,
+    // anything the change before it, on its way yet, will have made it.
     const on: TriggerOrderSetting = pass.orderTriggers ?? false;
-    if (triggerOrderSetting(this.game.state, seat.player) !== on) {
+    if ((this.copy?.triggersAsked?.() ?? triggerOrderSetting(this.game.state, seat.player)) !== on) {
       this.act({ kind: "orders-own-triggers", player: seat.player, on }, "person");
     }
   }

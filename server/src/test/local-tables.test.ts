@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { AutomaticController, COMMANDER_RULES, HeuristicBotController, answeringPlayer, stateDigest } from "engine";
+import { AutomaticController, COMMANDER_RULES, HeuristicBotController, answeringPlayer, stateDigest, triggerOrderSetting } from "engine";
 import type { PlayerId } from "engine";
 import type { ClientMessage, PassSettings, ServerMessage, TableRecipe } from "protocol";
 import { cardRegistry } from "../card-registry.js";
@@ -1152,6 +1152,47 @@ describe("a table in a page's worker", () => {
     t.rest();
     expect(t.frames(bob).at(-1)).toMatchObject({ spectating: true });
     expect(new Set(t.digests()).size).toBe(1);
+    expect(errors(bob)).toEqual([]);
+  }, PLAYS);
+
+  // Whether a player puts their own triggers in order is the game's to read,
+  // so it goes round by the table's order; compared with what the game said
+  // meanwhile, a change of mind was no change at all.
+  it.each([
+    ["the first change still on its way", false],
+    ["with the connection down", true],
+  ])("orders a player's triggers as they set it last, changed back %s", (_when, down) => {
+    const t = table(["person", "person"]);
+    const [, bob] = t.devices;
+    t.open();
+    t.playTo();
+    const set = (orderTriggers: boolean): void => {
+      const settings: PassSettings = {
+        passToMain: false,
+        passThroughCombat: false,
+        skipManaOnly: true,
+        skipAbilityOnly: true,
+        stops: { mine: [], theirs: [] },
+        orderTriggers,
+      };
+      bob.host.message({ type: "set-pass-settings", roomId: ROOM, settings });
+    };
+    if (down) {
+      bob.host.serverDown();
+      t.tables.close(bob.conn);
+      bob.down.length = 0;
+    }
+    set(true);
+    set(false);
+    if (down) {
+      bob.up.length = 0;
+      bob.host.serverUp();
+    }
+    t.rest();
+    for (const d of t.devices) expect(triggerOrderSetting(t.roomOf(d).game.state, bob.player as PlayerId)).toBe(false);
+    set(true);
+    t.rest();
+    for (const d of t.devices) expect(triggerOrderSetting(t.roomOf(d).game.state, bob.player as PlayerId)).toBe(true);
     expect(errors(bob)).toEqual([]);
   }, PLAYS);
 

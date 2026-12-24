@@ -299,6 +299,10 @@ export class TableCopy {
           this.held.push(again);
           return true;
         },
+        triggersAsked: () => {
+          const asked = this.pending.findLast((p) => p.input.kind === "orders-own-triggers")?.input;
+          return asked?.kind === "orders-own-triggers" ? asked.on : undefined;
+        },
         // One frame for an undo, where it ends: not the game put back and
         // then each input again.
         quiet: () => this.catchingUp || this.resuming,
