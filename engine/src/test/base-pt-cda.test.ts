@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { invalidateComputedCache } from "../characteristics.js";
 import { Game } from "../game.js";
 import { asObjectId, asPlayerId } from "../primitives.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -63,6 +64,8 @@ const mkObject = (
   };
   if (zone === "battlefield") game.state.zones.shared.battlefield.push(id);
   else game.state.zones.perPlayer[owner].graveyard.push(id);
+  // Put there by hand, so said by hand: what is on the battlefield is kept until the next change.
+  invalidateComputedCache();
   return id;
 };
 
