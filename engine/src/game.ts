@@ -7323,7 +7323,7 @@ export class Game {
     if (this.state.objects[card].modifiers.length > 0) offers.push(...this.gainedMutateOffers(player, card, cardName, opts));
     const offering = def.kicker?.offering;
     if (offering === undefined) return offers;
-    for (const victim of this.eligibleSacrifices(player, offering)) {
+    for (const victim of this.spellSacrifices(player, offering)) {
       const object = this.state.objects[victim];
       const name = printedCardName(object);
       const reductions = this.offeringReductions(victim, def);
@@ -11911,7 +11911,7 @@ export class Game {
      * life for it (rule 119.4), as the mana alone is asked. */
     asking = false,
   ): ManaPayment | "no-mana" | null {
-    const candidates = this.costSacrificeCandidates(player, [{ filter: sacrifice.filter }], sacrifice.except, source);
+    const candidates = this.costSacrificeCandidates(player, [{ filter: sacrifice.filter }], sacrifice.except, source, false, true);
     const left = (plan: ManaPayment | null): number =>
       plan === null
         ? permanentCount(this.state, [...candidates])
@@ -25561,7 +25561,7 @@ export class Game {
     if (def.additionalCost?.exilesSacrifice === true) {
       return this.battlefieldMatching(player, { ...filter, controlledBy: "you" });
     }
-    return this.eligibleSacrifices(player, filter, undefined, filterReadsX(filter) ? (x ?? "own") : undefined);
+    return this.spellSacrifices(player, filter, filterReadsX(filter) ? (x ?? "own") : undefined);
   }
 
   /** What a cast's route sacrifices beside its other costs: under a graveyard
@@ -25612,7 +25612,7 @@ export class Game {
 
   /** The permanents `player` could sacrifice to pay `emerge` (rule 702.119a). */
   private emergeSacrifices(player: PlayerId, emerge: NonNullable<CardDefinition["emerge"]> | null): ObjectId[] {
-    return emerge === null ? [] : this.eligibleSacrifices(player, Game.emergeFilter(emerge));
+    return emerge === null ? [] : this.spellSacrifices(player, Game.emergeFilter(emerge));
   }
 
   /** Each emerge `player` may cast `cardId` with (rule 702.119a): its own, and
@@ -28671,7 +28671,7 @@ export class Game {
   ): NonNullable<Game["offeringProbe"]> | null {
     const def = this.faceDef(card, face);
     const offering = def.kicker?.offering;
-    if (offering === undefined || !this.eligibleSacrifices(player, offering).includes(victim)) return null;
+    if (offering === undefined || !this.spellSacrifices(player, offering).includes(victim)) return null;
     const reduction = this.offeringReductions(victim, def)[option ?? 0];
     return reduction === undefined ? null : { card, reduction };
   }
@@ -31035,7 +31035,7 @@ export class Game {
       return `${player} has too little life to ${option.text.toLowerCase()} for ${def.name}`;
     }
     if (option.sacrifice !== undefined) {
-      const candidates = this.eligibleSacrifices(player, option.sacrifice);
+      const candidates = this.spellSacrifices(player, option.sacrifice);
       if (candidates.length === 0) {
         return `${player} has nothing to sacrifice to cast ${def.name}`;
       }
@@ -31207,13 +31207,16 @@ export class Game {
    * an `each` of `{ isSource: true }` and a green creature, Doom Cannon's
    * "a creature of the chosen type" its `ofChosenType`. `exile`: the cost
    * exiles them (`AbilityCost.exilesSacrifice`), so what can't be sacrificed
-   * pays too (rule 701.21a). */
+   * pays too (rule 701.21a). `special`: the cost is no spell's and no ability's
+   * (a morph cost, "you may sacrifice …" as something resolves), so Yasharn,
+   * Implacable Earth's "to cast spells or activate abilities" doesn't stop it. */
   private costSacrificeEligible(
     player: PlayerId,
     filter: CardFilter,
     except: ObjectId | undefined,
     source?: ObjectId,
     exile = false,
+    special = false,
   ): ObjectId[] {
     return this.state.zones.shared.battlefield.filter((id) => {
       const object = this.state.objects[id];
@@ -31225,7 +31228,7 @@ export class Game {
           you: player,
           ...(source !== undefined ? { source } : {}),
         }) &&
-        (exile || this.canBeSacrificed(id))
+        (exile || (this.canBeSacrificed(id) && (special || !this.sacrificeCostProhibited(player, id))))
       );
     });
   }
@@ -31274,10 +31277,11 @@ export class Game {
     except: ObjectId | undefined,
     source?: ObjectId,
     exile = false,
+    special = false,
   ): Set<ObjectId> {
     const candidates = new Set<ObjectId>();
     for (const { filter } of parts) {
-      for (const id of this.costSacrificeEligible(player, filter, except, source, exile)) candidates.add(id);
+      for (const id of this.costSacrificeEligible(player, filter, except, source, exile, special)) candidates.add(id);
     }
     return candidates;
   }
@@ -31302,9 +31306,10 @@ export class Game {
     remaining: ReadonlyMap<ObjectId, number>,
     source?: ObjectId,
     exile = false,
+    special = false,
   ): boolean {
     const eligibleFor = (part: SacrificeCostPart): ObjectId[] =>
-      this.costSacrificeEligible(player, part.filter, except, source, exile).filter((id) => remaining.has(id));
+      this.costSacrificeEligible(player, part.filter, except, source, exile, special).filter((id) => remaining.has(id));
     // "Three artifact tokens with different names": that many names to choose from.
     for (const part of parts) {
       if (part.differentNames !== true) continue;
@@ -49968,7 +49973,7 @@ export class Game {
       },
       priced: opts.priced,
       energyOf: (who) => this.state.players[who]?.energy ?? 0,
-      sacrificeCandidateCount: (filter) => permanentCount(this.state, this.costSacrificeEligible(controller, filter, undefined, source)),
+      sacrificeCandidateCount: (filter) => permanentCount(this.state, this.costSacrificeEligible(controller, filter, undefined, source, false, true)),
       canCollectEvidence: (amount) => this.canCollectEvidence(controller, amount),
       costPaid: (onto, paidSince) => {
         if (onto !== null) this.recordCostActPaid(onto, paidSince);
@@ -70022,6 +70027,15 @@ controlledBy,
     );
   }
 
+  /** {@link eligibleSacrifices} for a spell's cost: less what a rule against
+   * sacrificing "to cast spells or activate abilities" names (Yasharn,
+   * Implacable Earth; Angel of Jubilation, whose ruling names Fling). */
+  private spellSacrifices(player: PlayerId, filter: CardFilter, atX?: number | "own"): ObjectId[] {
+    const eligible = this.eligibleSacrifices(player, filter, undefined, atX);
+    if (prohibitionsOnPlayer(this.state, this.registry, "sacrifice-for-cost", player).length === 0) return eligible;
+    return eligible.filter((id) => !this.sacrificeCostProhibited(player, id));
+  }
+
   /** Drain `pendingSacrifices`: for each player, auto-sacrifice when there's
    * no choice, otherwise raise a `sacrifice` decision and stop. */
   private promptNextSacrifice(): void {
@@ -70121,6 +70135,8 @@ controlledBy,
     onto?: ObjectId,
     /** They're exiled instead (`AbilityCost.exilesSacrifice`). */
     exile = false,
+    /** No spell's or ability's cost: turning a permanent face up. */
+    special = false,
   ): void {
     this.state.pendingCostSacrifice = {
       player,
@@ -70132,6 +70148,7 @@ controlledBy,
       priorityTo,
       ...(manaAbility !== undefined ? { manaAbility } : {}),
       ...(exile ? { exile: true as const } : {}),
+      ...(special ? { special: true as const } : {}),
     };
     this.continueCostSacrifice();
   }
@@ -70151,7 +70168,7 @@ controlledBy,
       const picked = new Set(pending.picked);
       const capacity = new Map<ObjectId, number>();
       const eligibleFor = (filter: CardFilter): ObjectId[] =>
-        this.costSacrificeEligible(pending.player, filter, pending.except, pending.source, pending.exile === true).filter(
+        this.costSacrificeEligible(pending.player, filter, pending.except, pending.source, pending.exile === true, pending.special === true).filter(
           (id) => !picked.has(id),
         );
       for (const filter of [part.filter, ...rest.map((p) => p.filter)]) {
@@ -70878,8 +70895,8 @@ controlledBy,
       }
       if (also.sacrifice !== undefined) {
         const parts = [{ filter: also.sacrifice.filter, count: also.sacrifice.count }];
-        const remaining = this.costSacrificeLeftAfter(this.costSacrificeCandidates(player, parts, id), plan);
-        if (!this.costSacrificeFillable(player, parts, id, remaining)) {
+        const remaining = this.costSacrificeLeftAfter(this.costSacrificeCandidates(player, parts, id, undefined, false, true), plan);
+        if (!this.costSacrificeFillable(player, parts, id, remaining, undefined, false, true)) {
           return `${player} has too few permanents to sacrifice to turn it face up`;
         }
       }
@@ -71205,7 +71222,7 @@ controlledBy,
     const also = morph ? card.morph?.also : undefined;
     if (also?.payLife !== undefined) this.payLife(player, also.payLife);
     if (also?.sacrifice !== undefined) {
-      this.beginCostSacrifice(player, id, [{ filter: also.sacrifice.filter, count: also.sacrifice.count }], id, player);
+      this.beginCostSacrifice(player, id, [{ filter: also.sacrifice.filter, count: also.sacrifice.count }], id, player, undefined, undefined, false, true);
     }
     const discard = also?.discard;
     if (discard !== undefined) {

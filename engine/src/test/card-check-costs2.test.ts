@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, activate, cast, checkStateBased, enter, hand, lands, life, named, pickTargets, ref, settle, spawn, table, toGraveyard, toHand, toStep, tokensNamed,
-  zone,
+  A, B, activate, cast, checkStateBased, enter, hand, lands, life, named, pickTargets, ref, registryOf, settle, spawn, table, toGraveyard, toHand, toStep,
+  tokensNamed, zone,
 } from "./harness.js";
 
 /**
@@ -419,5 +419,39 @@ describe("which floating mana pays (rule 118.3a)", () => {
     activate(game, forest, 0, { settle: false });
     cast(game, ornithopter, { targets: [{ kind: "player", player: B }], settle: false });
     expect([poolOf(game), game.state.players[A].manaPool.every((u) => u.persists === true)]).toEqual(["GGGRR", true]);
+  });
+});
+
+describe('"players can\'t sacrifice … to cast spells or activate abilities"', () => {
+  it("Yasharn, Implacable Earth: Mount Doom's \"Sacrifice Mount Doom and a legendary artifact\" can't be paid", () => {
+    const can = (...bobs: string[]): boolean => {
+      const game = bare();
+      const doom = spawn(game, "Mount Doom", A);
+      spawn(game, "Mox Amber", A);
+      for (const name of bobs) spawn(game, name, B);
+      lands(game, "Swamp", 5);
+      lands(game, "Mountain", 5);
+      const index = registryOf(game).get("Mount Doom").activated.findIndex((ability) => ability.cost.sacrifice !== undefined);
+      return game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === doom && o.abilityIndex === index);
+    };
+    expect([can(), can("Yasharn, Implacable Earth")]).toEqual([true, false]);
+  });
+
+  it("Angel of Jubilation: Fling (her ruling names it), a kicked Vicious Offering, a bargained Torch the Tower and Elder Deep-Fiend's emerge can't sacrifice a creature", () => {
+    const offers = (spell: string, angel: boolean): string[] => {
+      const game = bare();
+      spawn(game, "Eldrazi Spawn Token", A);
+      if (angel) spawn(game, "Angel of Jubilation", B);
+      spawn(game, "Craw Wurm", B);
+      for (const land of ["Mountain", "Swamp", "Island"]) lands(game, land, 5);
+      const card = toHand(game, spell, A);
+      return game
+        .legalActions(A)
+        .flatMap((o) => (o.kind === "cast-spell" && o.card === card ? [o.via ?? (o.kicked === true ? "kicked" : "plain")] : []));
+    };
+    expect([offers("Fling", false), offers("Fling", true)]).toEqual([["plain"], []]);
+    expect([offers("Village Rites", false), offers("Village Rites", true)]).toEqual([["plain"], []]);
+    expect([offers("Vicious Offering", false).sort(), offers("Vicious Offering", true)]).toEqual([["kicked", "plain"], ["plain"]]);
+    expect([offers("Elder Deep-Fiend", false).includes("emerge"), offers("Elder Deep-Fiend", true).includes("emerge")]).toEqual([true, false]);
   });
 });

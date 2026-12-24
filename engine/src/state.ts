@@ -8123,6 +8123,9 @@ export interface GameState {
      * Book of Vile Darkness): what can't be sacrificed still pays, nothing sees
      * a sacrifice, and they're recorded as `{ paid: "exiled" }`. */
     readonly exile?: true;
+    /** The cost is no spell's and no ability's (a morph cost), so what stops
+     * sacrifices "to cast spells or activate abilities" doesn't stop these. */
+    readonly special?: true;
     /** An "Exile a card from your graveyard" in the same cost (Tawnos, Solemn
      * Survivor's "Sacrifice two artifact tokens, Exile an artifact or creature
      * card from your graveyard"), paid once these are sacrificed: one cost
