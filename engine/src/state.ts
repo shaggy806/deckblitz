@@ -5797,6 +5797,10 @@ export type AwaitingDecision =
        * then leaves it — exiled encoded on the creature picked, or as usual
        * with none. `then` is unused. */
       readonly cipher?: true;
+      /** Set when what's chosen is what a token replacement's tokens copy
+       * (Esix, Fractal Bloom), its option taken: `then` is the replaced effect
+       * making copies instead, and goes on as these steps, for `creator`. */
+      readonly copiedInstead?: { readonly steps: ParkedSteps; readonly creator: PlayerId };
     }
   | {
       /**
@@ -5911,6 +5915,9 @@ export type AwaitingDecision =
          * as the replaced effect, with this after its targets, so what that
          * effect says of its tokens still reads as it did. */
         readonly copyHost?: ObjectId;
+        /** The same, where what they copy is chosen once the option is taken
+         * (Esix, Fractal Bloom): the question that asks. */
+        readonly copyChoice?: Extract<EffectSpec, { kind: "choose-permanents" }>;
         /** The player creating the tokens, when not the effect's controller
          * ("its controller creates" — Beast Within): the one asked, and the
          * one the replacement's option runs for. */

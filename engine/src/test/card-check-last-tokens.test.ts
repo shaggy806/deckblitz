@@ -26,3 +26,54 @@ describe("\"create that many tokens\" of a `create-token-copy` of `{ each }`", (
     expect(tokensNamed(game, "Hill Giant", A)).toBe(3);
   });
 });
+
+describe("Tokens created instead: what else the effect says of its tokens still applies to them", () => {
+  const YES = 1;
+  /** Alice, on her turn, with a Hill Giant to copy in the place of the first tokens she would create, and lands for anything here. */
+  const board = (by: "Esix, Fractal Bloom" | "Moonlit Meditation"): { game: Game; giant: ObjectId } => {
+    const { game, a } = table();
+    for (const land of ["Island", "Swamp", "Mountain", "Forest"]) lands(game, land, 8);
+    const giant = spawn(game, "Hill Giant");
+    if (by === "Moonlit Meditation") cast(game, toHand(game, by), { targets: [ref(giant)] });
+    else spawn(game, by);
+    pickModes(a, YES);
+    pickPermanents(a, giant);
+    return { game, giant };
+  };
+  /** The copies of Hill Giant made: how many, and what was said of them besides. */
+  const made = (game: Game): readonly string[] => [
+    ...new Set(
+      named(game, "Hill Giant", A)
+        .filter((id) => game.state.objects[id].isToken)
+        .map((id) => `${game.state.objects[id].tapped ? "tapped" : "untapped"} ${pt(game, id).power}/${pt(game, id).toughness} ${[...keywords(game, id)].join(" ")}`.trim()),
+    ),
+  ];
+  const copies = (game: Game): number => tokensNamed(game, "Hill Giant", A);
+
+  for (const by of ["Moonlit Meditation", "Esix, Fractal Bloom"] as const) {
+    const control = by === "Moonlit Meditation" ? "control: " : "";
+
+    it(`${control}Army of the Damned, "thirteen tapped" tokens: tapped under ${by} too`, () => {
+      const { game } = board(by);
+      cast(game, toHand(game, "Army of the Damned"));
+      expect(copies(game)).toBe(13);
+      expect(made(game)).toEqual(["tapped 3/3"]);
+    });
+
+    it(`${control}Molten Duplication, "It gains haste until end of turn. Sacrifice it at the beginning of the next end step": ${by}`, () => {
+      const { game } = board(by);
+      cast(game, toHand(game, "Molten Duplication"), { targets: [ref(spawn(game, "Sol Ring"))] });
+      expect(made(game)).toEqual(["untapped 3/3 haste"]);
+      toStep(game, "end");
+      settle(game);
+      expect(copies(game)).toBe(0);
+    });
+
+    it(`${control}Fractal Summoning, "Put X +1/+1 counters on it": ${by}`, () => {
+      const { game } = board(by);
+      cast(game, toHand(game, "Fractal Summoning"), { x: 3 });
+      expect(copies(game)).toBe(1);
+      expect(made(game)).toEqual(["untapped 6/6"]);
+    });
+  }
+});

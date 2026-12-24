@@ -12253,15 +12253,14 @@ export class Game {
     // on as the spell or ability it is part of; the other is the
     // replacement's effect.
     if (awaiting.replacedFor !== undefined) {
-      const { steps, copyHost, tokensInstead } = awaiting.replacedFor;
+      const { steps, copyHost, copyChoice, tokensInstead } = awaiting.replacedFor;
       // The replacement's option is the creating player's ("you … create
       // that many tokens"): another player's when the effect named them.
       const creator = awaiting.replacedFor.creator ?? steps.controller;
       const pick = modeIndices[0] ?? 0;
       const chosen = awaiting.modes[pick];
       this.state.awaiting = null;
-      const goOn = (as: Partial<ParkedSteps> = {}): void =>
-        this.resumeParkedSteps({ ...steps, effect: chosen.effect, ...as }, this.state.suspendedResolutions.length);
+      const goOn = (): void => this.resumeParkedSteps({ ...steps, effect: chosen.effect }, this.state.suspendedResolutions.length);
       if (pick === 0 || tokensInstead !== undefined) {
         // Jinnie Fay: the effect makes its tokens, as the one taken.
         const outer = this.chosenTokensInstead;
@@ -12272,18 +12271,12 @@ export class Game {
           this.chosenTokensInstead = outer;
         }
       } else if (copyHost !== undefined) {
-        // What they copy, by name (`COPIED_INSTEAD`) and in the slot after the
-        // effect's targets (encore). How many there are counts every firing
-        // already (`stackMultiplier`).
-        const host: SetMember = { object: copyHost, stint: this.state.objects[copyHost]?.zoneChangeCount ?? 0, permanent: true };
-        const { sets } = steps.lastKnownRefs;
-        goOn({
-          controller: creator,
-          targets: [...steps.targets, { kind: "object", object: copyHost }],
-          targetZones: [...steps.targets.map((_, slot) => steps.targetZones[slot] ?? null), "battlefield"],
-          lastKnownRefs: { ...steps.lastKnownRefs, sets: { ...sets, remembered: { ...sets?.remembered, [COPIED_INSTEAD]: [host] } } },
-          stackMultiplier: 1,
-        });
+        this.createCopiesInstead(copyHost, chosen.effect, steps, creator);
+      } else if (copyChoice !== undefined) {
+        const { filter, prompt, exceptSource } = copyChoice;
+        this.beginChoosePermanents(awaiting.source, creator, awaiting.x, filter, 1, 1, chosen.effect, prompt, exceptSource);
+        const asked = this.state.awaiting as AwaitingDecision | null;
+        if (asked?.kind === "choose-permanents") this.state.awaiting = { ...asked, copiedInstead: { steps, creator } };
       } else {
         applyEffectSpec(chosen.effect, this.makeResolutionContext(awaiting.source, creator, [], awaiting.x));
       }
@@ -62397,13 +62390,16 @@ controlledBy,
         // tokens says of them still applies (Divine Visitation's ruling), so
         // they're made as that effect, reading its targets and X, with the
         // permanent they copy beside them (`COPIED_INSTEAD`).
-        const copiesHost =
-          r.becomes.effect.kind === "create-token-copy" && (r.becomes.effect.of === "enchanted" || r.becomes.effect.of === "equipped");
+        // Esix, Fractal Bloom's are the same, of a creature chosen as the
+        // option is taken (`copyChoice`).
+        const choice = r.becomes.effect.kind === "choose-permanents" ? r.becomes.effect : undefined;
+        const copies = choice === undefined ? r.becomes.effect : choice.then;
+        const copyChoice = copies.kind === "create-token-copy" && copies.of === 0 ? choice : undefined;
+        const copiesHost = copies.kind === "create-token-copy" && (copies.of === "enchanted" || copies.of === "equipped");
         const copyHost = copiesHost && by.attachedTo !== null ? by.attachedTo : undefined;
         const steps = parkedAs(whole((part) => ({ ...part, replacementAsked: true })));
         let instead = becomes;
-        if (copyHost !== undefined) {
-          const copies = r.becomes.effect;
+        if (copyHost !== undefined || copyChoice !== undefined) {
           const of = { remembered: COPIED_INSTEAD };
           const made =
             opts?.copying?.(steps.targets.length) ??
@@ -62422,12 +62418,37 @@ controlledBy,
           ],
           x: total,
           targets: [],
-          replacedFor: { steps, ...other, ...(copyHost !== undefined ? { copyHost } : {}) },
+          replacedFor: {
+            steps,
+            ...other,
+            ...(copyHost !== undefined ? { copyHost } : {}),
+            ...(copyChoice !== undefined ? { copyChoice } : {}),
+          },
         };
         return true;
       }
     }
     return false;
+  }
+
+  /** A token replacement's copies of `copied`, made as the effect whose tokens
+   * they are created instead of (`steps`), for `creator`: what it copies is
+   * there by name (`COPIED_INSTEAD`) and in the slot after that effect's
+   * targets (encore). How many there are counts every firing already
+   * (`stackMultiplier`). */
+  private createCopiesInstead(copied: ObjectId, effect: EffectSpec, steps: ParkedSteps, creator: PlayerId): void {
+    const host: SetMember = { object: copied, stint: this.state.objects[copied]?.zoneChangeCount ?? 0, permanent: true };
+    const { sets } = steps.lastKnownRefs;
+    const as: ParkedSteps = {
+      ...steps,
+      effect,
+      controller: creator,
+      targets: [...steps.targets, { kind: "object", object: copied }],
+      targetZones: [...steps.targets.map((_, slot) => steps.targetZones[slot] ?? null), "battlefield"],
+      lastKnownRefs: { ...steps.lastKnownRefs, sets: { ...sets, remembered: { ...sets?.remembered, [COPIED_INSTEAD]: [host] } } },
+      stackMultiplier: 1,
+    };
+    this.resumeParkedSteps(as, this.state.suspendedResolutions.length);
   }
 
   /**
@@ -69794,8 +69815,13 @@ controlledBy,
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
       return;
     }
-    const { then, source, x, priorityTo, costOf, blight, bolster, thenResolution: resumed } = awaiting;
+    const { then, source, x, priorityTo, costOf, blight, bolster, copiedInstead, thenResolution: resumed } = awaiting;
     this.state.awaiting = null;
+    if (copiedInstead !== undefined) {
+      this.createCopiesInstead(chosen[0], then, copiedInstead.steps, copiedInstead.creator);
+      if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
+      return;
+    }
     // A return-to-hand cost's choice: what each was attacking, and the stint
     // each leaves, for "that land" once it's back in the hand.
     const returnedFrom: Record<ObjectId, number> = {};
