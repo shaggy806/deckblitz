@@ -69539,6 +69539,9 @@ controlledBy,
     }
     invalidateComputedCache();
     this.recomputeControl();
+    // One phasing in prepared has a new copy of its prepare spell (722.3c):
+    // the one it had ceased to exist once it had phased out.
+    for (const id of order) if (this.state.objects[id].prepared !== undefined) this.makePrepareSpellCopy(id);
     this.emit({ type: "permanents-phased-in", objects: order });
     return order;
   }
@@ -88658,18 +88661,28 @@ controlledBy,
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "battlefield" || object.prepared !== undefined) return false;
     if (object.faceDown !== undefined) return false;
+    const copy = this.makePrepareSpellCopy(id);
+    if (copy === null) return false;
+    this.emit({ type: "became-prepared", object: id, copy, player: object.controller });
+    return true;
+  }
+
+  /** The prepared permanent `id`'s controller creates the copy of its prepare
+   * spell in exile (rule 722.3c): "as a permanent with a prepare spell gains
+   * the prepared designation or phases in prepared". The copy, or `null` for a
+   * permanent without a prepare spell. */
+  private makePrepareSpellCopy(id: ObjectId): ObjectId | null {
+    const object = this.state.objects[id];
     const spell = this.registry.get(printedCardName(object)).prepareSpell;
-    if (spell === null) return false;
-    const player = object.controller;
-    const copy = this.makeCardObject(spell, player, { zone: "exile" });
+    if (spell === null) return null;
+    const copy = this.makeCardObject(spell, object.controller, { zone: "exile" });
     const made = this.state.objects[copy];
     made.isCopy = true;
     made.preparedFor = { permanent: id, stint: object.zoneChangeCount ?? 0 };
     this.state.zones.shared.exile.push(copy);
     object.prepared = { copy };
     invalidateComputedCache();
-    this.emit({ type: "became-prepared", object: id, copy, player });
-    return true;
+    return copy;
   }
 
   /**

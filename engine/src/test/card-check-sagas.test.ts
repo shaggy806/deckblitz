@@ -11,6 +11,7 @@ import {
   activate,
   attack,
   cast,
+  checkStateBased,
   controller,
   counters,
   destroy,
@@ -536,4 +537,30 @@ describe("'that card', of a permanent that left the battlefield", () => {
     cast(game, toHand(game, "Reanimate"), { targets: [ref(bears)] });
     expect([where(game, "Grizzly Bears"), where(game, "Glowstone Recluse")]).toEqual([["battlefield, alice"], ["graveyard, alice"]]);
   });
+});
+
+it("a creature that phases in prepared has a new copy of its prepare spell to cast (Grave Researcher, rule 722.3c)", () => {
+  const { game } = table();
+  const researcher = spawn(game, "Grave Researcher");
+  const giant = toGraveyard(game, "Hill Giant");
+  lands(game, "Swamp", 1);
+  const reanimates = (): ObjectId[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "cast-spell" && o.cardName === "Reanimate" ? [o.card] : []));
+  game.debugApplyEffect(A, { kind: "become-prepared", target: 0 }, [ref(researcher)]);
+  settle(game);
+  expect(reanimates()).toHaveLength(1);
+  game.debugApplyEffect(A, { kind: "phase-out", target: 0 }, [ref(researcher)]);
+  checkStateBased(game);
+  expect([zone(game, researcher), reanimates()]).toEqual(["phased-out", []]);
+  nextTurn(game);
+  nextTurn(game);
+  expect(zone(game, researcher)).toBe("battlefield");
+  const [copy] = reanimates();
+  cast(game, copy, { via: "prepared", targets: [ref(giant)] });
+  expect(zone(game, giant)).toBe("battlefield");
+  // Cast, it is unprepared, and may become prepared again.
+  expect([game.state.objects[researcher].prepared, reanimates()]).toEqual([undefined, []]);
+  game.debugApplyEffect(A, { kind: "become-prepared", target: 0 }, [ref(researcher)]);
+  settle(game);
+  expect(game.state.objects[researcher].prepared).toBeDefined();
 });
