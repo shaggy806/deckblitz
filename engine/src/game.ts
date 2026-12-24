@@ -72244,7 +72244,8 @@ controlledBy,
     if (object === undefined) return;
     // Another of the same instruction's waits on its choice: this one behind it.
     const { suspendedResolutions } = this.state;
-    const ahead = suspendedResolutions.at(-1)?.enter;
+    const parked = suspendedResolutions.at(-1);
+    const ahead = parked?.effect === null ? parked.enter : undefined;
     if (this.state.awaiting !== null && ahead?.kind === "face-down") {
       suspendedResolutions[suspendedResolutions.length - 1] = {
         effect: null,
