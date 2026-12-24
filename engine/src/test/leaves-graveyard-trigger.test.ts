@@ -221,9 +221,6 @@ describe("leaves-graveyard — one trigger per simultaneous move", () => {
       player: A,
       card: victimize,
       targets: [obj(x), obj(y)],
-      sacrifice: game.state.zones.shared.battlefield.find(
-        (id) => game.state.objects[id].cardName === "Grizzly Bears",
-      ),
     });
     settle(game);
     expect(game.state.objects[x].zone).toBe("battlefield");

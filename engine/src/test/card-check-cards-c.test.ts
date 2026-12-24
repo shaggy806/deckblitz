@@ -19,6 +19,7 @@ import {
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   toLibrary,
   zone,
@@ -111,5 +112,48 @@ describe("Defense of the Heart: \"sacrifice this enchantment, search your librar
     const { game, defense } = triggered();
     cast(game, toHand(game, "Naturalize"), { targets: [ref(defense)] });
     expect([zone(game, defense), found(game)]).toEqual(["graveyard", 2]);
+  });
+});
+
+describe("Victimize: \"Sacrifice a creature. If you do, …\" is done as it resolves, not paid to cast it (its rulings)", () => {
+  /** Victimize cast on a Craw Wurm and a Hill Giant in the graveyard, bob to answer it. */
+  const onTheStack = (creature?: string): { game: Game; spell: ObjectId; cards: readonly ObjectId[]; zones: () => string[] } => {
+    const { game } = table();
+    lands(game, "Swamp", 3);
+    lands(game, "Underground Sea", 3, B);
+    const fodder = creature === undefined ? [] : [spawn(game, creature)];
+    const cards = [toGraveyard(game, "Craw Wurm"), toGraveyard(game, "Hill Giant")];
+    const spell = toHand(game, "Victimize");
+    cast(game, spell, { targets: cards.map(ref), settle: false });
+    game.advanceUntil((s) => s.priority.holder === B);
+    return { game, spell, cards, zones: () => [...fodder, ...cards].map((id) => zone(game, id)) };
+  };
+
+  it("the creature is sacrificed as it resolves, and not at all if it's countered", () => {
+    const { game, zones } = onTheStack("Grizzly Bears");
+    expect(zones()).toEqual(["battlefield", "graveyard", "graveyard"]);
+    settle(game);
+    expect(zones()).toEqual(["graveyard", "battlefield", "battlefield"]);
+
+    const countered = onTheStack("Grizzly Bears");
+    cast(countered.game, toHand(countered.game, "Cancel", B), { player: B, targets: [ref(countered.spell)] });
+    expect(countered.zones()).toEqual(["battlefield", "graveyard", "graveyard"]);
+  });
+
+  it("with no creature it can be cast, and returns nothing", () => {
+    const { game, zones } = onTheStack();
+    settle(game);
+    expect(zones()).toEqual(["graveyard", "graveyard"]);
+  });
+
+  it("with one of the two gone it still sacrifices, and returns the other", () => {
+    const { game, cards, zones } = onTheStack("Grizzly Bears");
+    cast(game, toHand(game, "Cremate", B), { player: B, targets: [ref(cards[0])] });
+    expect(zones()).toEqual(["graveyard", "exile", "battlefield"]);
+  });
+
+  it("no card has a cost to cast it that its words don't call one", () => {
+    const wrong = BUILTIN_CARDS.filter((def) => def.additionalCost != null && !/additional cost|costs \d+ life more to cast/i.test(def.text));
+    expect(wrong.map((def) => def.name)).toEqual([]);
   });
 });
