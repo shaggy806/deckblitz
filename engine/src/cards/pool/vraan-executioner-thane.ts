@@ -1,10 +1,6 @@
 import { defineCard } from "../define.js";
 
 // EDHREC rank 4270.
-//
-// "One or more … triggers only once each turn" is a per-creature dies trigger
-// marked `oncePerTurn` (Morbid Opportunist's shape): the first death of the
-// turn triggers it, and every later one — in the same event or not — can't.
 
 const TEXT =
   "Whenever one or more other creatures you control die, each opponent loses 2 life and you gain 2 life. This ability triggers only once each turn.";
@@ -21,7 +17,7 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature" }, otherOnly: true },
+      trigger: { on: "dies", who: "you-control", filter: { type: "creature" }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: {

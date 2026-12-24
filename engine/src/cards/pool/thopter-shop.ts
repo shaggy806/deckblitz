@@ -22,7 +22,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { types: ["artifact", "creature"] } },
+      trigger: { on: "dies", who: "you-control", filter: { types: ["artifact", "creature"] }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "draw", amount: 1 },

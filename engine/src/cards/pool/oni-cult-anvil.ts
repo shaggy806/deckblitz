@@ -29,7 +29,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "leaves-battlefield", who: "you-control", filter: { type: "artifact" } },
+      trigger: { on: "leaves-battlefield", who: "you-control", filter: { type: "artifact" }, batched: true },
       whileCondition: { kind: "your-turn" },
       oncePerTurn: true,
       targets: [],

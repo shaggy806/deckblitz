@@ -15825,7 +15825,7 @@ describe("offering", () => {
     });
     expect(
       trigger("Whenever one or more other creatures die, draw a card. This ability triggers only once each turn."),
-    ).toEqual({ on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true });
+    ).toEqual({ on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true, batched: true });
   });
   it("reads a keyword granted to creatures attacking your opponents", () => {
     expect(read("Creatures attacking your opponents have double strike.").static[0]).toMatchObject({

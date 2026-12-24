@@ -17,7 +17,7 @@ export default defineCard({
   text: `${ENTER_TEXT}\n${PUMP_TEXT}`,
   triggered: [
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Elf" }, otherOnly: true },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Elf" }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Elf Warrior Token", count: 1 },

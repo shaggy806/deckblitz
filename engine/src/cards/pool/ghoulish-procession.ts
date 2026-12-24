@@ -21,9 +21,7 @@ export default defineCard({
   text: "Whenever one or more nontoken creatures die, create a 2/2 black Zombie creature token with decayed. This ability triggers only once each turn. (A creature with decayed can't block. When it attacks, sacrifice it at end of combat.)",
   triggered: [
     {
-      // "One or more … only once each turn": the turn's first death of a
-      // nontoken creature triggers it, in that event or not, and no later one.
-      trigger: { on: "dies", who: "any", filter: { type: "creature", token: false } },
+      trigger: { on: "dies", who: "any", filter: { type: "creature", token: false }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Zombie Token (Ghoulish Procession)", count: 1 },

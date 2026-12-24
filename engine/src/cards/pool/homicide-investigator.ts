@@ -15,9 +15,8 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      // Once each turn, so "one or more" dying together investigates once;
-      // its own death counts (the rulings).
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", token: false } },
+      // Its own death counts (the rulings).
+      trigger: { on: "dies", who: "you-control", filter: { type: "creature", token: false }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: investigate(),

@@ -20,7 +20,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", token: false } },
+      trigger: { on: "dies", who: "you-control", filter: { type: "creature", token: false }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Inkling Token", count: 1 },

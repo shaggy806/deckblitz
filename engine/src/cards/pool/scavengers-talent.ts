@@ -16,8 +16,7 @@ export default defineCard({
   text: `${CLASS_REMINDER}\n${FOOD_TEXT}\n{1}{B}: Level 2\n${MILL_TEXT}\n{2}{B}: Level 3\n${END_TEXT}`,
   triggered: [
     {
-      // Once each turn, so one trigger per creature is the batch's one.
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature" } },
+      trigger: { on: "dies", who: "you-control", filter: { type: "creature" }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Food Token", count: 1 },

@@ -6,8 +6,7 @@ const DRAW_TEXT =
   "This ability triggers only once each turn.";
 
 // The power is read as each creature enters, counters it enters with
-// included (the ruling) — the trigger's filter. Once a turn, so a batch of
-// small creatures draws one card.
+// included (the ruling) — the trigger's filter.
 export default defineCard({
   name: "Enduring Innocence",
   manaCost: "{1}{W}{W}",
@@ -25,6 +24,7 @@ export default defineCard({
         who: "you-control",
         otherOnly: true,
         filter: { type: "creature", power: { op: "lte", n: 2 } },
+        batched: true,
       },
       oncePerTurn: true,
       targets: [],

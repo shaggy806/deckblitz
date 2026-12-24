@@ -4,8 +4,6 @@ const ENTER_TEXT = "When this enchantment enters, it deals X damage to each crea
 const TREASURE_TEXT =
   "Whenever one or more creatures your opponents control die, you create a Treasure token. This ability triggers only once each turn.";
 
-// Once each turn makes "one or more" exact: the first death of a batch
-// triggers it and the rest can't.
 export default defineCard({
   name: "Spiteful Banditry",
   manaCost: "{X}{R}{R}",
@@ -21,7 +19,7 @@ export default defineCard({
       text: ENTER_TEXT,
     },
     {
-      trigger: { on: "dies", who: "opponent", filter: { type: "creature" } },
+      trigger: { on: "dies", who: "opponent", filter: { type: "creature" }, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Treasure Token", count: 1 },

@@ -22,11 +22,10 @@ export default defineCard({
   text: `Reach\n${EYE_TEXT}`,
   triggered: [
     {
-      // Vraan, Executioner Thane's shape: "one or more … die" that triggers
-      // only once each turn fires once, for the first deaths of the turn. A
+      // A
       // leaves-the-battlefield ability looks back (rule 603.10a), so it sees
       // the others when G'raha Tia dies beside them (the ruling).
-      trigger: { on: "dies", who: "you-control", filter: { typesAnyOf: ["creature", "artifact"] }, otherOnly: true },
+      trigger: { on: "dies", who: "you-control", filter: { typesAnyOf: ["creature", "artifact"] }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "draw", amount: 1 },

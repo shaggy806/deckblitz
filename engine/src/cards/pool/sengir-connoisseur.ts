@@ -15,7 +15,7 @@ export default defineCard({
   text: `Flying\n${TEXT}`,
   triggered: [
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true },
+      trigger: { on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },

@@ -1456,8 +1456,9 @@ export type TriggerKind =
        * it too (Rinoa's ruling). `{ triggerValue: true }` is how many matched,
        * a token stack counting as each of its tokens, and
        * `put-arrived-onto-battlefield` takes "one of them" from the cards among
-       * them. Without "this ability triggers only once each turn", which is a
-       * plain `dies` with `oncePerTurn`. */
+       * them. "This ability triggers only once each turn" is `oncePerTurn`
+       * beside it: each of them caused the trigger, whichever is announced
+       * first, for what makes one trigger again (rule 603.2d). */
       readonly batched?: boolean;
       /** A `batched` trigger's `{ triggerValue: true }`, in place of how many:
        * `"total-power"` is their total power, each as it last existed (rule

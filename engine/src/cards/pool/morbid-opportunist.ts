@@ -1,8 +1,8 @@
 import { defineCard } from "../define.js";
 
-// "One or more … triggers only once each turn" is a per-creature dies trigger
-// marked `oncePerTurn`: the first death of the turn triggers it, and every
-// later one — in the same event or not — can't.
+// "One or more" is caused by every one of them (`batched`), so what doubles a
+// trigger that a legendary creature's death causes (Gandalf the White) asks of
+// them all.
 export default defineCard({
   name: "Morbid Opportunist",
   manaCost: "{2}{B}",
@@ -15,7 +15,7 @@ export default defineCard({
     "Whenever one or more other creatures die, draw a card. This ability triggers only once each turn.",
   triggered: [
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true },
+      trigger: { on: "dies", who: "any", filter: { type: "creature" }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "draw", amount: 1 },

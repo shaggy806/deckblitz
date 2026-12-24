@@ -24443,7 +24443,7 @@ export class Game {
   }
 
   /** How many active `doubleEntryTriggers` statics `controller` has that
-   * apply to `enteringId` entering (Panharmonicon-style — needed-cards P15).
+   * apply to one of `entering` entering (Panharmonicon-style — needed-cards P15).
    * Two such statics make an ETB trigger fire three times total (1 + 2). */
   /** Whether `event` is an attack declaration that names `id` among its
    * attackers — so a trigger of `id`'s it caused was caused by that creature
@@ -24485,6 +24485,7 @@ export class Game {
           return entered ?? [event.object];
         case "leaves":
           if (event.type === "permanent-left-battlefield") return [event.object];
+          if (event.type === "permanents-died") return event.died;
           return event.type === "permanents-left" ? event.left.map((left) => left.object) : died;
         case "attacks":
           if (event.type === "attacker-declared" || event.type === "attacked-alone") return [event.attacker];
@@ -24502,8 +24503,15 @@ export class Game {
           return event.type === "damage-dealt" && event.target.kind === "object" ? [event.target.object] : undefined;
         case "dies":
           // Its dies triggers hang off one of these and its
-          // leaves-the-battlefield ones off the other.
+          // leaves-the-battlefield ones off the other: "an ability that
+          // triggers when a creature 'leaves the battlefield' will trigger
+          // twice if that creature leaves the battlefield by dying" (Teysa
+          // Karlov's ruling).
           if (event.type === "permanents-died") return event.died;
+          if (event.type === "permanents-left") {
+            const died = event.left.filter((left) => left.to === "graveyard").map((left) => left.object);
+            return died.length > 0 ? died : undefined;
+          }
           return event.type === "permanent-destroyed" ||
             (event.type === "permanent-left-battlefield" && event.toZone === "graveyard")
             ? [event.object]
@@ -24880,7 +24888,7 @@ export class Game {
     return false;
   }
 
-  private entryTriggerDoublers(controller: PlayerId, enteringId: ObjectId): number {
+  private entryTriggerDoublers(controller: PlayerId, entering: readonly ObjectId[]): number {
     let count = 0;
     for (const id of this.bearing("doubleEntryTriggers")) {
       const source = this.state.objects[id];
@@ -24889,10 +24897,8 @@ export class Game {
         const d = ability.doubleEntryTriggers;
         if (d === undefined) continue;
         if (!this.staticActive(source, ability)) continue;
-        if (
-          d.filter !== undefined &&
-          !matchesFilter(this.state, this.registry, enteringId, d.filter, { you: controller })
-        ) {
+        const only = d.filter;
+        if (only !== undefined && !entering.some((one) => matchesFilter(this.state, this.registry, one, only, { you: controller }))) {
           continue;
         }
         count += 1;
@@ -43611,6 +43617,12 @@ export class Game {
           // All but "an ability of your commander" (`anywhere`).
           const permanentSource = live.zone === "battlefield" || lastSeen !== undefined;
           const anywhereDoublers = this.triggerDoublersAnywhere(id, lastSeen !== undefined);
+          // Every entry that caused a "one or more … enter", whichever was
+          // announced first (Gandalf the White) — not one that can't (Torpor
+          // Orb).
+          const enteredCausing = enteredTogether?.flatMap((e) =>
+            this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object],
+          );
           const doublersFor = (caused: GameEvent): number => anywhereDoublers + (!permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
@@ -43626,18 +43638,14 @@ export class Game {
             : (ability.trigger.on === "enters-battlefield" &&
               !hearsCreation(ability.trigger) &&
               event.type === "permanent-entered-battlefield"
-                ? this.entryTriggerDoublers(object.controller, event.object)
+                ? this.entryTriggerDoublers(object.controller, enteredCausing ?? [event.object])
                 : 0) +
               this.causeTriggerDoublers(
                 object.controller,
                 caused,
                 id,
-                // And every entry that did, whichever was announced first
-                // (Gandalf the White) — not one that can't (Torpor Orb), and
-                // none where it was the token's creation.
-                hearsCreation(ability.trigger)
-                  ? []
-                  : enteredTogether?.flatMap((e) => (this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object])),
+                // None where it was the token's creation.
+                hearsCreation(ability.trigger) ? [] : enteredCausing,
               ) +
               this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
           const entryDoublers = doublersFor(this.causeOf(ability.trigger, event, object));
@@ -88399,10 +88407,15 @@ controlledBy,
   }
 
   /** `event` cut down to what caused `spec` of `self` to trigger, as
-   * `causeTriggerDoublers` asks it: of a batch of deaths, or of cards put into
-   * graveyards, the ones it triggers on. */
+   * `causeTriggerDoublers` asks it (rule 603.2d; Teysa Karlov): of a batch of
+   * deaths, of a whole wrath or bounce, or of cards put into graveyards, the
+   * ones it triggers on. */
   private causeOf(spec: TriggerSpec, event: GameEvent, self: GameObject): GameEvent {
     if (spec.on === "dies" && event.type === "permanents-died") return { ...event, died: this.diedBatchMatching(spec, event, self) };
+    if (spec.on === "leaves-battlefield" && event.type === "permanents-left") {
+      const matching = new Set(this.leftBatchMatching(spec, event, self));
+      return { ...event, left: event.left.filter((one) => matching.has(one.object)) };
+    }
     if (spec.on === "put-into-graveyard" && event.type === "cards-put-into-graveyard") {
       const cards = this.graveyardArrivals(spec, event.arrivals, self);
       return { ...event, arrivals: event.arrivals.filter((a) => cards.includes(a.object)) };

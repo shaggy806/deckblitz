@@ -1,8 +1,6 @@
 import { defineCard } from "../define.js";
 
-// "One or more … triggers only once each turn": a per-creature enters trigger
-// marked `oncePerTurn`. The power check is part of what triggers it, read as
-// each creature enters.
+// The power check is part of what triggers it, read as each creature enters.
 export default defineCard({
   name: "Welcoming Vampire",
   manaCost: "{2}{W}",
@@ -22,6 +20,7 @@ export default defineCard({
         who: "you-control",
         filter: { type: "creature", power: { op: "lte", n: 2 } },
         otherOnly: true,
+        batched: true,
       },
       oncePerTurn: true,
       targets: [],

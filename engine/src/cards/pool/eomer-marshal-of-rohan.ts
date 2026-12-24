@@ -2,9 +2,7 @@ import { defineCard } from "../define.js";
 
 // EDHREC rank 5619.
 //
-// "One or more … die" with "triggers only once each turn": a dies trigger
-// per creature, of which only the first each turn triggers (`oncePerTurn`),
-// so several dying at once still trigger it once. "Attacking" is read as the
+// "Attacking" is read as the
 // creature last existed on the battlefield (rule 603.10a), and Éomer dying
 // alongside them still sees them die (its ruling). Savage Beating's effect.
 
@@ -29,6 +27,7 @@ export default defineCard({
         who: "you-control",
         filter: { type: "creature", supertype: "legendary", attacking: true },
         otherOnly: true,
+        batched: true,
       },
       oncePerTurn: true,
       targets: [],

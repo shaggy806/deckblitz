@@ -8,7 +8,6 @@ import { defineCard } from "../define.js";
 //     to hand from other zones do not cause this ability to trigger.
 //
 // "Returned to hand" is a permanent leaving the battlefield for a hand (the ruling), anyone's.
-// Once each turn is marked as it triggers, so a batch of several fires it once.
 
 const DRAW_TEXT =
   "Whenever one or more noncreature permanents are returned to hand, draw a card. This ability triggers only once each turn.";
@@ -32,6 +31,7 @@ export default defineCard({
         who: "any",
         filter: { notTypes: ["creature"] },
         to: ["hand"],
+        batched: true,
       },
       targets: [],
       effect: { kind: "draw", amount: 1 },

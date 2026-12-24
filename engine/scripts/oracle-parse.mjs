@@ -3189,8 +3189,7 @@ export function parseTrigger(clause) {
     }];
   }
   // "Whenever one or more [other] creatures [you control] die": once per
-  // simultaneous event. (With "this ability triggers only once each turn" it's
-  // a plain `dies`, which `parseFace` makes of it.)
+  // simultaneous event.
   if (
     (m =
       /^Whenever one or more (other )?(.+?)(?: (you control|an opponent controls))? (die|are put into a graveyard from the battlefield)$/.exec(
@@ -23123,21 +23122,14 @@ function parseFaceAsWritten(face, ctx = {}) {
             }
           : {}),
       };
-      // "One or more … die. This ability triggers only once each turn": the
-      // first death triggers it, in that event or not, so a plain `dies`; a
-      // leaving likewise (Sally Sparrow).
       let triggers = oncePerTurn
         ? parsedTriggers.map((t) => {
             // "Whenever a card leaves your graveyard … only once each turn"
             // (Hologram Stalker): the first move triggers it, however many
             // cards, so the batched form.
-            if (t.on === "leaves-graveyard" && t.perCard === true) {
-              const { perCard: _perCard, ...batched } = t;
-              return batched;
-            }
-            if (t.on !== "dies" && t.on !== "leaves-battlefield") return t;
-            const { batched: _batched, ...plain } = t;
-            return plain;
+            if (t.on !== "leaves-graveyard" || t.perCard !== true) return t;
+            const { perCard: _perCard, ...batched } = t;
+            return batched;
           })
         : parsedTriggers;
       const meldWhole = MELD_SENTENCE.exec(rest);

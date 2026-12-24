@@ -15,7 +15,7 @@ export default defineCard({
     atLevel(3, { affects: { scope: "creatures-you-control", tokenOnly: true }, grantPt: [2, 2], text: "Creature tokens you control get +2/+2." }),
   ],
   triggered: [
-    { trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true } }, targets: [], effect: { kind: "draw", amount: 1 }, resolve: null, text: "Whenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.", oncePerTurn: true },
+    { trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true }, batched: true }, targets: [], effect: { kind: "draw", amount: 1 }, resolve: null, text: "Whenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.", oncePerTurn: true },
     atLevel(2, { trigger: { on: "class-level-gained", who: "self", level: 2 }, targets: [{ kind: "permanent", whose: "you", filter: { token: true } }], effect: { kind: "create-token-copy", of: 0, count: 1, who: "you" }, resolve: null, text: "When this Class becomes level 2, create a token that's a copy of target token you control." }),
   ],
   activated: [

@@ -518,3 +518,78 @@ describe("what one instruction does to each of several is one event, whether or 
     expect(hand(game).length).toBe(before + 1);
   });
 });
+
+describe("'one or more …' that triggers once each turn is caused by every one of them (rule 603.2d)", () => {
+  // Gandalf the White: "If a legendary permanent or an artifact entering or
+  // leaving the battlefield causes a triggered ability of a permanent you
+  // control to trigger, that ability triggers an additional time."
+  it("Morbid Opportunist: Gandalf doubles it for the legendary creature among the dead, whichever is announced first", () => {
+    for (const dead of [["Isamaru, Hound of Konda", "Grizzly Bears"], ["Grizzly Bears", "Isamaru, Hound of Konda"]]) {
+      const { game } = table();
+      const opportunist = spawn(game, "Morbid Opportunist");
+      spawn(game, "Gandalf the White");
+      lands(game, "Swamp", 9);
+      for (const name of dead) spawn(game, name, B);
+      cast(game, toHand(game, "Plague Wind"));
+      expect([dead, fired(game, opportunist)]).toEqual([dead, 2]);
+    }
+  });
+
+  for (const [watcher, plain, legend] of [
+    ["Welcoming Vampire", "Grizzly Bears", "Isamaru, Hound of Konda"],
+    ["Enduring Innocence", "Grizzly Bears", "Isamaru, Hound of Konda"],
+    ["Elvish Warmaster", "Llanowar Elves", "Marwyn, the Nurturer"],
+  ]) {
+    it(`${watcher}: Gandalf doubles it for the legendary creature among those that enter, whichever is announced first`, () => {
+      for (const back of [[legend, plain], [plain, legend]]) {
+        const { game } = table();
+        const id = spawn(game, watcher);
+        spawn(game, "Gandalf the White");
+        lands(game, "Swamp", 9);
+        for (const name of back) toGraveyard(game, name);
+        cast(game, toHand(game, "Rise of the Dark Realms"));
+        expect([back, fired(game, id)]).toEqual([back, 2]);
+      }
+    });
+  }
+
+  it("Sally Sparrow: caused by the creatures that left and no other permanent, and by their dying (Teysa Karlov's ruling)", () => {
+    const investigated = (doubler: string, how: "exile" | "destroy", names: readonly string[]): number => {
+      const { game } = table();
+      const sally = spawn(game, "Sally Sparrow");
+      spawn(game, doubler);
+      const leaving = names.map((name) => spawn(game, name));
+      const each = how === "exile" ? { kind: "exile", target: 0 } : { kind: "destroy", target: 0 };
+      apply(game, A, { kind: "for-each-target", from: 0, effect: each, simultaneous: true }, leaving);
+      return fired(game, sally);
+    };
+    expect(investigated("Gandalf the White", "exile", ["Grizzly Bears", "Isamaru, Hound of Konda"])).toBe(2);
+    // The Sol Ring left with the Bears, and wasn't among what Sally saw leave.
+    expect(investigated("Gandalf the White", "exile", ["Sol Ring", "Grizzly Bears"])).toBe(1);
+    expect(investigated("Teysa Karlov", "destroy", ["Grizzly Bears", "Hill Giant"])).toBe(2);
+    expect(investigated("Teysa Karlov", "exile", ["Grizzly Bears", "Hill Giant"])).toBe(1);
+  });
+
+  it("Panharmonicon doubles Welcoming Vampire once for two small creatures", () => {
+    const { game } = table();
+    const vampire = spawn(game, "Welcoming Vampire");
+    spawn(game, "Panharmonicon");
+    lands(game, "Swamp", 9);
+    for (const name of ["Grizzly Bears", "Llanowar Elves"]) toGraveyard(game, name);
+    cast(game, toHand(game, "Rise of the Dark Realms"));
+    expect(fired(game, vampire)).toBe(2);
+  });
+
+  it("every 'whenever one or more … die, enter or leave the battlefield' is `batched`, once each turn or not", () => {
+    const wrong: string[] = [];
+    const look = (value: unknown, card: string): void => {
+      if (typeof value !== "object" || value === null) return;
+      const { trigger, text } = value as { trigger?: { on?: string; batched?: boolean; who?: string }; text?: unknown };
+      const event = typeof text === "string" ? /^(?:.* — )?Whenever one or more [^,]*? (die|enter|leave the battlefield|are put into a graveyard from the battlefield|are returned to hand)\b/.exec(text) : null;
+      if (event !== null && ["dies", "enters-battlefield", "leaves-battlefield"].includes(trigger?.on ?? "") && trigger?.batched !== true) wrong.push(card);
+      for (const inner of Object.values(value)) look(inner, card);
+    };
+    for (const card of BUILTIN_CARDS) look(card, card.name);
+    expect(wrong).toEqual([]);
+  });
+});

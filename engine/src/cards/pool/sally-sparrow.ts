@@ -19,7 +19,7 @@ export default defineCard({
   static: [{ affects: { scope: "self" }, castAsThoughFlash: { type: "creature" }, text: FLASH_TEXT }],
   triggered: [
     {
-      trigger: { on: "leaves-battlefield", who: "you-control", filter: { type: "creature" }, otherOnly: true },
+      trigger: { on: "leaves-battlefield", who: "you-control", filter: { type: "creature" }, otherOnly: true, batched: true },
       oncePerTurn: true,
       targets: [],
       effect: { kind: "create-token", token: "Clue Token", investigate: true, count: 1 },
