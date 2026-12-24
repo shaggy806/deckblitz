@@ -686,6 +686,21 @@ export function simulateCombat(
   });
 }
 
+/** The board a `declare-attackers` action comes to as blockers are declared:
+ * the attackers tapped and everything the attack set off resolved, every seat
+ * answering as v1 would. `null` as {@link simulateCombat}'s. */
+export function boardAtBlocks(state: GameState, registry: CardRegistry, action: Action): GameState | null {
+  const controllers: Record<PlayerId, PlayerController> = {};
+  for (const player of state.turnOrder) controllers[player] = new CombatRolloutController(player, registry);
+  return rollout(() => {
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers });
+    sim.dispatch(action);
+    let steps = 0;
+    sim.advanceUntil(untilDeadline((s) => (steps += 1) > MAX_STEPS || s.result.over || s.turn.step !== "declare-attackers"));
+    return sim.state;
+  });
+}
+
 /** Whether this turn still owes a combat phase after the one under way: an
  * additional combat after a main phase (`extraCombats`) or straight after
  * this one (`phasesAfterThisCombat` — Aurelia, the Warleader). */

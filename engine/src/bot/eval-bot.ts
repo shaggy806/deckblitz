@@ -165,6 +165,7 @@ import {
   resolvingEnd,
   rolloutAborted,
   simulateAction,
+  boardAtBlocks,
   simulateCombat,
   simulatePlan,
   simulateRepeated,
@@ -6677,15 +6678,14 @@ export class EvalBotController extends HeuristicBotController {
     const loses = (after: GameState): boolean =>
       (onLastPoints && this.crackbackLethal(after, false, undefined, 0, false)) || diesSooner(after) || racesForNothing(after);
 
-    const alpha = this.alphaStrike(
-      state,
-      legal,
-      deadAnyway,
-      grown,
-      cautious,
-      budget,
-      somethingToLose || onLastPoints ? loses : undefined,
-    );
+    const strike = (triggered?: ReadonlyMap<PlayerId, GameState>) =>
+      this.alphaStrike(state, legal, deadAnyway, grown, cautious, budget, somethingToLose || onLastPoints ? loses : undefined, triggered);
+    let alpha = strike();
+    // With what the attack itself sets off, where something of ours does.
+    if (alpha?.all !== true && this.attackSetsOff(state)) {
+      const more = strike(this.attackedBoards(state, legal, others));
+      if (more !== null && (alpha === null || more.kills > alpha.kills)) alpha = more;
+    }
     if (alpha !== null && alpha.all) {
       this.lastDecision = audit("attackers", budget);
       return alpha.declaration;
@@ -7660,7 +7660,12 @@ export class EvalBotController extends HeuristicBotController {
      * it lived through before, or dead outright where holding back wasn't
      * (the attack decision's `loses`). Left out, a kill is taken as it comes. */
     diesSooner?: (after: GameState) => boolean,
-  ): { readonly declaration: AttackerDeclaration[]; readonly all: boolean } | null {
+    /** For each opponent, the board everything we have attacking them comes to
+     * once its triggers have resolved ({@link attackedBoards}): the attackers'
+     * numbers, their blockers and their life are read there, and a plan is
+     * held to the board it makes itself. */
+    triggered?: ReadonlyMap<PlayerId, GameState>,
+  ): { readonly declaration: AttackerDeclaration[]; readonly all: boolean; readonly kills: number } | null {
     const me = this.playerId;
     // Every token of a compacted stack is its own attacker here, cloned so
     // the sets below tell the copies apart (`combatCreatures` lists one
@@ -7689,6 +7694,20 @@ export class EvalBotController extends HeuristicBotController {
     const blockersOf = new Map(
       living.map((p) => [p, combatCreatures(state, this.cards, p, true, false, true)] as const),
     );
+    const boardOf = (defender: PlayerId): GameState => triggered?.get(defender) ?? state;
+    if (triggered !== undefined) {
+      for (const [p, board] of triggered) blockersOf.set(p, combatCreatures(board, this.cards, p, true, false, true));
+    }
+    // Each attacker as it is on that board, its own trigger's power in it.
+    const grownAt = new Map(
+      [...(triggered ?? [])].map(([p, board]) => [p, new Map(combatCreatures(board, this.cards, me, false, false, true).map((c) => [c.id, c]))] as const),
+    );
+    const asSent = (c: CombatCreature, defender: PlayerId): CombatCreature => {
+      const there = grownAt.get(defender)?.get(c.id);
+      return there === undefined ? c : { ...there, attackBonus: 0 };
+    };
+    const kills = (defender: PlayerId, attackers: readonly CombatCreature[], blockers: readonly CombatCreature[]): boolean =>
+      attackKills(boardOf(defender), this.cards, defender, attackers.map((c) => asSent(c, defender)), blockers);
     const canAttack = (c: CombatCreature, defender: PlayerId): boolean =>
       (legal.defendersFor[c.id] ?? []).includes(defender);
     // The mana an attack tax asks for them (rule 508.1h: Ghostly Prison), and
@@ -7713,7 +7732,7 @@ export class EvalBotController extends HeuristicBotController {
       exact = false,
     ): CombatCreature[] | null => {
       const blockers = blockersOf.get(defender) ?? [];
-      const lethal = (attackers: readonly CombatCreature[]): boolean => attackKills(state, this.cards, defender, attackers, blockers);
+      const lethal = (attackers: readonly CombatCreature[]): boolean => kills(defender, attackers, blockers);
       const able = pool.filter((c) => canAttack(c, defender)).sort((a, b) => b.damage - a.damage);
       // As many as a cap seats (Silent Arbiter, Crawlspace).
       const caps = legal.company?.caps;
@@ -7777,7 +7796,7 @@ export class EvalBotController extends HeuristicBotController {
       const survivesATrick = (attackers: readonly CombatCreature[]): boolean => {
         if (attackers.length < 2) return false;
         const biggest = attackers.reduce((a, c) => (hits(c) > hits(a) ? c : a));
-        return attackKills(state, this.cards, defender, attackers.filter((c) => c !== biggest), blockers);
+        return kills(defender, attackers.filter((c) => c !== biggest), blockers);
       };
       const added: CombatCreature[] = [];
       let left = mana;
@@ -7912,6 +7931,7 @@ export class EvalBotController extends HeuristicBotController {
     // Whether a plan may be declared, and the board it leaves if it was
     // played out to find that out.
     const allowed = (plan: Plan): { readonly ok: boolean; readonly after: GameState | null } => {
+      if (triggered !== undefined && !this.killsAtBlocks(state, legal, plan.declaration, plan.killed)) return { ok: false, after: null };
       const after = played(plan);
       // A kill someone lives through once the engine has played it out is
       // none: the arithmetic knows nothing of what is prevented a point at a
@@ -7944,7 +7964,7 @@ export class EvalBotController extends HeuristicBotController {
         plan.kills === living.length
           ? []
           : ranked.slice(i + 1).filter((other) => other.kills === plan.kills && other.who !== plan.who);
-      if (rivals.length === 0) return { declaration: plan.declaration, all: plan.kills === living.length };
+      if (rivals.length === 0) return { declaration: plan.declaration, all: plan.kills === living.length, kills: plan.kills };
       const worth = (after: GameState | null): number =>
         after === null ? -Infinity : evaluateState(after, this.cards, me, this.weights);
       let best = plan;
@@ -7961,9 +7981,64 @@ export class EvalBotController extends HeuristicBotController {
           bestWorth = value;
         }
       }
-      return { declaration: best.declaration, all: false };
+      return { declaration: best.declaration, all: false, kills: best.kills };
     }
     return null;
+  }
+
+  /** Whether anything we control triggers on an attack: what
+   * {@link attackedBoards} is worth its playouts for. */
+  private attackSetsOff(state: GameState): boolean {
+    return state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      if (object?.controller !== this.playerId) return false;
+      const name = rulesTextName(object);
+      return this.cards.has(name) && this.cards.get(name).triggered.some((t) => /^attack/.test(t.trigger.on));
+    });
+  }
+
+  /**
+   * For each of `opponents`, the board all we can send at them comes to as
+   * they declare blocks. The arithmetic of a kill read the board before the
+   * attack: Sonic's counter on every haste creature was two players dead and
+   * one attacked, and an Equipment that taps their one blocker as its creature
+   * attacks a player left on 13 (hunt games p02 turn 24, p05 turn 40, 2026-12-24).
+   */
+  private attackedBoards(state: GameState, legal: DeclareAttackersLegal, opponents: readonly PlayerId[]): ReadonlyMap<PlayerId, GameState> {
+    const boards = new Map<PlayerId, GameState>();
+    for (const p of opponents) {
+      const attackers = legal.eligible
+        .filter((id) => (legal.defendersFor[id] ?? []).includes(p))
+        .map((attacker): AttackerDeclaration => ({ attacker, defender: p }));
+      if (attackers.length === 0) continue;
+      const action: Action = { type: "declare-attackers", player: this.playerId, attackers: withRequiredAttackers(attackers, legal) };
+      const board = boardAtBlocks(state, this.cards, action);
+      if (board !== null && board.players[this.playerId]?.hasLost !== true && board.players[p]?.hasLost !== true) boards.set(p, board);
+    }
+    return boards;
+  }
+
+  /** Whether `declaration`, its triggers resolved, kills each of `killed`
+   * however they block (or has already). */
+  private killsAtBlocks(state: GameState, legal: DeclareAttackersLegal, declaration: AttackerDeclaration[], killed: readonly PlayerId[]): boolean {
+    const board = boardAtBlocks(state, this.cards, {
+      type: "declare-attackers",
+      player: this.playerId,
+      attackers: withRequiredAttackers(declaration, legal),
+    });
+    if (board === null) return false;
+    const mine = combatCreatures(board, this.cards, this.playerId, false, false, true).map((c) => ({ ...c, attackBonus: 0 }));
+    return killed.every(
+      (p) =>
+        board.players[p]?.hasLost === true ||
+        attackKills(
+          board,
+          this.cards,
+          p,
+          mine.filter((c) => board.objects[c.id]?.attacking === p),
+          combatCreatures(board, this.cards, p, true, false, true),
+        ),
+    );
   }
 
   /** The opponents we live through before we untap, in the order they act
