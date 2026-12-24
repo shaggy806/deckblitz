@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
-import { A, B, checkStateBased, lands, settle, spawn, table, toHand, toLibrary, cast } from "./harness.js";
+import { A, B, activate, checkStateBased, lands, settle, spawn, table, toHand, toLibrary, cast } from "./harness.js";
 
 type Bot = typeof HeuristicBotController | typeof EvalBotController;
 const BOTS: readonly (readonly [string, Bot])[] = [
@@ -48,6 +48,21 @@ describe.each(BOTS)("%s", (_name, bot) => {
     settle(game);
     expect(game.state.objects[prison].counters["+1/+1"] ?? 0).toBe(0);
     expect(game.state.objects[heliod].counters["+1/+1"]).toBe(1);
+  });
+
+  it("takes Sword of Hearth and Home's blink of its own creature", () => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    const sword = spawn(game, "Sword of Hearth and Home");
+    lands(game, "Plains", 2);
+    toLibrary(game, "Forest");
+    activate(game, sword, 0, { targets: [{ kind: "object", object: bears }] });
+    const stint = game.state.objects[bears].zoneChangeCount ?? 0;
+    seat(game, a, bot);
+    a.declareAttackersFn = () => [{ attacker: bears, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "postcombat-main");
+    expect(game.state.objects[bears].zoneChangeCount ?? 0).toBeGreaterThan(stint);
+    expect(game.state.objects[bears].tapped).toBe(false);
   });
 
   it("leaves itself a library to draw from when Atraxa, Grand Unifier offers the rest of it", () => {

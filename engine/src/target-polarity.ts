@@ -198,7 +198,14 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
       }
     });
     n.effects.forEach((e, i) => {
-      if (!filtering.has(i)) v.child(e);
+      if (filtering.has(i)) return;
+      // Exiled to come back with what the next step puts in (Sword of Hearth
+      // and Home): a flicker, of our own creature. Read as an exile it was
+      // turned down, and the attacker it untaps stayed home for the swing
+      // back it wasn't there to block (a hunt game, p04 turn 27, 2026-12-24).
+      const next = n.effects[i + 1];
+      if (e.kind === "exile" && next?.kind === "search-library" && next.alongExiledThisWay === true) v.touch(e.target, "help", DECISIVE);
+      else v.child(e);
     });
   },
   "for-each-target": (n, v) => v.childOfGroup(n.from, n.effect),
