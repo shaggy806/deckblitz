@@ -8154,9 +8154,10 @@ export class HeuristicBotController extends AutomaticController {
     }
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
-    if (awaiting?.kind !== "choose-targets" || awaiting.changeOne !== true || current === undefined) return chosen;
+    if (awaiting?.kind !== "choose-targets" || awaiting.changeOne === undefined || current === undefined) return chosen;
     const moved = chosen.findIndex((t, i) => t !== null && t !== undefined && !sameRef(t, current[i]));
-    const slot = moved >= 0 ? moved : legalOptions.findIndex((o, i) => o.some((t) => !sameRef(t, current[i])));
+    const slot =
+      moved >= 0 || awaiting.changeOne === "may" ? moved : legalOptions.findIndex((o, i) => o.some((t) => !sameRef(t, current[i])));
     return current.map((now, i) =>
       i !== slot ? now : moved >= 0 ? chosen[i] : (legalOptions[i].find((t) => !sameRef(t, now)) ?? now),
     );

@@ -2967,9 +2967,8 @@ export type LegalAction =
       /** What's being asked, when it isn't a copy's or a trigger's targets
        * ("Change the target of Lightning Bolt") — see the decision's. */
       readonly prompt?: string;
-      /** Exactly one slot's answer must differ from `current` — see the
-       * decision's. */
-      readonly changeOne?: true;
+      /** One slot's answer differs from `current` — see the decision's. */
+      readonly changeOne?: true | "may";
       /** Whose targets these are, when not the chooser's (the decision's
        * `targetsFor`): `specs` read from that player's side ("your
        * graveyard" is theirs), so a client names them. */

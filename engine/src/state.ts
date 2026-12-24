@@ -6018,8 +6018,9 @@ export type AwaitingDecision =
        * "Change the target of Lightning Bolt" (`GameState.pendingRetarget`). */
       readonly prompt?: string;
       /** "Change a target" (rule 115.7b): exactly one slot's answer differs
-       * from `current` (Spellskite). */
-      readonly changeOne?: true;
+       * from `current` (Spellskite), or, `"may"`, one or none (Mizzium
+       * Meddler). */
+      readonly changeOne?: true | "may";
       /** Whose targets these are, when not the chooser's: a spell's targets
        * are legal or not as its controller would choose them, whoever is
        * changing them (`GameState.pendingRetarget`). */

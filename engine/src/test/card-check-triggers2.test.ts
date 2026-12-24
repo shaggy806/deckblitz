@@ -6,24 +6,30 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { TargetRef } from "../target.js";
 import {
   A,
   activate,
   B,
+  C,
   cast,
   counters,
   enter,
   lands,
   named,
+  pt,
   ref,
   setTurnTotal,
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   toLibrary,
   tokensNamed,
   toStep,
+  zone,
 } from "./harness.js";
 
 /** A Roaming Throne of alice's, `type` chosen for it: her other creatures of
@@ -219,5 +225,176 @@ describe("many of them at once, a token stack's own, make all their tokens toget
     const game = landfall("Cathars' Crusade");
     const each = named(game, "Insect Token").map((id) => counters(game, id));
     expect(each.sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+});
+
+/** The holder passes until `player` has priority, the stack as it is. */
+const passTo = (game: Game, player: PlayerId): void => {
+  for (let i = 0; i < 8 && game.state.priority.holder !== player; i += 1) {
+    game.dispatch({ type: "pass-priority", player: game.state.priority.holder as PlayerId });
+  }
+};
+/** Everyone passes until the top of the stack has resolved, or a decision is up. */
+const resolveTop = (game: Game): void => {
+  const top = game.state.zones.shared.stack.at(-1) as ObjectId;
+  for (let i = 0; i < 12; i += 1) {
+    if (game.state.awaiting !== null || !game.state.zones.shared.stack.includes(top)) return;
+    game.dispatch({ type: "pass-priority", player: game.state.priority.holder as PlayerId });
+  }
+};
+const targetsOf = (game: Game, id: ObjectId): readonly (TargetRef | undefined)[] => game.state.objects[id].targets ?? [];
+const answerTargets = (...ids: readonly (PlayerId | ObjectId)[]) => ({ type: "choose-targets", player: B, targets: ids.map(ref) }) as const;
+
+describe("one target of a spell changed: the targets it would then have are what must be legal (rules 115.7b, 115.7e)", () => {
+  /** Bob activates his Spellskite at `at`, and the ability resolves, or asks. */
+  const skiteAt = (game: Game, skite: ObjectId, at: ObjectId): void => {
+    passTo(game, B);
+    activate(game, skite, 0, { player: B, targets: [ref(at)], settle: false });
+    resolveTop(game);
+  };
+
+  it("Spellskite isn't both targets of one \"target\" (its ruling; Force of Vigor, activated twice)", () => {
+    const { game } = table();
+    lands(game, "Forest", 4);
+    lands(game, "Island", 2, B);
+    const skite = spawn(game, "Spellskite", B);
+    const ring = spawn(game, "Sol Ring", B);
+    const study = spawn(game, "Rhystic Study", B);
+    const vigor = toHand(game, "Force of Vigor");
+    cast(game, vigor, { targets: [ref(ring), ref(study)], settle: false });
+    // The first time, Bob is asked which of the two it takes.
+    skiteAt(game, skite, vigor);
+    game.dispatch(answerTargets(skite, study));
+    expect(targetsOf(game, vigor)).toEqual([ref(skite), ref(study)]);
+    skiteAt(game, skite, vigor);
+    expect(game.state.awaiting).toBeNull();
+    expect(targetsOf(game, vigor)).toEqual([ref(skite), ref(study)]);
+    settle(game);
+    expect([zone(game, skite), zone(game, ring), zone(game, study)]).toEqual(["graveyard", "battlefield", "graveyard"]);
+  });
+
+  it("nor a target that makes another illegal (its ruling; Goblin Welder's \"that player's graveyard\")", () => {
+    const weld = (whose: PlayerId): readonly string[] => {
+      const { game } = table({ players: 3 });
+      lands(game, "Island", 1, B);
+      const skite = spawn(game, "Spellskite", B);
+      const welder = spawn(game, "Goblin Welder");
+      const ring = spawn(game, "Sol Ring", whose);
+      const thopter = toGraveyard(game, "Ornithopter", whose);
+      activate(game, welder, 0, { targets: [ref(ring), ref(thopter)], settle: false });
+      skiteAt(game, skite, game.state.zones.shared.stack.at(-1)!);
+      settle(game);
+      return [zone(game, skite), zone(game, ring), zone(game, thopter)];
+    };
+    // Bob's own artifact and graveyard: Spellskite is an artifact of his too.
+    expect(weld(B)).toEqual(["graveyard", "battlefield", "battlefield"]);
+    // Carol's: with Spellskite the artifact, the card wouldn't be in "that
+    // player's graveyard", so nothing changes and Carol's are swapped.
+    expect(weld(C)).toEqual(["battlefield", "graveyard", "battlefield"]);
+  });
+
+  it("with none it could take, nothing is asked (Barrin's Spite, \"controlled by the same player\")", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Island", 2);
+    lands(game, "Swamp", 2);
+    lands(game, "Island", 1, B);
+    const skite = spawn(game, "Spellskite", B);
+    const bears = spawn(game, "Grizzly Bears", C);
+    const giant = spawn(game, "Hill Giant", C);
+    const spite = toHand(game, "Barrin's Spite");
+    cast(game, spite, { targets: [ref(bears), ref(giant)], settle: false });
+    skiteAt(game, skite, spite);
+    expect(game.state.awaiting).toBeNull();
+    expect(targetsOf(game, spite)).toEqual([ref(bears), ref(giant)]);
+  });
+
+  it("the other target gone is no reason against it (Barrin's Spite)", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Island", 2);
+    lands(game, "Swamp", 2);
+    lands(game, "Island", 1, B);
+    const skite = spawn(game, "Spellskite", B);
+    const bears = spawn(game, "Grizzly Bears", C);
+    const giant = spawn(game, "Hill Giant", C);
+    const spite = toHand(game, "Barrin's Spite");
+    cast(game, spite, { targets: [ref(bears), ref(giant)], settle: false });
+    game.debugMove(giant, "graveyard");
+    skiteAt(game, skite, spite);
+    expect(targetsOf(game, spite)).toEqual([ref(skite), ref(giant)]);
+  });
+
+  it("\"you may change a target\" changes one or none (Mizzium Meddler; Seeds of Strength's three)", () => {
+    const { game } = table();
+    lands(game, "Forest", 1);
+    lands(game, "Plains", 1);
+    lands(game, "Island", 3, B);
+    const bears = spawn(game, "Grizzly Bears");
+    const seeds = toHand(game, "Seeds of Strength");
+    cast(game, seeds, { targets: [ref(bears), ref(bears), ref(bears)], settle: false });
+    passTo(game, B);
+    const meddler = toHand(game, "Mizzium Meddler", B);
+    cast(game, meddler, { player: B, settle: false });
+    resolveTop(game);
+    if (game.state.awaiting?.kind === "choose-targets") game.dispatch(answerTargets(seeds));
+    resolveTop(game);
+    expect(game.canDispatch(answerTargets(meddler, meddler, bears))).not.toBeNull();
+    expect(game.canDispatch(answerTargets(bears, bears, bears))).toBeNull();
+    game.dispatch(answerTargets(bears, meddler, bears));
+    settle(game);
+    expect([pt(game, bears), pt(game, meddler)]).toEqual([
+      { power: 4, toughness: 4 },
+      { power: 2, toughness: 5 },
+    ]);
+  });
+});
+
+describe("new targets chosen for a spell or its copy: each new one goes with every other there (rule 115.7d)", () => {
+  /** Alice casts Arc Trail at Bob and his Bears, and Bob, who also has a Hill
+   * Giant, answers with `name`: why he can't choose these for it, or null. */
+  const answering = (name: string) => {
+    const { game } = table();
+    lands(game, "Mountain", 2);
+    for (const land of ["Mountain", "Island"]) lands(game, land, 3, B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    const giant = spawn(game, "Hill Giant", B);
+    const trail = toHand(game, "Arc Trail");
+    cast(game, trail, { targets: [ref(B), ref(bears)], settle: false });
+    passTo(game, B);
+    cast(game, toHand(game, name, B), { player: B, targets: [ref(trail)], settle: false });
+    resolveTop(game);
+    return { game, bears, giant, why: (...ids: (PlayerId | ObjectId)[]) => game.canDispatch(answerTargets(...ids)) };
+  };
+
+  it("the first changed to the one kept beside it is no other target (Arc Trail)", () => {
+    for (const name of ["Deflecting Swat", "Twincast"]) {
+      const { bears, giant, why } = answering(name);
+      expect(why(bears, bears)).not.toBeNull();
+      expect(why(giant, giant)).not.toBeNull();
+      // Its own example: the two swapped.
+      expect(why(bears, B)).toBeNull();
+      expect(why(giant, bears)).toBeNull();
+      expect(why(B, bears)).toBeNull();
+    }
+  });
+
+  it("one kept though it is gone says nothing of the other, and two that no longer go together may both be kept", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Island", 2);
+    lands(game, "Swamp", 2);
+    lands(game, "Mountain", 3, B);
+    const bears = spawn(game, "Grizzly Bears", C);
+    const giant = spawn(game, "Hill Giant", C);
+    const elves = spawn(game, "Llanowar Elves", C);
+    const spite = toHand(game, "Barrin's Spite");
+    cast(game, spite, { targets: [ref(bears), ref(giant)], settle: false });
+    passTo(game, B);
+    // The Bears are Bob's by now.
+    game.debugApplyEffect(B, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(bears)]);
+    cast(game, toHand(game, "Deflecting Swat", B), { player: B, targets: [ref(spite)], settle: false });
+    resolveTop(game);
+    const why = (...ids: ObjectId[]): string | null => game.canDispatch(answerTargets(...ids));
+    expect(why(bears, giant)).toBeNull();
+    expect(why(bears, elves)).not.toBeNull();
+    expect(why(elves, giant)).toBeNull();
   });
 });

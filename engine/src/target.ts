@@ -1925,11 +1925,14 @@ export function withRequiredTarget(
 }
 
 /** The first pair of slots whose "other than slot n" relation `chosen`
- * breaks — the later slot and the one it must differ from — or `null`. */
+ * breaks — the later slot and the one it must differ from — or `null`.
+ * `passOver`: the pairs not asked about, two targets both left as they were
+ * where others are changed (rule 115.7d). */
 export function otherSlotConflict(
   specs: readonly TargetSpec[],
   chosen: readonly (TargetRef | null | undefined)[],
   facts?: TargetFacts,
+  passOver?: (slot: number, than: number) => boolean,
 ): { readonly slot: number; readonly than: number } | null {
   for (let i = 0; i < specs.length; i += 1) {
     const than = otherThan(specs[i]);
@@ -1942,7 +1945,7 @@ export function otherSlotConflict(
     const compare = comparesOf(specs[i]);
     for (const slot of otherThanSlots(than)) {
       const theirs = chosen[slot];
-      if (theirs === null || theirs === undefined) continue;
+      if (theirs === null || theirs === undefined || passOver?.(i, slot) === true) continue;
       if (sameTarget(mine, theirs) && !sameObjectAllowedOf(specs[i])) {
         // One token of a stack each, while it has that many (601.2c).
         if (tokensLeft(mine, chosen.slice(0, i), facts) === 0) return { slot: i, than: slot };

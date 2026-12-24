@@ -62577,8 +62577,22 @@ controlledBy,
       };
       return;
     }
-    const others = found.others.map((legal) =>
-      only !== null ? legal.filter((t) => t.kind === "object" && t.object === only) : legal,
+    // "Change a target": the others stay as they are, and it's the targets it
+    // would then have that must be legal (rule 115.7e) — not one permanent
+    // twice for one "target" (115.3), nor one that makes another illegal
+    // (Spellskite's rulings). One that is illegal already says nothing of it.
+    const facts = stateTargetFacts(this.state, this.registry);
+    const goesWithTheRest = (t: TargetRef, i: number): boolean =>
+      otherSlotConflict(
+        found.specs,
+        found.current.map((now, k) => (k === i ? t : found.currentLegal[k] ? now : undefined)),
+        facts,
+        (slot, than) => slot !== i && than !== i,
+      ) === null;
+    const others = found.others.map((legal, i) =>
+      legal
+        .filter((t) => only === null || (t.kind === "object" && t.object === only))
+        .filter((t) => how !== "change-one" || goesWithTheRest(t, i)),
     );
     // "Change the target(s)": if any can't go somewhere else, none does
     // (115.7a). The rest need one slot that can.
@@ -62615,7 +62629,7 @@ controlledBy,
       options,
       current: found.current,
       prompt: `${what} ${object.cardName}${only !== null ? ` to ${this.state.objects[only]?.cardName ?? "this"}` : ""}`,
-      ...(how === "change-one" && !optional ? { changeOne: true as const } : {}),
+      ...(how === "change-one" ? { changeOne: optional ? ("may" as const) : (true as const) } : {}),
       ...(object.controller !== chooser ? { targetsFor: object.controller } : {}),
     };
   }

@@ -23,7 +23,7 @@ import type { Action, LegalAction } from "../actions.js";
 import type { PlayerId } from "../primitives.js";
 import { divisionOf, normalizeTargets, otherSlotConflict, sameTargetRef } from "../target.js";
 import type { ResolvedTargets, TargetRef } from "../target.js";
-import { invalidTargetReason, stateTargetFacts } from "../targeting.js";
+import { invalidTargetReason, isLegalTarget, stateTargetFacts } from "../targeting.js";
 import type { TargetSource } from "../targeting.js";
 import type { ObjectId } from "../primitives.js";
 import { defineDecision } from "./define.js";
@@ -43,11 +43,13 @@ function sourceForPending(ctx: DecisionReadCtx, _source: ObjectId): TargetSource
 type ChooseTargetsAwaiting = Extract<NonNullable<DecisionReadCtx["state"]["awaiting"]>, { kind: "choose-targets" }>;
 
 /**
- * New targets for a copy of a spell (rule 707.10c): one answer per slot, each
- * either the target the slot has now — kept even if it's no longer legal —
- * or a legal target for that slot. When every target is legal the whole set
- * is checked together, so "two target creatures" can't become the same
- * creature twice (rule 601.2c).
+ * New targets for a copy of a spell (rule 707.10c), or for a spell or ability
+ * whose targets are changed (115.7): one answer per slot, each either the
+ * target the slot has now or another legal one for that slot. Then the set
+ * they make is judged (115.7e): a new target has to go with every other, so
+ * "two target creatures" can't become the same creature twice. What's kept
+ * needs no legality (115.7d): one that is illegal by now, or two that no
+ * longer go together.
  */
 function whyNotCopyTargets(
   ctx: DecisionReadCtx,
@@ -66,35 +68,33 @@ function whyNotCopyTargets(
       return `that isn't a legal new target for slot ${i + 1}`;
     }
   }
-  // "Change a target" (rule 115.7b): one of them, no more and no fewer.
-  if (awaiting.changeOne === true && chosen.filter((t, i) => !sameTargetRef(t as TargetRef, current[i])).length !== 1) {
-    return "change exactly one target";
+  const kept = chosen.map((t, i) => sameTargetRef(t as TargetRef, current[i]));
+  // "Change a target" (rule 115.7b): one of them, no more — and no fewer,
+  // unless the player only may.
+  const changed = kept.filter((same) => !same).length;
+  if (awaiting.changeOne !== undefined && (changed > 1 || (changed === 0 && awaiting.changeOne === true))) {
+    return awaiting.changeOne === true ? "change exactly one target" : "change no more than one target";
   }
-  // A spell's targets are judged as its controller would choose them,
-  // whoever is changing them (rule 115.7 — `targetsFor`).
-  player = awaiting.targetsFor ?? player;
-  // A copy of an ability targets from that ability's source — its permanent,
-  // with what its filters read — which each slot's options were already
-  // judged against (`Game.askCopyTargets`); a card's printed
-  // characteristics can't stand in for that, so only the slots' relations
-  // to each other are checked again.
-  if (ctx.state.objects[awaiting.source]?.kind === "ability") {
-    const conflict = otherSlotConflict(awaiting.specs, chosen, stateTargetFacts(ctx.state, ctx.registry));
-    return conflict === null ? null : `target ${conflict.slot + 1} must be another than target ${conflict.than + 1}`;
-  }
-  // The source the options were judged from (`Game.stackTargetSlots`), with
-  // what a filter's `{ amount }` reads.
-  const source = ctx.spellTargetSource(awaiting.source);
-  const whole = invalidTargetReason(ctx.state, ctx.registry, awaiting.specs, chosen, player, awaiting.cardName, source);
-  // A target kept although it's no longer legal fails the whole-set check,
-  // and is still allowed: it's the one choice that needs no legality.
-  const keptStale = chosen.some(
-    (t, i) =>
-      t !== undefined &&
-      sameTargetRef(t, current[i]) &&
-      invalidTargetReason(ctx.state, ctx.registry, [awaiting.specs[i]], [t], player, awaiting.cardName, source) !== null,
+  // Each new target is one of its slot's options, judged against the source
+  // they're chosen from as they were listed (`Game.stackTargetSlots`): what's
+  // left is how they go together. A kept one that is illegal by itself says
+  // nothing of the others — asked of a spell alone, as its controller would
+  // choose its targets, whoever is changing them (rule 115.7 — `targetsFor`);
+  // an ability's own source isn't to be had here.
+  const isSpell = ctx.state.objects[awaiting.source]?.kind !== "ability";
+  const source = isSpell ? ctx.spellTargetSource(awaiting.source) : undefined;
+  const standing = chosen.map((t, i) =>
+    t !== undefined && isSpell && kept[i] && !isLegalTarget(ctx.state, ctx.registry, awaiting.specs[i], t, awaiting.targetsFor ?? player, source)
+      ? undefined
+      : t,
   );
-  return keptStale ? null : whole;
+  const conflict = otherSlotConflict(
+    awaiting.specs,
+    standing,
+    stateTargetFacts(ctx.state, ctx.registry),
+    (slot, than) => kept[slot] && kept[than],
+  );
+  return conflict === null ? null : `target ${conflict.slot + 1} must be another than target ${conflict.than + 1}`;
 }
 
 /** For a trigger's targets: how many more triggers of the same source and
@@ -131,7 +131,7 @@ export const chooseTargets = defineDecision({
       ...(awaiting.current !== undefined ? { current: [...awaiting.current] } : {}),
       ...(awaiting.divide !== undefined ? { divide: awaiting.divide } : {}),
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
-      ...(awaiting.changeOne === true ? { changeOne: true as const } : {}),
+      ...(awaiting.changeOne !== undefined ? { changeOne: awaiting.changeOne } : {}),
       ...(awaiting.targetsFor !== undefined ? { targetsFor: awaiting.targetsFor } : {}),
       ...sameTriggersWaiting(ctx.state),
     },
@@ -193,19 +193,26 @@ export const chooseTargets = defineDecision({
     }));
   },
 
-  randomAnswer: (legal, player, rng): Action => ({
-    type: "choose-targets",
-    player,
-    // A copy's new targets (rule 707.10c) keep the copied spell's number of
-    // targets, so an optional slot that has one can't be left empty: each is
-    // drawn as a required slot.
-    targets: rng.pickTargets(
-      legal.options,
-      legal.current === undefined
-        ? legal.specs
-        : legal.specs.map((spec, i) =>
-            typeof spec === "object" && spec.kind === "optional" && legal.current?.[i] != null ? spec.of : spec,
-          ),
-    ),
-  }),
+  randomAnswer: (legal, player, rng): Action => {
+    const { current, options, changeOne } = legal;
+    // "Change a target": one slot's, any of its others.
+    if (changeOne !== undefined && current !== undefined) {
+      const moves = options.flatMap((slot, i) => slot.filter((t) => !sameTargetRef(t, current[i])).map((to) => ({ i, to })));
+      const move = moves[rng.pickIndex(moves.length)];
+      return { type: "choose-targets", player, targets: current.map((now, i) => (i === move?.i ? move.to : now)) };
+    }
+    return {
+      type: "choose-targets",
+      player,
+      // A copy's new targets (rule 707.10c) keep the copied spell's number of
+      // targets, so an optional slot that has one can't be left empty: each is
+      // drawn as a required slot.
+      targets: rng.pickTargets(
+        options,
+        current === undefined
+          ? legal.specs
+          : legal.specs.map((spec, i) => (typeof spec === "object" && spec.kind === "optional" && current[i] != null ? spec.of : spec)),
+      ),
+    };
+  },
 });
