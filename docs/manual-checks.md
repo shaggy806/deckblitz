@@ -872,7 +872,7 @@ engine terms. A second thing to check is a second test.
 
 ### Gonti: cast the stolen card for {1} less with any mana
 - **Do:** Attack with Gonti and Grizzly Bears. In your second main phase, open Bob's exile pile and cast the Craw Wurm.
-- **Expect:** It's offered as "Cast (impulse)", costs {1} less, and your 5 Islands pay for it. It enters under your control.
+- **Expect:** It's offered as "Cast from exile", costs {1} less, and your 5 Islands pay for it. It enters under your control.
 - **Not a bug:** Nothing highlights an exile pile holding a card you can play, so it's easy to miss.
 
 ### Gonti: no discount on your own cards
@@ -966,7 +966,7 @@ engine terms. A second thing to check is a second test.
 
 ### Tinybones: cast a stashed card on your turn with any mana
 - **Do:** Activate Tinybones (Bob discards his only card). Open Bob's exile pile and cast the Grizzly Bears.
-- **Expect:** It's offered as "Cast (impulse)" and your Swamps pay for it.
+- **Expect:** It's offered as "Cast from exile" and your Swamps pay for it.
 
 ### Tinybones: a stashed card can't be cast on the opponent's turn
 - **Do:** Activate Tinybones (Bob discards his Lightning Bolt). Pass to Bob's turn and try to cast the Bolt from his exile pile.

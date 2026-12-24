@@ -68,7 +68,7 @@ import { rematchOffer } from './net/rematch.ts'
 import type { RematchOffer } from './net/rematch.ts'
 import { decisionSourceLabel, stackShowsSomething } from './game/decisionSource.ts'
 import { fitWidth } from './game/boardFit.ts'
-import { castNowLabel, castWayLabel, castWayRow, needsOwnButton, wayLabel } from './game/castWay.ts'
+import { castNowLabel, castWayLabel, castWayRow, loneWayLabel, needsOwnButton, wayLabels } from './game/castWay.ts'
 import type { WayNames } from './game/castWay.ts'
 import { isWordChoice, waitingLabel } from './game/waitingLabel.ts'
 import { gameStats } from './game/gameStats.ts'
@@ -9473,18 +9473,9 @@ function Table({
             label: (id) => {
               const c = castByCard.get(id)
               if (c?.via === undefined && !landByCard.has(id) && abilitiesBySource.has(id)) return 'Activate'
-              // Most routes read fine as their own name ("flashback", "escape");
-              // a permission granted by another permanent doesn't.
-              if (c?.via === 'graveyard-permission') return 'Cast from graveyard'
-              if (c?.via === 'impulse') return 'Cast from exile'
-              // `other-hand` is a permission's play from a hidden zone: another
-              // player's hand (Sen Triplets) or the sideboard (The Holodeck).
-              if (c?.via === 'other-hand') return openZoneOf?.zone === 'sideboard' ? 'Cast from sideboard' : 'Cast from their hand'
-              // A morph a permission lets be cast only face down here.
-              if (c?.via === 'face-down') return 'Cast face down'
-              if (c?.via) return `Cast (${c.viaText ?? c.via})`
-              if (landByCard.has(id)) return 'Play land'
-              return 'Cast'
+              if (c?.via === undefined && landByCard.has(id)) return 'Play land'
+              const card = view.objects[id]?.cardName ?? c?.cardName ?? ''
+              return c === undefined ? 'Cast' : loneWayLabel(c, card, openZoneOf?.zone === 'sideboard' ? 'sideboard' : 'their hand')
             },
             onCast: (id) => {
               const land = landByCard.get(id)
@@ -9499,11 +9490,9 @@ function Table({
             // it spends, which permission pays, which face.
             variants: (id) => {
               const ways = playFacesByCard.get(id) ?? []
-              // Name the granting permanent only when two of them grant this
-              // card — not when the other way is its own flashback or escape.
-              const sources = new Set(ways.flatMap((a) => (a.graveyardGrant ? [a.graveyardGrant.source] : [])))
-              return ways.map((a) => ({
-                label: wayLabel(a, wayNames, sources.size > 1),
+              const labels = wayLabels(ways, wayNames)
+              return ways.map((a, i) => ({
+                label: labels[i],
                 ownButton: needsOwnButton(a),
                 onChoose: () => {
                   setZoneView(null)

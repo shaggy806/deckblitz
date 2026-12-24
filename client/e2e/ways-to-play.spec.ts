@@ -125,6 +125,22 @@ test('LANDS: a click on a card that can be cast or plotted still casts it', asyn
   await expect.poll(() => zoneOf(request, 'LANDS', outcaster), paced).toMatch(/stack|battlefield/)
 })
 
+test("LAND4: an exiled card's two halves are told apart on their buttons", async ({ page, request }) => {
+  // Two "Cast free"s, one of them Stomp (the live check of 2026-12-24).
+  await open(page, request, 'LAND4', { battlefield: ['Mountain', 'Mountain', 'Dauthi Voidwalker'], hand: 'Llanowar Elves' })
+  const [giant] = await control<string[]>(request, { op: 'spawn', room: 'LAND4', player: 'bob', cards: ['Bonecrusher Giant'] })
+  await control(request, { op: 'move', room: 'LAND4', ids: [giant], to: 'graveyard' })
+  await expect.poll(() => zoneOf(request, 'LAND4', giant), paced).toBe('exile')
+  await page.locator('.quadrant-cell.self button.mini-tile', { hasText: 'Dauthi Voidwalker' }).click()
+  await page.getByRole('menuitem').click()
+  await page.locator('[data-player-id="bob"] .pp-zone-link.playable').click(paced)
+  await expect(page.locator('.zone-viewer-card', { hasText: 'Bonecrusher Giant' }).getByRole('button', { name: /^Cast/ })).toHaveText([
+    'Cast Bonecrusher Giant (free)',
+    'Cast Stomp (free)',
+  ])
+  await shots(page, 'LAND4-exile-halves')
+})
+
 test("LANDS: an ability's cost is drawn in symbols where its target is asked for", async ({ page, request }) => {
   await open(page, request, 'LANDS', { battlefield: ['Prodigal Sorcerer', 'Forest'], hand: 'Llanowar Elves' })
   await page.locator('.quadrant-cell.self button.mini-tile', { hasText: 'Prodigal Sorcerer' }).click()

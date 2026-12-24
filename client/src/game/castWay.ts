@@ -114,10 +114,58 @@ export function wayParts(
 
 const verbOf = (a: CastAction | LandAction): string => (a.kind === 'play-land' ? 'Play' : 'Cast')
 
-/** A button for one way of playing a card shown beside it (a graveyard's or
- * exile's popup), which names the card already: "Cast kicked {2}". */
-export function wayLabel(a: CastAction | LandAction, names: WayNames, showSource: boolean): string {
-  return [verbOf(a), wayParts(a, names, showSource).join(', ')].filter((s) => s !== '').join(' ')
+/** The buttons for the ways of playing one card shown beside them (a
+ * graveyard's or exile's popup), which names the card already: "Cast kicked
+ * {2}". Each says besides what tells it from the others on the list: whose
+ * permission it is, where two permanents grant the card; which half of the
+ * card it plays, where they aren't all one (an Adventure and its creature,
+ * both "Cast free" under Dauthi Voidwalker); and the mana it costs, where
+ * that differs and its words don't hold it (a card's own flashback beside the
+ * one Snapcaster Mage gave it). */
+export function wayLabels(ways: readonly (CastAction | LandAction)[], names: WayNames): readonly string[] {
+  const costOf = (a: CastAction | LandAction): string | undefined =>
+    a.kind === 'cast-spell' && a.free !== true ? a.manaCost : undefined
+  const differ = (of: (a: CastAction | LandAction) => string | undefined): boolean => new Set(ways.map(of)).size > 1
+  const showSource = new Set(ways.flatMap((a) => (a.graveyardGrant ? [a.graveyardGrant.source] : []))).size > 1
+  const showName = differ((a) => a.cardName)
+  const showCost = differ(costOf)
+  return ways.map((a) => {
+    const parts = wayParts(a, names, showSource).join(', ')
+    const label = [verbOf(a), ...(showName ? [a.cardName] : []), parts !== '' && showName ? `(${parts})` : parts]
+      .filter((s) => s !== '')
+      .join(' ')
+    const cost = costOf(a)
+    return showCost && cost !== undefined && !label.includes(cost) ? `${label} — ${cost}` : label
+  })
+}
+
+/** The button of a card with one way to be cast from a zone's popup: under
+ * the name of what lets it be ("flashback"), or from where it is under a
+ * permission that is another card's — and which half of it, where that isn't
+ * the card itself (Murderous Rider's Swift End under Haldan). `otherHand`: how
+ * another player's hidden zone is called there. */
+export function loneWayLabel(a: CastAction, card: string, otherHand: string): string {
+  const cast = a.cardName === card ? 'Cast' : `Cast ${a.cardName}`
+  switch (a.via) {
+    case undefined:
+      return cast
+    case 'graveyard-permission':
+      return `${cast} from graveyard`
+    // After its Adventure too (rule 715.3d): "Cast (adventure)" read as the
+    // Adventure once more.
+    case 'impulse':
+    case 'adventure':
+      return `${cast} from exile`
+    // A permission's play from a hidden zone: another player's hand (Sen
+    // Triplets) or the sideboard (The Holodeck).
+    case 'other-hand':
+      return `${cast} from ${otherHand}`
+    // A morph a permission lets be cast only face down here.
+    case 'face-down':
+      return 'Cast face down'
+    default:
+      return `${cast} (${a.viaText ?? a.via})`
+  }
 }
 
 /** A menu item or button for one way of playing a card, naming the card too:
