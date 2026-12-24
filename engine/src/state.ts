@@ -2484,6 +2484,9 @@ export type GrantedAbilityRef =
       readonly kind: "static";
       /** The granting card's printed name, and where in its definition. */
       readonly cardName: string;
+      /** The name that definition goes by where it isn't the card's own: a
+       * merged permanent's, another's text box ({@link textNameOf}). */
+      readonly textName?: string;
       readonly staticIndex: number;
       /** `"spell-triggered"`: a `grantsToSpells` static's `triggered`. */
       readonly list: "activated" | "triggered" | "spell-triggered";

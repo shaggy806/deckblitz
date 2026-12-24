@@ -855,3 +855,100 @@ describe("an Equipment creature reconfigured with March of the Machines about (r
     expect([types(game, golem), pt(game, golem)]).toEqual([["artifact", "creature"], { power: 6, toughness: 6 }]);
   });
 });
+
+describe("an ability from a text that isn't its card's own resolves though that card has left (rule 113.7a)", () => {
+  /** Alice's creature `under` with a Glowstone Recluse mutated onto it. */
+  const mutated = ({ game, a }: Table, under: string): ObjectId => {
+    lands(game, "Forest", 4);
+    const id = spawn(game, under);
+    game.state.pendingTriggers.length = 0; // what it does as it enters
+    pickModes(a, 0);
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(id)] });
+    return id;
+  };
+  /** Alice's Deadpool with the text box of Bob's `name`, on the stack until `settle`. */
+  const deadpool = ({ game, a }: Table, name: string, opts: { settle?: boolean } = {}): ObjectId => {
+    lands(game, "Swamp", 2);
+    lands(game, "Mountain", 2);
+    pickPermanents(a, spawn(game, name, B));
+    const id = toHand(game, "Deadpool, Trading Card");
+    cast(game, id, opts);
+    return id;
+  };
+  /** On until an ability alone is on the stack or, `above` a spell, over it; then `id` is destroyed and the rest resolves. */
+  const leavesInResponse = (game: Game, id: ObjectId, above: 0 | 1 = 0): void => {
+    game.advanceUntil(
+      (s) => s.awaiting === null && s.pendingTriggers.length === 0 && s.zones.shared.stack.length === above + 1 && s.objects[s.zones.shared.stack[above]].kind === "ability",
+    );
+    destroy(game, id);
+    expect(zone(game, id)).toBe("graveyard");
+  };
+  const bolt = (game: Game, granter: ObjectId): number => {
+    lands(game, "Mountain", 1);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [{ kind: "player", player: B }], settle: false });
+    leavesInResponse(game, granter, 1);
+    return 20 - life(game, B);
+  };
+
+  it("the storm Prismari's text gives a spell: Deadpool's with it, a mutated Prismari's, a Clone's of that one", () => {
+    const first = table();
+    expect(bolt(first.game, deadpool(first, "Prismari, the Inspiration"))).toBe(6);
+    const second = table();
+    expect(bolt(second.game, mutated(second, "Prismari, the Inspiration"))).toBe(6);
+    const third = table();
+    const { game, a } = third;
+    const prismari = mutated(third, "Prismari, the Inspiration");
+    lands(game, "Island", 4);
+    a.chooseCopyFn = () => prismari;
+    const clone = toHand(game, "Clone");
+    cast(game, clone);
+    destroy(game, prismari);
+    expect(bolt(game, clone)).toBe(9);
+  });
+
+  it("what a mutated Harmonic Sliver and a mutated Hollowhead Sliver give the other Slivers", () => {
+    const { game, a } = table();
+    const ring = spawn(game, "Sol Ring", B);
+    const harmonic = mutated({ game, a } as Table, "Harmonic Sliver");
+    pickTargets(a, ring);
+    lands(game, "Wastes", 1);
+    const sliver = toHand(game, "Metallic Sliver");
+    cast(game, sliver, { settle: false });
+    game.advanceUntil((s) => s.objects[sliver].zone === "battlefield");
+    leavesInResponse(game, harmonic);
+    expect(zone(game, ring)).toBe("graveyard");
+
+    const hollowhead = mutated({ game, a } as Table, "Hollowhead Sliver");
+    alicesNextMain(game);
+    alicesNextMain(game);
+    const loot = game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === sliver);
+    if (loot?.kind !== "activate-ability") throw new Error("the board: the Sliver has no ability");
+    const [discarded] = hand(game);
+    a.chooseDiscardsFn = () => [discarded];
+    const before = hand(game).length;
+    activate(game, sliver, loot.abilityIndex, { settle: false });
+    leavesInResponse(game, hollowhead);
+    expect([zone(game, discarded), hand(game).length]).toEqual(["graveyard", before]);
+  });
+
+  it("a state trigger's: Emperor Crocodile's isn't Deadpool's own, Island Fish Jasconius' and Bomb Squad's are there", () => {
+    for (const name of ["Emperor Crocodile", "Island Fish Jasconius"]) {
+      const t = table();
+      // Bob has what his own would be sacrificed without.
+      spawn(t.game, "Island", B);
+      spawn(t.game, "Grizzly Bears", B);
+      const id = deadpool(t, name, { settle: false });
+      t.game.advanceUntil((s) => s.objects[id].zone === "battlefield");
+      leavesInResponse(t.game, id);
+      expect([name, life(t.game, A)]).toEqual([name, 20]);
+    }
+    const t = table();
+    const { game } = t;
+    const bears = spawn(game, "Grizzly Bears", B);
+    const squad = deadpool(t, "Bomb Squad");
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "fuse", amount: 4 }, [ref(bears)]);
+    checkStateBased(game);
+    leavesInResponse(game, squad);
+    expect([zone(game, bears), life(game, B)]).toEqual(["graveyard", 16]);
+  });
+});

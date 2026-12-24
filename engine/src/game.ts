@@ -2731,10 +2731,18 @@ function sameGrantRef(a: GrantedAbilityRef | undefined, b: GrantedAbilityRef | u
     a?.kind === "static" &&
     b?.kind === "static" &&
     a.cardName === b.cardName &&
+    a.textName === b.textName &&
     a.staticIndex === b.staticIndex &&
     a.list === b.list &&
     a.index === b.index
   );
+}
+
+/** Whose static grants an ability, for its {@link GrantedAbilityRef}: the name
+ * `source` goes by, and the one its text does where that isn't its own. */
+function grantingNames(source: GameObject): { readonly cardName: string; readonly textName?: string } {
+  const textName = textNameOf(source);
+  return { cardName: printedCardName(source), ...(textName !== undefined ? { textName } : {}) };
 }
 
 /** A granted ability's identity as a string — which static's which ability,
@@ -24622,6 +24630,19 @@ export class Game {
     return count;
   }
 
+  /** What the triggered ability at `index` of its source's list is found by
+   * once it has triggered, whatever becomes of its source (rule 113.7a): `ref`,
+   * for one granted it, or the card its text is, `textName`, where that isn't
+   * its own ({@link textNameOf}). */
+  private triggeredRef(
+    ref: GrantedAbilityRef | undefined,
+    textName: string | undefined,
+    index: number,
+  ): { readonly grantedAbility?: GrantedAbilityRef } {
+    if (ref !== undefined) return { grantedAbility: ref };
+    return textName === undefined ? {} : { grantedAbility: { kind: "card-triggered", cardName: textName, index } };
+  }
+
   /**
    * Queue `trigger`, an ability of its source that isn't found by the event
    * scan (a Saga's chapter, rule 714.2; a state trigger, 603.8; suspend's,
@@ -31681,7 +31702,7 @@ export class Game {
         const keywords = (): ReadonlySet<Keyword> => this.characteristics(target.id).keywords;
         if (!staticReaches(this.state, this.registry, source, ability, target, { keywords })) continue;
         if (!this.staticActive(source, ability)) continue;
-        const cardName = printedCardName(source);
+        const names = grantingNames(source);
         grants.push({
           ts: source.timestamp,
           entries: abilities.map((grantedAbility, index) => ({
@@ -31690,7 +31711,7 @@ export class Game {
               ? { kind: "modifier", ability: grantedAbility }
               : {
                   kind: "static",
-                  cardName,
+                  ...names,
                   staticIndex,
                   list: "triggered",
                   index,
@@ -31743,11 +31764,11 @@ export class Game {
       }
       grants.sort((a, b) => a.ts - b.ts);
       for (const { source, ability, staticIndex } of grants) {
-        const cardName = printedCardName(source);
+        const names = grantingNames(source);
         (ability.grantsToSpells?.triggered ?? []).forEach((grantedAbility, index) => {
           granted.push({
             ability: grantedAbility,
-            ref: { kind: "static", cardName, staticIndex, list: "spell-triggered", index },
+            ref: { kind: "static", ...names, staticIndex, list: "spell-triggered", index },
           });
         });
       }
@@ -32259,14 +32280,14 @@ export class Game {
       const keywords = (): ReadonlySet<Keyword> => this.characteristics(target.id).keywords;
       if (!staticReaches(this.state, this.registry, source, ability, target, { keywords })) continue;
       if (!this.staticActive(source, ability)) continue;
-      const cardName = printedCardName(source);
+      const names = grantingNames(source);
       grants.push({
         ts: source.timestamp,
         entries: abilities.flatMap<{ ability: ActivatedAbility; ref: GrantedAbilityRef }>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
           ability: grantedAbility,
           ref: refs?.[index] ?? {
             kind: "static",
-            cardName,
+            ...names,
             staticIndex,
             list: "activated",
             index,
@@ -32590,8 +32611,9 @@ export class Game {
     if (ref.kind === "card-chapter") {
       return this.registry.has(ref.cardName) ? this.registry.get(ref.cardName).chapters?.[ref.index] : undefined;
     }
-    if (!this.registry.has(ref.cardName)) return undefined;
-    const granting = this.registry.get(ref.cardName).static[ref.staticIndex];
+    const text = ref.textName ?? ref.cardName;
+    if (!this.registry.has(text)) return undefined;
+    const granting = this.registry.get(text).static[ref.staticIndex];
     return ref.list === "activated"
       ? granting?.grantsActivated?.[ref.index]
       : ref.list === "spell-triggered"
@@ -42095,7 +42117,7 @@ export class Game {
           ? `${granted.cardName}:${granted.index}`
           : granted.kind === "modifier"
             ? `modifier:${granted.ability.text}:${JSON.stringify(granted.ability.effect)}`
-            : `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`;
+            : `static:${granted.textName ?? granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`;
     return `${object.controller}|${which}`;
   }
 
@@ -43261,7 +43283,7 @@ export class Game {
         e.ref?.kind !== "static" ||
         e.lost === true ||
         !LOOK_BACK_TRIGGERS.has(e.ability.trigger.on) ||
-        this.registry.get(e.ref.cardName).static[e.ref.staticIndex]?.condition === undefined ||
+        this.registry.get(e.ref.textName ?? e.ref.cardName).static[e.ref.staticIndex]?.condition === undefined ||
         (lookedBack?.some((then) => sameGrantRef(then.ref, e.ref)) ?? false);
       const since = current.filter(hadThen);
       const entries =
@@ -43592,11 +43614,7 @@ export class Game {
                 }
               : {}),
             ...(castX !== undefined ? { x: castX } : {}),
-            ...(ref !== undefined
-              ? { grantedAbility: ref }
-              : textName !== undefined
-                ? { grantedAbility: { kind: "card-triggered" as const, cardName: textName, index } }
-                : {}),
+            ...this.triggeredRef(ref, textName, index),
             // A granted ability's remembered sets (`grant-triggered`'s
             // `remember`) go with each firing.
             ...(ability.remembered !== undefined
@@ -81369,7 +81387,7 @@ controlledBy,
           cardName: printedCardName(object),
           abilityIndex: index,
           controller: object.controller,
-          ...(ref !== undefined ? { grantedAbility: ref } : {}),
+          ...this.triggeredRef(ref, textNameOf(object), index),
         });
       });
     }
@@ -81435,7 +81453,7 @@ controlledBy,
         controller: object.controller,
         triggerObject: other,
         lastKnownRefs: { triggerObject: stint },
-        ...(ref !== undefined ? { grantedAbility: ref } : {}),
+        ...this.triggeredRef(ref, textNameOf(object), index),
       });
     }
   }
