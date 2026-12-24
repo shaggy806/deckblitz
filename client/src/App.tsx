@@ -3186,6 +3186,11 @@ function Table({
     return wanted !== undefined && wanted !== defender
   })
 
+  /** Picking what a mana ability gives up, still on offer: over the choice,
+   * the attack or the block its mana is to pay for (rule 605.3a). */
+  const sacrificingToPay =
+    pendingSac !== null && pendingSac.kind === 'activate-ability' && abilitiesBySource.has(pendingSac.source)
+
   const mode:
     | 'discard'
     | 'attackers'
@@ -3273,8 +3278,9 @@ function Table({
         // "Unless you waterbend {2}": which tap, once the player says yes.
         : pendingWaterbend !== null && modesChoiceAction
           ? 'choose-waterbend'
-        // Mana made by hand to pay for a yes: which creature goes to the altar.
-        : pendingSac !== null && modesChoiceAction
+        // Mana made by hand to pay for a yes, or for an attack or a block:
+        // which creature goes to the altar.
+        : sacrificingToPay && (modesChoiceAction || attackAction || blockAction)
           ? 'choose-sacrifice'
         : modesChoiceAction
           ? 'choose-modes'
@@ -4414,7 +4420,10 @@ function Table({
           return
         }
         if (!members.some((i) => attackAction.eligible.includes(i))) {
-          sendPicksAt(id)
+          // What it costs to attack may be paid by hand (rule 508.1i): what
+          // can't attack opens its mana abilities, which the engine offers then.
+          if (!canSendPicksAt(id) && abilitiesBySource.has(id)) setSelectedSource((cur) => (cur === id ? null : id))
+          else sendPicksAt(id)
           return
         }
         // A tile of several — a token stack, or identical tokens folded
@@ -4604,6 +4613,8 @@ function Table({
         // blockers on it share each token (`renderBlockSplitMenu`).
         const stack = ids.find((i) => (blockAction.attackerTokens?.[i] ?? 1) > 1)
         if (stack !== undefined) setBlockSplit((cur) => (cur === stack ? null : stack))
+        // What it costs to block, paid by hand as an attack's is (rule 509.1e).
+        else if (abilitiesBySource.has(id)) setSelectedSource((cur) => (cur === id ? null : id))
         return
       }
       // Asked to pay for a choice ("unless its controller pays {3}"): the
@@ -4639,6 +4650,7 @@ function Table({
       bandDraft,
       damageAnswer,
       damageMembersOf,
+      canSendPicksAt,
       sendPicksAt,
       blockAction,
       blockAssign,
@@ -5005,6 +5017,11 @@ function Table({
       else if (picked.length > 0) badge = members.length > 1 ? `⚔ ? ×${picked.length}` : '⚔ ?'
       const band = attackBands.findIndex((b) => ids.some((i) => b.includes(i)))
       if (band >= 0 && badge !== null) badge = `${badge} · band ${band + 1}`
+      // What can't attack, and makes mana for what attacking costs (`clickPermanent`).
+      if (!highlight && !selected) {
+        activatable = ids.some((i) => abilitiesBySource.has(i))
+        selected = selectedSource !== null && ids.includes(selectedSource)
+      }
     } else if (mode === 'blockers' && blockAction) {
       // Over every creature the tile stands for (folded tokens, or a
       // compacted stack's members).
@@ -5024,6 +5041,10 @@ function Table({
             : `\u{1F6E1} ${nameOf(blockAssign[blocking[0]])}${
                 (blockExtra[blocking[0]]?.length ?? 0) > 0 ? ` +${blockExtra[blocking[0]].length}` : ''
               }`
+      }
+      if (!highlight && !selected) {
+        activatable = ids.some((i) => abilitiesBySource.has(i))
+        selected = selectedSource !== null && ids.includes(selectedSource)
       }
     } else if (mode === 'assign-combat-damage' && assignDamageAction && damageAnswer) {
       const members = damageMembersOf(ids)

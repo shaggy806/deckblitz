@@ -419,6 +419,34 @@ describe("mana a player makes by hand while something is being paid for (rules 6
       expect(game.state.players[A].manaPool).toEqual([]);
     }
   });
+
+  it("Simian Spirit Guide: and as a block's is, with Archangel of Tithes attacking (rule 509.1e)", () => {
+    const { game } = table();
+    // The Archangel flies: it's the creature beside it that can be blocked.
+    const [archangel, lions] = [spawn(game, "Archangel of Tithes"), spawn(game, "Savannah Lions")];
+    const bears = spawn(game, "Grizzly Bears", B);
+    const guide = toHand(game, "Simian Spirit Guide", B);
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [archangel, lions].map((attacker) => ({ attacker, defender: B })) });
+    game.advanceUntil((s) => s.awaiting?.kind === "blockers");
+    const block = { type: "declare-blockers", player: B, blocks: [{ blocker: bears, attacker: lions }] } as const;
+    expect(game.canDispatch(block)).not.toBeNull();
+    game.dispatch({ type: "activate-ability", player: B, source: guide, abilityIndex: 0, targets: [] });
+    game.dispatch(block);
+    expect(game.state.objects[bears].blocking).toBe(lions);
+    expect(game.state.players[B].manaPool).toEqual([]);
+  });
+
+  it("an attack that costs only life gives no chance to make mana", () => {
+    const { game } = table();
+    // Sivitri, Dragon Master's +1: 2 life a creature.
+    game.debugApplyEffect(B, { kind: "player-effect", duration: "until-your-next-turn", attackTax: { life: 2, covers: "you-and-planeswalkers" } });
+    spawn(game, "Grizzly Bears");
+    const guide = toHand(game, "Simian Spirit Guide");
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    expect(game.legalActions(A).some((o) => o.kind === "declare-attackers" && o.attackTax?.lifePerCreature !== undefined)).toBe(true);
+    expect(game.canDispatch({ type: "activate-ability", player: A, source: guide, abilityIndex: 0, targets: [] })).not.toBeNull();
+  });
 });
 
 describe("which floating mana pays", () => {

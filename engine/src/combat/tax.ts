@@ -8,7 +8,7 @@
  * is in `attacking.ts` and `blocking.ts`; `Game` pays.
  */
 
-import type { AttackCost, AttackPermanentCost, BlockTaxRates, BlockerTax, CombatCost } from "../actions.js";
+import type { AttackCost, AttackPermanentCost, BlockTaxRates, BlockerTax, CombatCost, LegalAction } from "../actions.js";
 import type { CardRegistry, CombatPermanentTax, CombatTax, StaticAbility } from "../cards.js";
 import {
   cantBeSacrificed,
@@ -314,4 +314,21 @@ export function blockTaxRates(
   const attackerTaxed = Object.keys(onAttacker).length > 0;
   if (!blockerTaxed && !attackerTaxed) return null;
   return { ...(blockerTaxed ? { onBlocker } : {}), ...(attackerTaxed ? { onAttacker } : {}) };
+}
+
+/** Whether anything `offer` lets its player declare costs mana, so that they may
+ * activate mana abilities to pay it (rules 508.1i, 509.1e): an attack or a block
+ * that costs only life or permanents gives no such chance. */
+export function combatCostsMana(offer: LegalAction): boolean {
+  if (offer.kind === "declare-attackers") {
+    const { perCreature = {}, phyrexianPerCreature = {}, perAttacker = {} } = offer.attackTax ?? {};
+    return (
+      Object.keys(perCreature).length > 0 ||
+      Object.keys(phyrexianPerCreature).length > 0 ||
+      Object.values(perAttacker).some((rates) => Object.values(rates).some((cost) => cost.generic > 0))
+    );
+  }
+  if (offer.kind !== "declare-blockers") return false;
+  const { onBlocker = {}, onAttacker = {} } = offer.blockTax ?? {};
+  return [...Object.values(onBlocker).flat(), ...Object.values(onAttacker)].some((cost) => cost.generic > 0);
 }

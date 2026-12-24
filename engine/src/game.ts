@@ -87,6 +87,7 @@ import {
   attackCostAmong,
   attackIsFree,
   blockTaxRates,
+  combatCostsMana,
   creatureAttackPermanentTaxes,
   creatureAttackTax,
   defenderAttackTax,
@@ -19179,9 +19180,8 @@ export class Game {
     const awaiting = this.state.awaiting;
     if (awaiting?.kind === "attackers" || awaiting?.kind === "blockers") {
       if (!mayActOn(awaiting, player)) return false;
-      const offers = answers ?? decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player);
-      return offers.some(
-        (o) => (o.kind === "declare-attackers" && o.attackTax !== undefined) || (o.kind === "declare-blockers" && o.blockTax !== undefined),
+      return computedCacheMemo(`combatCostsMana:${player}`, () =>
+        (answers ?? decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player)).some(combatCostsMana),
       );
     }
     return (
@@ -32720,7 +32720,7 @@ export class Game {
       // An effect having this player activate mana abilities (Drain Power,
       // rule 605.3a): one of those, priority or not.
       const byEffect = this.effectAsksManaOf === player && asked !== undefined && isManaAbility(asked);
-      if (!byEffect && (asked === undefined || !this.manaWindowFor(player) || !Game.asksNothingAsItPays(asked))) return blocked;
+      if (!byEffect && (asked === undefined || !Game.asksNothingAsItPays(asked) || !this.manaWindowFor(player))) return blocked;
     }
     const source = this.state.objects[sourceId];
     if (source === undefined) return "that object does not exist";
