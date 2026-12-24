@@ -27084,9 +27084,13 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "damage-divided":
       if (asksReplacementOrder(spec, ctx)) return;
-      ctx.division.forEach((amount, i) => {
-        const target = ctx.targets[spec.from + i];
-        if (target !== undefined && amount > 0) ctx.dealDamage(target, amount);
+      // All of it at once (rule 608.2f), one life gain for a source with
+      // lifelink (702.15e).
+      ctx.simultaneously(() => {
+        ctx.division.forEach((amount, i) => {
+          const target = ctx.targets[spec.from + i];
+          if (target !== undefined && amount > 0) ctx.dealDamage(target, amount);
+        });
       });
       return;
     case "counters-divided":

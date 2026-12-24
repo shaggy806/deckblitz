@@ -262,3 +262,17 @@ describe("what a flicker returns enters together (rule 603.2c)", () => {
     }
   });
 });
+
+describe("damage one source deals to several at once is one event (rules 608.2f, 119.9)", () => {
+  it("Marauding Blight-Priest: Inferno Titan's divided damage with lifelink is one life gain", () => {
+    const { game, a } = table();
+    const priest = spawn(game, "Marauding Blight-Priest");
+    spawn(game, "Whip of Erebos"); // creatures you control have lifelink
+    const giants = [spawn(game, "Hill Giant", B), spawn(game, "Hill Giant", B), spawn(game, "Hill Giant", B)];
+    pickTargets(a, ...giants);
+    enter(game, "Inferno Titan"); // 3 damage divided among up to three targets
+    expect(life(game, A)).toBe(23);
+    expect(fired(game, priest)).toBe(1);
+    expect(life(game, B)).toBe(19);
+  });
+});
