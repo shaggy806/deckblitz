@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, cast, keywords, lands, pickModes, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
+import { A, B, cast, keywords, lands, nextTurn, pickModes, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
 
 /** `player` creates `n` tokens that are copies of `model`, all at once: what
  * triggers goes on the stack, and nothing resolves. */
@@ -212,4 +212,20 @@ it("a token made later doesn't join one that is paired (Wolfir Silverheart)", ()
   expect(soldiers.reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(3);
   // Rule 702.95a: it is paired with one creature.
   expect(soldiers.filter((o) => pt(game, o.id).power === 5).reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(1);
+});
+
+it("the legend rule leaves one of ten identical tokens (rule 704.5j)", () => {
+  // Ten at once beside nothing of the name; and the token kept over the card.
+  const { game } = table();
+  now(game, { kind: "create-token", token: "Tuktuk the Returned", count: 10 });
+  nextTurn(game);
+  expect(tokensNamed(game, "Tuktuk the Returned")).toBe(1);
+
+  const { game: other, a } = table();
+  const card = spawn(other, "Tuktuk the Explorer");
+  now(other, { kind: "create-token-copy", of: 0, count: 10, who: "you" }, card);
+  a.chooseLegendToKeepFn = (_view, _name, options) => options.find((id) => id !== card) as ObjectId;
+  nextTurn(other);
+  expect(tokensNamed(other, "Tuktuk the Explorer")).toBe(1);
+  expect(other.state.objects[card].zone).toBe("graveyard");
 });

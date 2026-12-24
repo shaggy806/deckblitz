@@ -9100,7 +9100,8 @@ export class Game {
   }
 
   private pinnedTokenIds(): Set<ObjectId> {
-    const pinned = new Set<ObjectId>();
+    // One kept under the legend rule, while the rest of its stack goes.
+    const pinned = new Set<ObjectId>(this.state.legendRuleKeeps ?? []);
     for (const id of this.state.zones.shared.battlefield) {
       const attached = this.state.objects[id].attachedTo;
       if (attached !== null) pinned.add(attached);
@@ -10851,7 +10852,8 @@ export class Game {
   private applyLegendRuleChoice(player: PlayerId, keep: ObjectId): void {
     const why = legendRule.whyCannot(this.decisionCtx, { type: "legend-rule", player, keep }, player);
     if (why !== null) throw new Error(why);
-    this.state.legendRuleKeeps = [...(this.state.legendRuleKeeps ?? []), keep];
+    // One of a token stack: the rest of it goes.
+    this.state.legendRuleKeeps = [...(this.state.legendRuleKeeps ?? []), this.splitOneFromStack(keep)];
     this.state.awaiting = null;
     this.prepareForPriority(this.activePlayer);
   }
@@ -81040,11 +81042,11 @@ controlledBy,
     const order = this.apnapOrder();
     let legend: { player: PlayerId; name: string; options: ObjectId[] } | null = null;
     for (const named of legendaryGroups.values()) {
-      if (named.length <= 1) continue;
+      if (permanentCount(this.state, named) <= 1) continue;
       // The exemption is asked only of a name shared — this runs at every
       // state-based check, and a lone legend has nothing to be exempt from.
       const group = named.filter((id) => !exemptFromLegendRule(this.state, this.registry, id));
-      if (group.length <= 1) continue;
+      if (permanentCount(this.state, group) <= 1) continue;
       const kept = group.find((id) => keeps.has(id));
       if (kept === undefined) {
         const player = this.state.objects[group[0]].controller;
