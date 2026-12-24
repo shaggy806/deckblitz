@@ -2302,6 +2302,13 @@ export type StaticCondition =
    */
   | { readonly kind: "target-is-you"; readonly index: number }
   /**
+   * The trigger's "that player" is the ability's controller — Angel of
+   * Destiny's "you and that player each gain that much life", which is twice
+   * that much for you once your own creature's damage was redirected to you
+   * (its ruling). Only a resolution can answer it.
+   */
+  | { readonly kind: "that-player-is-you" }
+  /**
    * The ability's own source matches `filter` — "as long as ~ is equipped",
    * "if ~ is attacking", "if ~ is tapped". A triggered ability whose source
    * was a permanent that has since left (its own dies trigger) reads it as it

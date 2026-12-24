@@ -165,3 +165,30 @@ describe("“that player” of an attack is who attacked, whoever has the attack
     expect(game.state.objects[aura].attachedToPlayer).toBe(B);
   });
 });
+
+describe("“that player is you” is about the player dealt the damage, not who has the creature by then", () => {
+  /** Alice's Angel of Destiny attacks Bob, and its first combat damage has set its ability off. */
+  const angelHits = (before: (game: Game) => void = () => {}): { game: Game; angel: ObjectId } => {
+    const { game, a } = table();
+    const angel = spawn(game, "Angel of Destiny");
+    before(game);
+    a.declareAttackersFn = () => [{ attacker: angel, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "combat-damage" && s.zones.shared.stack.length === 1);
+    return { game, angel };
+  };
+
+  it("Angel of Destiny, taken by Bob in response: each of them gains it once", () => {
+    const { game, angel } = angelHits();
+    game.debugApplyEffect(B, { kind: "gain-control", target: 0, untilEndOfTurn: true }, [ref(angel)]);
+    settle(game);
+    expect([life(game), life(game, B)]).toEqual([20 + 2, 20 - 2 + 2]);
+  });
+
+  it("Angel of Destiny, her damage redirected to Alice: she gains twice that much", () => {
+    const { game } = angelHits((g) =>
+      g.debugApplyEffect(B, { kind: "prevent-damage", target: 0, amount: 2, redirectTo: 1 }, [ref(B), ref(A)]),
+    );
+    settle(game);
+    expect([life(game), life(game, B)]).toEqual([20 - 2 + 4, 20]);
+  });
+});

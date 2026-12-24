@@ -49789,6 +49789,7 @@ export class Game {
         const ref = targets[condition.index];
         return ref?.kind === "player" && ref.player === controller;
       }
+      if (condition.kind === "that-player-is-you") return refs.player === controller;
       if (condition.kind === "excess-damage-this-way") {
         if (condition.to === undefined) return excessDamageSince(this.state, since) > 0;
         const ref = targets[condition.to];

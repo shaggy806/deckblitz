@@ -5105,7 +5105,8 @@ is `put-on-library` for each card then `shuffle-library` with `target: 0`
 cards stay (Witness the Future's ruling); `target-legal` is "slot `index`'s
 target is still legal as it resolves", a player or an object. `{ kind:
 "target-is-you", index }` is "**if that player is you**" of a player slot, as
-it resolves (The Ghoul, Gunslinger's Treasure). `{ kind:
+it resolves (The Ghoul, Gunslinger's Treasure), and `{ kind:
+"that-player-is-you" }` of the trigger's "that player" (Angel of Destiny). `{ kind:
 "host-now", filter }` asks the same of the permanent the source is, or last
 was, attached to (Consuming Ferocity's "if that creature has three or more
 +1/+0 counters on it").

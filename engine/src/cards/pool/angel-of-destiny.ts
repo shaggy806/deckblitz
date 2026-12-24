@@ -1,8 +1,7 @@
 import { defineCard } from "../define.js";
 
 // A redirected hit on you is twice that much life as one life-gaining event (the
-// ruling), so "that player is you" is told apart: under an `of-player`, "you" is
-// that player, and the source is under their control only then.
+// ruling), so "that player is you" is told apart.
 // "Each player this creature attacked" is read through the source as it last
 // existed, if it has left by then (rule 608.2h); attacking a planeswalker isn't
 // attacking its controller.
@@ -27,11 +26,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "conditional",
-        condition: {
-          kind: "of-player",
-          player: "that-player",
-          condition: { kind: "source", filter: { controlledBy: "you" } },
-        },
+        condition: { kind: "that-player-is-you" },
         then: { kind: "gain-life", amount: { product: [{ triggerValue: true }, 2] } },
         else: {
           kind: "sequence",
