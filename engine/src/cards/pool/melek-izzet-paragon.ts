@@ -24,7 +24,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "cast-spell", who: "you", from: "library", filter: { typesAnyOf: ["instant", "sorcery"] } },
+      trigger: { on: "cast-spell", who: "you", from: "library", filter: { typesAnyOf: ["instant", "sorcery"], ownedBy: "you" } },
       targets: [],
       effect: { kind: "copy-spell", target: "trigger-spell", newTargets: true },
       resolve: null,

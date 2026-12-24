@@ -4,10 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { echoedChoices } from "../actions.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, C, cast, hand, keywords, lands, life, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toStep } from "./harness.js";
+import { A, B, C, cast, hand, keywords, lands, life, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep } from "./harness.js";
 
 /** Every object inside `value`. */
 function nodesOf(value: unknown): readonly Record<string, unknown>[] {
@@ -113,10 +114,35 @@ describe("“your hand” and “your graveyard” are your own", () => {
     expect([dealt(A), dealt(B)]).toEqual([2, 0]);
   });
 
-  it("every “whenever you cast a spell from your graveyard” asks for a card of yours", () => {
+  it("Melek and Fblthp: nor is one cast from the top of Bob's library (Xanathar) cast from hers", () => {
+    /** Alice's Xanathar has her play the top card of Bob's library this turn: `top`, cast with `beside` there. */
+    const stolen = (top: string, beside: string): Game => {
+      const { game, a } = table();
+      spawn(game, "Xanathar, Guild Kingpin");
+      spawn(game, beside);
+      lands(game, "Island", 4);
+      pickTargets(a, B);
+      toStep(game, "upkeep", A);
+      settle(game);
+      const card = toLibrary(game, top, B);
+      toStep(game, "precombat-main", A);
+      const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === card);
+      if (offer?.kind !== "cast-spell") throw new Error(`${top} isn't offered`);
+      const before = hand(game).length;
+      cast(game, card, { ...echoedChoices(offer), targets: top === "Lightning Bolt" ? [ref(B)] : [] });
+      drawn = hand(game).length - before;
+      return game;
+    };
+    let drawn = 0;
+    expect(life(stolen("Lightning Bolt", "Melek, Izzet Paragon"), B)).toBe(17);
+    stolen("Fblthp, the Lost", "Grizzly Bears");
+    expect(drawn).toBe(1);
+  });
+
+  it("every “whenever you cast a spell from your graveyard”, or library, asks for a card of yours", () => {
     const wrong = BUILTIN_CARDS.flatMap((def) =>
       def.triggered
-        .filter(({ trigger, text }) => trigger.on === "cast-spell" && trigger.from === "graveyard" && /\bfrom your graveyard\b/.test(text ?? ""))
+        .filter(({ trigger, text }) => trigger.on === "cast-spell" && trigger.from !== "hand" && new RegExp(`\\bfrom your ${trigger.from}\\b`).test(text ?? ""))
         .filter(({ trigger }) => trigger.on === "cast-spell" && trigger.filter?.ownedBy !== "you")
         .map(() => def.name),
     );

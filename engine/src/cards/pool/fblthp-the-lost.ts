@@ -29,13 +29,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "conditional",
-        condition: {
-          kind: "any",
-          of: [
-            { kind: "source", filter: { enteredFrom: "library" } },
-            { kind: "source", filter: { castFrom: "library" } },
-          ],
-        },
+        condition: { kind: "source", filter: { ownedBy: "you", anyOf: [{ enteredFrom: "library" }, { castFrom: "library" }] } },
         then: { kind: "draw", amount: 2 },
         else: { kind: "draw", amount: 1 },
       },
