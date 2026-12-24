@@ -59,7 +59,6 @@ Speed and budgets
 - **The combo search's nodes cost ~24 ms on a wide board**
 - **A Krenko loop's stack still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
 - **One v2 simulation can take 3-9 s on a huge board, past any decision budget**
-- **A thousand tokens that each hear the others enter**: a person's Family Matters turn can still stop the game.
 - **Play with the bots' simulation budget**: count-only budgets against the clock.
 - **Deeper lookahead**: make a horizon cheap enough to bench.
 - **A decision overruns its second, what's left**
@@ -181,7 +180,7 @@ Detail: `docs/tooling-gaps.md`.
 
 Detail: `docs/tooling-gaps.md`, "Code health".
 
-- **What a read of the whole code found**: 98 findings left, most of them small, in `docs/code-read-2026-12-23/` (its README has the order).
+- **What a read of the whole code found**: 17 findings left of 110, in `docs/code-read-2026-12-23/` (its README has the order).
 - **Playwright can't run in parallel yet**
 - **`resolve-arrows.spec.ts`'s 2-player creature test fails after the 4-player one**
 - **A player's problem report can't carry a screenshot**

@@ -3,61 +3,22 @@
 Twelve agents read the engine, the bots, the server, the client and the tools for refactors that pay for themselves now
 (the user: "dispatch a swarm of agents to read the codebase for refactoring"): the same logic written twice, code whose
 cost grows with the square of the board, dead code. They only read. 110 findings, 78 of them a case where two copies
-answer differently (`POSSIBLE BUG`). Twelve are fixed (`COMPLETED.md`, "Code health"); **98 are left here**, four of
-those partly done.
+answer differently (`POSSIBLE BUG`). Ninety-three are fixed (`COMPLETED.md`, "Code health"); **17 are left here**.
 
-**How far to trust them.** Nine rules claims were turned into tests that day and all nine failed as described, with the
-wrong number the report gave; four client claims were clicked through and were right. The rest is unrun. Line numbers are
-`dea78bb3f`'s; go by the function names.
+**How far to trust them.** Nearly every claim that was turned into a test failed as described; the few that didn't were wrong
+in a part (one of the four facts a blink was said to lose). Line numbers are `dea78bb3f`'s; go by the function names, and look first whether a later fix has
+been there.
 
 **To take one:** write the test that fails first, fix it, delete its section here in the same commit, and its file once it
-is empty. A bot finding changes play, so it needs the gate and a `bot:diff`. Overlaps are named in the text (`game-1.md` 5
-with `rules-core.md` 6, `bots-main.md` 2 and 3 with `bots-rest.md` 3 and 6).
+is empty.
 
-| File | Area | Left |
-|---|---|---|
-| `game-1.md` to `game-4.md` | `game.ts`, a quarter each | 28 |
-| `effects.md`, `rules-core.md` | effects, targets, filters; characteristics, mana, combat, decisions | 15 |
-| `slow.md` | what a big board makes the engine do more than once | 10 |
-| `bots-main.md`, `bots-rest.md` | `controller.ts` and `eval-bot.ts`; the rest of `bot/` | 20 |
-| `client.md`, `server.md` | the page; rooms, tables and the room worker | 15 |
-| `scripts.md` | benches, surveys, tools | 10 |
+| Left | What |
+|---|---|
+| `game-1.md` 5, `rules-core.md` 6, `slow.md` 9 | one job: some seventy scans for one kind of static, 29 of which drop an ability gained after the permanent lost its own. A commoner case than those they give: a commander under Darksteel Mutation whose Background (Scion of Halaster) enters afterwards |
+| `client.md` 3, 9 | the table measured again every frame, the likely cause of the slow laptop's long ones; an open History drawn whole at every update |
+| `slow.md` 1, 7, `game-2.md` 3, 6 | what a trigger costs, and the order triggers are placed in |
+| `game-3.md` 7 | mass effects differ in whether their filter knows its source |
+| `bots-main.md` 10, `bots-rest.md` 10, `rules-core.md` 9, `game-3.md` 8, `effects.md` 9 | dead code, and the bots' settings judged and left off (the user said yes to deleting them, `dangerHold` and the two `opposing...` weights excepted) |
+| `scripts.md` 5, 7 | twenty-five hand-written pools; the fuzzer's second copy of the log's words |
 
-## What I would take first
-
-Small and sure unless it says otherwise.
-
-**Rules a player can meet**
-- Cascade given to an X spell counts X as 0 (`game-3` 3).
-- An opponent picks what your Clone copies as it enters (`game-3` 2).
-- A discard, and "unless you discard", where Tamiyo forbids it (`game-4` 2).
-- A delayed "whenever that creature deals damage" fires once per thing hit: Tamiyo, Field Researcher (`game-2` 2).
-- Rakdos Charm's damage is one event per creature (`game-4` 4).
-- Courser of Kruphix without its abilities still shows the top card (`rules-core` 4).
-- A static gained after a permanent lost its abilities does nothing, in 29 scans (`game-1` 5, medium, mostly deleting).
-
-**What a player sees**
-- The stop at declare blockers doesn't see Boros Charm, Cryptic Command and 304 more (`effects` 1).
-- A rematch or a table dealt again loses stops and bot speed (`server` 2).
-- Left solo games are rewritten every second for good, and a second tab saves over the first's (`server` 3).
-- A folded tile's picks, badges and history links (`client` 5, 6).
-
-**Bots**
-- Combo pieces with two faces never match in a room: 1,990 decisive combos (`bots-rest` 1).
-- v2 takes our own creatures for the blockers of a Siege of ours (`bots-main` 1).
-- Indestructible forgotten where v1 decides an attack, which every look-ahead plays by (`bots-main` 2, `bots-rest` 3).
-- Galvanic Blast reads as 6 damage, 4 and 2 added up (`effects` 2).
-- A bot casting with sneak always returns its oldest attacker (`rules-core` 3).
-
-**Speed**
-- One cache region in each of three functions for the bots' swing back, read at nearly every attack weighed (`slow` 2).
-- State-based actions checked twice after every resolution in a live game (`slow` 5).
-- A seat's legal actions worked out four to six times a priority window (`server` 4).
-- The table measured again every frame, the likely cause of the slow laptop's long ones (`client` 3, medium).
-
-**Tools**
-- Five bot tools seat a bot that knows 92 combos where a room's knows them all (`scripts` 1).
-- Reshuffled deals keep the game's dice (`scripts` 3, one line).
-
-**The user's word first:** about 600 lines of settings judged and left off (`bots-main` 10), the weight tuner and its
-champions (`scripts` 8), EDHREC's salt scores (`scripts` 9).
+Each file's last sections (smaller things not written up, what was looked at and left) are still there.

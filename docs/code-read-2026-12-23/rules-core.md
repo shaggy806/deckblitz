@@ -4,66 +4,6 @@ Paths are under `engine/src` unless they say otherwise. Line numbers are the wor
 `controller.ts` was being edited, so go by the function name there. Every case was worked out by reading the code and the
 cards it names. Nothing was run.
 
-## 3. A bot casting with sneak can't choose which creature goes back. POSSIBLE BUG (bots)
-
-**Case.** A bot attacks with an older 5/5 and a newer 1/1, nobody blocks, and it holds a card with sneak. The engine offers
-one cast for each creature that could go back (`game.ts:5670-5693`, the offer's `sneakReturn`). No driver in the engine
-copies that field into its cast, so the engine takes the first (`game.ts:29123`), the oldest attacker. The 5/5 goes back
-whichever offer the bot takes, and v2 weighs one cast twice. 27 cards in the pool have sneak.
-
-**Where.** The fields that say which offer a cast is are listed by hand in five places: `castExtras` in `controller.ts:2074`
-(v1 and the random player), `castExtras` in `bot/candidates.ts:48` (v2), `decisions/shared/random-cast.ts:123`, and twice in
-`client/src/App.tsx` (367 and 3538).
-
-**Same and different.** Some twenty fields each. Only the client's lists have `sneakReturn`. `random-cast.ts` lacks `splice`
-too. v2's lacks `otherChooser` (`bots-rest.md` 8; Volcanic Offering is refused as well as the four there). I compared all 56
-fields of the offer with the engine's lists: every other one missing is for show, handled elsewhere, or left out on purpose
-with a comment saying so.
-
-**Gain and risk.** Copying `sneakReturn` in three places is the fix. One function beside the type in `actions.ts` that turns
-an offer into those fields would end the misses. Fuzzer seeds with a sneak card will play differently. Tests: `sneak`,
-`other-player-cast-choices`.
-
-**Size** S for the field, M for the one function. Sure.
-
-## 4. A permanent that has lost its abilities still shows everyone the next card. POSSIBLE BUG
-
-**Case.** Alice has Courser of Kruphix or Oracle of Mul Daya, and Bob puts Kenrith's Transformation on it. Every opponent
-goes on seeing the top card of Alice's library, the bots too, and each card she draws is remembered as seen by all
-(`game.ts:83673`). Darksteel Mutation is the same; Future Sight and Magus of the Future have the same flag.
-
-**Where.** `topRevealed`, `view.ts:1250`. The same question with the check: `view.ts:1293` and `:1388`.
-
-**Same and different.** Two card flags and one kind of static say who sees a library's top. The other two ask
-`hasLostAbilities`; `revealsOwnLibraryTop` never got it.
-
-**Gain and risk.** One condition. Better, read both flags in `sightOf`'s loop, which already walks the board and asks; the
-other two functions then stop walking it again for every player at each bot decision. Tests: `library-top`,
-`revealed-top-drawn`, `bot-unknown-cards`.
-
-**Size** S. Sure.
-
-## 5. A card's types off the battlefield are read two ways, and delirium reads the old one. POSSIBLE BUG (two cases)
-
-- **Delirium.** Alice has Biotransference (creature cards she owns anywhere are artifacts too) and a creature, an instant and
-  a sorcery in her graveyard. Tarmogoyf counts four card types. Delirium counts three, so Dragon's Rage Channeler stays a
-  1/1. Encroaching Mycosynth does the same. 71 cards ask for delirium.
-- **Swan Song.** Secret Arcade makes Alice's permanent spells enchantments. Bob can Annul her creature spell, but Swan Song
-  ("target enchantment, instant, or sorcery spell") can't target it.
-
-**Where.** Types as they are now: `cardTypesInGraveyards` (`characteristics.ts:5536`, whose comment names delirium) and
-`matchesFilter`. Printed types: `characteristics.ts:1288` (delirium), 1675 (Keen-Eyed Curator), 2296 (Mirror Golem);
-`filter.ts:5404` (Omnivorous Flytrap, Happily Ever After, Polluted Cistern); `targeting.ts:1243` (Swan Song).
-
-**Same and different.** Two comments (`characteristics.ts:1290`, `filter.ts:5309`) say layer effects don't reach a graveyard.
-That stopped being true on 2026-11-08, with `outsideBattlefield`.
-
-**Gain and risk.** `effectiveTypes` in all five, and delirium calls the shared count. It can't loop: a card off the
-battlefield reads its own types and those statics only (`outsideLayerFour`). Tests: `characteristics-patch`, `freed-b263A`
-(Biotransference), `freed-b294B` (Secret Arcade).
-
-**Size** S. Sure. Rare in play: it takes one of three enchantments.
-
 ## 6. An ability gained after the loss is dropped: what `game-1.md` 5 leaves out. POSSIBLE BUG (three cases)
 
 `game-1.md` 5 has the rule (613.7), the 29 loops in `game.ts` and their fix, and names `combat/tax.ts:133` and
@@ -84,38 +24,6 @@ and drop the extra loop at 122-131. Tests: `granted-static-combat-tax`, `static-
 `left-game-statics`, `emblem-statics`.
 
 **Size** S. Sure.
-
-## 7. Each target slot walks the board up to three times for each player
-
-**Where.** `legalTargets` asks about every player for every slot (`targeting.ts:1362`), even "target creature", because
-`isLegalTarget` looks at the kind of slot last. First come shroud (`:807`), hexproof (`:815`) and protection (`:825`), each a
-walk of the whole battlefield (`characteristics.ts:3326`, `targeting.ts:389`).
-
-**Cost.** At four players, eleven walks for each slot of each spell and ability offered. Counted, not timed.
-
-**Fix.** Walk `staticsBearing(state, registry, "playerKeywords")` and `staticsBearing(state, registry, "playerProtection",
-true)`. With no such static out, each is a lookup. `spellHasSplitSecond` (`characteristics.ts:3227`), which `slow.md` left
-out, can do the same with `"grantsToSpells"`.
-
-**Risk.** Same answers. Tests: `player-hexproof-until-next-turn`, `player-protection*`, `quick-engine`, the
-`MTG_CACHE_CHECK=1` fuzzer.
-
-**Size** S. Sure of the code, not of the gain.
-
-## 8. Hybrid mana has two resolvers, and one ignores "pay with life". POSSIBLE BUG, rare
-
-**Case.** K'rrik, Jet Medallion and Beseech the Queen ({2/B}{2/B}{2/B}). The offer lets you say how many pips go in life. Say
-three, and your lands are tapped anyway.
-
-**Where.** `resolveHybridCost` (`mana-payment.ts:867`) hands over to `resolveReducedTwobrid` (`:799`) when a discount is
-bigger than the generic part of the cost.
-
-**Same and different.** Both settle each pip in turn. The main one has since learned the life the player chose, "no more
-than one mana of each color", and `lifeRather`. The other has none of them. Its comment says why it is separate, not this.
-
-**Gain and risk.** Small: a handful of cards have such pips. Tests: `pay-life-for-pips`, `cost-modification-extensions`.
-
-**Size** S to M. Sure. Worth doing only if someone is in the file.
 
 ## 9. One function written twice, and dead code
 
