@@ -1,8 +1,8 @@
 import { defineCard } from "../define.js";
 
 // Rules 508.1c and 509.1b, on everyone's attacks and blocks, its controller's
-// too. Counted over every defending player, so the first to block in a game of
-// more than two uses it up for the others.
+// too. Each defending player may block with one, whatever another's creatures
+// block (802.4b).
 const ATTACK_TEXT = "No more than one creature can attack each combat.";
 const BLOCK_TEXT = "No more than one creature can block each combat.";
 

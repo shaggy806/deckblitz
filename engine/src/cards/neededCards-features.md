@@ -6851,8 +6851,8 @@ The need-keys Phase 2 family `static:combat-restriction-extensions`, its group
 `limit-blockers { who, most }` for one combat. A declaration past one is refused, the
 drivers cut theirs to fit, and requirements obey them first (rules 508.1d, 509.1c: a
 matching under per-defender caps, and N blockers each obeying one is all there can be).
-Menace under a limit of one can't be blocked. Counted across defending players, who are
-asked in turn. No new decision. Proving cards: Crawlspace, Silent Arbiter, Caverns of
+Menace under a limit of one can't be blocked. Each defending player's own (rule 802.4b).
+No new decision. Proving cards: Crawlspace, Silent Arbiter, Caverns of
 Despair, Dueling Grounds, Tomik Orzhov Lawmage, Mirri Weatherlight Duelist. `static:attack-limit`
 was triaged also on cards it doesn't cover: "can't attack alone" (Raging Kronch, Militia
 Rallier, Bonded Horncrest, Trusty Companion) is `combat/company.ts`'s, built already;

@@ -80,9 +80,10 @@ export function attackCaps(state: GameState, registry: CardRegistry): AttackCaps
 
 /**
  * How many more creatures `player` may declare as blockers now, or `null` for no
- * limit: "no more than N creatures can block each combat", less those another
- * defending player has already declared this step (the engine asks them one after
- * another), and "`player` can't block with more than N creatures this combat".
+ * limit: "no more than N creatures can block each combat", less those of theirs
+ * blocking already, and "`player` can't block with more than N creatures this
+ * combat". Another defending player's blockers don't count: whether one's blocks
+ * are legal ignores them (rule 802.4b).
  */
 export function blockersLeft(state: GameState, registry: CardRegistry, player: PlayerId): number | null {
   let left: number | null = null;
@@ -91,7 +92,7 @@ export function blockersLeft(state: GameState, registry: CardRegistry, player: P
     let blocking = 0;
     for (const id of state.zones.shared.battlefield) {
       const object = state.objects[id];
-      if (object?.blocking !== null && object?.blocking !== undefined) blocking += object.stackCount ?? 1;
+      if (object?.controller === player && object.blocking !== null && object.blocking !== undefined) blocking += object.stackCount ?? 1;
     }
     const most = Math.min(...statics.map(({ ability }) => ability.blockLimit!.most));
     left = Math.max(0, most - blocking);

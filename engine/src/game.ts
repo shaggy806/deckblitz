@@ -16819,7 +16819,7 @@ export class Game {
       // leaves it where it was (`inGame`).
       const hasEligibleBlocker =
         this.state.players[defender]?.hasLost !== true &&
-        // Silent Arbiter's one blocker, another defending player's already.
+        // Allowed none (a limit they have reached).
         blockersLeft(this.state, this.registry, defender) !== 0 &&
         this.state.zones.shared.battlefield.some(
           (id) =>

@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 
-// Rules 508.1c and 509.1b, on everyone's attacks and blocks. The two blocks are
-// counted over every defending player.
+// Rules 508.1c and 509.1b, on everyone's attacks and blocks, the two blocks each
+// defending player's own (802.4b).
 const ATTACK_TEXT = "No more than two creatures can attack each combat.";
 const BLOCK_TEXT = "No more than two creatures can block each combat.";
 

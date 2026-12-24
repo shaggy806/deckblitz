@@ -179,23 +179,24 @@ describe("no more than N creatures can block", () => {
     expect(blockBy(game, B, [{ blocker: p, attacker: x }, { blocker: q, attacker: x }])).toMatch(/No more than one creature can block/);
   });
 
-  it("across defending players: the first to block uses it up", () => {
+  it("each defending player has it to themselves, whatever another's creatures block (rule 802.4b)", () => {
     const { game, a, b } = table({ players: 3 });
     spawn(game, "Caverns of Despair", C);
     const [x, y] = bears(game, 2);
     const [p, q] = bears(game, 2, B);
     const [r] = bears(game, 1, C);
     a.declareAttackersFn = () => [{ attacker: x, defender: B }, { attacker: y, defender: C }];
-    // One of Bob's two leaves Carol the other.
+    // One of Bob's two, and Carol has two of her own.
     b.declareBlockersFn = () => [{ blocker: p, attacker: x }];
     game.advanceUntil((s) => s.awaiting?.kind === "blockers" && s.awaiting.player === C);
     expect(game.state.objects[p].blocking).toBe(x);
-    expect(blockersLeft(game.state, game.registry, C)).toBe(1);
+    expect(blockersLeft(game.state, game.registry, B)).toBe(1);
+    expect(blockersLeft(game.state, game.registry, C)).toBe(2);
     expect(game.state.objects[r].blocking).toBeNull();
     expect(game.state.objects[q].blocking).toBeNull();
   });
 
-  it("across defending players: with none left, the next isn't asked", () => {
+  it("a player with none left leaves the next theirs", () => {
     const { game, a, b } = table({ players: 3 });
     spawn(game, "Caverns of Despair", C);
     const [x, y] = bears(game, 2);
@@ -204,8 +205,9 @@ describe("no more than N creatures can block", () => {
     a.declareAttackersFn = () => [{ attacker: x, defender: B }, { attacker: y, defender: C }];
     b.declareBlockersFn = () => [{ blocker: p, attacker: x }, { blocker: q, attacker: x }];
     game.advanceUntil((s) => s.turn.step === "combat-damage" || (s.awaiting?.kind === "blockers" && s.awaiting.player === C));
-    expect(game.state.turn.step).toBe("combat-damage");
-    expect(blockersLeft(game.state, game.registry, C)).toBe(0);
+    expect(game.state.awaiting).toMatchObject({ kind: "blockers", player: C });
+    expect(blockersLeft(game.state, game.registry, B)).toBe(0);
+    expect(blockersLeft(game.state, game.registry, C)).toBe(2);
   });
 
   it("makes menace unblockable when the limit is one", () => {
