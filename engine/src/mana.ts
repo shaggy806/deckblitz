@@ -490,8 +490,11 @@ export interface ManaSpendRider {
    * "this artifact" means (rule 607.2a, 400.7 — Forger's Foundry), the
    * delayed ability's `sourceStint`. */
   readonly sourceStint?: number;
-  /** Only fires if the spell paid for matches. Absent means any spell. */
-  readonly spell?: CardFilter;
+  /** Only fires if the spell paid for matches. Absent means any spell.
+   * `"shares-type-with-commander"` reads the commander's creature types as the
+   * mana is spent (Path of Ancestry's ruling: "checked immediately after you
+   * cast a creature spell", not as the ability was activated). */
+  readonly spell?: CardFilter | "shares-type-with-commander";
   /** It fires for an activated ability the mana pays for too (Sunken
    * Palace) — `whenSpent.orAbility`. */
   readonly orAbility?: true;

@@ -9923,8 +9923,9 @@ Delete an entry in the same commit as the feature that retires it.
     when it reaches the spell. `amount` is read as it enters with that spell as
     the source (Opal Palace's `{ commanderCastsOf: "source" }`).
   - `whenSpent: { spell?, effect, text }` — "When that mana is spent to cast
-    …" (Path of Ancestry). `spell: "shares-type-with-commander"` resolves
-    against the controller's commanders at activation time. It fires as a
+    …" (Path of Ancestry). `spell: "shares-type-with-commander"` reads the
+    commander's creature types as the mana is spent (its ruling), not as the
+    land is tapped. It fires as a
     real triggered ability, so it resolves *above* the spell it paid for.
     Only a *cast* fires it — mana spent on an ability doesn't, unless
     `orAbility: true` ("When you spend this mana to cast a spell **or

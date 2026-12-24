@@ -38126,9 +38126,8 @@ export class Game {
    *
    * Built here, against the live board, because the parts that matter most
    * aren't printed: `chosenType` reads the creature type named as the
-   * permanent entered (Cavern of Souls), and `shares-type-with-commander`
-   * reads the controller's commanders (Path of Ancestry). Both are fixed as
-   * the ability is activated, which is when this runs.
+   * permanent entered (Cavern of Souls), fixed as the ability is activated,
+   * which is when this runs.
    */
   private manaTagFor(
     object: GameObject,
@@ -38194,10 +38193,7 @@ export class Game {
     }
 
     if (whenSpent !== undefined) {
-      const spell =
-        whenSpent.spell === "shares-type-with-commander"
-          ? { type: "creature" as const, subtypes: this.commanderCreatureTypes(object.controller) }
-          : whenSpent.spell;
+      const { spell } = whenSpent;
       tag.onSpend = {
         source: object.id,
         sourceName: printedCardName(object),
@@ -38430,10 +38426,16 @@ export class Game {
     // the battlefield. Only the player whose pool the unit sat in can spend
     // it, and that is who controlled the ability that made it.
     const controller = player;
+    // "Your commander's creature types are checked immediately after you cast
+    // a creature spell spending" the mana (Path of Ancestry's ruling).
+    const spell =
+      rider.spell === "shares-type-with-commander"
+        ? { type: "creature" as const, subtypes: this.commanderCreatureTypes(controller) }
+        : rider.spell;
     if (
       purpose.kind === "cast" &&
-      rider.spell !== undefined &&
-      !matchesFilter(this.state, this.registry, purpose.card, rider.spell, { you: controller })
+      spell !== undefined &&
+      !matchesFilter(this.state, this.registry, purpose.card, spell, { you: controller })
     ) {
       return;
     }

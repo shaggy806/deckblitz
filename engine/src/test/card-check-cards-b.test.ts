@@ -32,6 +32,7 @@ import {
   ref,
   settle,
   spawn,
+  subtypes,
   table,
   toHand,
   toLibrary,
@@ -391,6 +392,38 @@ describe("nor as a creature enters (Solemnity)", () => {
     expect(cast1("Gruul Spellbreaker", "Mountain", true)).toEqual({ asked: false, counters: 0, haste: true });
     expect(cast1("Fanatic of Xenagos", "Mountain", false)).toEqual({ asked: true, counters: 1, haste: false });
     expect(cast1("Fanatic of Xenagos", "Mountain", true)).toEqual({ asked: false, counters: 0, haste: true });
+  });
+});
+
+describe("Path of Ancestry: the commander's creature types are checked as the mana is spent (its 2023-07-28 ruling)", () => {
+  /** Whether alice scries: her commander is a `floating` as she taps Path of
+   * Ancestry for mana, and a `casting` as she casts Grizzly Bears with it. */
+  const scries = (floating: string, casting: string): boolean => {
+    const { game, a } = table({ commanders: ["Isamaru, Hound of Konda"] });
+    const isamaru = game.state.zones.shared.command.find((id) => game.state.objects[id].cardName === "Isamaru, Hound of Konda")!;
+    game.debugMove(isamaru, "battlefield");
+    const becomes = (type: string): void => {
+      a.chooseCreatureTypeFn = () => type;
+      activate(game, spawn(game, "Imagecrafter"), 0, { targets: [ref(isamaru)] }); // "{T}: Choose a creature type other than Wall. Target creature becomes that type until end of turn."
+      expect(subtypes(game, isamaru)).toEqual([type]);
+    };
+    becomes(floating);
+    lands(game, "Forest", 1);
+    const path = spawn(game, "Path of Ancestry");
+    game.state.objects[path].tapped = false; // it enters tapped
+    game.dispatch({ type: "activate-ability", player: A, source: path, abilityIndex: 0, targets: [], manaColors: ["W"] });
+    expect(game.state.players[A].manaPool).toHaveLength(1);
+    becomes(casting);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears, { settle: false });
+    expect(game.state.players[A].manaPool).toHaveLength(0);
+    return game.state.zones.shared.stack.some((id) => id !== bears) || game.state.pendingTriggers.length > 0;
+  };
+
+  it("not as the land is tapped", () => {
+    expect(scries("Bear", "Bear")).toBe(true);
+    expect(scries("Dog", "Bear")).toBe(true);
+    expect(scries("Bear", "Dog")).toBe(false);
   });
 });
 
