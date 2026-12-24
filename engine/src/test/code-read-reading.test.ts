@@ -265,6 +265,16 @@ describe("a board wipe is one however it is cast and whatever it does to the boa
     expect(asked(game).untilAfterCombat(game.state, offerOf(game, dusk, { face: 1 }))).toBe(true);
   });
 
+  it("fused with the half that phases our creatures out, one isn't kept as taking them", () => {
+    const { game } = table({ life: 40 });
+    for (const land of ["Mountain", "Plains"]) lands(game, land, 5);
+    spawn(game, "Hill Giant");
+    spawn(game, "Hill Giant", B);
+    const falls = toHand(game, "Gallifrey Falls // No More");
+    const kept = (face: number): boolean => asked(game).untilAfterCombat(game.state, offerOf(game, falls, { face })) || asked(game).forMore(game.state, offerOf(game, falls, { face }));
+    expect([kept(1), kept(0)]).toEqual([true, false]);
+  });
+
   it("our own overloaded Damn on the stack takes our creatures", () => {
     const { game } = table({ life: 40 });
     lands(game, "Plains", 4);
@@ -280,22 +290,32 @@ describe("a board wipe is one however it is cast and whatever it does to the boa
     expect(worth("Damnation")).toBe(5 / 4);
     expect(worth("Toxic Deluge")).toBe(4 / 4);
     expect(worth("Austere Command")).toBe(7 / 4);
-    // One that leaves our own board alone is worth all it saves.
+    // One that leaves our own board alone is worth all it saves; one that
+    // takes attackers finds none of theirs in our own turn.
     expect(worth("Plague Wind")).toBe(10);
+    expect(worth("Settle the Wreckage")).toBe(5 / 4);
   });
 
+  /** Whether v1 takes `name` for nothing, with so many Hill Giants a side. */
+  const takenFree = (name: string, land: string, ours: number, theirs: number): boolean => {
+    const { game } = table({ life: 40 });
+    lands(game, land, 8);
+    for (let i = 0; i < ours; i += 1) spawn(game, "Hill Giant");
+    for (let i = 0; i < theirs; i += 1) spawn(game, "Hill Giant", B);
+    const card = toHand(game, name);
+    const offer = { kind: "cast-now", source: card, cards: [card], casts: offersOf(game, card) };
+    return new HeuristicBotController(A, game.registry).chooseCastNow(game.controllerView(A), offer as never) !== null;
+  };
+
   it("a free one that takes more of ours than of theirs is turned down", () => {
-    const taken = (ours: number, theirs: number): boolean => {
-      const { game } = table({ life: 40 });
-      lands(game, "Swamp", 4);
-      for (let i = 0; i < ours; i += 1) spawn(game, "Hill Giant");
-      for (let i = 0; i < theirs; i += 1) spawn(game, "Hill Giant", B);
-      const languish = toHand(game, "Languish");
-      const offer = { kind: "cast-now", source: languish, cards: [languish], casts: offersOf(game, languish) };
-      return new HeuristicBotController(A, game.registry).chooseCastNow(game.controllerView(A), offer as never) !== null;
-    };
-    expect(taken(1, 4)).toBe(true);
-    expect(taken(4, 1)).toBe(false);
+    expect(takenFree("Languish", "Swamp", 1, 4)).toBe(true);
+    expect(takenFree("Languish", "Swamp", 4, 1)).toBe(false);
+  });
+
+  it("but not one of our own creatures alone, or of the player's it is aimed at", () => {
+    // As many creatures come back for the first; the second is two life each.
+    expect(takenFree("Mass Polymorph", "Island", 2, 2)).toBe(true);
+    expect(takenFree("Rain of Daggers", "Swamp", 1, 4)).toBe(true);
   });
 });
 

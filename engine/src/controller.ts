@@ -5906,10 +5906,13 @@ export class HeuristicBotController extends AutomaticController {
    * mode apart, the offer not saying which will be chosen. A rule holds the
    * cast only when every one of these that sweeps would take ours: Crux of
    * Fate held for our Dragon's attack would be cast at the non-Dragons all
-   * the same.
+   * the same. None of a fused spell, whose halves aren't a choice: Gallifrey
+   * Falls takes our creatures, and No More phases them out of its way.
    */
   protected wipeEffectsOf(offer: LegalAction): readonly EffectSpec[] {
-    return offer.kind === "cast-spell" ? offerTexts(this.registry, offer).map((text) => text.effect) : [];
+    if (offer.kind !== "cast-spell") return [];
+    const effects = offer.castModal !== undefined ? offerTexts(this.registry, offer).map((text) => text.effect) : [this.offerEffect(offer)];
+    return effects.filter((effect) => effect !== null && effect !== undefined);
   }
 
   /** Whether `takes` holds of every alternative `wipeEffectsOf` gives that
@@ -8005,11 +8008,14 @@ export class HeuristicBotController extends AutomaticController {
    * clock ran out, a Bello, Bard of the Brambles deck with the table's
    * biggest board took Blasphemous Act off Sunbird's Invocation over it (an
    * EDHREC average deck, 2026-12-19). v2's search weighs the same offer by
-   * playing it out; this is v1's answer, and v2's on a spent clock.
+   * playing it out; this is v1's answer, and v2's on a spent clock. Only of
+   * one that takes everybody's (`takesEveryones`): ours alone is what a card
+   * asks for what it brings (Mass Polymorph), and a target's creatures aren't
+   * known here, only the life Rain of Daggers pays for them.
    */
   private sweepsOurs(state: GameState, legal: CastSpellLegal): boolean {
     const effect = this.offerEffect(legal);
-    if (sweepsOf(effect).length === 0 || refills(effect)) return false;
+    if (!takesEveryones(sweepsOf(effect)) || refills(effect)) return false;
     const me = this.playerId;
     return effectWorth(effect, { state, me, controller: me, targets: [], cards: this.registry }) < 0;
   }

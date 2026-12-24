@@ -79,14 +79,19 @@ export function exilesForLater(state: GameState, registry: CardRegistry): LaterU
   return registry.has(name) ? laterUse(registry.get(name)) : null;
 }
 
-/** Whether a spell needs something of an opponent's on the stack, or is a wipe
- * of our own creatures with theirs, whichever of its modes is chosen: little
- * use to be handed in our own turn, when a hidden card is mostly played. */
+/** Whether a spell needs something of an opponent's on the stack or attacking
+ * (Settle the Wreckage), or is a wipe of our own creatures with theirs,
+ * whichever of its modes is chosen: little use to be handed in our own turn,
+ * when a hidden card is mostly played. */
 function illTimed(registry: CardRegistry, def: CardDefinition): boolean {
-  const texts = castTexts(registry, def, {});
   const counters = (effect: EffectSpec): boolean =>
     effect.kind === "counter" || (effect.kind === "sequence" && effect.effects.some((part) => part.kind === "counter"));
-  return texts.length > 0 && texts.every(({ effect }) => counters(effect) || (takesEveryones(sweepsOf(effect)) && !refills(effect)));
+  const sweepsUs = (effect: EffectSpec): boolean => {
+    const sweeps = sweepsOf(effect);
+    return sweeps.some(({ filter }) => filter.attacking === true) || (takesEveryones(sweeps) && !refills(effect));
+  };
+  const texts = castTexts(registry, def, {});
+  return texts.length > 0 && texts.every(({ effect }) => counters(effect) || sweepsUs(effect));
 }
 
 /**
