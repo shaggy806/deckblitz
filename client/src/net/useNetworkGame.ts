@@ -1831,22 +1831,24 @@ export function useNetworkGame(): NetworkGame {
     [send],
   )
 
+  const decidingCast = actions.some((a) => a.kind === 'cast-now')
   const dispatch = useCallback(
     (action: Action) => {
       const id = roomIdRef.current
       if (id === null) return
       // A cast a resolving spell asked for ("you may cast that card" — the
       // `cast-now` decision) is built by the ordinary cast steps and sent as
-      // that decision's answer.
+      // that decision's answer: one cast face down too (morph), which its way
+      // doesn't tell from any other.
       const sent: Action =
-        action.type === 'cast-spell' && action.via === 'effect'
+        action.type === 'cast-spell' && (action.via === 'effect' || (action.via === 'face-down' && decidingCast))
           ? { type: 'cast-now', player: action.player, cast: action }
           : action
       // A pass made by hand, for the "your turn ended on its own" notice.
       if (sent.type === 'pass-priority') noteHandPass()
       send({ type: 'dispatch', roomId: id, action: sent })
     },
-    [send],
+    [send, decidingCast],
   )
 
   const ackFrame = useCallback(

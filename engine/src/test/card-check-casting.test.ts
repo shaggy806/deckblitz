@@ -393,6 +393,26 @@ describe("\"you may cast that card\" as something resolves: for any alternative 
     cast(game, fiend, { ...echoedChoices(castsOf(game, fiend)[0]), sacrifice: wurm });
     expect([zone(game, fiend), zone(game, wurm), game.state.objects[fiend].castVia]).toEqual(["battlefield", "graveyard", "emerge"]);
   });
+
+  it("face down for {3}, a card with morph, a land card too (rule 702.37c), and not where it's to be cast free", () => {
+    for (const name of ["Exalted Angel", "Zoetic Cavern"]) {
+      const t = ticked(name, "Mountain", 3);
+      loyalty(t.game, t.chandra, 1);
+      expect([name, t.offered().map((o) => o.via)]).toEqual([name, ["face-down"]]);
+      expect([zone(t.game, t.card), t.game.state.objects[t.card].faceDown?.kind, life(t.game, B)]).toEqual(["battlefield", "morph", 20]);
+    }
+    const { game, a } = table();
+    const angel = toExile(game, "Exalted Angel");
+    lands(game, "Mountain", 3);
+    let ways: readonly (string | undefined)[] = [];
+    a.chooseCastNowFn = (_view, offer) => {
+      ways = offer.casts.map((o) => o.via);
+      return null;
+    };
+    game.debugApplyEffect(A, { kind: "cast-now", target: 0, free: true }, [ref(angel)]);
+    settle(game);
+    expect(ways).toEqual(["effect"]);
+  });
 });
 
 describe("additional costs are paid on a free cast too (rule 118.9d)", () => {

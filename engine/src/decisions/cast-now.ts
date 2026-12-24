@@ -8,12 +8,12 @@
  * The spell is cast by the ordinary rules (601.2): modes, X, kicker, targets
  * and costs, everything a `cast-spell` from priority carries, only with
  * timing ignored (608.2g). So the offer *is* the `cast-spell` offers
- * (`via: "effect"`) of every card on offer, worked out as the decision was
- * raised, and the answer carries one of them built into a `cast-spell`
- * action — or `null`, since the card only says "may". `Game.applyCastNow`
- * checks it with `whyCannotCastSpell` (which holds it to the offer's terms:
- * free, and a spell its filter matches) and casts it; the resolution that
- * asked picks up after.
+ * (`via: "effect"`, or `"face-down"` for a card with morph) of every card on
+ * offer, worked out as the decision was raised, and the answer carries one of
+ * them built into a `cast-spell` action — or `null`, since the card only says
+ * "may". `Game.applyCastNow` checks it with `whyCannotCastSpell` (which holds
+ * it to the offer's terms: free, and a spell its filter matches) and casts it;
+ * the resolution that asked picks up after.
  *
  * "You may **play** the exiled card" (hideaway — rule 702.75) offers a land
  * card too, as a `play-land` in `lands`: played during the resolution, only
@@ -51,7 +51,8 @@ export const castNow = defineDecision({
       }
       return ctx.whyCannotPlayLandNow(land);
     }
-    if (action.cast.player !== player || !awaiting.cards.includes(action.cast.card) || action.cast.via !== "effect") {
+    const { via } = action.cast;
+    if (action.cast.player !== player || !awaiting.cards.includes(action.cast.card) || (via !== "effect" && via !== "face-down")) {
       return "that isn't a cast of a card on offer";
     }
     return ctx.whyCannotCastNow(action.cast);

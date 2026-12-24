@@ -1054,7 +1054,8 @@ export type Action =
   | {
       /** Answers a pending `cast-now` decision: the cast, built from one of
        * the offer's `casts` exactly as a `cast-spell` from priority is (it
-       * has `via: "effect"`), or `null` to decline ("you *may* cast"). A
+       * has `via: "effect"`, or `"face-down"` for a card with morph cast so),
+       * or `null` to decline ("you *may* cast"). A
        * decision that lets its player *play* the card answers one of its
        * `lands` as a `play-land` (rule 305.2a — it uses a land play). */
       readonly type: "cast-now";
@@ -2888,8 +2889,9 @@ export type LegalAction =
   | {
       /** "You may cast [a card]" during a resolution (the `cast-now`
        * decision): every way to cast each card on offer, each an ordinary
-       * `cast-spell` offer with `via: "effect"` naming its card. Answer with
-       * a `cast-now` action. */
+       * `cast-spell` offer with `via: "effect"` naming its card, or
+       * `"face-down"` for a card with morph (rule 702.37c). Answer with a
+       * `cast-now` action. */
       readonly kind: "cast-now";
       /** What's resolving — the spell or ability offering the cast. */
       readonly source: ObjectId;

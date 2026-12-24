@@ -19480,13 +19480,14 @@ export class Game {
    * could cast that card", rule 702.37c) the one that reaches where the card
    * is — the top of a library (Vizier of the Menagerie, Mystic Forge's
    * ruling), exile, a graveyard, another player's hand. None from the
-   * caster's own hand or the command zone, where a card is cast anyway. A
+   * caster's own hand or the command zone, where a card is cast anyway, and
+   * none where a resolving effect says to cast it ({@link underEffect}). A
    * spell already on the stack is read where it was cast from (`castFrom`,
    * set as it moves there), so its costs are paid under the same one.
    */
   private permissionVia(via: CastVia | undefined, card: ObjectId, player: PlayerId): PermissionVia | undefined {
     if (isPermissionCast(via)) return via;
-    if (via !== "face-down") return undefined;
+    if (via !== "face-down" || this.underEffect(via, card, player)) return undefined;
     const object = this.state.objects[card];
     switch (object?.zone === "stack" ? object.castFrom : object?.zone) {
       case "library":
@@ -19502,6 +19503,14 @@ export class Game {
       default:
         return undefined;
     }
+  }
+
+  /** Whether a cast of `card` by `player` is one a resolving spell or ability
+   * has them make ("you may cast that card" — a `cast-now`): `via: "effect"`, or
+   * the card cast face down when that's what they were offered (rule 702.37c:
+   * "from any zone from which you could normally cast it"). */
+  private underEffect(via: CastVia | undefined, card: ObjectId, player: PlayerId): boolean {
+    return via === "effect" || (via === "face-down" && this.castNowOffer(player, card) !== null);
   }
 
   /** Run `fn` with `cardId` turned face down as `kind` — the face-down spell
@@ -25090,7 +25099,7 @@ export class Game {
       // beside any kicker (rules 702.56b, 702.175b).
       this.keywordCostsString(cardId, def, caster ?? this.state.objects[cardId]?.owner) +
       // "By paying {R}{R} in addition to its other costs" (Ogre Battlecaster).
-      (via === "effect" ? (this.castNowOffer(caster ?? this.state.objects[cardId]?.owner, cardId)?.alsoPaying ?? "") : "");
+      (via === "effect" || via === "face-down" ? (this.castNowOffer(caster ?? this.state.objects[cardId]?.owner, cardId)?.alsoPaying ?? "") : "");
     // A chosen additional-cost branch that is paid in mana (Redirect
     // Lightning's "or pay {2}") concatenates the same way kicker does, and
     // for the same reason — an additional cost adds to what's being paid,
@@ -25846,9 +25855,10 @@ export class Game {
     }
     // Cast because a resolving spell or ability says so: no priority needed,
     // but only the card it offered, by the player it offered it to.
-    const offered = via === "effect" ? this.castNowOffer(player, cardId) : null;
+    const asEffect = this.underEffect(via, cardId, player);
+    const offered = asEffect ? this.castNowOffer(player, cardId) : null;
     const blocked =
-      via === "effect"
+      asEffect
         ? offered !== null
           ? null
           : "that card isn't being offered to cast now"
@@ -26198,8 +26208,10 @@ export class Game {
       if (exileOthers === undefined && escapeExile !== undefined) {
         return `that permission exiles nothing from ${player}'s graveyard`;
       }
-    } else if (via === "effect") {
-      // Wherever the card is — the offer is the permission (checked above).
+    } else if (asEffect) {
+      // Wherever the card is — the offer is the permission (checked above),
+      // and face down for {3} only where it asks for the mana cost (118.9a).
+      if (via === "face-down" && !this.paysManaCost(player, cardId, "effect", 0)) return "it may not be cast face down this way";
     } else if (via === "aftermath") {
       // Rule 702.127a — the aftermath half, from the caster's own graveyard.
       if (!def.aftermath) return `${def.name} does not have aftermath`;
@@ -26364,7 +26376,7 @@ export class Game {
       const timing = this.whyNotSorcerySpeed(player, `cast ${def.name} as a plotted card`);
       if (timing !== null) return timing;
     } else if (
-      via !== "effect" &&
+      !asEffect &&
       // Sneak: "any time you could cast an instant during your declare
       // blockers step" (rule 702.190a) — `sneakReturns` checked the step.
       keywordCost !== "sneak" &&
@@ -28783,6 +28795,13 @@ export class Game {
             if (legal.kind === "cast-spell") offers.push(legal);
           }
         }
+        // Face down for {3}, where it may be cast for its mana cost: a
+        // creature card then, a land card too (rule 702.37c).
+        if (options.transformed !== true && this.paysManaCost(player, cardId, "effect", 0)) {
+          for (const legal of this.faceDownOffers(player, cardId, () => [undefined])) {
+            if (legal.kind === "cast-spell") offers.push(legal);
+          }
+        }
         if (offers.length + lands.length > before) offered.push(cardId);
       }
       if (options.mustCast === true) forcedCast = this.castNowForced(player, offers);
@@ -28821,7 +28840,7 @@ export class Game {
     offers: readonly CastSpellOffer[],
   ): Extract<Action, { type: "cast-spell" }> | null {
     for (const offer of offers) {
-      if (offer.kicked === true || offer.keywordCosts !== undefined || offer.assist !== undefined) continue;
+      if (offer.kicked === true || offer.keywordCosts !== undefined || offer.assist !== undefined || offer.via !== "effect") continue;
       const face = offer.face ?? 0;
       const def = this.faceDef(offer.card, face);
       const extra = def.additionalCost;
@@ -28980,8 +28999,9 @@ export class Game {
       return;
     }
     // The permission it's cast under — a face-down cast's from where the
-    // card is (rule 702.37c), read before it moves.
+    // card is (rule 702.37c), read before it moves — or the resolving effect.
     const underVia = this.permissionVia(via, cardId, player);
+    const asEffect = this.underEffect(via, cardId, player);
     // From a graveyard under a named permission: what the payment below may
     // spend reads it (`spendAsFor`).
     if (underVia === "graveyard-permission" && this.castGrantScope?.card !== cardId) {
@@ -29556,7 +29576,7 @@ export class Game {
     // is a `castRider`, which `moveObject` carries onto the battlefield).
     // A `cast-now`'s riders (Strago and Relm's "it gains haste and '…'")
     // are its offer's; a permission's are its terms.
-    const riders = via === "effect" ? this.castNowProbe : permissionTerms;
+    const riders = asEffect ? this.castNowProbe : permissionTerms;
     // "If you cast a creature spell this way, it gains …" (`gainsIf`): read
     // off the spell as it was cast (rule 400.7h).
     const gainsApply =
@@ -29656,7 +29676,7 @@ export class Game {
     if (escapeLinked !== undefined) object.escapeExiled = escapeLinked;
     // Chandra, Acolyte of Flame's "if that spell would be put into your
     // graveyard, exile it instead", for the cast her −2 asked for.
-    const exileAfter = via === "effect" ? this.castNowProbe?.exileAfter : undefined;
+    const exileAfter = asEffect ? this.castNowProbe?.exileAfter : undefined;
     if (
       exileAfter === true ||
       (exileAfter === "instants-and-sorceries" &&
@@ -29667,7 +29687,7 @@ export class Game {
     // Quintorius, Loremaster's "if that spell would be put into a graveyard,
     // put it on the bottom of its owner's library instead", from the
     // permission it was cast under or the cast-now that offered it.
-    if (permissionTerms?.bottomAfter === true || (via === "effect" && this.castNowProbe?.bottomAfter === true)) {
+    if (permissionTerms?.bottomAfter === true || (asEffect && this.castNowProbe?.bottomAfter === true)) {
       object.bottomIfWouldGoToGraveyard = true;
     }
     object.stormCount = stormCount;
@@ -29976,7 +29996,7 @@ export class Game {
       // A permission's sacrifice beside the card's own isn't what the
       // spell's "the sacrificed creature" reads (Fling under Maestros).
       const onto = severalSacrificed.every((part) => part.besideOwn === true) ? undefined : cardId;
-      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, via === "effect" ? this.activePlayer : player, undefined, onto);
+      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, asEffect ? this.activePlayer : player, undefined, onto);
     }
     // The chosen branch of a choice of additional costs, paid here with the
     // fixed ones — after the announcement, so the log reads "casts X,
@@ -29996,7 +30016,7 @@ export class Game {
     // above, the rest asked in turn before anyone gets priority.
     // "Return X Swamps" (Infernal Harvest) asks the same way, once X is known.
     const returnsX = def.additionalCost?.returnToHandX;
-    this.queueSharedTypeChoice(cardId, player, via === "effect" ? this.activePlayer : player);
+    this.queueSharedTypeChoice(cardId, player, asEffect ? this.activePlayer : player);
     this.queueAlsoCosts(
       player,
       cardId,
@@ -30005,7 +30025,7 @@ export class Game {
         ...(permissionTerms?.do !== undefined ? [{ text: "", do: permissionTerms.do }] : []),
         ...(returnsX !== undefined && chosenX > 0 ? [{ text: "", returnToHand: { filter: returnsX, count: chosenX } }] : []),
       ],
-      via === "effect" ? this.activePlayer : player,
+      asEffect ? this.activePlayer : player,
     );
     // "Collect evidence 10 rather than pay the mana cost" (Conspiracy
     // Unraveler — rule 701.59a): which cards, chosen as the cost is paid, the
@@ -30016,7 +30036,7 @@ export class Game {
       (this.state.pendingAlsoCosts ??= []).push({
         spell: cardId,
         player,
-        priorityTo: via === "effect" ? this.activePlayer : player,
+        priorityTo: asEffect ? this.activePlayer : player,
         collectEvidence: altEvidence,
       });
     }
@@ -30028,7 +30048,7 @@ export class Game {
       (this.state.pendingAlsoCosts ??= []).push({
         spell: cardId,
         player,
-        priorityTo: via === "effect" ? this.activePlayer : player,
+        priorityTo: asEffect ? this.activePlayer : player,
         collectEvidence: this.evidenceOfTargets(this.state.objects[cardId]?.targets ?? []),
         evidenceRequired: true,
       });
@@ -30042,7 +30062,7 @@ export class Game {
       this.payCostDiscard(cardId, cardId, () => {
         this.discardByEffect({ kind: "player", player }, flashbackDiscard);
       });
-      this.costDiscardPriorityTo(via === "effect" ? this.activePlayer : player);
+      this.costDiscardPriorityTo(asEffect ? this.activePlayer : player);
     }
     // "Discard a Plains card rather than pay" (Abolish), "an Island card and
     // another card" (Foil): chosen as the cost is paid (601.2h), the
@@ -30056,7 +30076,7 @@ export class Game {
         this.discardByEffect({ kind: "player", player }, 1, false, altDiscardFilter);
         if ((altDiscard.others ?? 0) > 0) this.discardByEffect({ kind: "player", player }, altDiscard.others ?? 0);
       });
-      this.costDiscardPriorityTo(via === "effect" ? this.activePlayer : player);
+      this.costDiscardPriorityTo(asEffect ? this.activePlayer : player);
     }
     // "Reveal your hand rather than pay" (Land Grant — rule 701.20a): every
     // player sees it, the spell already on the stack.
@@ -30085,7 +30105,7 @@ export class Game {
           def.additionalCost?.discardFilter,
         );
       });
-      this.costDiscardPriorityTo(via === "effect" ? this.activePlayer : player);
+      this.costDiscardPriorityTo(asEffect ? this.activePlayer : player);
     }
     // A graveyard permission's "by discarding a card in addition to paying
     // its other costs" (Alien Symbiosis), chosen as it's paid, as retrace's.
@@ -30106,7 +30126,7 @@ export class Game {
     }
     // Cast during a resolution: once that resolution finishes, the active
     // player gets priority (rule 117.3b), not necessarily the caster.
-    const priorityTo = via === "effect" ? this.activePlayer : player;
+    const priorityTo = asEffect ? this.activePlayer : player;
     // "Blight 1 or pay {3}" with the blight chosen, or "you may blight 1"
     // taken (rule 701.68a): which creature is chosen now, as the cost is
     // paid (601.2h), the spell on the stack.
@@ -53826,7 +53846,7 @@ controlledBy,
       castSince: (cards, since, by) =>
         eventLogSince(this.state, since).some(
           (event) =>
-            ((event.type === "spell-cast" && event.via === "effect") ||
+            ((event.type === "spell-cast" && (event.via === "effect" || event.via === "face-down")) ||
               // "You may play it" — a land played off the offer.
               event.type === "land-played") &&
             event.player === (by ?? controller) &&
@@ -53835,7 +53855,7 @@ controlledBy,
       manaValueCastSince: (cards, since) =>
         eventLogSince(this.state, since).reduce(
           (total, event) =>
-            event.type === "spell-cast" && event.via === "effect" && cards.includes(event.object)
+            event.type === "spell-cast" && (event.via === "effect" || event.via === "face-down") && cards.includes(event.object)
               ? total + manaValueOfObject(this.registry, this.state.objects[event.object], event.x ?? 0)
               : total,
           0,
