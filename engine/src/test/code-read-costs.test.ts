@@ -223,6 +223,19 @@ describe("what an opponent's spell or ability can't cause you to do", () => {
       expect(asked.filter((q) => q.player === B).map((q) => q.modes)).toEqual(offered === undefined ? [] : [offered]);
       expect([card === undefined ? "hand" : zone(t.game, card), zone(t.game, bears)]).toEqual(bobs);
     }
+    // One of Bob's, taken and then killed in response: still Alice's hand.
+    const t = table({ openingHandSize: 0 });
+    const waker = spawn(t.game, "Eumidian Wastewaker", B);
+    lands(t.game, "Mountain", 3);
+    lands(t.game, "Swamp", 3, B);
+    const [murder] = [toHand(t.game, "Murder", B), toHand(t.game, "Shock")];
+    cast(t.game, toHand(t.game, "Act of Treason"), { targets: [ref(waker)] });
+    const asked = eager(t);
+    t.a.declareAttackersFn = () => [{ attacker: waker, defender: B }];
+    t.game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length > 0 && s.priority.holder === A);
+    t.game.dispatch({ type: "pass-priority", player: A });
+    cast(t.game, murder, { player: B, targets: [ref(waker)] });
+    expect(asked[0]).toEqual({ player: A, modes: [discard, sacrifice] });
   });
 
   it("each player who can't: one it can't make do it is one (Cruel Grimnarch, Plaguecrafter)", () => {
