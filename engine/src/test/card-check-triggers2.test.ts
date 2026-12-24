@@ -738,3 +738,45 @@ it("a leveler's card in a graveyard has no level, so gives level up alone (Necro
   lands(game, "Forest", 2);
   expect(offered()).toEqual(["Level up"]);
 });
+
+describe("\"X is the mana value of the exiled card\", two exiled by an ability that triggered twice: the sum (rule 607.3; Delney's ruling)", () => {
+  /** What `source`'s ability is offered with, for X. */
+  const xs = (game: Game, source: ObjectId): string[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === source ? [/\(X=(\d+)\)/.exec(o.text)?.[1] ?? "none"] : []));
+
+  it("and copies of both are there to cast (Elite Arcanist beside Roaming Throne)", () => {
+    const enters = (type: string) => {
+      const { game, a } = table();
+      throne(game, type);
+      lands(game, "Island", 7);
+      for (const name of ["Lightning Bolt", "Counterspell"]) toHand(game, name);
+      a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
+      const arcanist = toHand(game, "Elite Arcanist");
+      cast(game, arcanist);
+      game.state.objects[arcanist].summoningSick = false;
+      return { game, arcanist };
+    };
+    const once = enters("Goblin");
+    expect(xs(once.game, once.arcanist)).toEqual(["1"]);
+    const { game, arcanist } = enters("Wizard");
+    expect(xs(game, arcanist)).toEqual(["3"]);
+    activate(game, arcanist, 0, { x: 3, settle: false });
+    resolveTop(game);
+    expect(game.state.awaiting?.kind).toBe("cast-now");
+    const names = game.legalActions(A).flatMap((o) => (o.kind === "cast-now" ? o.casts.map((c) => c.cardName) : []));
+    expect(names).toContain("Lightning Bolt");
+  });
+
+  it("and a token is a copy of each (Soul Foundry beside Panharmonicon)", () => {
+    const { game, a } = table();
+    spawn(game, "Panharmonicon");
+    lands(game, "Wastes", 9);
+    for (const name of ["Memnite", "Grizzly Bears"]) toHand(game, name);
+    a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
+    const foundry = toHand(game, "Soul Foundry");
+    cast(game, foundry);
+    expect(xs(game, foundry)).toEqual(["2"]);
+    activate(game, foundry, 0, { x: 2 });
+    expect([tokensNamed(game, "Memnite"), tokensNamed(game, "Grizzly Bears")]).toEqual([1, 1]);
+  });
+});

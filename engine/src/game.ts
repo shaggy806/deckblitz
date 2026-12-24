@@ -64456,6 +64456,12 @@ controlledBy,
     // read off the game now, before the cost is paid.
     if ("amount" in xIs) return [this.costAmount(xIs.amount, player, sourceId)];
     const ctx = this.makeResolutionContext(sourceId, player, []);
+    // "The mana value of the exiled card", several exiled by an ability that
+    // triggered as often: all of theirs together (rule 607.3).
+    if (xIs.manaValueOf === "exiled-with-source") {
+      const values = ctx.cardsExiledWithSource(true).map((card) => Math.max(0, ctx.manaValueOf({ kind: "object", object: card })));
+      return values.length === 0 ? null : [values.reduce((sum, value) => sum + value, 0)];
+    }
     const ref = objectRefRead(xIs.manaValueOf, ctx);
     return ref === undefined ? null : [Math.max(0, ctx.manaValueOf(ref))];
   }
