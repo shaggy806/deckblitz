@@ -69,6 +69,12 @@ describe("the automatic payment with lands and rocks that cost mana", () => {
     expect(seen).toBe(true);
   });
 
+  it("Castle Garenbrig: its {2}{G}{G} is paid with what another creature makes of one Elf's {G}, and casts a {6} creature", () => {
+    // The Elves' {G} into Selvala for two of any color, those and two more into the Castle for six {G}.
+    expect(castsOff(["Mind Stone", "Llanowar Elves", "Wastes", "Selvala, Heart of the Wilds", "Castle Garenbrig"], "Wurmcoil Engine")).toBe(true);
+    expect(castsOff(["Llanowar Elves", "Wastes", "Selvala, Heart of the Wilds", "Castle Garenbrig"], "Wurmcoil Engine")).toBe(false);
+  });
+
   it("pays as it was planned: each converter after what pays for it, and nothing left over", () => {
     const spells: readonly (readonly [string, readonly string[]])[] = [
       ["Empyrean Eagle", ["Island", "Darkwater Catacombs", "Skycloud Expanse"]],
@@ -136,6 +142,15 @@ describe("what is tapped toward the cost and what for its mana (rules 702.51a, 7
     castAsShown(game, stoke, { targets: [ref(B)] });
   });
 
+  it("Stoke the Flames: Vivi Ornitier makes {R} without being tapped, and pays the other {R} tapped", () => {
+    const { game } = table();
+    const [vivi] = board(game, "Vivi Ornitier", "Palladium Myr");
+    game.state.objects[vivi].counters["+1/+1"] = 1;
+    const stoke = toHand(game, "Stoke the Flames");
+    expect(offered(game, stoke)).toBe(true);
+    castAsShown(game, stoke, { targets: [ref(B)] });
+  });
+
   it("Merrow Skyswimmer ({3}{W/U}{W/U}): a white and blue creature pays the symbol the land doesn't", () => {
     for (const land of ["Plains", "Island"]) {
       const { game } = table();
@@ -179,6 +194,23 @@ describe("what is tapped toward the cost and what for its mana (rules 702.51a, 7
     // Six units, and no blue among them: the Ring's are colorless, and an artifact improvising pays only generic mana.
     board(game, "Wastes", "Sol Ring", ...relics(3));
     expect(offered(game, toHand(game, "Kappa Cannoneer"))).toBe(false);
+  });
+
+  it("Barricade Breaker ({7}): Castle Garenbrig's six {G}, paid for with a Lotus and a Mind Stone, and a Relic improvising", () => {
+    const { game } = table();
+    board(game, "Castle Garenbrig", "Mind Stone", "Gilded Lotus", "Darksteel Relic");
+    const breaker = toHand(game, "Barricade Breaker");
+    expect(offered(game, breaker)).toBe(true);
+    castAsShown(game, breaker);
+  });
+
+  it("Inspiring Statuary: a Lotus Petal pays a filter land's {1} where tapped for {1} it would leave the spell one short", () => {
+    const { game } = table();
+    // {4}{C}: the Wastes, the Expanse's {W}{U} off the Petal, the Statuary and a Relic.
+    board(game, "Skycloud Expanse", "Inspiring Statuary", "Wastes", "Lotus Petal", "Darksteel Relic");
+    const smasher = toHand(game, "Reality Smasher");
+    expect(offered(game, smasher)).toBe(true);
+    castAsShown(game, smasher);
   });
 
   it("Wildfire Awakener ({X}{1}{R}{W}): the two creatures named pay {1} and {R}, though the filter land makes {W}{W}", () => {

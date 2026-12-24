@@ -2526,6 +2526,11 @@ function makingOf(option: ManaOption): Making {
   makingsRead.set(option, making);
   return making;
 }
+/** The most of something one source gives, used `uses` times: by the best of its
+ * makings, or by the `tapped` it pays tapped toward the cost, or by both where a
+ * making leaves it untapped (Vivi Ornitier's). */
+const bestOf = (makings: readonly Making[], of: (making: Making) => number, uses: number, tapped: number): number =>
+  makings.reduce((best, m) => Math.max(best, of(m) * uses + (m.option.untapped === true ? tapped : 0)), tapped);
 /** One text for the sources that make the same, kept with their options. */
 const optionTexts = new WeakMap<readonly ManaOption[], string>();
 function optionsText(options: readonly ManaOption[]): string {
@@ -2731,16 +2736,17 @@ export function searchPayment(
     let n = 0;
     for (const { source, makings } of usable) {
       const tapper = tapperOf.get(source.id);
-      let best = 0;
-      for (const m of makings) best = Math.max(best, of(m));
-      n += Math.max(best * (source.count ?? 1), tapper !== undefined && tapped(tapper) ? tapper.count : 0);
+      n += bestOf(makings, of, source.count ?? 1, tapper !== undefined && tapped(tapper) ? tapper.count : 0);
     }
     for (const t of idle) if (tapped(t)) n += t.count;
     return n;
   };
-  // What a permanent makes by itself, for the total: tapped for another's
-  // ability instead, it isn't there to make it.
-  const byItself = new Map(usable.map(({ source, makings }) => [source.id, Math.max(0, ...makings.map((m) => m.units.length - m.price.length))]));
+  // What a permanent makes or pays by itself, for the total: tapped for
+  // another's ability instead, it isn't there to do it.
+  const byItself = new Map([
+    ...tappers.map((t) => [t.id, 1] as const),
+    ...usable.map(({ source, makings }) => [source.id, bestOf(makings, (m) => m.units.length - m.price.length, 1, tapperOf.has(source.id) ? 1 : 0)] as const),
+  ]);
   const net = (making: Making): number =>
     making.units.length - making.price.length - (making.option.tapsOthers ?? []).reduce((n, id) => n + (byItself.get(id) ?? 0), 0);
   const supplyOf = (way: Way): number =>
@@ -2792,6 +2798,7 @@ export function searchPayment(
     .map((ways) => ({ ways, by: null }))
     .sort((a, b) => (supplies.get(b.ways) ?? 0) - (supplies.get(a.ways) ?? 0));
   const unfunded: Used[] = [];
+  let nextConverter = 0;
   const inUse: Used[] = [];
   const taps: CostTap[] = [];
   const settled: Way[] = [];
@@ -2841,6 +2848,21 @@ export function searchPayment(
     return null;
   };
 
+  /** Put one of `kind` to use for `making`, what that costs owed next, and go
+   * on with `then`: false, and all as it was, where that pays nothing. */
+  const putToUse = (kind: Alike, making: Making, then: (used: Used) => boolean): boolean => {
+    const put = use(kind, making);
+    if (put === null) return false;
+    const typed = making.price.filter((price) => price !== ANY_TYPE);
+    for (const price of typed) owed.push({ ways: [{ by: "unit", can: price, snow: false, taps: 0, as: "C" }], by: put.used });
+    for (let n = typed.length; n < making.price.length; n += 1) unfunded.push(put.used);
+    if (then(put.used)) return true;
+    unfunded.length -= making.price.length - typed.length;
+    owed.length -= typed.length;
+    put.undo();
+    return false;
+  };
+
   /** Each way to have one unit of the types `can`, for the cost or for the
    * converter `by`, until what is still owed can be paid with it taken. */
   const withUnit = (can: number, snow: boolean, by: Used | null): boolean => {
@@ -2881,15 +2903,7 @@ export function searchPayment(
     }
     for (const { kind, making } of uses) {
       const i = making.units.findIndex((u) => fits(u, kind.snow));
-      const put = i < 0 ? null : use(kind, making);
-      if (put === null) continue;
-      const typed = making.price.filter((price) => price !== ANY_TYPE);
-      for (const price of typed) owed.push({ ways: [{ by: "unit", can: price, snow: false, taps: 0, as: "C" }], by: put.used });
-      for (let n = typed.length; n < making.price.length; n += 1) unfunded.push(put.used);
-      if (takes(put.used, i)) return true;
-      unfunded.length -= making.price.length - typed.length;
-      owed.length -= typed.length;
-      put.undo();
+      if (i >= 0 && putToUse(kind, making, (used) => takes(used, i))) return true;
     }
     return false;
   };
@@ -2966,16 +2980,17 @@ export function searchPayment(
    * and only where that falls short, as few as will do of what makes more for
    * giving something up (`dearer`). */
   function settleGeneric(): boolean {
-    for (let n = 0; n <= dearerCount; n += 1) if (countOut(n)) return true;
-    return false;
-  }
-
-  function countOut(dear: number): boolean {
-    const undo: (() => void)[] = [];
-    let short =
+    const missing =
       generic -
       floating.reduce((n, f) => n + (f.generic ? f.left : 0), 0) -
       inUse.reduce((n, used) => n + used.as.reduce((k, m) => k + (m === undefined ? 1 : 0), 0), 0);
+    for (let n = 0; n <= dearerCount; n += 1) if (countOut(missing, n)) return true;
+    return missing > 0 && withConverter(missing);
+  }
+
+  function countOut(missing: number, dear: number): boolean {
+    const undo: (() => void)[] = [];
+    let short = missing;
     const tapped = genericTapped;
     const tapAll = (kind: Alike): void => {
       // The ones a player named pay before any mana does: each has to.
@@ -3009,50 +3024,37 @@ export function searchPayment(
       }
     }
     for (const kind of kinds) tapAll(kind);
-    // Last what costs mana and makes more, paid for off what is left over.
-    for (const { kind, making } of uses) {
-      while (short > 0 && making.price.length > 0 && making.units.length > making.price.length) {
-        const back = useFunded(kind, making);
-        if (back === null) break;
-        undo.push(back);
-        short -= making.units.length - making.price.length;
-      }
-    }
     if (short <= 0 && (how.all !== true || taps.length === mustTap)) return true;
     for (const back of undo.reverse()) back();
     genericTapped = tapped;
     return false;
   }
 
-  /** Put one of `kind` to use for a `making` that costs mana, paid with units
-   * nothing has taken; null where they don't pay it. */
-  function useFunded(kind: Alike, making: Making): (() => void) | null {
-    const put = use(kind, making);
-    if (put === null) return null;
-    const undo: (() => void)[] = [put.undo];
-    for (const price of making.price) {
-      const unit = floating.find((f) => f.left > 0 && f.funds && (f.can & price) !== 0);
-      const at = (from: Used): number => from.as.findIndex((m, i) => m === undefined && from.making.units[i].funds && (from.making.units[i].can & price) !== 0);
-      const from = unit !== undefined ? undefined : inUse.find((used) => used !== put.used && at(used) >= 0);
-      if (unit !== undefined) {
-        unit.left -= 1;
-        put.used.spends.push(unit.type);
-        undo.push(() => (unit.left += 1));
-      } else if (from !== undefined) {
-        const i = at(from);
-        const type = typeOf(from.making.units[i].can & price);
-        from.as[i] = type;
-        put.used.spends.push(type);
-        put.used.funders.push(from);
-        undo.push(() => (from.as[i] = undefined));
-      } else {
-        for (const back of undo.reverse()) back();
-        return null;
+  /** The generic mana where counting leaves it `missing` some: one more source
+   * put to use that costs mana and makes more (a filter land, Nykthos), what it
+   * costs owed as a symbol's is, and the count made again. In the order of
+   * `uses`, so that no two are tried both ways round. */
+  function withConverter(missing: number): boolean {
+    // What nothing has used yet could bring at most.
+    let left = 0;
+    for (const { members: of, taps: helps } of kinds) {
+      for (const m of of) {
+        const untapped = m.tokens - m.tapped;
+        const open = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
+        left += bestOf(open, net, m.count - m.used, helps === 0 ? 0 : untapped);
       }
     }
-    return () => {
-      for (const back of undo.reverse()) back();
-    };
+    if (left < missing) return false;
+    const from = nextConverter;
+    for (let i = from; i < uses.length; i += 1) {
+      const { kind, making } = uses[i];
+      const free = kind.makings.filter(({ price }) => price.length === 0);
+      if (making.price.length === 0 || net(making) <= bestOf(free, net, 1, kind.taps === 0 ? 0 : 1)) continue;
+      nextConverter = i;
+      if (putToUse(kind, making, settle)) return true;
+    }
+    nextConverter = from;
+    return false;
   }
 
   if (!settle()) return null;
