@@ -1913,6 +1913,15 @@ interface OthersUntapStatic {
   readonly what: Exclude<NonNullable<StaticAbility["untapsDuringOthersUntap"]>, "self">;
 }
 
+/** A `would-untap-in-untap-step` replacement in force: whose it is, the key an
+ * answer names it by, and its text. */
+interface UntapStepReplacing {
+  readonly source: GameObject;
+  readonly key: string;
+  readonly text: string;
+  readonly replacement: UntapStepReplacement;
+}
+
 /** The `grantsTriggered` counterpart of {@link GrantSource}. */
 interface TriggeredGrantSource {
   readonly source: GameObject;
@@ -14211,12 +14220,13 @@ export class Game {
     // 502.3), a token stack as every token in it.
     let untapped = progress?.untapped ?? 0;
     const done: ObjectId[] = [...(progress?.done ?? [])];
+    const replacements = untapping.length === 0 ? [] : this.untapStepReplacements();
     for (const id of untapping) {
       if (kept.includes(id) || done.includes(id)) continue;
       if (this.state.objects[id]?.zone !== "battlefield") continue;
       const count = this.state.objects[id]?.stackCount ?? 1;
       const applied = progress?.chain.object === id ? [...progress.chain.applied] : [];
-      const result = this.untapInOwnUntapStep(id, active, applied);
+      const result = this.untapInOwnUntapStep(id, active, applied, replacements);
       if (typeof result !== "boolean") {
         // Rule 616.1: its controller chooses which applies first, with no
         // priority in the step (502.4); it carries on from here.
@@ -14322,34 +14332,17 @@ export class Game {
     id: ObjectId,
     active: PlayerId,
     applied: string[],
+    /** {@link untapStepReplacements}, from the step. */
+    replacements: readonly UntapStepReplacing[],
   ): boolean | ReplacementOrderOption[] {
     const replacing = (): { option: ReplacementOrderOption; ability?: UntapStepReplacement; by: PlayerId }[] => {
       const out: { option: ReplacementOrderOption; ability?: UntapStepReplacement; by: PlayerId }[] = [];
       const object = this.state.objects[id];
       if (object?.zone !== "battlefield" || !object.tapped) return out;
-      for (const sourceId of this.state.zones.shared.battlefield) {
-        const source = this.state.objects[sourceId];
-        if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-        if (this.state.players[source.controller]?.hasLost === true) continue;
-        this.staticsOfSource(source).forEach((ability, index) => {
-          const r = ability.replacement;
-          if (r?.event !== "would-untap-in-untap-step" || !this.staticActive(source, ability)) return;
-          const key = `replace:${sourceId}:${index}`;
-          if (applied.includes(key)) return;
-          if (!matchesFilter(this.state, this.registry, id, r.filter, { you: source.controller, source: sourceId })) return;
-          out.push({ option: { key, name: source.cardName, text: ability.text ?? "instead", object: sourceId }, ability: r, by: source.controller });
-        });
-      }
-      // A face-up plane's (Edge of Malacol, rule 901.7) or an emblem's.
-      if (hasCommandStatics(this.state)) {
-        emblemStatics(this.state).forEach(({ source, ability }, index) => {
-          const r = ability.replacement;
-          if (r?.event !== "would-untap-in-untap-step" || !this.staticActive(source, ability)) return;
-          const key = `replace:${source.id}:command:${index}`;
-          if (applied.includes(key)) return;
-          if (!matchesFilter(this.state, this.registry, id, r.filter, { you: source.controller, source: source.id })) return;
-          out.push({ option: { key, name: source.cardName, text: ability.text ?? "instead", object: source.id }, ability: r, by: source.controller });
-        });
+      for (const { source, key, text, replacement } of replacements) {
+        if (applied.includes(key)) continue;
+        if (!matchesFilter(this.state, this.registry, id, replacement.filter, { you: source.controller, source: source.id })) continue;
+        out.push({ option: { key, name: source.cardName, text, object: source.id }, ability: replacement, by: source.controller });
       }
       if (out.length > 0 && (object.counters.stun ?? 0) > 0 && !applied.includes("stun")) {
         out.push({ option: { key: "stun", name: "Stun counter", text: "remove a stun counter from it instead", object: id }, by: object.controller });
@@ -14523,6 +14516,29 @@ export class Game {
     }
     if (hasLostAbilities(this.state, this.registry,object)) return false;
     return this.ownStatics(object).some((ability) => test(ability) && this.staticActive(object, ability));
+  }
+
+  /** The `would-untap-in-untap-step` replacements in play, each with its
+   * source and the key an answer names it by: a permanent's, a face-up plane's
+   * (Edge of Malacol, rule 901.7) or an emblem's. Found once an untap step,
+   * before any of it untaps: it all untaps together (rule 502.3). */
+  private untapStepReplacements(): readonly UntapStepReplacing[] {
+    const out: UntapStepReplacing[] = [];
+    const add = (source: GameObject, ability: StaticAbility, key: string): void => {
+      const replacement = ability.replacement;
+      if (replacement?.event !== "would-untap-in-untap-step" || !this.staticActive(source, ability)) return;
+      out.push({ source, key, text: ability.text ?? "instead", replacement });
+    };
+    for (const id of this.state.zones.shared.battlefield) {
+      const source = this.state.objects[id];
+      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (this.state.players[source.controller]?.hasLost === true) continue;
+      this.staticsOfSource(source).forEach((ability, index) => add(source, ability, `replace:${id}:${index}`));
+    }
+    if (hasCommandStatics(this.state)) {
+      emblemStatics(this.state).forEach(({ source, ability }, index) => add(source, ability, `replace:${source.id}:command:${index}`));
+    }
+    return out;
   }
 
   /** The `untapsDuringOthersUntap` statics that reach more than the permanent
@@ -18596,7 +18612,7 @@ export class Game {
     // With `forAll`, each attacker still to assign in the same situation is
     // answered the same way: each still its own assignment (rule 510.1c).
     const situation = forAll ? this.damageSituation(awaiting.attacker) : null;
-    const same = cd.pendingAssignments.slice(1).filter((id) => this.damageSituation(id) === situation);
+    const same = situation === null ? [] : cd.pendingAssignments.slice(1).filter((id) => this.damageSituation(id) === situation);
     const dealers = [awaiting.attacker, ...same];
     const pending = cd.pendingAssignments.slice(1).filter((id) => !same.includes(id));
     const assigned: Record<string, readonly number[]> = { ...cd.assigned };
