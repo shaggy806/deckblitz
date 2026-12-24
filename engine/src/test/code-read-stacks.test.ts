@@ -229,3 +229,27 @@ it("the legend rule leaves one of ten identical tokens (rule 704.5j)", () => {
   expect(tokensNamed(other, "Tuktuk the Explorer")).toBe(1);
   expect(other.state.objects[card].zone).toBe("graveyard");
 });
+
+it("a token of a stack has used up what the stack has, and was dealt what it was (Tolls of War, Fatal Blow)", () => {
+  for (const n of [7, 10]) {
+    const { game } = table();
+    copies(game, spawn(game, "Tolls of War"), n);
+    settle(game);
+    const allies = tokensNamed(game, "Ally Token");
+    const tolls = (): ObjectId => game.state.zones.shared.battlefield.find((id) => game.state.objects[id].copyOf === "Tolls of War") as ObjectId;
+    for (let i = 0; i < 2; i += 1) {
+      now(game, { kind: "sacrifice-target", target: 0 }, tolls());
+      settle(game);
+    }
+    // Once each turn for each of them and the card.
+    expect(tokensNamed(game, "Ally Token") - allies).toBe(n + 1);
+  }
+  const { game } = table();
+  copies(game, spawn(game, "Craw Wurm"), 10);
+  game.debugApplyEffect(B, { kind: "damage-all", amount: 1, filter: { token: true } }, [], { source: spawn(game, "Pyrohemia", B) });
+  settle(game);
+  lands(game, "Swamp", 1);
+  const wurm = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].isToken) as ObjectId;
+  cast(game, toHand(game, "Fatal Blow"), { targets: [ref(wurm)] });
+  expect(tokensNamed(game, "Craw Wurm")).toBe(9);
+});

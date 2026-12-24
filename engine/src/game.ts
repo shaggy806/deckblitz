@@ -9208,6 +9208,18 @@ export class Game {
       const { turn: _turn, count: _count, ...rest } = entry;
       this.journal({ ...rest, object: newId });
     }
+    // And what else this turn has seen happen to it: an ability of it that
+    // triggers only once each turn has, damage it was dealt, that it was tapped.
+    for (const entry of [...entriesThisTurn(this.state, "triggered"), ...entriesThisTurn(this.state, "tapped")]) {
+      if (entry.object !== id) continue;
+      const { turn: _turn, ...rest } = entry;
+      this.journal({ ...rest, object: newId, ...(rest.ability !== undefined ? { ability: rest.ability.replace(`${id}~`, `${newId}~`) } : {}) });
+    }
+    for (const entry of entriesThisTurn(this.state, "damage")) {
+      if (entry.target?.kind !== "object" || entry.target.object !== id) continue;
+      const { turn: _turn, ...rest } = entry;
+      this.journal({ ...rest, target: { kind: "object", object: newId } });
+    }
     // Likewise that it had first strike as the first combat damage step began:
     // in the second, it has dealt its damage (rule 510.4).
     const strikers = this.state.combatDamage?.firstStepStrikers;
