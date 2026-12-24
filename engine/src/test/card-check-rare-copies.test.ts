@@ -4,12 +4,13 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { effectiveColors } from "../characteristics.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, activate, cast, checkStateBased, counters, enter, keywords, lands, named, pickModes, pt, ref, settle, spawn,
-  subtypes, table, toHand, zone,
+  A, B, activate, cast, checkStateBased, counters, enter, hand, keywords, lands, named, pickModes, pt, ref, settle,
+  spawn, subtypes, table, toHand, types, zone,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -157,5 +158,52 @@ describe("a permanent that can't have counters put on it", () => {
     for (const [name, n] of [["Tatterkite", 0], ["Melira's Keepers", 0], ["Grizzly Bears", 1]] as const) {
       expect(counters(game, enter(game, name)), name).toBe(n);
     }
+  });
+});
+
+/** `name` on alice's battlefield, with this creature type chosen for it. */
+const choosing = (game: Game, name: string, type: string): ObjectId => {
+  const id = spawn(game, name);
+  game.state.objects[id].chosenCreatureType = type;
+  return id;
+};
+
+const castable = (game: Game, card: ObjectId): boolean =>
+  game.legalActions(A).some((offer) => offer.kind === "cast-spell" && offer.card === card);
+
+describe("Maskwood Nexus: the same is true for creature spells you control", () => {
+  // Cast face down, a card is a 2/2 creature spell with no subtypes of its own (rules 702.37c, 708.4), its
+
+  // copiable values and no more (708.2): what applies to the creature spells you control applies to it, as it does
+  // to a face-down creature on the battlefield. `outsideLayerFour` passes over whatever is face down.
+  it("a creature spell cast face down is every creature type (Chronicle of Victory draws for it)", () => {
+    const { game } = table();
+    spawn(game, "Maskwood Nexus");
+    choosing(game, "Chronicle of Victory", "Elf");
+    lands(game, "Forest", 5);
+    const before = hand(game).length;
+
+    // Face up, right today: Grizzly Bears is an Elf spell too, and draws the card.
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect(hand(game)).toHaveLength(before + 1);
+
+    const hydra = toHand(game, "Hooded Hydra");
+    cast(game, hydra, { via: "face-down", settle: false });
+    expect(types(game, hydra)).toEqual(["creature"]);
+    game.advanceUntil((s) => s.zones.shared.stack.length === 0 && s.awaiting === null && s.pendingTriggers.length === 0);
+    expect(zone(game, hydra)).toBe("battlefield");
+    expect(hand(game)).toHaveLength(before + 2);
+  });
+
+  it("Herald's Horn takes {1} off it, and Painter's Servant's color is its too", () => {
+    const { game } = table();
+    spawn(game, "Maskwood Nexus");
+    choosing(game, "Herald's Horn", "Elf");
+    spawn(game, "Painter's Servant", B);
+    game.state.objects[named(game, "Painter's Servant", B)[0]].chosenOnEnter = "U";
+    lands(game, "Forest", 2);
+    const hydra = toHand(game, "Hooded Hydra");
+    cast(game, hydra, { via: "face-down", settle: false });
+    expect([...effectiveColors(game.state, game.registry, game.state.objects[hydra])]).toEqual(["U"]);
   });
 });

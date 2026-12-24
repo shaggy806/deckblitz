@@ -4904,8 +4904,9 @@ function outsideReaches(
  * `outsideBattlefield` static that reaches it, in timestamp order (rule
  * 613.7) — a card its controller owns, a spell they control. The grants only
  * read its card type as it stands without them, so nothing here can loop. A
- * face-down card has no types to add to (rule 708.2), and an ability on the
- * stack is no card or spell.
+ * spell cast face down is a 2/2 creature spell they add to (rules 708.2, 708.4:
+ * those are its copiable values and no more); a card lying face down in exile
+ * has no types to add to, and an ability on the stack is no card or spell.
  */
 function outsideLayerFour(state: GameState, registry: CardRegistry, object: GameObject): LayerFour {
   const printed = ownLayerFour(registry, object);
@@ -4916,7 +4917,7 @@ function outsideLayerFour(state: GameState, registry: CardRegistry, object: Game
       : { ...printed, types: union(printed.types, self.addTypes), subtypes: union(printed.subtypes, self.addSubtypes) };
   const sources = outsideTypeSources(state, registry);
   if (sources.length === 0) return own;
-  if (object.kind !== "card" || object.faceDown !== undefined || object.foretold === true) return own;
+  if (object.kind !== "card" || object.foretold === true) return own;
   if (object.exiledFaceDown !== undefined) return own;
   let { types, subtypes } = own;
   let addedSupertypes = NO_SUPERTYPES;
@@ -5572,10 +5573,11 @@ function orderedOutsideColors(state: GameState, registry: CardRegistry): readonl
 /** `colors`, a card's or a spell's off the battlefield, with layer 5 of the
  * `outsideBattlefield` statics that reach it, in timestamp order — "nonland
  * cards you own that aren't on the battlefield" are white (Celestial Dawn,
- * rule 604.1). A face-down card has no colour to change (rule 708.2). */
+ * rule 604.1), a spell cast face down among them (708.4); a card lying face
+ * down in exile has no colour to change. */
 function outsideColored(state: GameState, registry: CardRegistry, object: GameObject, colors: Set<Color>): Set<Color> {
   if (object.zone === "battlefield" || object.zone === "phased-out" || object.kind !== "card") return colors;
-  if (object.faceDown !== undefined || object.foretold === true || object.exiledFaceDown !== undefined) return colors;
+  if (object.foretold === true || object.exiledFaceDown !== undefined) return colors;
   let out = colors;
   for (const { source, ability } of orderedOutsideColors(state, registry)) {
     if (!outsideReaches(state, registry, source, ability, object, ownLayerFour(registry, object).types)) continue;
