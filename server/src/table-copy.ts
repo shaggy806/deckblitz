@@ -405,10 +405,11 @@ export class TableCopy {
     this.refusalsDue = 0;
     this.behind = 0;
     this.host = start.host;
-    if (start.online === undefined) this.online = null;
-    else this.nowOnline(start.online);
+    this.online = start.online === undefined ? null : new Set(start.online);
     this.resuming = true;
     try {
+      // Whoever has been back meanwhile, there still or gone again.
+      this.keepStandIns((player) => start.standIns?.includes(player) === true);
       for (const entry of start.log) {
         this.ordered(entry.index, entry.from, entry.input);
         if (this.outOfStep !== null) return true;
@@ -459,12 +460,15 @@ export class TableCopy {
       case "table-state-wanted":
         this.giveState(message.request);
         return;
-      case "table-seats":
-        this.nowOnline(message.online);
+      case "table-seats": {
+        const online = new Set(message.online);
+        this.online = online;
+        this.keepStandIns((player) => !online.has(player));
         // Someone gone is the host's to pass for; someone back is their own.
         this.room.answersChanged();
         this.room.publish();
         return;
+      }
       default:
         return;
     }
@@ -476,12 +480,11 @@ export class TableCopy {
     if (!this.isHost && this.room.botsPaused) this.room.setBotsPaused(false);
   }
 
-  /** Who is connected to the table now, as the server says; a person a
-   * stand-in bot played for who is back plays their own seat again. */
-  private nowOnline(online: readonly PlayerId[]): void {
-    this.online = new Set(online);
+  /** Lets go of every stand-in bot whose person isn't still `awaited`: they
+   * have been back, and their seat is theirs again. */
+  private keepStandIns(awaited: (player: PlayerId) => boolean): void {
     for (const player of [...this.standIns]) {
-      if (!this.online.has(player)) continue;
+      if (awaited(player)) continue;
       this.standIns.delete(player);
       this.room.dropStandIn(player);
     }

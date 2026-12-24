@@ -453,6 +453,34 @@ describe("a table in a page's worker", () => {
       expect(t.roomOf(back).seatStatuses().at(-1)).toMatchObject({ claimed: true, online: false, isBot: false });
     }, PLAYS);
 
+    // Her device heard nothing of who came and went meanwhile, and took a
+    // stand-in's going as its room's cue to play, on the game as it had stood.
+    it.each([
+      ["and is there", false],
+      ["and has gone again", true],
+    ])("leaves the seat to a person who came back while the host's connection was down, %s", (_now, again) => {
+      const { t, alice, gone, away } = dealtWithout("person", "bot", "person", "person");
+      const held = t.roomOf(alice);
+      expect(held.hasStandIn(away)).toBe(true);
+      // Alice moves with her connection down: the bot after her is another
+      // device's to play until it's back.
+      t.playTo((waiting) => waiting === alice);
+      alice.host.serverDown();
+      t.move(alice);
+      close(t, alice);
+      const back = open(t, gone);
+      if (again) close(t, back);
+      alice.up.length = 0;
+      t.devices.push(alice);
+      alice.host.serverUp();
+      t.rest();
+      // The same copy, carried on from where it stood.
+      expect(t.roomOf(alice)).toBe(held);
+      for (const d of t.devices) expect(t.roomOf(d).hasStandIn(away)).toBe(false);
+      expect(new Set(t.digests()).size).toBe(1);
+      for (const d of t.devices) expect(errors(d)).toEqual([]);
+    }, PLAYS);
+
     it("seats none for a person who left a game they were dealt into", () => {
       const t = table(["person", "person", "person"]);
       const [alice, bob, carol] = t.devices;
