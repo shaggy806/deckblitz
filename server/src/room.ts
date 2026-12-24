@@ -2587,6 +2587,13 @@ export class Room {
     }
     gate.lingerHandle = this.timers.setTimeout(() => {
       gate.lingerHandle = null;
+      // Paused meanwhile: held as any move here is, until resumed or stepped,
+      // and for nothing else, everyone having seen the board already.
+      if (this.botsPaused) {
+        gate.timedOut = true;
+        this.tryOpenGate();
+        return;
+      }
       this.openGate();
     }, linger);
   }

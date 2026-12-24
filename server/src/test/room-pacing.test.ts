@@ -449,6 +449,48 @@ describe("Room pacing (realtime)", () => {
       expect(alice.frames.length).toBeGreaterThan(before);
     });
 
+    it("holds a move whose bot-speed pause was running as they were paused, until they're resumed", () => {
+      const { room, clock, alice } = makePacedRoom(true, "slow");
+      room.addBot(BOB);
+      room.start();
+      room.requestPassTurn(alice.connection);
+      // Shown and thought about: only the speed's pause is left of the wait.
+      clock.advance(1_000);
+      const before = alice.frames.length;
+      room.setBotsPaused(true);
+      clock.advance(5_000);
+      expect(alice.frames.length).toBe(before);
+
+      room.setBotsPaused(false);
+      clock.advance(1_700);
+      expect(alice.frames.length).toBeGreaterThan(before);
+    });
+
+    it("holds that move for the pause alone, not for a seat gone quiet since", () => {
+      for (const how of ["resumed", "stepped"]) {
+        const { room, clock, alice } = makePacedRoom(false, "slow");
+        room.addBot(BOB);
+        room.start();
+        room.ack(alice.connection, room.frameSeq);
+        room.requestPassTurn(alice.connection);
+        clock.advance(400);
+        room.ack(alice.connection, room.frameSeq);
+        // Everyone has seen the board. The pause shows itself in a frame of
+        // its own, which nobody says they have seen.
+        room.setBotsPaused(true);
+        room.publish();
+        const before = alice.frames.length;
+        if (how === "stepped") room.stepBots();
+        clock.advance(how === "stepped" ? 1_700 : 5_000);
+        if (how === "resumed") {
+          expect(alice.frames.length, how).toBe(before);
+          room.setBotsPaused(false);
+          clock.advance(1_700);
+        }
+        expect(alice.frames.length, how).toBeGreaterThan(before);
+      }
+    });
+
     it("lets exactly one move through per step", () => {
       const { room, clock, alice } = makePacedRoom(true)
       room.addBot(BOB);
