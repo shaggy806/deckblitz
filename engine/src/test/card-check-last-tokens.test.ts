@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { viewFor } from "../view.js";
 import {
-  A, activate, B, C, cast, counters, D, hand, keywords, lands, life, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep,
+  A, activate, B, C, cast, counters, D, hand, keywords, lands, life, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, tokensNamed, toStep, types, zone,
 } from "./harness.js";
 
 const emptyHand = (game: Game, player = A): void => {
@@ -303,5 +304,81 @@ describe("Season of Gathering: \"Put a +1/+1 counter on a creature you control. 
       "tapped 1 x2",
       "untapped 0 x8",
     ]);
+  });
+});
+
+/** Alice answers every riot with the +1/+1 counter; how often she was asked. */
+const answersCounter = (seat: any): { asked: number } => {
+  const seen = { asked: 0 };
+  seat.chooseCreatureTypeFn = (_view: any, _source: any, options: readonly string[]) => {
+    if (options.includes("Haste")) seen.asked += 1;
+    return options.find((o) => o.includes("counter")) ?? options[0];
+  };
+  return seen;
+};
+/** What riot did as `id` entered. */
+const riot = (game: any, id: any, seen: { asked: number }): { asked: number; counters: number; haste: boolean } => ({
+  asked: seen.asked,
+  counters: counters(game, id),
+  haste: keywords(game, id).has("haste"),
+});
+
+const COUNTER = { asked: 1, counters: 1, haste: false };
+
+const rhythm = (): any => {
+  const t = table();
+  const seen = answersCounter(t.a);
+  return { ...t, seen, enchantment: spawn(t.game, "Rhythm of the Wild") };
+};
+describe("Rhythm of the Wild: every nontoken creature that enters has riot, its choice asked", () => {
+  it("Rhythm of the Wild: a manifested card and a melded permanent have riot, its choice asked, as a card cast face down has", () => {
+    // The board is right: the same face-down 2/2, cast.
+    const morph = rhythm();
+    lands(morph.game, "Forest", 3);
+    const angel = toHand(morph.game, "Exalted Angel");
+    cast(morph.game, angel, { via: "face-down" } as any);
+    expect(riot(morph.game, angel, morph.seen)).toEqual(COUNTER);
+
+    const manifest = rhythm();
+    lands(manifest.game, "Plains", 2);
+    const top = toLibrary(manifest.game, "Island");
+    cast(manifest.game, toHand(manifest.game, "Soul Summons"));
+    expect(zone(manifest.game, top)).toBe("battlefield");
+
+    const meld = table();
+    spawn(meld.game, "Gisela, the Broken Blade");
+    spawn(meld.game, "Bruna, the Fading Light");
+    spawn(meld.game, "Rhythm of the Wild");
+    const meldSeen = answersCounter(meld.a);
+    toStep(meld.game, "end");
+    settle(meld.game);
+    const creatures = meld.game.battlefield.filter((id: any) => types(meld.game, id).includes("creature"));
+    expect(creatures).toHaveLength(1);
+
+    expect({
+      manifest: riot(manifest.game, top, manifest.seen),
+      meld: riot(meld.game, creatures[0], meldSeen),
+    }).toEqual({ manifest: COUNTER, meld: COUNTER });
+  });
+
+  it("two manifested by one instruction each choose, one after the other, and bob isn't told what either is", () => {
+    const { game, seen } = rhythm();
+    const second = toLibrary(game, "Forest");
+    const first = toLibrary(game, "Island");
+    game.debugApplyEffect(A, { kind: "manifest", who: "you", count: 2 }, []);
+    expect(game.state.awaiting?.kind).toBe("choose-creature-type");
+    expect(JSON.stringify(viewFor(game.state, game.registry, B).awaiting)).not.toContain("Island");
+    settle(game);
+    expect(seen.asked).toBe(2);
+    for (const id of [first, second]) expect([zone(game, id), counters(game, id), keywords(game, id).has("haste")]).toEqual(["battlefield", 1, false]);
+  });
+
+  it("control: without it, a manifested land asks nothing", () => {
+    const { game, a } = table();
+    const seen = answersCounter(a);
+    const top = toLibrary(game, "Island");
+    game.debugApplyEffect(A, { kind: "manifest", who: "you" }, []);
+    settle(game);
+    expect(riot(game, top, seen)).toEqual({ asked: 0, counters: 0, haste: false });
   });
 });

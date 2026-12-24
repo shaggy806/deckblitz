@@ -36,6 +36,7 @@ import type {
   ZoneSecondPick,
   GraveyardKeyword,
   LibraryPosition,
+  MeldEntry,
   ModesGuess,
 } from "./effects.js";
 import type { CardFilter } from "./filter.js";
@@ -6952,6 +6953,26 @@ export type PendingEntry =
        * entering together. */
       readonly kind: "token-copies";
       readonly groups: readonly EnteringTokenCopies[];
+    }
+  | {
+      /** Cards an effect manifests or cloaks, one at a time in this order, the
+       * first waiting on its choice (riot, rule 614.12a). */
+      readonly kind: "face-down";
+      readonly cards: readonly {
+        readonly player: PlayerId;
+        readonly id: ObjectId;
+        readonly as: "manifest" | "cloak";
+        readonly options: { readonly library?: PlayerId; readonly tapped?: boolean };
+      }[];
+    }
+  | {
+      /** A meld pair, both exiled, about to enter combined under `player`. */
+      readonly kind: "melded";
+      readonly player: PlayerId;
+      readonly main: ObjectId;
+      readonly rest: ObjectId;
+      readonly into: string;
+      readonly entry?: MeldEntry;
     };
 
 /**

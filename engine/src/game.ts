@@ -40908,6 +40908,9 @@ export class Game {
       this.enterHeldEntries(entry.objects, entry.under, entry.withCounters, entry.enterAs, entry.tapped, entry.shuffles, entry.putBy, entry.restPlacements);
     }
     else if (entry.kind === "token-copies") this.enterTokenCopies(entry);
+    else if (entry.kind === "face-down") {
+      for (const { player, id, as, options } of entry.cards) this.putFaceDownAs(player, id, as, options);
+    } else if (entry.kind === "melded") this.enterMelded(entry);
     else if (entry.kind === "opening-hand") this.applyOpeningHand(entry.player, entry.objects, entry.next, entry.destination);
     else if (entry.kind === "restart-held") {
       if (!this.enterRestartHeld()) this.beginTurn();
@@ -72210,6 +72213,21 @@ controlledBy,
     this.putFaceDownAs(player, top, kind, { ...(library !== player ? { library } : {}) });
   }
 
+  /** The "as it enters" choices of a card about to enter face down or melded
+   * (riot, given by Rhythm of the Wild), asked of the permanent it will be
+   * (rules 614.12, 708.3): whether one is now up. It stays marked as that
+   * until it's answered, so that a face-down card's name isn't said. */
+  private askEnterChoiceAs(id: ObjectId, player: PlayerId, as: Partial<Pick<GameObject, "faceDown" | "melded">>, tapped: boolean): boolean {
+    const object = this.state.objects[id];
+    Object.assign(object, as);
+    invalidateComputedCache();
+    if (this.askEnterChoice(id, player, false, [], tapped)) return true;
+    if (as.faceDown !== undefined) unset(object, "faceDown");
+    if (as.melded !== undefined) unset(object, "melded");
+    invalidateComputedCache();
+    return false;
+  }
+
   /**
    * The card `id`, wherever it is, manifested or cloaked by `player` (rules
    * 701.40a, 701.58a): it goes onto the battlefield face down under them, kept
@@ -72224,6 +72242,20 @@ controlledBy,
   ): void {
     const object = this.state.objects[id];
     if (object === undefined) return;
+    // Another of the same instruction's waits on its choice: this one behind it.
+    const { suspendedResolutions } = this.state;
+    const ahead = suspendedResolutions.at(-1)?.enter;
+    if (this.state.awaiting !== null && ahead?.kind === "face-down") {
+      suspendedResolutions[suspendedResolutions.length - 1] = {
+        effect: null,
+        enter: { ...ahead, cards: [...ahead.cards, { player, id, as: kind, options }] },
+      };
+      return;
+    }
+    if (this.askEnterChoiceAs(id, player, { faceDown: { kind } }, options.tapped === true)) {
+      suspendedResolutions.push({ effect: null, enter: { kind: "face-down", cards: [{ player, id, as: kind, options }] } });
+      return;
+    }
     this.moveObject(id, "battlefield", {
       faceDown: kind,
       ...(object.owner !== player ? { under: player } : {}),
@@ -73263,14 +73295,22 @@ controlledBy,
       return;
     }
     const [main, rest] = a.isCommander || (!b.isCommander && a.cardName === meldOf[0]) ? [a, b] : [b, a];
-    if (
-      !this.moveObject(main.id, "battlefield", {
-        melded: { into, with: [{ cardName: rest.cardName, owner: rest.owner, ...perpetualChanges(rest) }] },
-        ...(entry?.tapped === true ? { tapped: true } : {}),
-      })
-    ) {
+    this.enterMelded({ kind: "melded", player: controller, main: main.id, rest: rest.id, into, ...(entry !== undefined ? { entry } : {}) });
+  }
+
+  /** The meld pair `main` and `rest`, both in exile, enter combined
+   * (`meldByEffect`), once the permanent's "as it enters" choices are made. */
+  private enterMelded(melding: Extract<PendingEntry, { kind: "melded" }>): void {
+    const { player, into, entry } = melding;
+    const main = this.state.objects[melding.main];
+    const rest = this.state.objects[melding.rest];
+    if (main?.zone !== "exile" || rest?.zone !== "exile") return;
+    const melded = { into, with: [{ cardName: rest.cardName, owner: rest.owner, ...perpetualChanges(rest) }] };
+    if (this.askEnterChoiceAs(main.id, player, { melded }, entry?.tapped === true)) {
+      this.state.suspendedResolutions.push({ effect: null, enter: melding });
       return;
     }
+    if (!this.moveObject(main.id, "battlefield", { melded, ...(entry?.tapped === true ? { tapped: true } : {}) })) return;
     if (this.state.objects[main.id]?.zone !== "battlefield") return;
     // The other card is part of the permanent now.
     const exile = this.state.zones.shared.exile;

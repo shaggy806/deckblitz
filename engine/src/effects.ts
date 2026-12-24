@@ -24876,9 +24876,13 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const library = spec.from === undefined ? undefined : resolvePlayerRef(spec.from, ctx);
       if (spec.from !== undefined && library === undefined) return;
       const count = spec.count === undefined ? 1 : Math.min(amountValue(spec.count, ctx), MAX_COPY_COUNT);
-      for (const player of players) {
-        for (let i = 0; i < count; i += 1) ctx.manifestTop(player, spec.cloak === true ? "cloak" : "manifest", library);
+      // One at a time (rule 701.40e), each once the one before has entered:
+      // it may have a choice to make as it does (riot).
+      if (count > 1) {
+        applyEffectSpec({ kind: "sequence", effects: Array.from({ length: count }, () => ({ ...spec, count: 1 })) }, ctx);
+        return;
       }
+      if (count > 0) for (const player of players) ctx.manifestTop(player, spec.cloak === true ? "cloak" : "manifest", library);
       return;
     }
     case "cloak-exiled-pile": {
