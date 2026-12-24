@@ -15317,9 +15317,12 @@ export interface EffectApi {
   /** Whether this spell or ability can't cause `player` to discard cards
    * (Tamiyo, Collector of Tales — `causeProhibited`). */
   cantCauseDiscard(player: PlayerId): boolean;
+  /** Whether it can't cause them to sacrifice permanents (Sigarda, Host of
+   * Herons). */
+  cantCauseSacrifice(player: PlayerId): boolean;
   /** Whether it could have `player` sacrifice `object`: a permanent they
    * control that can be sacrificed, and nothing that says it can't cause them
-   * to (Sigarda, Host of Herons). */
+   * to. */
   couldSacrifice(player: PlayerId, object: ObjectId): boolean;
   /** This context with `player` as its controller — see `as-player`. */
   asPlayer(player: PlayerId): ResolutionContext;
@@ -22632,22 +22635,30 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext): boolean {
 /**
  * Whether `player` could choose to do `effect`, an option `ctx`'s spell or
  * ability gives them: all of it ({@link mayBeDone}), and nothing it can't cause
- * them to do. "If that spell or ability gives you the option to sacrifice a
- * permanent or to discard a card, you can't take that option" (Tamiyo,
- * Collector of Tales's ruling); a hand of no cards can still be discarded, no
- * card being (Will of the Jeskai's).
+ * them to do ({@link cantCause}).
  */
 export function optionOpen(effect: EffectSpec, player: PlayerId, ctx: ResolutionContext): boolean {
-  if (!mayBeDone(effect, ctx.asPlayer(player))) return false;
+  if (!mayBeDone(effect, ctx.asPlayer(player)) || cantCause(effect, player, ctx)) return false;
+  const action = effect.kind === "sequence" ? effect.effects[0] : effect;
+  if (action?.kind !== "sacrifice-target") return true;
+  const target = objectRefAct(action.target, ctx);
+  return target?.kind === "object" && ctx.couldSacrifice(player, target.object);
+}
+
+/**
+ * Whether `effect` would have `player` discard or sacrifice where `ctx`'s spell
+ * or ability can't cause them to: "if that spell or ability gives you the option
+ * to sacrifice a permanent or to discard a card, you can't take that option"
+ * (Tamiyo, Collector of Tales's ruling). A hand of no cards can still be
+ * discarded, no card being (Will of the Jeskai's).
+ */
+function cantCause(effect: EffectSpec, player: PlayerId, ctx: ResolutionContext): boolean {
   const action = effect.kind === "sequence" ? effect.effects[0] : effect;
   if ((action?.kind === "discard" && action.target === "you") || (action?.kind === "discard-hand" && action.who === "you")) {
-    return !ctx.cantCauseDiscard(player) || ctx.handSizeOf(player) === 0;
+    return ctx.cantCauseDiscard(player) && ctx.handSizeOf(player) > 0;
   }
-  if (action?.kind === "sacrifice-target") {
-    const target = objectRefAct(action.target, ctx);
-    return target?.kind === "object" && ctx.couldSacrifice(player, target.object);
-  }
-  return true;
+  const sacrifices = (action?.kind === "sacrifice" && action.who === "you") || action?.kind === "sacrifice-target";
+  return sacrifices && ctx.cantCauseSacrifice(player);
 }
 
 /** Who a `blight` effect's `who` names: a scope's players, or the player in
@@ -27963,10 +27974,11 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // applies: "deals damage to that player or a planeswalker that player
       // controls" (Vial Smasher the Fierce, Curse of the Pierced Heart) has no
       // planeswalker to choose while they control none, and the damage isn't
-      // the controller's to withhold.
-      const open = spec.modes.some((mode) => mode.onlyIf !== undefined)
-        ? spec.modes.filter((mode) => mode.onlyIf === undefined || ctx.conditionMet(mode.onlyIf))
-        : spec.modes;
+      // the controller's to withhold. Nor is one offered that another player's
+      // spell or ability can't cause whoever is choosing (`as-player`) to do.
+      const open = spec.modes.filter(
+        (mode) => (mode.onlyIf === undefined || ctx.conditionMet(mode.onlyIf)) && !cantCause(mode.effect, ctx.controller, ctx),
+      );
       if (open.length === 0) return;
       const exactly = spec.exactlyIf !== undefined && ctx.conditionMet(spec.exactlyIf.condition) ? spec.exactlyIf.modes : undefined;
       ctx.chooseModes(

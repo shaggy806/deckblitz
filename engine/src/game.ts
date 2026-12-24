@@ -49131,6 +49131,7 @@ export class Game {
         return found?.zone === "battlefield" ? found.tapped : undefined;
       },
       cantCauseDiscard: (player) => this.discardProhibited(player, cause),
+      cantCauseSacrifice: (player) => this.sacrificeProhibited(player, cause),
       couldSacrifice: (player, object) => this.couldSacrificeTo(cause, player, object),
       asPlayer: (player) =>
         this.makeResolutionContext(

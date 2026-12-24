@@ -200,6 +200,31 @@ describe("what an opponent's spell or ability can't cause you to do", () => {
     expect([zone(t.game, bears), life(t.game, B)]).toEqual(["battlefield", 12]);
   });
 
+  it("discard a card or sacrifice a permanent: only what they can do and be made to (Eumidian Wastewaker)", () => {
+    // "If one of those players can't discard a card (such as by having no cards
+    // in hand), that player must sacrifice a permanent."
+    const discard = "Discard a card";
+    const sacrifice = "Sacrifice a permanent";
+    for (const [holding, protector, offered, bobs] of [
+      [true, undefined, [discard, sacrifice], ["graveyard", "battlefield"]],
+      [false, undefined, [sacrifice], ["hand", "graveyard"]],
+      [true, SIGARDA, [discard], ["graveyard", "battlefield"]],
+      [false, SIGARDA, undefined, ["hand", "battlefield"]],
+      [true, TAMIYO, undefined, ["hand", "battlefield"]],
+    ] as const) {
+      const t = table({ openingHandSize: 0 });
+      const waker = spawn(t.game, "Eumidian Wastewaker");
+      if (protector !== undefined) spawn(t.game, protector, B);
+      const bears = spawn(t.game, "Grizzly Bears", B);
+      const card = holding ? toHand(t.game, "Shock", B) : undefined;
+      t.b.chooseSacrificesFn = () => [bears];
+      const asked = eager(t);
+      attack(t.game, t.a, [waker]);
+      expect(asked.filter((q) => q.player === B).map((q) => q.modes)).toEqual(offered === undefined ? [] : [offered]);
+      expect([card === undefined ? "hand" : zone(t.game, card), zone(t.game, bears)]).toEqual(bobs);
+    }
+  });
+
   it("whoever is told to do it, the opponent's spell or ability causes it (Feast of Worms, Tariff, Soul Ransom)", () => {
     const { game } = table();
     const sigarda = spawn(game, SIGARDA, B);
