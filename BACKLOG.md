@@ -43,7 +43,7 @@ Detail: `docs/engine-gaps.md`.
 
 - **Scan each new `games:pull` for rules faults**: `node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; `npm run rules:uncited -w engine`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
-- **What the card check left**: 67 slips that come up rarely, and what their fixers saw beside them (`docs/card-check-2026-12-23.md`).
+- **What the card check left**: 38 slips that come up rarely, and what their fixers saw beside them (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
 - **The automatic payment taps a mana creature, or takes 1 life, where a spare rock or land would do**
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
@@ -87,7 +87,8 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
-- **The misplay hunt of 24 December**: 17 of its 25 games to read, some 40 claims to check (`docs/bot-misplays.md`).
+- **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
+- **What the hunt of 24 December left**: seven smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**

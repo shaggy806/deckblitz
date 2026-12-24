@@ -2,6 +2,10 @@
   {
     "date": "2026-12-24",
     "notes": [
+      "Bots see kills that come from their own attack triggers, such as Shared Animosity, or an Equipment that taps the only blocker as its creature attacks.",
+      "Bots cast cards that count their board, such as Gray Merchant of Asphodel, after the creatures that make them bigger.",
+      "Bots no longer pay their last life for cards, draw their own library empty with cards like Atraxa, Grand Unifier, or put +1/+1 counters where they do nothing.",
+      "Bots attack before casting a creature that wipes the board as it enters, and no longer count a land like Maze of Ith as mana in an opening hand.",
       "With two opponents left, a bot attacking the stronger one also finishes off the weaker one when it has creatures to spare for it.",
       "The 2,000 most played Commander cards have been compared with their official text and rulings, and nearly 300 mistakes that turned up are fixed. The ones you are most likely to notice are below.",
       "The game no longer passes your turn when sacrificing to Skirk Prospector or Phyrexian Altar, or exiling Simian Spirit Guide, would let you cast something.",
@@ -93,7 +97,11 @@
       "Essence Scatter can counter Grist, the Hunger Tide and Negate can't, a creature cast with bestow is the other way round, and delirium counts a card in your graveyard as everything it is there.",
       "A harmonized spell that Remand or Memory Lapse would send back is exiled, as harmonize says, and a Role isn't created for a creature that can't be enchanted.",
       "Land Equilibrium and Thelon's Chant look at the player who puts the land onto the battlefield, and the owner of a creature Condemn puts on the bottom orders its cards.",
-      "Two Blood Scriveners draw three cards with an empty hand, not four."
+      "Two Blood Scriveners draw three cards with an empty hand, not four.",
+      "With Alhammarret's Archive or Teferi's Ageless Insight you can take the two cards first, then dredge or replace each of them.",
+      "With Brave the Sands, each token of a large group can block an additional creature.",
+      "Deflecting Palm and the Circles of Protection stop damage from a permanent that was sacrificed for its ability, or that deals it as it dies.",
+      "A copy turned face down is a plain 2/2 with none of what the copying gave it."
     ]
   },
   {
