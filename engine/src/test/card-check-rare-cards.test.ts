@@ -306,3 +306,17 @@ describe("a Class becomes a level once (rule 603.2e)", () => {
     expect([game.state.objects[wizard].classLevel, hand(game).length - before]).toEqual([2, 2]);
   });
 });
+
+describe("the monarch's ability: at the beginning of the monarch's end step, that player draws a card (rule 725.2)", () => {
+  it("copied by another with Return the Favor, has the monarch draw again, not whoever copied it", () => {
+    const { game } = table();
+    lands(game, "Mountain", 3, B);
+    game.debugApplyEffect(A, { kind: "become-monarch" }, []);
+    game.advanceUntil((s) => s.turn.step === "end" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    const ability = game.state.zones.shared.stack[0];
+    const before = [hand(game, A).length, hand(game, B).length];
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Return the Favor", B), { player: B, modes: [0], targets: [ref(ability)] });
+    expect([hand(game, A).length - before[0], hand(game, B).length - before[1]]).toEqual([2, 0]);
+  });
+});

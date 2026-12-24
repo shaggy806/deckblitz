@@ -32,7 +32,7 @@ export const MONARCH_DEFINITIONS: readonly CardDefinition[] = [
       {
         trigger: { on: "step-begins", step: "end", who: "you" },
         targets: [],
-        effect: { kind: "draw", amount: 1 },
+        effect: { kind: "draw", amount: 1, who: "active-player" },
         resolve: null,
         text: DRAW_TEXT,
       },
