@@ -1130,6 +1130,11 @@ export interface GameObject {
     /** Riot's choices (rule 702.136a), one for each instance (702.136b): an
      * additional +1/+1 counter, or haste. */
     readonly riot?: readonly ("counter" | "haste")[];
+    /** How many instances of riot a static was giving it before what it did as
+     * it enters ("you may return another nonland permanent you control" —
+     * Rescuer Sphinx): the giver may be what left, and it has riot all the
+     * same (Rhythm of the Wild's ruling). */
+    readonly riotGiven?: number;
     /** Unleash's choices (rule 702.98a), one for each instance, printed or
      * granted as it enters (Tesak's "other Dogs you control have unleash"):
      * whether it enters with that additional +1/+1 counter. */

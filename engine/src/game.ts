@@ -21008,7 +21008,8 @@ export class Game {
     // have there or gained as a spell (614.12), each instance apart (702.136b).
     if (
       (answered?.riot?.length ?? 0) <
-      (becoming.keywords.includes("riot") ? 1 : 0) + this.keywordGivenAsItEnters(id, "riot", under ?? object.controller)
+      (becoming.keywords.includes("riot") ? 1 : 0) +
+        (answered?.riotGiven ?? this.keywordGivenAsItEnters(id, "riot", under ?? object.controller))
     ) {
       return { kind: "riot" };
     }
@@ -21710,6 +21711,11 @@ export class Game {
         continue;
       }
       if (next.kind === "as-enters") {
+        // Riot is given it now, though its giver be what this moves.
+        if (object.enterChoice?.riotGiven === undefined) {
+          const riotGiven = this.keywordGivenAsItEnters(id, "riot", chooser);
+          if (riotGiven > 0) object.enterChoice = { ...object.enterChoice, riotGiven };
+        }
         if (this.askAsEnters(id, chooser, next.spec, beside)) return true;
         continue;
       }

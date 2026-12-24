@@ -39,6 +39,17 @@ const rhythm = (): any => {
 };
 
 describe("Rhythm of the Wild", () => {
+  it("Rhythm of the Wild: returned to hand as Rescuer Sphinx enters, it still gives the Sphinx riot (ruling 2019-05-03)", () => {
+    const { game, a, seen, enchantment } = rhythm();
+    lands(game, "Island", 4);
+    pickPermanents(a, enchantment);
+    const sphinx = toHand(game, "Rescuer Sphinx");
+    cast(game, sphinx);
+    expect(zone(game, enchantment)).toBe("hand");
+    // Its own counter for the return, and riot's.
+    expect(riot(game, sphinx, seen)).toEqual({ asked: 1, counters: 2, haste: false });
+  });
+
   it("Rhythm of the Wild: a creature entering at the same time as it has no riot (rule 614.12)", () => {
     const together = (first: string, second: string): any => {
       const { game, a } = table();
