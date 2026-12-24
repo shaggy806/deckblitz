@@ -11,7 +11,8 @@ import type { ConvokeOffer, ObjectId } from 'engine/client'
  * four with three lands started with nobody picked, on a "Pay with mana" the
  * engine then refused, and the cast was lost (found reading the code,
  * 2026-12-23). Each card delve exiled paid a generic mana a creature could
- * have.
+ * have. Where the cost turns on the number of targets too (Fireball), the
+ * payment is the one proved for as many as were chosen.
  */
 export function convokeStart(
   offer: ConvokeOffer,
@@ -19,9 +20,11 @@ export function convokeStart(
 ): { readonly picks: readonly ObjectId[]; readonly most: number } {
   const { targets, delved } = settled
   const x = offer.xProof === undefined ? 0 : (settled.x ?? 0)
-  const unpaidX = offer.xProof === undefined ? 0 : Math.max(0, offer.xProof.atX - x) * offer.xProof.genericPerX
+  const counted = offer.xProof?.byTargetCount?.[targets]
+  const unpaidX = offer.xProof === undefined ? 0 : Math.max(0, (counted ?? offer.xProof).atX - x) * offer.xProof.genericPerX
   const most = Math.max(0, offer.maxCreatures - delved - unpaidX)
   if (x === 0 && offer.manaAffordable) return { picks: [], most }
-  const proof = x === 0 && offer.xProof !== undefined ? offer.proof : convokeProofFor(offer, x, targets, delved > 0 ? delved : undefined)
+  const ownProof = x === 0 && offer.xProof !== undefined && counted === undefined
+  const proof = ownProof ? offer.proof : convokeProofFor(offer, x, targets, delved > 0 ? delved : undefined)
   return { picks: proof.map((p) => p.creature).slice(0, most), most }
 }

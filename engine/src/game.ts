@@ -56,6 +56,7 @@ import type {
   BlockerDeclaration,
   CastSpellOffer,
   CastVia,
+  ConvokeOffer,
   ConvokePayment,
   GraveyardGrant,
   LegalAction,
@@ -579,6 +580,9 @@ import {
   colorSymbols,
   manaValue,
   parseManaCost,
+  genericManaOf,
+  lessGenericMana,
+  mostTapped,
   payColoredSymbols,
   repeatedManaCost,
   withGenericReducedBy,
@@ -615,6 +619,7 @@ import {
   multipliedManaOption,
   planColorfulPayment,
   planPayment,
+  searchPayment,
   withLifeForPips,
   standaloneManaChoices,
   standaloneManaSplit,
@@ -622,6 +627,7 @@ import {
 } from "./mana-payment.js";
 import { countsColorsSpent } from "./colors-spent.js";
 import type {
+  CostTapper,
   ManaExtraUnit,
   ManaOption,
   ManaPayment,
@@ -2957,6 +2963,9 @@ interface ManaSourceArrangement {
   readonly first?: ReadonlySet<ObjectId>;
   readonly last?: ReadonlySet<ObjectId>;
   readonly withheld?: ReadonlySet<ObjectId>;
+  /** Permanents a mana ability that taps others as its cost (Springleaf Drum)
+   * leaves alone: they could be tapped toward the cost being paid. */
+  readonly sparing?: ReadonlySet<ObjectId>;
   /** `Game.payMana` has already tried without the permanents the player
    * protects from the auto-payer: plan with what's given. */
   readonly protecting?: boolean;
@@ -7588,17 +7597,28 @@ export class Game {
           evoke ?? null,
           delve,
         ) === null;
+      /** The creatures and artifacts that, tapped toward the cost with mana for
+       * the rest, cast this variant where mana alone doesn't (convoke,
+       * improvise: `tapsThatPay`); null where none do. */
+      const tapsFor = (targetCount: number, delve?: readonly ObjectId[], x = xFloor): readonly PaidConvoke[] | null =>
+        this.tapsToPay(def, card, player) ? this.withTapsFound(card, () => castsWith(targetCount, delve, x)) : null;
+      const tapsAtX = new Map<number, readonly PaidConvoke[]>();
       /** Whether mana pays for this variant at `x`, with no targets counted,
-       * or with the most delve can do at that X. */
+       * or taps toward the cost with it, or the most delve can do at that X. */
       const castsAtX = (x: number): boolean => {
         if (castsWith(0, undefined, x)) return true;
-        const most = this.delveReach(delvePool, priceAt(x, variantCost, 0).generic, def);
+        const taps = tapsFor(0, undefined, x);
+        if (taps !== null) {
+          tapsAtX.set(x, taps);
+          return true;
+        }
+        const most = this.delveReach(delvePool, genericManaOf(priceAt(x, variantCost, 0)), def);
         return most > 0 && castsWith(0, delvePool.slice(0, most), x);
       };
       /** The fewest cards delve must exile for this variant to be castable
        * with `targetCount` targets, or `null` if no number of them does. */
       const fewestDelved = (targetCount: number): number | null => {
-        const most = this.delveReach(delvePool, priceAt(0, variantCost, targetCount).generic, def);
+        const most = this.delveReach(delvePool, genericManaOf(priceAt(0, variantCost, targetCount)), def);
         if (most === 0 || !castsWith(targetCount, delvePool.slice(0, most))) return null;
         let fewest = most;
         while (fewest > 1 && castsWith(targetCount, delvePool.slice(0, fewest - 1))) fewest -= 1;
@@ -7607,54 +7627,20 @@ export class Game {
       /** With convoke as well as delve (Hogaak, Arisen Necropolis, which
        * can't spend mana at all): the convoke payment that, with the first
        * `delved` of the pool exiled, makes this variant castable with
-       * `targetCount` targets — none where delve and mana do it alone, the
-       * most creatures can pay of the rest otherwise — or `null` if nothing
-       * does. */
-      const convokeAfterDelve = (targetCount: number, delved: number): PaidConvoke[] | null => {
+       * `targetCount` targets — none where delve and mana do it alone — or
+       * `null` if nothing does. */
+      const convokeAfterDelve = (targetCount: number, delved: number): readonly PaidConvoke[] | null => {
         const delve = delved > 0 ? delvePool.slice(0, delved) : undefined;
-        if (castsWith(targetCount, delve)) return [];
-        if (!this.tapsToPay(def, card, player)) return null;
-        const proof = this.maxConvokeFor(
-          this.convokeCandidates(player, def, card),
-          this.reduceCostByDelve(priceAt(xFloor, variantCost, targetCount), delve, def),
-          def,
-          card,
-          player,
-        );
-        if (proof.length === 0) return null;
-        return this.whyCannotCastSpell(
-          player,
-          card,
-          via,
-          face ?? 0,
-          undefined,
-          kicked,
-          undefined,
-          overload,
-          free,
-          proof,
-          altCost === true,
-          costOption,
-          harmonizeTap !== undefined ? [harmonizeTap] : undefined,
-          graveyardGrant,
-          xFloor,
-          targetCount,
-          undefined,
-          false,
-          evoke ?? null,
-          delve,
-        ) === null
-          ? proof
-          : null;
+        return castsWith(targetCount, delve) ? [] : tapsFor(targetCount, delve);
       };
       /** Delve and convoke together: each number of cards delve may exile
        * that, with creatures paying what it can of the rest, casts this
        * variant (`convokeAfterDelve`), the fewest first. Empty when the
        * card hasn't both. */
-      const delvingConvoking = (targetCount: number): { delved: number; proof: PaidConvoke[] }[] => {
+      const delvingConvoking = (targetCount: number): { delved: number; proof: readonly PaidConvoke[] }[] => {
         if (delvePool.length === 0 || !this.tapsToPay(def, card, player)) return [];
-        const { generic } = priceAt(xFloor, variantCost, targetCount);
-        const out: { delved: number; proof: PaidConvoke[] }[] = [];
+        const generic = genericManaOf(priceAt(xFloor, variantCost, targetCount));
+        const out: { delved: number; proof: readonly PaidConvoke[] }[] = [];
         for (let delved = 0; delved <= this.delveReach(delvePool, generic, def); delved += 1) {
           const proof = convokeAfterDelve(targetCount, delved);
           if (proof !== null) out.push({ delved, proof });
@@ -7662,96 +7648,23 @@ export class Game {
         return out;
       };
       /** Whether this variant can be cast with `targetCount` distinct
-       * targets, and whether mana alone pays for it. */
-      const castableAt = (targetCount: number, x = xFloor): { castable: boolean; manaAffordable: boolean } => {
-        let castable =
-          this.whyCannotCastSpell(
-            player,
-            card,
-            via,
-            face ?? 0,
-            undefined,
-            kicked,
-            undefined,
-            overload,
-            free,
-            undefined,
-            altCost === true,
-            costOption,
-            undefined,
-            graveyardGrant,
-            x,
-            targetCount,
-            undefined,
-            false,
-            evoke ?? null,
-          ) === null;
-        const manaAffordable = castable;
-        // Convoke (rule 702.51): not affordable with mana alone doesn't mean
-        // not castable — check again assuming every untapped creature helps,
-        // maximally, before giving up on this variant.
-        if (!castable && this.tapsToPay(def, card, player)) {
-          // At the X being checked: a library-top cast's X floor (Glarb)
-          // is part of what the creatures must pay.
-          const baseCost = this.withFace(card, face ?? 0, () =>
-            this.castingCostOf(
-              player,
-              card,
-              def,
-              x,
-              this.castCostString(
-                card,
-                via,
-                face,
-                kicked,
-                overload,
-                free,
-                altCost === true,
-                costOption,
-                player,
-                graveyardGrant,
-                evoke ?? null,
-              ),
-              targetCount,
-            ),
-          );
-          const proof = this.maxConvokeFor(this.convokeCandidates(player, def, card), baseCost, def, card, player);
-          if (
-            proof.length > 0 &&
-            this.whyCannotCastSpell(
-              player,
-              card,
-              via,
-              face ?? 0,
-              undefined,
-              kicked,
-              undefined,
-              overload,
-              free,
-              proof,
-              altCost === true,
-              costOption,
-              undefined,
-              graveyardGrant,
-              x,
-              targetCount,
-              undefined,
-              false,
-              evoke ?? null,
-            ) === null
-          ) {
-            castable = true;
-          }
-        }
-        // Delve: castable if exiling enough of the graveyard pays the rest.
-        if (!castable && delvePool.length > 0 && fewestDelved(targetCount) !== null) castable = true;
-        // Both together, creatures paying what the cards leave (Hogaak): if
+       * targets, whether mana alone pays for it, and where it doesn't what is
+       * tapped toward the cost (convoke, improvise). */
+      const castableAt = (
+        targetCount: number,
+        x = xFloor,
+      ): { castable: boolean; manaAffordable: boolean; taps: readonly PaidConvoke[] } => {
+        if (castsWith(targetCount, undefined, x)) return { castable: true, manaAffordable: true, taps: [] };
+        const taps = tapsFor(targetCount, undefined, x);
+        if (taps !== null) return { castable: true, manaAffordable: false, taps };
+        // Delve: castable if exiling enough of the graveyard pays the rest —
+        // or both together, creatures paying what the cards leave (Hogaak): if
         // anything does, the most delve can exile does.
-        if (!castable && delvePool.length > 0 && this.tapsToPay(def, card, player)) {
-          const { generic } = priceAt(xFloor, variantCost, targetCount);
-          if (convokeAfterDelve(targetCount, this.delveReach(delvePool, generic, def)) !== null) castable = true;
-        }
-        return { castable, manaAffordable };
+        const castable =
+          delvePool.length > 0 &&
+          (fewestDelved(targetCount) !== null ||
+            convokeAfterDelve(targetCount, this.delveReach(delvePool, genericManaOf(priceAt(xFloor, variantCost, targetCount)), def)) !== null);
+        return { castable, manaAffordable: false, taps: [] };
       };
       // A "for each target" cost modification (Hinata, Dawn-Crowned) makes
       // the cost a function of the targets, which aren't chosen yet: offer
@@ -7762,6 +7675,7 @@ export class Game {
       let targetCount: TargetCountRange | undefined;
       let pricedAt = 0;
       let manaAffordable: boolean;
+      let provenTaps: readonly PaidConvoke[] = [];
       const variantCost = this.withFace(card, face ?? 0, () =>
         this.castCostString(
           card,
@@ -7873,7 +7787,7 @@ export class Game {
         for (const id of this.additionalCostSacrifices(player, def, costOption)) {
           values.add(manaValueOfObject(this.registry, this.state.objects[id]));
         }
-        const xs = [...values].sort((a, b) => a - b).filter((x) => castsWith(0, undefined, x));
+        const xs = [...values].sort((a, b) => a - b).filter((x) => castsAtX(x));
         if (xs.length === 0) continue;
         perX = xs;
         manaAffordable = true;
@@ -7894,7 +7808,7 @@ export class Game {
         };
         const weight = (k: number) => cheapestManaAmount(priceAt(0, variantCost, k));
         pricedAt = weight(targetCount.max) > weight(targetCount.min) ? targetCount.max : targetCount.min;
-        manaAffordable = castableAt(pricedAt).manaAffordable;
+        ({ manaAffordable, taps: provenTaps } = castableAt(pricedAt));
       } else if (xFilter) {
         // "Target creature with mana value X" (Stolen by the Fae): what may
         // be targeted depends on X, so the spell is offered once per X that
@@ -7947,7 +7861,7 @@ export class Game {
       } else {
         const at = castableAt(0);
         if (!at.castable) continue;
-        manaAffordable = at.manaAffordable;
+        ({ manaAffordable, taps: provenTaps } = at);
       }
       // Escalate (rule 702.120a): the most modes this variant can pay for —
       // each one beyond the first adds its cost. Judged on mana, and on what
@@ -8119,14 +8033,13 @@ export class Game {
       // X and the number of targets trade off when both are paid for
       // (Fireball): the largest X at each count on offer, so neither is
       // capped by the dearest end of the other.
-      const maxXByTargetCount =
+      const xPlansByTargetCount =
         xPlan === null || targetCount === undefined
           ? undefined
           : Array.from({ length: targetCount.max - targetCount.min + 1 }, (_, i) =>
-              targetCount.min + i === pricedAt
-                ? xPlan.maxX
-                : Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targetCount.min + i).maxX),
+              targetCount.min + i === pricedAt ? xPlan : this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targetCount.min + i),
             );
+      const maxXByTargetCount = xPlansByTargetCount?.map((plan) => Math.max(0, plan.maxX));
       // "Up to X target …" / "X target …" (Pest Infestation, Curse of the
       // Swine): the number of targets and X bound each other.
       // "Discard X cards" (Sickening Dreams): as many as the other cards in
@@ -8461,7 +8374,7 @@ export class Game {
           ? (() => {
               // The total cost (702.66a): a chosen additional cost's mana
               // too (Bayou Groff's "or pay {3}"), as `fewestDelved` prices it.
-              const { generic } = priceAt(0, variantCost, pricedAt);
+              const generic = genericManaOf(priceAt(0, variantCost, pricedAt));
               const maxCards = this.delveMaxCards(delvePool, generic, def);
               // An {X} spell may have nothing generic at X=0 ({X}{R}) and
               // still delve for X: its ranges per X decide.
@@ -8486,7 +8399,7 @@ export class Game {
               const byX: { minCards: number; maxCards: number; generic?: number; needed?: number }[] = [];
               let fewest = minCards;
               for (let x = 0; x <= xPlan.maxX; x += 1) {
-                const most = this.delveMaxCards(delvePool, priceAt(x, variantCost, pricedAt).generic, def);
+                const most = this.delveMaxCards(delvePool, genericManaOf(priceAt(x, variantCost, pricedAt)), def);
                 // Below a permission's least X (Glarb) nothing is castable:
                 // that X isn't on offer, so it mustn't raise the count.
                 if (x < xFloor) {
@@ -8503,6 +8416,7 @@ export class Game {
         ...(this.tapsToPay(def, card, player)
           ? (() => {
               const candidates = this.convokeCandidates(player, def, card);
+              const kinds = this.tapPayKinds(def, card, player);
               const full = priceAt(0, cost, pricedAt);
               // As many creatures as the largest X on offer could use.
               const atMaxX = xPlan === null ? full : priceAt(xPlan.maxX, cost, pricedAt);
@@ -8514,13 +8428,9 @@ export class Game {
               return {
                 convoke: {
                   candidates,
-                  maxGeneric: full.generic,
-                  // Mana alone pays: nothing need convoke, and the greedy
-                  // allocation might not work anyway (a green mana creature
-                  // convoking for generic leaves the {W}{W}{W} it would have
-                  // made unpaid). Otherwise it's the allocation `castableAt`
-                  // proved.
-                  proof: manaAffordable ? [] : this.maxConvokeFor(candidates, full, def, card, player),
+                  maxGeneric: genericManaOf(full),
+                  // What `castableAt` found; mana alone paying, nothing need tap.
+                  proof: provenTaps,
                   ...(jointDelve !== undefined && jointDelve.length > 0
                     ? { proofByDelve: Object.fromEntries(jointDelve.map(({ delved, proof }) => [delved, proof])) }
                     : {}),
@@ -8529,29 +8439,28 @@ export class Game {
                         proofByTargetCount: Object.fromEntries(
                           Array.from({ length: targetCount.max - targetCount.min + 1 }, (_unused, i) => targetCount!.min + i).map((n) => [
                             n,
-                            this.maxConvokeFor(candidates, priceAt(0, cost, n), def, card, player),
+                            castableAt(n).taps,
                           ]),
                         ),
                       }
                     : {}),
-                  ...(this.improvisesOnly(def, card, player) ? { improvise: true as const } : {}),
-                  ...(this.tapPayKinds(def, card, player).convoke && this.tapPayKinds(def, card, player).improvise
-                    ? { alsoImprovise: true as const }
-                    : {}),
+                  ...(kinds.improvise ? (kinds.convoke ? { alsoImprovise: true as const } : { improvise: true as const }) : {}),
                   manaAffordable,
                   // Improvise pays only the generic part.
-                  maxCreatures: this.improvisesOnly(def, card, player)
-                    ? atMaxX.generic
-                    : atMaxX.generic +
-                      COLORS.reduce((n, c) => n + atMaxX.colored[c], 0) +
-                      // A hybrid symbol with a colour among its halves (rule 107.4e).
-                      atMaxX.hybrid.filter((pip) => pip.some((o) => o.kind === "color")).length,
+                  maxCreatures: mostTapped(atMaxX, kinds.convoke),
                   ...(xPlan !== null
                     ? {
                         xProof: {
                           atX: xPlan.maxX,
                           genericPerX: parseManaCost(cost).x,
                           payments: xPlan.convoke,
+                          ...(xPlansByTargetCount !== undefined && targetCount !== undefined
+                            ? {
+                                byTargetCount: Object.fromEntries(
+                                  xPlansByTargetCount.map((plan, i) => [targetCount!.min + i, { atX: plan.maxX, payments: plan.convoke }]),
+                                ),
+                              }
+                            : {}),
                         },
                       }
                     : {}),
@@ -8707,6 +8616,16 @@ export class Game {
         );
       } else {
         const facts = stateTargetFacts(this.state, this.registry);
+        /** This X's own taps: what `castsAtX` found for it, and as many as its
+         * cost could use. */
+        const convokeAtX = (convoke: ConvokeOffer, x: number): ConvokeOffer => ({
+          ...convoke,
+          manaAffordable: !tapsAtX.has(x),
+          proof: tapsAtX.get(x) ?? [],
+          maxGeneric: genericManaOf(priceAt(x, cost, pricedAt)),
+          maxCreatures: mostTapped(priceAt(x, cost, pricedAt), convoke.improvise !== true),
+          xProof: { atX: x, genericPerX: 0, payments: tapsAtX.get(x) ?? [] },
+        });
         for (const x of perX) {
           // This X's price decides which of this X's targets can be offered:
           // the ones a tax leaves affordable, and the ones that earn a
@@ -8753,6 +8672,7 @@ export class Game {
               : {}),
             ...(xGroupAtX !== null ? { targetCount: xGroupAtX.targetCount } : {}),
             xCost: { maxX: x, minX: x },
+            ...(offer.convoke !== undefined ? { convoke: convokeAtX(offer.convoke, x) } : {}),
             ...(xSacrifices !== null && offer.sacrifice !== undefined
               ? { sacrifice: { ...offer.sacrifice, choices: xSacrifices } }
               : {}),
@@ -8927,13 +8847,6 @@ export class Game {
     return kinds.convoke || kinds.improvise;
   }
 
-  /** Improvise without convoke (rule 702.126a): the tapped permanents are
-   * artifacts, each paying one generic mana. */
-  private improvisesOnly(def: CardDefinition, card: ObjectId, player: PlayerId): boolean {
-    const kinds = this.tapPayKinds(def, card, player);
-    return kinds.improvise && !kinds.convoke;
-  }
-
   /** Whether `permanent`, tapped to help pay for a spell with `kinds`, may
    * pay coloured mana — only as a creature convoking (rule 702.51a); an
    * artifact improvising pays {1} alone (702.126a). */
@@ -8941,45 +8854,148 @@ export class Game {
     return kinds.convoke && computeCharacteristics(this.state, this.registry, permanent).types.includes("creature");
   }
 
-  /** A greedy convoke allocation using as many of `candidates` as usefully
-   * reduce `cost` (colored pips first, since a creature can only help with
-   * its own colors or generic; leftover creatures go to generic; a
-   * creature that can't help either is left out). Used only to test whether
-   * a convokable spell is affordable *at all* — enumerated in
-   * `castSpellActions`, never dispatched as-is; the real cast can use any
-   * subset/allocation the driver actually chooses. */
-  private maxConvokeFor(
-    candidates: readonly ObjectId[],
-    cost: ManaCost,
-    def: CardDefinition,
-    card: ObjectId,
-    player: PlayerId,
-  ): PaidConvoke[] {
-    const out: PaidConvoke[] = [];
-    // The coloured symbols paid so far — a hybrid one among them (rule
-    // 107.4e) — placed by `payColoredSymbols`.
-    const paidColors: Color[] = [];
-    let genericLeft = cost.generic;
+  /** `ids`, permanents `player` may tap toward `card`'s cost, with the colours
+   * each pays and how many a token stack has. */
+  private costTappers(ids: readonly ObjectId[], def: CardDefinition, card: ObjectId, player: PlayerId): CostTapper[] {
     const kinds = this.tapPayKinds(def, card, player);
-    for (const creature of candidates) {
-      const colors = !this.convokesForColor(creature, kinds)
-        ? new Set<Color>()
-        : computeCharacteristics(this.state, this.registry, creature).colors;
+    return ids.map((id) => {
+      const colors = this.convokesForColor(id, kinds) ? computeCharacteristics(this.state, this.registry, id).colors : undefined;
+      return {
+        id,
+        colors: colors === undefined ? [] : COLORS.filter((c) => colors.has(c)),
+        count: this.state.objects[id].stackCount ?? 1,
+      };
+    });
+  }
+
+  /** What one more permanent of `colors`, tapped toward `cost`, pays of it
+   * beside `paidColors` and `generic` others: a coloured symbol — a hybrid one
+   * among them (rule 107.4e) — else generic mana, else nothing. */
+  private static tapPays(
+    colors: readonly Color[],
+    cost: ManaCost,
+    paidColors: readonly Color[],
+    generic: number,
+  ): PaidConvoke["pays"] | null {
+    for (const color of colors) {
+      // A {2/W} paid as {W} isn't two generic mana for the others any more.
+      const rest = payColoredSymbols(cost, [...paidColors, color]);
+      if (rest !== null && genericManaOf(rest) >= generic) return color;
+    }
+    return generic < genericManaOf(payColoredSymbols(cost, paidColors) ?? cost) ? "generic" : null;
+  }
+
+  /** As many of `tappers` as can help pay `cost`, in their order. */
+  private static everyTap(tappers: readonly CostTapper[], cost: ManaCost): PaidConvoke[] {
+    const out: PaidConvoke[] = [];
+    const paidColors: Color[] = [];
+    const most = mostTapped(cost, true);
+    for (const { id, colors, count } of tappers) {
       // A compacted token stack helps once per token.
-      for (let i = 0; i < (this.state.objects[creature].stackCount ?? 1); i += 1) {
-        const payColor = COLORS.find((c) => colors.has(c) && payColoredSymbols(cost, [...paidColors, c]) !== null);
-        if (payColor !== undefined) {
-          out.push({ creature, pays: payColor });
-          paidColors.push(payColor);
-        } else if (genericLeft > 0) {
-          out.push({ creature, pays: "generic" });
-          genericLeft -= 1;
-        } else {
-          break;
-        }
+      for (let i = 0; i < count && out.length < most; i += 1) {
+        const pays = Game.tapPays(colors, cost, paidColors, out.length - paidColors.length);
+        if (pays === null) break;
+        out.push({ creature: id, pays });
+        if (pays !== "generic") paidColors.push(pays);
       }
     }
     return out;
+  }
+
+  /**
+   * Which permanents to tap toward `cost`, by convoke or improvise (rules
+   * 702.51a, 702.126a), and what each pays, so that `player`'s mana pays the
+   * rest; null when nothing they could tap does it. The one answer to how such
+   * a spell is paid for: whether it's offered, the taps the player is shown
+   * first and a bot makes, the largest X, and what each creature a player named
+   * without saying pays.
+   *
+   * As many as can help are tapped, if the rest can be paid then. A permanent
+   * that makes mana may be worth more tapped for it (601.2g), so where it can't,
+   * `searchPayment` says which are: Sol Ring for its second mana, the land with
+   * the only blue. `delve`: the cards delve may exile, as many of them as what
+   * the taps leave has generic mana for.
+   */
+  private tapsThatPay(
+    player: PlayerId,
+    cost: ManaCost,
+    def: CardDefinition,
+    card: ObjectId,
+    purpose: ManaPurpose,
+    delve: readonly ObjectId[] = [],
+  ): PaidConvoke[] | null {
+    const tappers = this.costTappers(this.convokeCandidates(player, def, card), def, card, player);
+    const delved = (rest: ManaCost): ManaCost =>
+      delve.length === 0 ? rest : this.reduceCostByDelve(rest, delve.slice(0, this.delveReach(delve, genericManaOf(rest), def)), def);
+    const pays = (taps: readonly PaidConvoke[]): boolean => this.tapsLeavePayable(player, cost, def, purpose, taps, delved);
+    const every = Game.everyTap(tappers, cost);
+    if (every.length > 0 && pays(every)) return every;
+    // A card in the graveyard pays as an artifact improvising does.
+    const cards = delve.filter((id) => this.state.objects[id]?.zone === "graveyard");
+    const some = this.searchTaps(player, cost, def, purpose, [...tappers, ...cards.map((id) => ({ id, colors: [], count: 1 }))]);
+    const taps = some?.filter((tap) => !cards.includes(tap.creature)) ?? null;
+    return taps !== null && pays(taps) ? taps : null;
+  }
+
+  /** `searchPayment` for `cost` with `tappers` to tap toward it: what is
+   * tapped. `named`: they're the ones a player named, so every one of them is,
+   * and none for mana. */
+  private searchTaps(
+    player: PlayerId,
+    cost: ManaCost,
+    def: CardDefinition,
+    purpose: ManaPurpose,
+    tappers: readonly CostTapper[],
+    named = false,
+  ): PaidConvoke[] | null {
+    const ids = new Set(tappers.map((t) => t.id));
+    const search = (arrange?: ManaSourceArrangement): PaidConvoke[] | null => {
+      const view = this.manaPlanningView(player, purpose, arrange);
+      // "You can't spend mana to cast this spell" (Hogaak, Arisen Necropolis).
+      const spending = def.cantSpendManaToCast === true ? { ...view, sources: [], pool: [] } : view;
+      const taps = searchPayment(spending, cost, purpose, { tappers, ...(named ? { all: true } : {}) })?.taps;
+      return taps === undefined ? null : taps.map(({ id, pays }) => ({ creature: id, pays }));
+    };
+    if (named) return search({ withheld: ids });
+    const found = search();
+    if (found !== null) return found;
+    // Springleaf Drum's mana was listed with a creature that could be tapped
+    // toward the cost itself: once more with it tapping one that couldn't.
+    const lent = Game.tapsAmong(this.manaSources(player), ids);
+    return lent.length === 0 ? null : search({ sparing: new Set([...ids].filter((id) => !lent.some((s) => s.id === id))) });
+  }
+
+  /** Whether `player`'s mana pays what `taps` leave of `cost`, none of them
+   * tapped for mana as well (rule 601.2g comes before 601.2h). */
+  private tapsLeavePayable(
+    player: PlayerId,
+    cost: ManaCost,
+    def: CardDefinition,
+    purpose: ManaPurpose,
+    taps: readonly PaidConvoke[],
+    left: (rest: ManaCost) => ManaCost = (rest) => rest,
+  ): boolean {
+    const rest = left(this.reduceCostByConvoke(cost, taps));
+    if (def.cantSpendManaToCast === true) return cheapestManaAmount(rest) === 0;
+    return this.payMana(player, rest, undefined, undefined, purpose, { withheld: new Set(taps.map((p) => p.creature)) }) !== null;
+  }
+
+  /** The cast of `for` being judged with what is tapped toward its cost left to
+   * the engine, and what it found (`withTapsFound`). Never part of the state. */
+  private tapsAsked: { readonly for: ObjectId; found: readonly PaidConvoke[] } | undefined = undefined;
+
+  /** What is tapped toward the cost where `casts`, whether `card` can be cast
+   * some way that names no taps, is asked with them left to `tapsThatPay`;
+   * null where it can't be. */
+  private withTapsFound(card: ObjectId, casts: () => boolean): readonly PaidConvoke[] | null {
+    const before = this.tapsAsked;
+    const asked = { for: card, found: [] as readonly PaidConvoke[] };
+    this.tapsAsked = asked;
+    try {
+      return casts() ? asked.found : null;
+    } finally {
+      this.tapsAsked = before;
+    }
   }
 
   /** The colour/type identity of a permanent (its computed values).
@@ -24443,12 +24459,8 @@ export class Game {
    * spell without convoke).
    *
    * Each creature convoking pays one generic or one pip of its colour (rule
-   * 702.51a), so convoke raises X as far as mana does. Three ways of paying
-   * are tried: mana alone, then convoking the creatures that don't make mana
-   * (so those that do still can), then convoking everything — a creature
-   * that taps for two mana pays more tapped for mana than convoking. Each
-   * gets more expensive monotonically in X, so each is binary-searched, and
-   * the cheapest to reach the best X wins, tapping the fewest creatures.
+   * 702.51a), so convoke raises X as far as mana does: past the largest X mana
+   * alone pays, `tapsThatPay` is asked at each X halving tries.
    */
   /** A spell's additional cost that's an act reading X — "blight X" (Soul
    * Immolation: `additionalCost.also.do` with an `"x"` amount). It makes the
@@ -24653,7 +24665,7 @@ export class Game {
     return this.withFace(cardId, face, () => {
       const payable = (k: number): boolean => {
         const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
-        const rest = this.reduceCostByDelve(cost, pool.slice(0, this.delveReach(pool, cost.generic, def)), def);
+        const rest = this.reduceCostByDelve(cost, pool.slice(0, this.delveReach(pool, genericManaOf(cost), def)), def);
         return this.payMana(player, rest, undefined, undefined, purpose) !== null;
       };
       let lo = floor;
@@ -24689,54 +24701,23 @@ export class Game {
     // generic is left (rules 702.51a, 702.66a).
     const delve = this.delvePoolFor(player, def, cardId);
     return this.withFace(cardId, face, () => {
-      const payable = (k: number, pool: readonly ObjectId[]): PaidConvoke[] | null => {
-        const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
-        const proof = this.maxConvokeFor(pool, cost, def, cardId, player);
-        const arrangement =
-          proof.length > 0 ? { withheld: new Set(proof.map((p) => p.creature)) } : undefined;
-        const tapped = proof.length > 0 ? this.reduceCostByConvoke(cost, proof) : cost;
-        const rest =
-          delve.length > 0 && pool.length > 0
-            ? this.reduceCostByDelve(tapped, delve.slice(0, this.delveReach(delve, tapped.generic, def)), def)
-            : tapped;
-        return this.payMana(player, rest, undefined, undefined, purpose, arrangement) === null
-          ? null
-          : proof;
-      };
+      const costAt = (k: number): ManaCost => this.castingCostOf(player, cardId, def, k, costString, targetCount);
+      const payable = (k: number): PaidConvoke[] | null => this.tapsThatPay(player, costAt(k), def, cardId, purpose, delve);
       // `maxAffordableX` reports 0 even when X=0 itself isn't affordable.
-      let best: { maxX: number; convoke: PaidConvoke[] } =
-        payable(0, []) !== null ? { maxX: manaOnly, convoke: [] } : { maxX: -1, convoke: [] };
-      const candidates = this.convokeCandidates(player, def, cardId);
-      const sources = this.manaSources(player);
-      const makesMana = new Set(sources.map((s) => s.id));
-      const spare = candidates.filter((id) => !makesMana.has(id));
-      const manaCap =
-        sources.reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        poolSize(this.state.players[player].manaPool);
-      for (const pool of spare.length < candidates.length ? [spare, candidates] : [candidates]) {
-        if (pool.length === 0) continue;
-        let lo = best.maxX + 1;
-        let proof = payable(lo, pool);
-        if (proof === null) continue;
-        // A stack convokes once per token.
-        const hi0 =
-          manaCap +
-          pool.reduce((n, id) => n + (this.state.objects[id].stackCount ?? 1), 0) +
-          delve.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
-        let hi = Math.max(lo, hi0);
-        while (lo < hi) {
-          const mid = Math.ceil((lo + hi) / 2);
-          const found = payable(mid, pool);
-          if (found === null) {
-            hi = mid - 1;
-          } else {
-            lo = mid;
-            proof = found;
-          }
-        }
-        best = { maxX: lo, convoke: proof };
-      }
-      return best.maxX < 0 ? { maxX: 0, convoke: [] } : best;
+      const floor = manaOnly > 0 || this.payMana(player, costAt(0), undefined, undefined, purpose) !== null ? manaOnly : -1;
+      let proof = payable(floor + 1);
+      if (proof === null) return { maxX: Math.max(0, floor), convoke: [] };
+      // A stack convokes once per token.
+      const cap =
+        this.manaCapacityOf(player) +
+        this.convokeCandidates(player, def, cardId).reduce((n, id) => n + (this.state.objects[id].stackCount ?? 1), 0) +
+        delve.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1);
+      const more = Game.largestPayable(cap - floor - 1, (k) => {
+        const found = payable(floor + 1 + k);
+        if (found !== null) proof = found;
+        return found !== null;
+      });
+      return { maxX: floor + 1 + more, convoke: proof };
     });
   }
 
@@ -26533,10 +26514,16 @@ export class Game {
       if (wrong !== null) return wrong;
     }
     const delved = this.reduceCostByDelve(baseCost, delve, def);
-    let convoked: PaidConvoke[] = [];
-    if (convoke !== undefined && convoke.length > 0) {
+    const purpose: ManaPurpose = { kind: "cast", card: cardId, face, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) };
+    let convoked: readonly PaidConvoke[] = [];
+    if (this.tapsAsked?.for === cardId) {
+      const found = this.tapsThatPay(player, delved, def, cardId, purpose);
+      if (found === null) return `${player} cannot pay the cost of ${def.name}`;
+      this.tapsAsked.found = found;
+      convoked = found;
+    } else if (convoke !== undefined && convoke.length > 0) {
       if (!this.tapsToPay(def, cardId, player)) return `${def.name} does not have convoke or improvise`;
-      const resolved = this.resolveConvoke(convoke, delved, def, cardId, player);
+      const resolved = this.resolveConvoke(convoke, delved, def, cardId, player, purpose);
       if (typeof resolved === "string") return resolved;
       const convokeError = this.whyCannotConvoke(player, resolved, delved, def, cardId);
       if (convokeError !== null) return convokeError;
@@ -26548,7 +26535,6 @@ export class Game {
     if (def.cantSpendManaToCast === true && cheapestManaAmount(cost) > 0) {
       return `${def.name} can't be cast with mana: convoke and delve must pay its whole cost`;
     }
-    const purpose: ManaPurpose = { kind: "cast", card: cardId, face, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) };
     const alternativeTaps = this.spellTapCost(cardId, def, via, player, altCost, kicked, costOption, graveyardGrant, modes);
     if (alternativeTaps !== undefined) {
       // The tap half is checked against the same mana — see `tapCostOffer`.
@@ -26671,11 +26657,12 @@ export class Game {
         colorPay[pays] += 1;
       }
     }
-    if (genericPay > cost.generic) return "convoke can't pay more generic mana than the cost has left";
     // A hybrid symbol is one of each of its colours (rule 107.4e): a
     // creature of either pays it.
     const paidColors = COLORS.flatMap((color) => Array.from({ length: colorPay[color] }, () => color));
-    if (payColoredSymbols(cost, paidColors) === null) {
+    const uncolored = payColoredSymbols(cost, paidColors);
+    if (genericPay > genericManaOf(uncolored ?? cost)) return "convoke can't pay more generic mana than the cost has left";
+    if (uncolored === null) {
       const over = COLORS.find((color) => payColoredSymbols(cost, paidColors.filter((c) => c === color)) === null);
       return `convoke can't pay more {${over ?? paidColors[0]}} than the cost has left`;
     }
@@ -26684,9 +26671,11 @@ export class Game {
 
   /**
    * `convoke` with every `pays` filled in. An entry that names one is taken
-   * as it stands; one that doesn't pays one of `cost`'s coloured pips that
-   * creature can and that nothing else has paid yet, else a generic one. A
-   * reason instead when an entry has nothing left to pay.
+   * as it stands; one that doesn't pays one of `cost`'s coloured symbols that
+   * creature can and that nothing else has paid yet, else a generic one
+   * (`tapPays`) — or, where mana doesn't pay the rest then, whatever leaves one
+   * it does: a white and blue creature pays the {U} when the lands make only
+   * white. A reason instead when an entry has nothing left to pay.
    */
   private resolveConvoke(
     convoke: readonly ConvokePayment[],
@@ -26694,53 +26683,39 @@ export class Game {
     def: CardDefinition,
     card: ObjectId,
     player: PlayerId,
+    purpose: ManaPurpose,
   ): PaidConvoke[] | string {
-    const kinds = this.tapPayKinds(def, card, player);
-    // The coloured symbols named so far — hybrid ones among them (rule
-    // 107.4e), placed by `payColoredSymbols`.
-    const paidColors: Color[] = [];
-    let genericLeft = cost.generic;
-    for (const { pays } of convoke) {
-      if (pays === "generic") genericLeft -= 1;
-      else if (pays !== undefined) paidColors.push(pays);
-    }
+    if (convoke.some((p) => this.state.objects[p.creature] === undefined)) return "that creature does not exist";
+    const tappers = this.costTappers(convoke.map((p) => p.creature), def, card, player);
+    const paidColors = convoke.flatMap(({ pays }) => (pays === undefined || pays === "generic" ? [] : [pays]));
+    let generic = convoke.filter(({ pays }) => pays === "generic").length;
     const out: PaidConvoke[] = [];
-    for (const { creature, pays } of convoke) {
-      if (pays !== undefined) {
-        out.push({ creature, pays });
-        continue;
+    let wrong: string | null = null;
+    for (const [i, { creature, pays }] of convoke.entries()) {
+      const what = pays ?? Game.tapPays(tappers[i].colors, cost, paidColors, generic);
+      if (what === null) {
+        wrong = `${printedCardName(this.state.objects[creature])} has nothing left to pay for by convoking`;
+        break;
       }
-      const object = this.state.objects[creature];
-      if (object === undefined) return "that creature does not exist";
-      const colors = !this.convokesForColor(creature, kinds)
-        ? new Set<Color>()
-        : computeCharacteristics(this.state, this.registry, creature).colors;
-      const color = COLORS.find((c) => colors.has(c) && payColoredSymbols(cost, [...paidColors, c]) !== null);
-      if (color !== undefined) {
-        paidColors.push(color);
-        out.push({ creature, pays: color });
-      } else if (genericLeft > 0) {
-        genericLeft -= 1;
-        out.push({ creature, pays: "generic" });
-      } else {
-        return `${printedCardName(object)} has nothing left to pay for by convoking`;
-      }
+      if (pays === undefined && what === "generic") generic += 1;
+      else if (pays === undefined && what !== "generic") paidColors.push(what);
+      out.push({ creature, pays: what });
     }
-    return out;
+    if (convoke.some((p) => p.pays !== undefined) || (wrong === null && this.tapsLeavePayable(player, cost, def, purpose, out))) {
+      return wrong ?? out;
+    }
+    const each = new Map<ObjectId, CostTapper>();
+    for (const t of tappers) each.set(t.id, { ...t, count: (each.get(t.id)?.count ?? 0) + 1 });
+    const found = this.searchTaps(player, cost, def, purpose, [...each.values()], true);
+    return found !== null && this.tapsLeavePayable(player, cost, def, purpose, found) ? found : (wrong ?? out);
   }
 
   /** `cost`, minus what `convoke` pays for (already validated by
    * `whyCannotConvoke`) — the remainder is paid with mana as usual. */
   private reduceCostByConvoke(cost: ManaCost, convoke: readonly PaidConvoke[]): ManaCost {
-    let generic = cost.generic;
-    const paidColors: Color[] = [];
-    for (const { pays } of convoke) {
-      if (pays === "generic") generic -= 1;
-      else paidColors.push(pays);
-    }
+    const paidColors = convoke.flatMap(({ pays }) => (pays === "generic" ? [] : [pays]));
     // A creature of either colour pays a hybrid symbol (rule 107.4e).
-    const rest = payColoredSymbols(cost, paidColors) ?? cost;
-    return { ...rest, generic };
+    return lessGenericMana(payColoredSymbols(cost, paidColors) ?? cost, convoke.length - paidColors.length);
   }
 
   // --- assist (rule 702.132) ---------------------------------------------
@@ -29081,9 +29056,10 @@ export class Game {
       delve,
       def,
     );
+    const castFor: ManaPurpose = { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) };
     let convoked: PaidConvoke[] = [];
     if (convoke !== undefined && convoke.length > 0) {
-      const resolved = this.resolveConvoke(convoke, fullCost, def, cardId, player);
+      const resolved = this.resolveConvoke(convoke, fullCost, def, cardId, player, castFor);
       if (typeof resolved === "string") throw new Error(resolved);
       convoked = resolved;
     }
@@ -29162,7 +29138,7 @@ export class Game {
         { ...manaToPay, generic: manaToPay.generic - waterbent.length },
         undefined,
         undefined,
-        { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) },
+        castFor,
         manaArrangement,
       );
     // "For one spell this turn" (North Star): planned without it first, and
@@ -36677,6 +36653,12 @@ export class Game {
     return planPayment(this.manaPlanningView(player, purpose, withheld), cost, purpose, avoid, exclude);
   }
 
+  /** The sources of `sources` that tap one of `ids` as the cost of their mana
+   * (`ManaOption.tapsOthers`). */
+  private static tapsAmong(sources: readonly ManaSource[], ids: ReadonlySet<ObjectId>): readonly ManaSource[] {
+    return sources.filter((s) => s.options.some((o) => o.tapsOthers?.some((id) => ids.has(id)) === true));
+  }
+
   /** The four facts {@link planPayment} may read off the board (see
    * {@link ManaPlanningView}). `sources` is resolved here, once per payment,
    * rather than inside the planner, where a hybrid cost used to re-ask for it
@@ -36707,12 +36689,10 @@ export class Game {
     // the ability dropped — Springleaf Drum taps the Bears when the Druid's
     // own {T} is being paid. Rare, so the shared list stays the cached one.
     const shared = this.manaSources(player);
-    const withheld = arrange?.withheld;
+    const spoken = arrange?.sparing ?? arrange?.withheld;
     const listed =
-      withheld !== undefined &&
-      withheld.size > 0 &&
-      shared.some((s) => s.options.some((o) => o.tapsOthers?.some((id) => withheld.has(id)) === true))
-        ? withComputedCache(() => this.manaSourcesUncached(player, withheld), this.state)
+      spoken !== undefined && spoken.size > 0 && Game.tapsAmong(shared, spoken).length > 0
+        ? withComputedCache(() => this.manaSourcesUncached(player, spoken), this.state)
         : shared;
     // Nearly every payment: nothing limits where its mana comes from or what
     // type it is, and no source carries extra units. The list then is the one
@@ -59835,7 +59815,7 @@ controlledBy,
           : `${printedCardName(object)} can't be exiled for ${name}: it's not ${hasDelve ? `in ${player}'s graveyard` : "a card in hand it can exile"}`;
       }
     }
-    const room = Math.max(0, cost.generic - handCards * (reduces?.each ?? 0));
+    const room = Math.max(0, genericManaOf(cost) - handCards * (reduces?.each ?? 0));
     if (delve.length - handCards > room) {
       return `${name}'s delve can exile at most ${room} cards, one per generic mana`;
     }
@@ -59925,9 +59905,9 @@ controlledBy,
   private reduceCostByDelve(cost: ManaCost, delve: readonly ObjectId[] | undefined, def: CardDefinition): ManaCost {
     if (delve === undefined || delve.length === 0) return cost;
     const each = def.additionalCost?.exileFromHandReduces?.each ?? 1;
-    let off = 0;
-    for (const id of delve) off += this.state.objects[id]?.zone === "hand" ? each : 1;
-    return { ...cost, generic: Math.max(0, cost.generic - off) };
+    const fromHand = delve.filter((id) => this.state.objects[id]?.zone === "hand").length;
+    const reduced = fromHand === 0 ? cost : { ...cost, generic: Math.max(0, cost.generic - fromHand * each) };
+    return lessGenericMana(reduced, delve.length - fromHand);
   }
 
   /**

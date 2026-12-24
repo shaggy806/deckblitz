@@ -1175,7 +1175,8 @@ export type ConvokeOffer = NonNullable<Extract<LegalAction, { kind: "cast-spell"
  * is one the cost no longer has, and with fewer creatures tapped the mana
  * can pay whatever remains as well as it could before. With `delved` cards
  * exiled for delve as well, the payment proved for that many
- * (`proofByDelve`), where the offer has one.
+ * (`proofByDelve`), where the offer has one, and no more generic entries than
+ * the cards leave generic mana for.
  */
 export function convokeProofFor(
   offer: ConvokeOffer,
@@ -1191,10 +1192,13 @@ export function convokeProofFor(
   if (counted !== undefined) return [...counted];
   const x = offer.xProof;
   if (x === undefined) return [...offer.proof];
-  let drop = Math.max(0, x.atX - Math.max(0, Math.floor(xValue))) * x.genericPerX;
+  const { atX, payments } = (targetCount === undefined ? undefined : x.byTargetCount?.[targetCount]) ?? x;
+  const at = Math.max(0, Math.floor(xValue));
+  const room = offer.maxGeneric + at * x.genericPerX - (delved ?? 0);
+  let drop = Math.max((atX - at) * x.genericPerX, payments.filter((p) => p.pays === "generic").length - room);
   const out: ConvokePayment[] = [];
-  for (let i = x.payments.length - 1; i >= 0; i -= 1) {
-    const p = x.payments[i];
+  for (let i = payments.length - 1; i >= 0; i -= 1) {
+    const p = payments[i];
     if (p.pays === "generic" && drop > 0) {
       drop -= 1;
       continue;
@@ -1855,17 +1859,17 @@ export type LegalAction =
         readonly candidates: readonly ObjectId[];
         readonly maxGeneric: number;
         /**
-         * A payment that is known to work: the greedy allocation
-         * `legalActions` itself used to decide this spell is castable at all.
+         * A payment that is known to work: what `legalActions` itself found
+         * as it decided this spell is castable at all (`Game.tapsThatPay`).
          *
          * This matters because a convoke-only-affordable spell is offered on
-         * the strength of that allocation, and it may pay *coloured* pips
-         * with matching creatures. A driver that taps the same creatures but
+         * the strength of that payment, and it may pay *coloured* pips
+         * with matching creatures, and leave a permanent out that is needed
+         * for its mana. A driver that taps the same creatures but
          * has them all pay `"generic"` can therefore still fail to cover the
          * cost — which is correct rules behaviour, and used to crash the
          * fuzzer. A driver with no opinion should echo this back verbatim.
-         * Empty when `manaAffordable`: nothing need convoke, and a greedy
-         * allocation could tap a mana creature the cost needs for its colour.
+         * Empty when `manaAffordable`: nothing need convoke.
          */
         readonly proof: readonly ConvokePayment[];
         /** For a spell whose cost turns on how many targets it has (Strive,
@@ -1911,6 +1915,10 @@ export type LegalAction =
           readonly atX: number;
           readonly genericPerX: number;
           readonly payments: readonly ConvokePayment[];
+          /** The same for each number of distinct targets on offer, where the
+           * cost turns on it too (Fireball under Inspiring Statuary): what is
+           * above is for the dearest. */
+          readonly byTargetCount?: Readonly<Record<number, { readonly atX: number; readonly payments: readonly ConvokePayment[] }>>;
         };
         /** How many tokens each compacted stack among `candidates` has —
          * a stack is named once per token convoking. Only stacks appear, so

@@ -757,10 +757,7 @@ export function reduceManaCost(
   generic -= reduction;
   let twobridReduction = cost.twobridReduction ?? 0;
   if (generic < 0) {
-    const twobridGeneric = hybrid.reduce(
-      (sum, pip) => sum + Math.max(0, ...pip.map((o) => (o.kind === "generic" ? o.amount : 0))),
-      0,
-    );
+    const twobridGeneric = hybrid.reduce((sum, pip) => sum + genericHalf(pip), 0);
     twobridReduction = Math.min(twobridGeneric, twobridReduction - generic);
     generic = 0;
   }
@@ -792,6 +789,12 @@ export function payColoredSymbols(cost: ManaCost, pays: readonly Color[]): ManaC
     if (colored[color] > 0) colored[color] -= 1;
     else rest.push(color);
   }
+  // Its own symbols before an {X}'s that only this colour may pay.
+  const onX = cost.coloredOnX;
+  if (onX !== undefined) {
+    const left = Object.fromEntries(COLORS.map((color) => [color, Math.min(onX[color] ?? 0, colored[color])]));
+    cost = { ...cost, coloredOnX: left };
+  }
   if (rest.length === 0) return { ...cost, colored };
   const pips = cost.hybrid;
   // Twobrid pips first, so a payment takes one of those when it can.
@@ -815,6 +818,66 @@ export function payColoredSymbols(cost: ManaCost, pays: readonly Color[]): ManaC
     if (!place(i, pips.map(() => false))) return null;
   }
   return { ...cost, colored, hybrid: pips.filter((_pip, p) => holder[p] === undefined) };
+}
+
+/** The `{2}` of a monocoloured hybrid symbol (`{2/W}`), 0 for any other. */
+const genericHalf = (pip: HybridPip): number => Math.max(0, ...pip.map((o) => (o.kind === "generic" ? o.amount : 0)));
+/** Whether a symbol is one of an {X}'s that only mana of some colours may pay
+ * (`withXSpendOnly`): generic mana, whatever pays it. */
+const isOfX = (pip: HybridPip): boolean => pip.some((o) => o.kind === "color" && o.onX === true);
+
+/**
+ * How much of `cost` is generic mana, for what pays "for each generic mana in
+ * this spell's total cost" with something else (convoke, improvise and delve,
+ * rules 702.51a, 702.126a, 702.66a): the generic part, an {X} that only mana of
+ * one colour may pay ({@link ManaCost.coloredOnX}), and the {2} of every
+ * monocoloured hybrid symbol, which its caster may announce as two generic mana
+ * before the total cost is worked out (107.4e, 601.2b).
+ */
+export function genericManaOf(cost: ManaCost): number {
+  return (
+    cost.generic +
+    COLORS.reduce((n, color) => n + (cost.coloredOnX?.[color] ?? 0), 0) +
+    cost.hybrid.reduce((n, pip) => n + (isOfX(pip) ? 1 : genericHalf(pip)), 0) -
+    (cost.twobridReduction ?? 0)
+  );
+}
+
+/** The most permanents that could be tapped toward `cost`: one for each of its
+ * {@link genericManaOf} and, where creatures `convoke`, one for each coloured
+ * symbol, a hybrid one with a colour among its halves too (rules 702.51a,
+ * 107.4e). */
+export function mostTapped(cost: ManaCost, convoke: boolean): number {
+  const generic = genericManaOf(cost);
+  if (!convoke) return generic;
+  const symbols = COLORS.reduce((n, color) => n + cost.colored[color] - (cost.coloredOnX?.[color] ?? 0), 0);
+  return generic + symbols + cost.hybrid.filter((pip) => !isOfX(pip) && genericHalf(pip) === 0 && pip.some((o) => o.kind === "color")).length;
+}
+
+/**
+ * `cost` less `n` of its {@link genericManaOf}. An {X} of one colour's mana goes
+ * first, being the hardest to pay with mana, then the generic part, and what is
+ * over comes off the {2} of the hybrid symbols that end up paid so, as a cost
+ * reduction does ({@link reduceManaCost}).
+ */
+export function lessGenericMana(cost: ManaCost, n: number): ManaCost {
+  let left = n;
+  const colored = { ...cost.colored };
+  const coloredOnX = { ...cost.coloredOnX };
+  for (const color of COLORS) {
+    const off = Math.min(left, coloredOnX[color] ?? 0);
+    if (off === 0) continue;
+    colored[color] -= off;
+    coloredOnX[color] = (coloredOnX[color] ?? 0) - off;
+    left -= off;
+  }
+  const hybrid: HybridPip[] = [];
+  for (const pip of cost.hybrid) {
+    if (left > 0 && isOfX(pip)) left -= 1;
+    else hybrid.push(pip);
+  }
+  const rest = reduceManaCost({ ...cost, colored, hybrid }, left);
+  return COLORS.some((color) => (coloredOnX[color] ?? 0) > 0) ? { ...rest, coloredOnX } : rest;
 }
 
 /**

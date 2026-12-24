@@ -12,12 +12,12 @@
  * `EvalBotController` bounds the whole decision.
  */
 
-import type { Action, LegalAction } from "../actions.js";
+import type { Action, ConvokePayment, LegalAction } from "../actions.js";
 import { convokeProofFor, delvePicks, echoedChoices, fillModes, fitModeSet } from "../actions.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { modeChoicesBetween } from "../decisions/shared/subsets.js";
 import { targetCombos } from "../decisions/shared/target-combos.js";
-import { fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "../target-count.js";
+import { distinctTargetCount, fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "../target-count.js";
 import { anyNumberSlot, concatModeSpecs, withRequiredTarget } from "../target.js";
 import type { TargetRef, TargetSpec } from "../target.js";
 
@@ -44,12 +44,10 @@ export const MAX_TARGET_COMBOS = 8;
 /**
  * What a cast says beside its targets, its modes and its X: which offer it is
  * (`echoedChoices`: the engine lists each variant as its own `LegalAction`)
- * and what pays for it, a sacrifice being a real choice we settle
- * deterministically.
+ * and what is sacrificed for it, a real choice we settle deterministically.
  */
 function castExtras(legal: CastSpellLegal): Partial<CastSpell> {
   const sacrifice = legal.sacrifice;
-  const convoke = legal.convoke;
   return {
     ...echoedChoices(legal),
     // The last choice rather than the first: `castSpellActions` may only be
@@ -57,32 +55,6 @@ function castExtras(legal: CastSpellLegal): Partial<CastSpell> {
     // can pay, and the list is ordered oldest-first.
     ...(sacrifice !== undefined && sacrifice.choices.length > 0
       ? { sacrifice: sacrifice.choices[sacrifice.choices.length - 1] }
-      : {}),
-    // Convoke is only ever offered when it might be *needed* to afford the
-    // spell, and the offer carries a payment that works (`convokeProofFor`).
-    // An X spell is cast at its largest X (below), which convoking may be
-    // what pays for: take the payment the offer proved for it.
-    ...(convoke?.xProof !== undefined && legal.xCost !== undefined
-      ? (() => {
-          const payment = convokeProofFor(convoke, legal.xCost.maxX);
-          return payment.length > 0 ? { convoke: payment } : {};
-        })()
-      : convoke !== undefined
-      ? (() => {
-          // The allocation the offer proved castable, as v1 echoes it
-          // (`controller.ts`): the first creatures all paying generic left a
-          // coloured pip only a creature could pay uncovered, so the cast
-          // was refused in every simulation, and dispatched unscored under a
-          // clock it threw (`bot-convoke.test.ts`).
-          // With delve too (Hogaak), the payment for the most it delves, as
-          // `xValueOf` does (an offer with `proofByDelve` has no X).
-          const delved =
-            convoke.proofByDelve === undefined || legal.delve === undefined
-              ? undefined
-              : (delvePicks(legal.delve, 0, "most")?.length ?? 0);
-          const payment = convokeProofFor(convoke, 0, undefined, delved);
-          return payment.length > 0 ? { convoke: payment } : {};
-        })()
       : {}),
   };
 }
@@ -118,6 +90,25 @@ function xValueOf(
   return { ...(xValue !== undefined ? { xValue } : {}), ...(delve !== undefined ? { delve } : {}) };
 }
 
+/**
+ * What pays for a cast of `legal` at `targets`: its X, the cards delved, and
+ * what is tapped toward the cost (convoke, improvise). That is the payment the
+ * offer proved castable at all of them (`convokeProofFor`), as v1 echoes it
+ * (`controller.ts`): the first creatures all paying generic left a coloured pip
+ * only a creature could pay uncovered, so the cast was refused in every
+ * simulation, and dispatched unscored under a clock it threw
+ * (`bot-convoke.test.ts`).
+ */
+function paidWith(
+  legal: CastSpellLegal,
+  targets: readonly (TargetRef | null)[],
+): ReturnType<typeof xValueOf> & { convoke?: ConvokePayment[] } {
+  const x = xValueOf(legal, targets);
+  if (legal.convoke === undefined) return x;
+  const convoke = convokeProofFor(legal.convoke, x.xValue ?? 0, distinctTargetCount(targets), x.delve?.length ?? 0);
+  return convoke.length > 0 ? { ...x, convoke } : x;
+}
+
 /** What every cast of an offer says, whatever it is aimed at. */
 function castCommon(legal: CastSpellLegal, player: PlayerId) {
   return {
@@ -137,7 +128,7 @@ export function castAt(legal: CastSpellLegal, player: PlayerId, targets: readonl
   if (legal.castModal !== undefined || legal.assist !== undefined) return null;
   const fitted = fitTargets(legal, targets, legal.targetOptions, legal.targetSpecs);
   if (fitted === null || JSON.stringify(fitted) !== JSON.stringify(targets)) return null;
-  return { ...castCommon(legal, player), ...xValueOf(legal, fitted), targets: fitted };
+  return { ...castCommon(legal, player), ...paidWith(legal, fitted), targets: fitted };
 }
 
 function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor): Action[] {
@@ -210,7 +201,7 @@ function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor):
       if (fitted === null) continue;
       // A group tied to X in a chosen mode (Heliod's Intervention): its
       // members and X fitted together, at the largest X they allow.
-      const x = xValueOf(legal, fitted);
+      const x = paidWith(legal, fitted);
       const withX = fitModalXGroup(
         concatModeSpecs(modes.map((index) => modal.modes[index].targetSpecs)),
         fitted,
@@ -239,7 +230,7 @@ function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor):
     const key = JSON.stringify(targets);
     if (seen.has(key)) continue;
     seen.add(key);
-    const withX = { ...common, ...xValueOf(legal, targets), targets };
+    const withX = { ...common, ...paidWith(legal, targets), targets };
     const xs = xsFor?.(legal, targets) ?? (legal.xCost?.paidInLife === true ? lifeXLadder(legal, targets) : undefined);
     out.push(...(xs === undefined ? [withX] : xs.map((xValue) => ({ ...withX, xValue }))));
   }

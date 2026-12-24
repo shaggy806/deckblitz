@@ -1,13 +1,16 @@
 /**
- * The automatic payment, as the check of the most played cards found them (2026-12-24): what
+ * Paying with creatures and artifacts (convoke, improvise) and the automatic
+ * payment, as the check of the most played cards found them (2026-12-24): what
  * the cards and the rules let a player pay, the engine offers and takes.
  */
 import { describe, expect, it } from "vitest";
 
+import { convokeProofFor } from "../actions.js";
 import type { LegalAction } from "../actions.js";
+import { candidateActions } from "../bot/candidates.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, activate, cast, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, cast, enter, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -26,6 +29,18 @@ const castsOff = (names: readonly string[], card: string): boolean => {
   const { game } = table();
   board(game, ...names);
   return game.canDispatch({ type: "cast-spell", player: A, card: toHand(game, card), targets: [] }) === null;
+};
+
+/** Cast `card` as the page does when the player leaves alone what it shows: the
+ * permanents the offer taps, named without what each pays. */
+const castAsShown = (game: Game, card: ObjectId, targets: Parameters<typeof cast>[2] = {}): readonly ObjectId[] => {
+  const x = targets.x;
+  const offer = offersOf(game, card).find((o) => x === undefined || o.xCost === undefined || ((o.xCost.minX ?? 0) <= x && x <= o.xCost.maxX));
+  if (offer?.convoke === undefined) throw new Error("no such offer");
+  const taps = convokeProofFor(offer.convoke, x ?? 0).map((p) => p.creature);
+  cast(game, card, { ...targets, ...(offer.via !== undefined ? { via: offer.via } : {}), convoke: taps.map((creature) => ({ creature })), settle: false });
+  expect(zone(game, card)).toBe("stack");
+  return taps;
 };
 
 describe("the automatic payment with lands and rocks that cost mana", () => {
@@ -68,6 +83,193 @@ describe("the automatic payment with lands and rocks that cost mana", () => {
       expect(zone(game, card), spell).toBe("battlefield");
       expect(sources.filter((id) => game.state.objects[id].tapped).length, spell).toBeGreaterThanOrEqual(2);
       expect(game.state.players[A].manaPool.length, spell).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("what is tapped toward the cost and what for its mana (rules 702.51a, 702.126a, 601.2g)", () => {
+  const relics = (n: number): string[] => Array<string>(n).fill("Darksteel Relic");
+
+  it("Kappa Cannoneer: an artifact that makes mana may be tapped for its mana while the others improvise", () => {
+    // {5}{U}: the Island's {U}, Sol Ring's {C}{C}, three Relics improvising.
+    const { game } = table();
+    const [island, ring, ...others] = board(game, "Island", "Sol Ring", ...relics(3));
+    const kappa = toHand(game, "Kappa Cannoneer");
+    expect(offered(game, kappa)).toBe(true);
+    expect([...castAsShown(game, kappa)].sort()).toEqual([...others].sort());
+    for (const id of [island, ring, ...others]) expect(game.state.objects[id].tapped).toBe(true);
+  });
+
+  it("Kappa Cannoneer: the artifact with the only blue mana is kept for {U}, whichever came first", () => {
+    for (const first of [["Sol Ring", "Seat of the Synod"], ["Seat of the Synod", "Sol Ring"]]) {
+      const { game } = table();
+      board(game, ...first, ...relics(4));
+      const kappa = toHand(game, "Kappa Cannoneer");
+      expect(offered(game, kappa), first.join(", ")).toBe(true);
+      castAsShown(game, kappa);
+    }
+  });
+
+  it("Kappa Cannoneer: a Signet makes the {U} off a Plains, and one that pays for nothing improvises", () => {
+    const { game } = table();
+    board(game, "Plains", "Azorius Signet", "Orzhov Signet", ...relics(3));
+    const kappa = toHand(game, "Kappa Cannoneer");
+    expect(offered(game, kappa)).toBe(true);
+    castAsShown(game, kappa);
+  });
+
+  it("Kappa Cannoneer: a Treasure is tapped for {1} rather than sacrificed for it", () => {
+    const { game } = table();
+    const treasures = [spawn(game, "Treasure Token"), spawn(game, "Treasure Token")];
+    board(game, "Island", ...relics(3));
+    const kappa = toHand(game, "Kappa Cannoneer");
+    castAsShown(game, kappa);
+    for (const id of treasures) expect([zone(game, id), game.state.objects[id].tapped]).toEqual(["battlefield", true]);
+  });
+
+  it("Stoke the Flames: Palladium Myr makes {C}{C}, a Mountain and a red creature pay the {R}{R}", () => {
+    const { game } = table();
+    board(game, "Mountain", "Goblin Piker", "Palladium Myr");
+    const stoke = toHand(game, "Stoke the Flames");
+    expect(offered(game, stoke)).toBe(true);
+    castAsShown(game, stoke, { targets: [ref(B)] });
+  });
+
+  it("Merrow Skyswimmer ({3}{W/U}{W/U}): a white and blue creature pays the symbol the land doesn't", () => {
+    for (const land of ["Plains", "Island"]) {
+      const { game } = table();
+      board(game, land, "Reflector Mage", "Ornithopter", "Ornithopter", "Ornithopter");
+      const angel = toHand(game, "Merrow Skyswimmer");
+      expect(offered(game, angel), land).toBe(true);
+      castAsShown(game, angel);
+    }
+  });
+
+  it("Inspiring Statuary: a nonartifact spell improvised, Sol Ring tapped for its mana", () => {
+    const { game } = table();
+    // {4}{G}{G}: two Forests, Sol Ring's {C}{C}, the Statuary and a Relic.
+    board(game, "Forest", "Forest", "Inspiring Statuary", "Sol Ring", "Darksteel Relic");
+    const wurm = toHand(game, "Craw Wurm");
+    expect(offered(game, wurm)).toBe(true);
+    castAsShown(game, wurm);
+  });
+
+  it("Archway of Innovation: the next spell improvised, Sol Ring's {C}{C} and the Relic paying {3}", () => {
+    const { game } = table();
+    const [archway] = board(game, "Archway of Innovation", "Island", "Island", "Island", "Sol Ring", "Darksteel Relic");
+    activate(game, archway, 1);
+    const air = toHand(game, "Air Elemental");
+    expect(offered(game, air)).toBe(true);
+    castAsShown(game, air);
+  });
+
+  it("a bot casts what is offered so, paying as the offer says", () => {
+    const { game } = table();
+    board(game, "Island", "Sol Ring", ...relics(3));
+    const kappa = toHand(game, "Kappa Cannoneer");
+    const [offer] = offersOf(game, kappa);
+    const [action] = candidateActions(offer, A);
+    game.dispatch(action);
+    expect(zone(game, kappa)).toBe("stack");
+  });
+
+  it("what mana and taps together can't pay isn't offered", () => {
+    const { game } = table();
+    // Six units, and no blue among them: the Ring's are colorless, and an artifact improvising pays only generic mana.
+    board(game, "Wastes", "Sol Ring", ...relics(3));
+    expect(offered(game, toHand(game, "Kappa Cannoneer"))).toBe(false);
+  });
+});
+
+describe("a target that depends on X, and what is tapped toward the cost", () => {
+  const improvising = (): Game => {
+    const { game } = table();
+    const [archway] = board(game, "Archway of Innovation", "Island", "Island", "Island", "Island", "Darksteel Relic", "Darksteel Relic", "Darksteel Relic");
+    activate(game, archway, 1);
+    return game;
+  };
+
+  it("Entrancing Melody ({X}{U}{U}) under Archway of Innovation: X = 4 off three Islands and three artifacts", () => {
+    const game = improvising();
+    const giant = spawn(game, "Hill Giant", B); // mana value 4
+    spawn(game, "Grizzly Bears", B); // 2
+    const melody = toHand(game, "Entrancing Melody");
+    const xs = offersOf(game, melody).map((o) => o.xCost?.maxX);
+    expect(xs).toEqual([2, 4]);
+    castAsShown(game, melody, { x: 4, targets: [ref(giant)] });
+  });
+
+  it("Repeal ({X}{U}): the artifacts pay for X", () => {
+    const game = improvising();
+    const wurm = spawn(game, "Craw Wurm", B); // 6: two Islands past the {U}, and only three artifacts
+    const angel = spawn(game, "Serra Angel", B); // 5
+    const repeal = toHand(game, "Repeal");
+    expect(offersOf(game, repeal).map((o) => o.targetOptions[0].some((t) => t.kind === "object" && t.object === wurm))).not.toContain(true);
+    castAsShown(game, repeal, { x: 5, targets: [ref(angel)] });
+  });
+});
+
+describe("the generic half of a monocolored hybrid symbol (rules 107.4e, 601.2b)", () => {
+  /** A Hoarding Broodlord, tapped, `name` exiled with it ("Spells you cast from exile have convoke"). */
+  const found = (name: string, ...others: readonly string[]): { game: Game; card: ObjectId } => {
+    const { game, a } = table();
+    const card = toLibrary(game, name);
+    a.chooseFromZoneFn = () => [card];
+    game.state.objects[enter(game, "Hoarding Broodlord")].tapped = true;
+    board(game, ...others);
+    return { game, card };
+  };
+  const thopters = (n: number): string[] => Array<string>(n).fill("Ornithopter");
+
+  it("Hoarding Broodlord: six colorless creatures pay for Spectral Procession ({2/W}{2/W}{2/W})", () => {
+    const { game, card } = found("Spectral Procession", ...thopters(6));
+    expect(offersOf(game, card)[0]?.convoke).toMatchObject({ maxCreatures: 6, manaAffordable: false });
+    expect(castAsShown(game, card)).toHaveLength(6);
+  });
+
+  it("Hoarding Broodlord: two Plains and two creatures pay for it, {W}{W}{2}", () => {
+    const { game, card } = found("Spectral Procession", "Plains", "Plains", ...thopters(2));
+    castAsShown(game, card);
+  });
+
+  it("Hoarding Broodlord: a white creature pays a {W} of it, or {1} where six must share it", () => {
+    const four = found("Spectral Procession", "Savannah Lions", ...thopters(4));
+    castAsShown(four.game, four.card);
+    // Six named, the Lions among them: {2}{2}{2}, one each.
+    const six = found("Spectral Procession", "Savannah Lions", ...thopters(5));
+    const all = six.game.battlefield.filter((id) => ["Savannah Lions", "Ornithopter"].includes(six.game.state.objects[id].cardName));
+    cast(six.game, six.card, { via: "impulse", convoke: all.map((creature) => ({ creature })), settle: false });
+    expect(zone(six.game, six.card)).toBe("stack");
+  });
+
+  it("Hoarding Broodlord: two Swamps and four creatures pay for Consume Spirit with X = 4 ('Spend only black mana on X')", () => {
+    const { game, card } = found("Consume Spirit", "Swamp", "Swamp", ...thopters(4)); // {X}{1}{B}
+    expect(offersOf(game, card)[0]?.xCost?.maxX).toBe(4);
+    castAsShown(game, card, { x: 4, targets: [ref(B)] });
+  });
+
+  it("Inspiring Statuary: six artifacts pay for Beseech the Queen ({2/B}{2/B}{2/B})", () => {
+    const { game } = table();
+    board(game, "Inspiring Statuary", ...thopters(6));
+    castAsShown(game, toHand(game, "Beseech the Queen"));
+  });
+
+  it("Teval, Arbiter of Virtue: six cards exiled from the graveyard pay for it", () => {
+    const { game } = table();
+    spawn(game, "Teval, Arbiter of Virtue");
+    const cards = Array.from({ length: 6 }, () => toGraveyard(game, "Wastes"));
+    const queen = toHand(game, "Beseech the Queen");
+    expect(offersOf(game, queen)[0]?.delve).toMatchObject({ minCards: 6, maxCards: 6 });
+    cast(game, queen, { delve: cards, settle: false });
+    expect(zone(game, queen)).toBe("stack");
+  });
+
+  it("three symbols of three colors: what the lands can't make is paid with the creatures", () => {
+    // Kin-Tree Severance ({2/W}{2/B}{2/G}) with a Swamp and four creatures, in whichever order the symbols stand.
+    for (const land of ["Plains", "Swamp", "Forest"]) {
+      const { game, card } = found("Kin-Tree Severance", land, ...thopters(4));
+      spawn(game, "Craw Wurm", B);
+      expect(offered(game, card), land).toBe(true);
     }
   });
 });

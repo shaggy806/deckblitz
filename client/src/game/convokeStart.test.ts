@@ -10,6 +10,7 @@ const chord = {
   candidates: ids,
   proof: [],
   manaAffordable: true,
+  maxGeneric: 0,
   maxCreatures: 7,
   xProof: { atX: 4, genericPerX: 1, payments: ids.map(generic) },
 } as unknown as ConvokeOffer
@@ -18,6 +19,27 @@ describe('convokeStart', () => {
   it('starts from the payment proved for the X chosen', () => {
     expect(convokeStart(chord, { x: 4, targets: 0, delved: 0 })).toEqual({ picks: ids, most: 7 })
     expect(convokeStart(chord, { x: 2, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 5 })
+  })
+
+  it('starts from the payment for as many targets as were chosen, where the cost turns on them', () => {
+    // Fireball with two lands and two artifacts under Inspiring Statuary: {R} and three more, on X or on targets past the first.
+    const fireball = {
+      ...chord,
+      proof: ids.slice(0, 2).map(generic),
+      manaAffordable: false,
+      maxGeneric: 3,
+      maxCreatures: 3,
+      xProof: {
+        atX: 0,
+        genericPerX: 1,
+        payments: ids.slice(0, 2).map(generic),
+        byTargetCount: { 1: { atX: 3, payments: ids.slice(0, 2).map(generic) }, 4: { atX: 0, payments: ids.slice(0, 2).map(generic) } },
+      },
+    } as unknown as ConvokeOffer
+    expect(convokeStart(fireball, { x: 3, targets: 1, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3 })
+    expect(convokeStart(fireball, { x: 1, targets: 1, delved: 0 })).toEqual({ picks: [], most: 1 })
+    expect(convokeStart(fireball, { x: 0, targets: 1, delved: 0 })).toEqual({ picks: [], most: 0 })
+    expect(convokeStart(fireball, { x: 0, targets: 4, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 3 })
   })
 
   it('starts with nobody where mana pays, and offers no more than the cost has room for', () => {
