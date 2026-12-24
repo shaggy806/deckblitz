@@ -9736,6 +9736,10 @@ export type EffectSpec =
        */
       readonly kind: "discover";
       readonly amount: EffectAmount;
+      /** Then, about **the discovered card** (rule 701.57c), in target slot
+       * 0 wherever it went: Hit the Mother Lode's "if the discovered card's
+       * mana value is less than 10, …". Nothing when none was found. */
+      readonly then?: EffectSpec;
       /** Engine-built halves, never authored: the free cast offered, then the
        * rest once it's answered. */
       readonly offer?: { readonly hit: ObjectId; readonly amount: number };
@@ -27269,6 +27273,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       if (spec.finish !== undefined) {
         ctx.finishDiscover(spec.finish);
+        if (spec.then !== undefined && spec.finish.hit !== null) applyEffectSpec(spec.then, ctx.withFoundAt(0, spec.finish.hit));
         return;
       }
       const found = ctx.discover(Math.max(0, amountValue(spec.amount, ctx)));
@@ -27281,7 +27286,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           kind: "sequence",
           effects: [
             { kind: "discover", amount: found.amount, offer: { hit: found.hit, amount: found.amount } },
-            { kind: "discover", amount: found.amount, finish: found },
+            { kind: "discover", amount: found.amount, finish: found, ...(spec.then !== undefined ? { then: spec.then } : {}) },
           ],
         },
         ctx,

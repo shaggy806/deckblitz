@@ -959,7 +959,7 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   "choose-combat": none,
   storm: none,
   cascade: none,
-  discover: none,
+  discover: (n, v) => v.child(n.then),
   "craft-return": none,
   // Its `then` sees the card found as target 0, not the enclosing slot 0 —
   // with `thenKeepsTargets`, the enclosing slots a place up (Erratic

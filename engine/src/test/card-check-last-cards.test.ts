@@ -467,3 +467,30 @@ describe("Lethal Scheme", () => {
     expect(order).toEqual([convokers[1], convokers[0]]);
   });
 });
+
+/** Top of alice's library, first to last. */
+const stackTop = (game: Game, ...names: readonly string[]): ObjectId[] => [...names].reverse().map((name) => toLibrary(game, name)).reverse();
+
+describe("Hit the Mother Lode", () => {
+  it("Hit the Mother Lode: 'Discover 10' is discovering, so Curator of Sun's Creation discovers again for 10", () => {
+    const { game } = table();
+    spawn(game, "Curator of Sun's Creation");
+    lands(game, "Mountain", 7);
+    const [bears, elves] = stackTop(game, "Grizzly Bears", "Llanowar Elves");
+    // Nobody casts anything (the seat declines), so each discovered card goes to the hand.
+    cast(game, toHand(game, "Hit the Mother Lode"));
+    expect(zone(game, bears)).toBe("hand");
+    expect(zone(game, elves)).toBe("hand");
+  });
+
+  it("Franklin Richards, Ascendant: 'discover 6' is too", () => {
+    const { game } = table();
+    spawn(game, "Curator of Sun's Creation");
+    spawn(game, "Franklin Richards, Ascendant");
+    lands(game, "Mountain", 1);
+    const [bears, elves] = stackTop(game, "Grizzly Bears", "Llanowar Elves");
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] }); // a noncreature spell this turn
+    toStep(game, "declare-attackers");
+    expect([zone(game, bears), zone(game, elves)]).toEqual(["hand", "hand"]);
+  });
+});
