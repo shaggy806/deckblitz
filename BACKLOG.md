@@ -43,7 +43,7 @@ Detail: `docs/engine-gaps.md`.
 
 - **Scan each new `games:pull` for rules faults**: `node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; `npm run rules:uncited -w engine`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
-- **What the card check left**: 38 slips that come up rarely, and what their fixers saw beside them (`docs/card-check-2026-12-23.md`).
+- **What the card check left**: what its fixers saw beside their faults, none proven yet (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
 - **The automatic payment taps a mana creature, or takes 1 life, where a spare rock or land would do**
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
