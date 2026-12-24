@@ -48082,6 +48082,16 @@ export class Game {
         (refs.source === undefined || (src.zoneChangeCount ?? 0) === refs.source)
       );
     };
+    /** What "other creatures" leaves out: the source — or nothing, once it's
+     * back on the battlefield as a new object, which is one of the others
+     * (rule 400.7). */
+    const itself = (): ObjectId | undefined =>
+      sourceLost && this.state.objects[source]?.zone === "battlefield" ? undefined : source;
+    /** The same for a mass effect: one token of a stack (`oneTokenSpared`). */
+    const sparedItself = (): ObjectId | undefined => {
+      const own = itself();
+      return own === undefined ? undefined : this.oneTokenSpared(own);
+    };
     /** The source, if it still keeps the choices its other abilities read
      * (rule 607.2d): the permanent this refers to, or a plane still face up. */
     const choiceKeeper = (): GameObject | undefined =>
@@ -49826,7 +49836,7 @@ export class Game {
           onlyDamaged === true ? source : undefined,
           x,
           cantBeRegenerated === true,
-          exceptSource === true ? source : except,
+          exceptSource === true ? itself() : except,
           // The filter's source in the stint this refers to (rule 400.7): a
           // dies trigger's "tapped to pay for its abilities" (Vodalian War
           // Machine) is its last battlefield stint (603.10a).
@@ -49876,9 +49886,18 @@ export class Game {
       damageAll: (filter, amount, exceptSource, whose, from, except) => {
         const by = damageSource(from);
         if (by === undefined) return;
-        this.damageAllByEffect(by.id, controller, filter, amount, exceptSource === true, by.lastKnown, whose, except);
+        // "Each other": than what deals it, while that's still here.
+        const spares = exceptSource === true && (by.id === source ? itself() !== undefined : by.lastKnown === undefined);
+        this.damageAllByEffect(by.id, controller, filter, amount, spares, by.lastKnown, whose, except);
       },
-      eachDealsDamage: (dealers, amount, to) => this.eachDealsDamageByEffect(source, controller, dealers, amount, to),
+      eachDealsDamage: (dealers, amount, to) =>
+        this.eachDealsDamageByEffect(
+          source,
+          controller,
+          { ...dealers, exceptSource: dealers.exceptSource && itself() !== undefined },
+          amount,
+          to,
+        ),
       sacrificePermanents: (who, filter, count, exceptId, exploit, andEach) => {
         // An exploit ability's sacrifice: its source exploits what's
         // sacrificed (rule 702.110b).
@@ -50066,7 +50085,7 @@ export class Game {
         );
       },
       eachPermanentMatching: (filter, exceptSource, except, scopeTo) => {
-        const sparedSource = exceptSource ? this.oneTokenSpared(source) : undefined;
+        const sparedSource = exceptSource ? sparedItself() : undefined;
         return this.battlefieldMatching(scopeTo ?? controller, filter, x, source)
           .filter((id) => id !== sparedSource && !except.includes(id))
           // Each token of a stack is an object of its own (rule 700.3b); past
@@ -51360,12 +51379,12 @@ export class Game {
           filter,
           untilEndOfTurn,
           who,
-          exceptSource ? this.oneTokenSpared(source) : undefined,
+          exceptSource ? sparedItself() : undefined,
 controlledBy,
           source,
         ),
       rotateControl: (filter, direction, exceptSource) =>
-        this.rotateControlByEffect(controller, filter, direction, exceptSource ? this.oneTokenSpared(source) : undefined),
+        this.rotateControlByEffect(controller, filter, direction, exceptSource ? sparedItself() : undefined),
       giveControlTogether: (moves) => this.giveControlTogether(moves),
       exchangeControl: (first, second) => this.exchangeControl(first, second),
       exchangeControlAll: (filter, other, untilEndOfTurn, between) =>
@@ -51560,7 +51579,7 @@ controlledBy,
           power,
           toughness,
           lastingHere(duration),
-          exceptSource === true ? this.oneTokenSpared(source) : undefined,
+          exceptSource === true ? sparedItself() : undefined,
           perMatchOf,
           source,
         ),
@@ -51576,7 +51595,7 @@ controlledBy,
         } else {
           // One effect, one timestamp (rule 613.7b), over what matches now.
           const timestamp = this.freshTimestamp();
-          const sparedSource = exceptSource === true ? this.oneTokenSpared(source) : undefined;
+          const sparedSource = exceptSource === true ? sparedItself() : undefined;
           for (const id of this.battlefieldMatching(controller, on as CardFilter)) {
             if (id === sparedSource) continue;
             grant(id, timestamp);
@@ -51612,7 +51631,7 @@ controlledBy,
         const first = on.target?.kind === "object" ? this.splitOneFromStack(on.target.object) : undefined;
         if (first !== undefined) grant(first);
         if (on.filter !== undefined) {
-          const sparedSource = on.exceptSource === true ? this.oneTokenSpared(source) : undefined;
+          const sparedSource = on.exceptSource === true ? sparedItself() : undefined;
           for (const id of this.battlefieldMatching(controller, on.filter)) {
             if (id === first || id === sparedSource) continue;
             grant(id);
@@ -51626,11 +51645,11 @@ controlledBy,
           filter,
           keyword,
           lastingHere(duration),
-          exceptSource === true ? this.oneTokenSpared(source) : undefined,
+          exceptSource === true ? sparedItself() : undefined,
           inHand,
         ),
       doublePtAll: (filter, duration, powerOnly, exceptSource) =>
-        this.doublePtAll(controller, filter, lastingHere(duration), powerOnly, exceptSource ? this.oneTokenSpared(source) : undefined),
+        this.doublePtAll(controller, filter, lastingHere(duration), powerOnly, exceptSource ? sparedItself() : undefined),
       doubleCountersAll: (filter, counterKind) =>
         this.doubleCountersAll(controller, filter, counterKind),
       connived: (object, player, nonland) => this.emit({ type: "connived", object, player, nonland }),
@@ -52897,7 +52916,7 @@ controlledBy,
         // and mutate the battlefield array underneath the loop. With
         // "equal to that creature's toughness", every count is read before
         // any counter goes on.
-        const sparedSource = exceptSource === true ? this.oneTokenSpared(source) : undefined;
+        const sparedSource = exceptSource === true ? sparedItself() : undefined;
         const each = this.battlefieldMatching(scopeTo ?? controller, filter)
           .filter((id) => id !== sparedSource && id !== except)
           .map((id) => ({
@@ -52990,7 +53009,7 @@ controlledBy,
       reverseTurnOrder: () => this.reverseTurnOrder(),
       timeCountersOnSuspended: (amount) => this.timeCountersOnSuspended(amount, controller),
       choosePermanents: (filter, min, max, then, prompt, exceptSource, except, chooser, together, thenTargets, thenTogether, payEach) =>
-        this.beginChoosePermanents(source, chooser ?? controller, x, filter, min, max, then, prompt, exceptSource === true, except, together, thenTargets, thenTogether, {
+        this.beginChoosePermanents(source, chooser ?? controller, x, filter, min, max, then, prompt, exceptSource === true && itself() !== undefined, except, together, thenTargets, thenTogether, {
           triggerValue,
           ...(triggerObject !== undefined ? { triggerObject } : {}),
           targetZones,
@@ -52999,7 +53018,7 @@ controlledBy,
       choosePermanentOrPlayer: (filter, players, then, prompt, exceptSource, except, chooser) => {
         const standIn = this.choiceStandIn(chooser, controller);
         if (standIn === undefined) return;
-        this.beginChoosePermanentOrPlayer(source, standIn, x, filter, players, then, prompt, exceptSource, except, {
+        this.beginChoosePermanentOrPlayer(source, standIn, x, filter, players, then, prompt, exceptSource && itself() !== undefined, except, {
           triggerValue,
           ...(triggerObject !== undefined ? { triggerObject } : {}),
           targetZones,
@@ -54543,7 +54562,7 @@ controlledBy,
         seat.extraLandsThisTurn = (seat.extraLandsThisTurn ?? 0) + amount;
       },
       untapAll: (filter, scopeTo, exceptSource) => {
-        const sparedSource = exceptSource === true ? this.oneTokenSpared(source) : undefined;
+        const sparedSource = exceptSource === true ? sparedItself() : undefined;
         for (const id of this.battlefieldMatching(scopeTo ?? controller, filter)) {
           if (id === sparedSource) continue;
           this.untapUnlessStunned(id);
@@ -54672,7 +54691,7 @@ controlledBy,
         // token stack changes whole, like any mass effect's.
         const timestamp = this.freshTimestamp();
         const kept = lastingHere(duration);
-        const sparedSource = exceptSource === true ? this.oneTokenSpared(source) : undefined;
+        const sparedSource = exceptSource === true ? sparedItself() : undefined;
         for (const id of this.battlefieldMatching(scopeTo ?? controller, filter)) {
           if (id === sparedSource) continue;
           this.become({ kind: "object", object: id }, patch, kept, false, timestamp);
@@ -54724,6 +54743,7 @@ controlledBy,
         if (target.kind === "object") this.turnFaceDown(target.object, as, textChanges);
       },
       sourceStintNow: () => tokenLinkToSource()?.zoneChangeCount,
+      itself,
       whileSourceHere: (duration) => {
         const kept = lastingHere(duration);
         return typeof kept === "object" && "whileSource" in kept ? kept.whileSource : null;

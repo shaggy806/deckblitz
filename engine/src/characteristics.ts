@@ -1312,7 +1312,9 @@ function evalStaticCondition(
     case "controls": {
       // A static ability's scan has already skipped the source whole.
       const except: ObjectId[] = [];
-      if (condition.excludeSelf === true && opts.includeSelf === true) except.push(source.id);
+      // "Another": one that left and is back is a new object, and counts (rule 400.7).
+      const cameBack = opts.sourceLastKnown !== undefined && source.zone === "battlefield";
+      if (condition.excludeSelf === true && opts.includeSelf === true && !cameBack) except.push(source.id);
       if (condition.excludeHost === true && source.attachedTo !== null && source.attachedTo !== undefined) {
         except.push(source.attachedTo);
       }

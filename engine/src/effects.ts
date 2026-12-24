@@ -17149,6 +17149,9 @@ export interface EffectApi {
    * (rule 607.2a): the one it came from, though the source may have left since;
    * none for a spell's. `createdWithSource` binds to it. */
   sourceStintNow(): number | undefined;
+  /** What "other creatures" leaves out: the source, or nothing once it's back
+   * on the battlefield as a new object, one of the others (rule 400.7). */
+  itself(): ObjectId | undefined;
   /** The resolving effect's source for a player-side "for as long as [you
    * control] this" (`resolvePlayerDuration`): the permanent in the stint the
    * effect refers to, noted so its leaving or changing hands ends the effect —
@@ -20516,6 +20519,12 @@ export function ptChangeValue(
   return amountValue(amount, ctx, each);
 }
 
+/** What a count of the "other" ones leaves out (`excludeSelf`). */
+function exceptItself(ctx: ResolutionContext): ObjectId[] {
+  const own = ctx.itself();
+  return own === undefined ? [] : [own];
+}
+
 /** {@link amountValue} before its clamp: the calculation as written. */
 export function signedAmountValue(
   amount: EffectAmount,
@@ -20626,7 +20635,7 @@ export function signedAmountValue(
   if ("colorsAmong" in amount) {
     return ctx.colorsAmong(
       amount.colorsAmong,
-      amount.excludeSelf === true ? [ctx.source] : [],
+      amount.excludeSelf === true ? exceptItself(ctx) : [],
       amount.andSpellsCastThisTurn === true,
     );
   }
@@ -20928,7 +20937,7 @@ export function signedAmountValue(
     // Signed, like the rest of this function: `amountValue` clamps the whole
     // calculation, and one setting a power keeps its sign (rule 107.1b —
     // Arni Brokenbrow's "1 plus the greatest power", which can be -2).
-    const except = amount.excludeSelf === true ? [ctx.source] : [];
+    const except = amount.excludeSelf === true ? exceptItself(ctx) : [];
     const spec = amount.excludeGranter === true ? withoutGranter(amount, ctx.granter) : amount;
     if (amount.forTarget !== undefined) {
       const ref = ctx.targets[amount.forTarget];
@@ -20941,8 +20950,7 @@ export function signedAmountValue(
     const noted = ctx.countNotedAsSourceLeft(countAsSourceLeftKey(amount));
     if (noted !== undefined) return noted;
   }
-  const except: ObjectId[] = [];
-  if (amount.excludeSelf === true) except.push(ctx.source);
+  const except: ObjectId[] = amount.excludeSelf === true ? exceptItself(ctx) : [];
   if (amount.excludeTarget !== undefined) {
     const ref = ctx.targets[amount.excludeTarget];
     if (ref?.kind === "object") except.push(ref.object);
@@ -22263,6 +22271,11 @@ export function bindDynamicCompares(spec: EffectSpec, ctx: ResolutionContext): E
     // "This" in a filter: the object this effect is from, however the filter
     // is then matched (most mass effects' matching has no source at hand).
     if ("isSource" in walked || "sameNameAsSource" in walked) walked = { ...walked, appliedBy: ctx.source };
+    // "Other": the source back as a new object is one of them (rule 400.7).
+    if (walked["isSource"] === false && ctx.itself() === undefined) {
+      const { isSource: _other, ...rest } = walked;
+      walked = rest;
+    }
     // "With the same name as it / the exiled card / a permanent": the names
     // of what the reference names now (or last had) — every reference, since
     // an effect's matching has no source to read the live ones from.
@@ -24036,7 +24049,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       ctx.exileAll(
         spec.filter,
         spec.airbend === true,
-        spec.exceptSource === true ? ctx.source : spared?.kind === "object" ? spared.object : undefined,
+        spec.exceptSource === true ? ctx.itself() : spared?.kind === "object" ? spared.object : undefined,
         spec.untilSourceLeaves === true,
         spec.linked === true,
         scopeTo,
@@ -24102,7 +24115,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "sacrifice": {
       const spared = spec.exceptTarget === undefined ? undefined : ctx.targets[spec.exceptTarget];
       const exceptId = spec.exceptSource
-        ? ctx.source
+        ? ctx.itself()
         : spec.exceptHost === true
           ? ctx.attachedHost()
           : spared?.kind === "object"
@@ -28162,7 +28175,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
                     sacrifice: {
                       filter: costSacrifice.filter,
                       count: costSacrifice.count ?? 1,
-                      ...(costSacrifice.exceptSource === true ? { except: ctx.source } : {}),
+                      ...(costSacrifice.exceptSource === true && ctx.itself() !== undefined ? { except: ctx.source } : {}),
                     },
                   }
                 : {}),

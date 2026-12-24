@@ -16,6 +16,7 @@ import {
   activate,
   B,
   cast,
+  controller,
   counters,
   enter,
   hand,
@@ -711,6 +712,61 @@ describe("an ability asks what its source was attached to, or had chosen, of the
     const [bear, elf] = [toHand(game, "Grizzly Bears"), toHand(game, "Llanowar Elves")];
     toStep(game, "end");
     expect([bear, elf].map((id) => playable(game, id))).toEqual([true, false]);
+  });
+});
+
+describe('"other creatures" are all but the permanent the ability came from: the one that came back is another (rule 400.7)', () => {
+  // What each says of the permanent with the source's id, still there and back as a new object.
+  const after: readonly [card: string, read: (game: Game, id: ObjectId) => unknown, own: unknown, another: unknown][] = [
+    ["End-Raze Forerunners", (game, id) => pt(game, id).power, 7, 9],
+    ["Chaos Maw", (game, id) => game.state.objects[id].damageMarked, 0, 3],
+    ["Desolation Giant", zone, "battlefield", "graveyard"],
+    ["Denizen of the Deep", zone, "battlefield", "hand"],
+    ["Sky Swallower", controller, A, B],
+    ["Disciple of Bolas", zone, "battlefield", "graveyard"],
+    ["Aviary Mechanic", zone, "battlefield", "hand"],
+    ["Graven Dominator", (game, id) => pt(game, id).power, 4, 1],
+    ["God-Eternal Rhonas", (game, id) => pt(game, id).power, 5, 10],
+    ["Goldnight Redeemer", (game) => life(game), 20, 22],
+  ];
+  for (const [card, read, own, another] of after) {
+    it(card, () => {
+      for (const again of [false, true]) {
+        const { game, a } = table();
+        pickModes(a, 0);
+        pickTargets(a, B);
+        a.choosePermanentsFn = (_view, eligible) => eligible.slice(0, 1);
+        const source = enter(game, card, A, { settle: false });
+        withItsAbility(game, source);
+        if (again) asNewObject(game, source);
+        settle(game);
+        expect(read(game, source)).toEqual(again ? another : own);
+      }
+    });
+  }
+
+  it("Worldgorger Dragon: the first one's ability exiles the second, for good", () => {
+    const { game } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    const dragon = enter(game, "Worldgorger Dragon", A, { settle: false });
+    withItsAbility(game, dragon);
+    blink(game, dragon);
+    settle(game);
+    // The second one's own ability had exiled the Bears, which its leaving returns.
+    expect([zone(game, dragon), zone(game, bears)]).toEqual(["exile", "battlefield"]);
+  });
+
+  it("Apothecary Geist: the one that came back is another Spirit you control", () => {
+    for (const again of [false, true]) {
+      const { game } = table();
+      const kami = spawn(game, "Kami of Ancient Law");
+      const geist = enter(game, "Apothecary Geist", A, { settle: false });
+      withItsAbility(game, geist);
+      game.debugMove(kami, "graveyard");
+      if (again) asNewObject(game, geist);
+      settle(game);
+      expect(life(game)).toBe(again ? 23 : 20);
+    }
   });
 });
 
