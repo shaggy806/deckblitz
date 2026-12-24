@@ -9915,9 +9915,14 @@ export class HeuristicBotController extends AutomaticController {
     const lethal = this.wideLethal(state, legal, able);
     // Never at a player who has protection from us (rule 702.16k): every
     // point of it is prevented. Kangee's bot sent 12 power at one, on the
-    // arithmetic that 12 was lethal (a live game, 2026-11-21).
+    // arithmetic that 12 was lethal (a live game, 2026-11-21). Nor at another
+    // player's Siege: its last counter gone, they cast it (rule 310.12b), and
+    // with fewer counters than anybody has life it was the first choice.
     const reachable = (d: PlayerId | ObjectId): boolean =>
-      state.players[d as PlayerId] === undefined || !playerProtectedFrom(state, d as PlayerId, this.playerId);
+      state.players[d as PlayerId] !== undefined
+        ? !playerProtectedFrom(state, d as PlayerId, this.playerId)
+        : state.objects[d as ObjectId]?.controller === this.playerId ||
+          !computeCharacteristics(state, this.registry, d as ObjectId).types.includes("battle");
     // Prefer a defender who can't eat this creature for free. Sorting on
     // life alone sent a 2/2 commander headlong into an untapped 6/4 while
     // an opponent with an empty board sat next to it — reported from a

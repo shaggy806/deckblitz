@@ -528,3 +528,18 @@ it("v1 doesn't trade its life for less: Tree of Redemption, 0/13", () => {
   expect(trades(38)).toBe(false);
   expect(trades(4)).toBe(true);
 });
+
+it("v1 flips its own Siege and not another player's (rule 310.12b)", () => {
+  const sentAt = (owner: PlayerId): string[] => {
+    const { game } = table({ players: 3, life: 40, openingHandSize: 0 });
+    army(game, A, { "Hill Giant": 2 });
+    const siege = spawn(game, "Invasion of Zendikar", owner);
+    game.state.objects[siege].counters.defense = 3;
+    game.state.objects[siege].protector = C;
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+    const sent = new HeuristicBotController(A, game.registry).declareAttackers(game.controllerView(A));
+    return sent.map((d) => (d.defender === siege ? "the Siege" : "a player")).sort();
+  };
+  expect(sentAt(A)).toEqual(["a player", "the Siege"]);
+  expect(sentAt(B)).toEqual(["a player", "a player"]);
+});
