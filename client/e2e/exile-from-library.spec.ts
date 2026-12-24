@@ -113,6 +113,10 @@ async function takeSeat(page: Page, room: string): Promise<void> {
 }
 
 async function cast(page: Page, card: string): Promise<void> {
+  // Not before alice can act: the last peel is over up to half a second before
+  // priority is back with her, a card clicked then does nothing, and the Pass
+  // that follows (which waits for its button) ended her main phase uncast.
+  await expect(passButton(page)).toBeEnabled(paced)
   // Raise the tray first, as a player's pointer does: in the lowered tray
   // only a sliver of each card shows, and an eleven-card fan's neighbours
   // overlap it.
