@@ -70280,6 +70280,7 @@ controlledBy,
     if (was.timesKicked !== undefined) spell.timesKicked = was.timesKicked;
     if (was.timesKickedSecond !== undefined) spell.timesKickedSecond = was.timesKickedSecond;
     if (was.kickedWith !== undefined) spell.kickedWith = was.kickedWith;
+    if (was.costOptionPaid !== undefined) spell.costOptionPaid = was.costOptionPaid;
     if (was.spliced !== undefined) spell.spliced = [...was.spliced];
     if (was.overloaded === true) spell.overloaded = true;
     if (was.bestowed === true) spell.bestowed = true;

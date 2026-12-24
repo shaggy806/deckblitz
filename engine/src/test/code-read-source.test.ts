@@ -15,6 +15,7 @@ import {
   cast,
   counters,
   enter,
+  hand,
   lands,
   life,
   pickFromZone,
@@ -319,4 +320,25 @@ describe('"for as long as you control this" is about the permanent the ability c
       expect(game.state.objects[lich].modifiers.flatMap((m) => m.grantsActivated ?? [])).toHaveLength(again ? 0 : 1);
     }
   });
+});
+
+it("a spell put back onto the stack keeps the additional cost it was cast for (Ertai's Meddling, rule 707.10)", () => {
+  for (const costOption of [0, 1]) {
+    const { game } = table();
+    const victim = spawn(game, "Hill Giant", B);
+    const fodder = spawn(game, "Grizzly Bears");
+    game.state.objects[fodder].counters = { "+1/+1": 1 };
+    lands(game, "Swamp", 1);
+    lands(game, "Island", 2);
+    const throwdown = toHand(game, "Lethal Throwdown");
+    cast(game, throwdown, { targets: [ref(victim)], costOption, sacrifice: fodder, settle: false });
+    cast(game, toHand(game, "Ertai's Meddling"), { targets: [ref(throwdown)], x: 1 });
+    expect(zone(game, throwdown)).toBe("exile");
+    toStep(game, "upkeep");
+    const before = hand(game).length;
+    settle(game);
+    expect(zone(game, victim)).toBe("graveyard");
+    // "If the modified creature was sacrificed, draw a card."
+    expect(hand(game).length - before).toBe(costOption);
+  }
 });
