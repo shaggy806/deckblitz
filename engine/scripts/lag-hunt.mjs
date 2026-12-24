@@ -39,6 +39,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { seatBot } from "./combo-table.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (n, f) => {
@@ -107,7 +109,7 @@ if (isMainThread && has("rebuild")) {
   const at = Number(flag("at", "Infinity"));
   const rec = JSON.parse(readFileSync(file, "utf8"));
   const engine = await import("../dist/index.js");
-  const { COMMANDER_RULES, Game, createDefaultRegistry, EvalBotController } = engine;
+  const { COMMANDER_RULES, Game, createDefaultRegistry } = engine;
   const registry = createDefaultRegistry();
   const seats = ["alice", "bob", "carol", "dave"].slice(0, rec.decks.length);
   let asked = 0;
@@ -128,7 +130,7 @@ if (isMainThread && has("rebuild")) {
           // From here the logged action, then v2 at the clock: time the engine to the next ask.
           const t0 = performance.now();
           for (const s of seats) {
-            const bot = new EvalBotController(s, registry, { timeBudgetMs: engine.LIVE_BOT_BUDGET_MS ?? 1000 });
+            const bot = seatBot(engine, s, registry, { timeBudgetMs: engine.LIVE_BOT_BUDGET_MS ?? 1000 });
             controllers[s].act = (v) => {
               console.log(`next decision after ${Math.round(performance.now() - t0)} ms (turn ${v.state.turn.number} ${v.state.turn.step})`);
               process.exit(0);
@@ -237,7 +239,7 @@ if (isMainThread && has("rebuild")) {
 } else {
   const { pool, budget, gapMs, slowMs, turnSlowS, gameCapMs, seed } = workerData;
   const engine = await import("../dist/index.js");
-  const { COMMANDER_RULES, EvalBotController, Game, createDefaultRegistry } = engine;
+  const { COMMANDER_RULES, Game, createDefaultRegistry } = engine;
   const registry = createDefaultRegistry();
   const decks = await decksFor(seed, pool);
   parentPort.postMessage({ type: "decks", decks: decks.map((d) => ({ name: d.name, cards: d.cards, commanders: d.commanders })) });
@@ -281,7 +283,7 @@ if (isMainThread && has("rebuild")) {
   const started = performance.now();
   const controllers = {};
   for (const seat of seats) {
-    const c = new EvalBotController(seat, registry, { timeBudgetMs: budgetMs });
+    const c = seatBot(engine, seat, registry, { timeBudgetMs: budgetMs });
     const act = c.act.bind(c);
     c.act = (view) => {
       const s = view.state;

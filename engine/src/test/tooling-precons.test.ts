@@ -48,6 +48,21 @@ describe("the tooling precons", () => {
     expect(names.filter((name) => /[,;]/.test(name))).toEqual([]);
   });
 
+  it("are played by the bot a room seats, whichever tool deals them", () => {
+    // Handed no combo table (`scripts/combo-table.mjs`), a bot knows the
+    // combos of the bots' own decks and none of these decks'.
+    const scripts = fileURLToPath(new URL("../../scripts", import.meta.url));
+    const tools = readdirSync(scripts)
+      .filter((file) => file.endsWith(".mjs"))
+      .map((file) => ({ file, text: readFileSync(`${scripts}/${file}`, "utf8") }))
+      .filter(({ text }) => text.includes("tool-decks.mjs"));
+    expect(tools.map(({ file }) => file)).toContain("lag-hunt.mjs");
+    const without = tools.flatMap(({ file, text }) =>
+      (text.match(/new (?:\w+\.)?EvalBotController\(.*/g) ?? []).filter((bot) => !bot.includes("comboTable")).map((bot) => `${file}: ${bot}`),
+    );
+    expect(without).toEqual([]);
+  });
+
   it("are read by no engine source file", () => {
     const src = fileURLToPath(new URL("..", import.meta.url));
     // Everything but the tests and the card files (33,000 of them, none a
