@@ -88313,6 +88313,27 @@ controlledBy,
       this.state.timestampSeq += 1;
       object.timestamp = this.state.timestampSeq;
       object.controlSinceSeq = this.state.timestampSeq;
+      // Put there transformed, or as what the effect says it is, it's that
+      // before anything judges it (rule 614.12), who it enters under among
+      // them: Urabrask returned as The Great Work is no creature for Gather
+      // Specimens to take.
+      object.controller = enter.under ?? object.controller;
+      if (enter.transformed === true && this.isTransformingDfc(id)) object.face = 1;
+      // What the effect putting it here says it is, in addition to (or, for
+      // its card types, instead of) its own: one lasting effect on the
+      // permanent (rule 611.2c), in place for its replacements and the
+      // triggers that see it arrive too. "If it's a creature" is judged now,
+      // on the face it has, under every other effect.
+      if (enter.asEntered !== undefined) {
+        invalidateComputedCache();
+        if (enter.ifCreature !== true || effectiveTypes(this.state, this.registry, object).includes("creature")) {
+          object.modifiers.push({
+            timestamp: object.timestamp,
+            ...patchModifier(enter.asEntered),
+            untilEndOfTurn: false,
+          });
+        }
+      }
       // Who it enters under: its owner, unless the effect puts it onto the
       // battlefield under someone else's control. Its replacements judge it
       // as theirs (rule 614.12), and so does every trigger the entry sets
@@ -88368,22 +88389,6 @@ controlledBy,
       // that sees it enter.
       if (this.isTransformingDfc(id) && this.entersTransformed(id, enter.transformed === true)) {
         object.face = 1;
-      }
-      // What the effect putting it here says it is, in addition to (or, for
-      // its card types, instead of) its own: one lasting effect on the
-      // permanent (rule 611.2c), in place before anything judges it — its
-      // replacements and the triggers that see it arrive (614.12). "If it's
-      // a creature" is judged now, on the face it has, under every other
-      // effect.
-      if (
-        enter.asEntered !== undefined &&
-        (enter.ifCreature !== true || effectiveTypes(this.state, this.registry, object).includes("creature"))
-      ) {
-        object.modifiers.push({
-          timestamp: object.timestamp,
-          ...patchModifier(enter.asEntered),
-          untilEndOfTurn: false,
-        });
       }
       // "It's an Aura enchantment with enchant …" (`EnterTypes.enchant`): an
       // Aura (layer 4) with that enchant ability for as long as it stays,

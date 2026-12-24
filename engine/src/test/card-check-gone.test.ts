@@ -16,6 +16,7 @@ import {
   C,
   cast,
   checkStateBased,
+  controller,
   counters,
   destroy,
   enter,
@@ -36,6 +37,7 @@ import {
   toHand,
   tokensNamed,
   toStep,
+  types,
   zone,
 } from "./harness.js";
 
@@ -468,5 +470,35 @@ describe("'when this is put into a graveyard from anywhere' of a token copy", ()
     expect(counters(game, crusher)).toBe(0);
     destroy(game, spawn(game, "Forest"));
     expect(counters(game, crusher)).toBe(1);
+  });
+});
+
+// "To determine which replacement effects apply and how they apply, check the characteristics of the permanent as it would
+// exist on the battlefield" (rule 614.12): the face it enters with up, and what the effect putting it there says it is.
+describe("a card returned as no creature isn't one entering, for Gather Specimens", () => {
+  const underSpecimens = (name: string, returns: (game: Game, id: ObjectId) => void): string => {
+    const { game, a } = table();
+    pickTargets(a, B);
+    const card = spawn(game, name);
+    lands(game, "Island", 6, B);
+    game.advanceUntil((s) => s.priority.holder === B);
+    cast(game, toHand(game, "Gather Specimens", B), { player: B });
+    returns(game, card);
+    checkStateBased(game);
+    settle(game);
+    return `${zone(game, card)}, ${types(game, card).join(" ")}, ${controller(game, card)}`;
+  };
+
+  it("Urabrask, returned as The Great Work", () => {
+    const back = (transformed: boolean) => (game: Game, id: ObjectId) =>
+      game.debugApplyEffect(A, { kind: "flicker", target: 0, ...(transformed ? { transformed: true } : {}) }, [ref(id)]);
+    expect(underSpecimens("Urabrask", back(true))).toBe(`battlefield, enchantment, ${A}`);
+    expect(underSpecimens("Urabrask", back(false))).toBe(`battlefield, creature, ${B}`);
+  });
+
+  it("Enduring Tenacity, returned as an enchantment", () => {
+    expect(underSpecimens("Enduring Tenacity", (game, id) => game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(id)]))).toBe(
+      `battlefield, enchantment, ${A}`,
+    );
   });
 });
