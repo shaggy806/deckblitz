@@ -6,7 +6,6 @@
 //   npm run bot:benchmarks -w engine -- --sims 2000          more simulations per decision
 //   npm run bot:benchmarks -w engine -- --time-ms 5000       a wall-clock budget, as live rooms have
 //   npm run bot:benchmarks -w engine -- --rollout acting     how the rollouts play the turn out
-//   npm run bot:benchmarks -w engine -- --rollout-decisions  search our own decisions inside rollouts
 //   npm run bot:benchmarks -w engine -- --no-follow-ups      the one-move search alone
 //   npm run bot:benchmarks -w engine -- --horizon round      roll out through the opponents' turns
 //   npm run bot:benchmarks -w engine -- --horizon next-turn  ...and through our own next turn too
@@ -42,7 +41,6 @@ const options = {
   ...(timeMs !== null ? { timeBudgetMs: Number(timeMs) } : {}),
   ...(flag("rollout", null) !== null ? { rollout: flag("rollout") } : {}),
   ...(flag("horizon", null) !== null ? { horizon: flag("horizon") } : {}),
-  ...(has("rollout-decisions") ? { rolloutDecisions: true } : {}),
   ...(has("no-follow-ups") ? { plan: "off" } : {}),
   ...(flag("plan", null) !== null ? { plan: flag("plan") } : {}),
   ...(flag("plan-sims", null) !== null ? { planSimulations: Number(flag("plan-sims")) } : {}),

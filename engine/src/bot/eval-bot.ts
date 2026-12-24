@@ -234,14 +234,6 @@ export interface EvalBotOptions {
    * and attack on their own turns. */
   readonly rollout?: RolloutPolicy;
   /**
-   * Whether priority rollouts search our own decisions one level deep too
-   * (a {@link DecisionRolloutController} in our seat), rather than taking
-   * v1's answers. Without it, casting a creature whose "enters" trigger says
-   * "you may" is scored as if we'd decline. Decisions the engine actually
-   * asks us are always searched this way.
-   */
-  readonly rolloutDecisions?: boolean;
-  /**
    * Plan our own turn (`turn-plan.ts`): lines of
    * moves across both main phases, the opponents only blocking. `"turn"` by
    * default (since 2026-10-18: lookahead benchmarks 7 to 9 of 17, every gate
@@ -2556,7 +2548,6 @@ export class EvalBotController extends HeuristicBotController {
   /** What each board this seat scored was marked down for having spent a kept
    * answer's mana (`answerPrice`), for `scenario-fit.ts`' replay. */
   readonly answerPrices = new WeakMap<GameState, number>();
-  private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
   private readonly rolloutAttacks: "v1" | "v2-full";
   /** The current decision's rollout attacks by combat board (`RealAttacksController`). */
@@ -2812,7 +2803,6 @@ export class EvalBotController extends HeuristicBotController {
     this.horizon = options.horizon ?? "turn";
     this.rollout = options.rollout ?? (isDeepHorizon(this.horizon) ? "playing" : "combat");
     this.decisionRollout = this.rollout;
-    this.rolloutDecisions = options.rolloutDecisions ?? false;
     const plan = options.plan ?? "turn";
     this.planMode = plan === "off" ? null : plan;
     this.comboLines = options.comboLines ?? true;
@@ -6052,16 +6042,14 @@ export class EvalBotController extends HeuristicBotController {
   /**
    * Our own seat in a priority rollout: under a deep horizon a
    * {@link DeepRolloutController}, which answers opponents' turns with a
-   * small search of its own; otherwise a {@link DecisionRolloutController}
-   * when `rolloutDecisions` asks for one, and the policy's stand-in when not
-   * — blocking for real (`RealBlocksController`) where an attack on us is
-   * still to be blocked this turn.
+   * small search of its own; otherwise the policy's stand-in, blocking for
+   * real (`RealBlocksController`) where an attack on us is still to be blocked
+   * this turn.
    */
   private selfInPriorityRollouts(state: GameState): PlayerController | undefined {
     if (isDeepHorizon(this.horizon) && this.rollout === "playing") {
       return new DeepRolloutController(this.playerId, this.cards, this.weights, state.turn.number);
     }
-    if (this.rolloutDecisions) return this.selfInRollouts();
     if (this.blocksToCome(state)) return new RealBlocksController(this.playerId, this.cards, this.weights);
     return this.rolloutAttacks !== "v1" && this.attackToCome(state)
       ? new RealAttacksController(this.playerId, this.cards, this.weights, this.attackMemo)
@@ -8521,16 +8509,7 @@ export class EvalBotController extends HeuristicBotController {
    */
   private scoreAlone(view: ControllerView, action: Action, budget: SearchBudget): number | null {
     budget.left -= 1;
-    const after = timed(budget, () =>
-      simulateAction(
-        view.state,
-        this.cards,
-        action,
-        this.horizon,
-        "passive",
-        this.rolloutDecisions ? this.selfInRollouts() : undefined,
-      ),
-    );
+    const after = timed(budget, () => simulateAction(view.state, this.cards, action, this.horizon, "passive"));
     if (after === null) return null;
     const outcome = this.outcomeAimed(
       after,
@@ -8784,7 +8763,7 @@ export class EvalBotController extends HeuristicBotController {
    * compared with its own line for the one-move answer (`planLines`).
    */
   private plansAsScored(): boolean {
-    return this.horizon === "turn" && this.decisionRollout === "combat" && !this.rolloutDecisions;
+    return this.horizon === "turn" && this.decisionRollout === "combat";
   }
 
   private planLimits(): TurnPlanLimits {

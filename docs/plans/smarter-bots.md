@@ -752,7 +752,7 @@ combat damage order and assignment, naming a creature type and changing text kee
   gets 12 rollouts, and each of those 2 for anything nested (exactly a "you may"'s yes and no).
   Capped lists are tried most promising first: a tutor's highest mana value, a sacrifice's or
   discard's lowest.
-- **Not in priority rollouts by default.** `rolloutDecisions` puts the same controller in our
+- **Not in priority rollouts by default.** `rolloutDecisions` (deleted 2026-12-24) puts the same controller in our
   seat for *priority* rollouts too, so casting an "enters, you may…" creature is scored as if
   we'd accept. It measured 70.5% / 53.5% against 69.5% / 53.0% without, at 75% more time and
   two four-player timeouts, so it's off.

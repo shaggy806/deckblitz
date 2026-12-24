@@ -13,7 +13,7 @@
 // Flags: --games N (rounded up to a multiple of --players, so every deck
 // seating is played from every seat), --players 2-4, --horizon stack|turn,
 // --rollout passive|combat|defensive (see `RolloutPolicy`; default: the bot's own),
-// --bot-options JSON (any other `EvalBotOptions`, e.g. '{"rolloutDecisions":true}'),
+// --bot-options JSON (any other `EvalBotOptions`, e.g. '{"dangerHold":true}'),
 // --workers N, --timeout SECONDS (per game, default 300), --json PATH,
 // --weights JSON (overrides merged onto DEFAULT_WEIGHTS; e.g. --weights
 // '{"handManaValue":0}' to ablate one term), --seed-offset N (start after N
