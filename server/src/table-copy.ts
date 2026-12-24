@@ -703,17 +703,16 @@ export class TableCopy {
    * the last input the server has placed. With moves of its own made and not
    * yet confirmed, that is the game as it stood before the oldest of them
    * (`base`), which is `since.length` confirmed inputs back from `count`.
-   * A copy that isn't sure of its own game doesn't answer, and the server
-   * asks the next.
+   * A copy that isn't sure of its own game says it has none to give (no
+   * text), and the server asks the next at once.
    */
   private giveState(request: number): void {
-    if (this.outOfStep !== null || this.catchingUp || this.room.stopped !== null) return;
+    const sure = this.outOfStep === null && !this.catchingUp && this.room.stopped === null;
     const ahead = this.pending.some((p) => p.applied);
     const text = costed("state", () => {
-      const state = ahead ? this.base : this.room.game.snapshot();
-      return state === null ? null : stateToJson(state);
+      const state = !sure ? null : ahead ? this.base : this.room.game.snapshot();
+      return state === null ? "" : stateToJson(state);
     });
-    if (text === null) return;
     this.options.send({
       type: "table-state",
       roomId: this.roomId,

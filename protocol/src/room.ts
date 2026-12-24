@@ -753,7 +753,8 @@ export type ClientMessage =
        * This device's copy of a table's game, for a device that needs one:
        * the answer to `table-state-wanted`. `state` is the game as text
        * (`stateToJson`) with exactly the first `at` inputs of the table's log
-       * in: none of this device's own that the server hasn't placed.
+       * in: none of this device's own that the server hasn't placed. Empty: it
+       * has none to give, and the server asks the next.
        */
       readonly type: "table-state";
       readonly roomId: string;

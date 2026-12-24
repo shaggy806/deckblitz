@@ -1079,6 +1079,42 @@ describe("a table in a page's worker", () => {
     expect(errors(bob)).toEqual([]);
   }, PLAYS);
 
+  // Asked for its state in that same moment, it said nothing, and the device
+  // waiting for a game was dealt it only once the server had given up on this
+  // one: three seconds, which nothing here waits.
+  it("says it has no game to give another device, which is dealt the next one's at once", () => {
+    const t = table(["person", "person", "person"]);
+    const [alice, bob, carol] = t.devices;
+    const away = (d: Device): void => {
+      t.tables.close(d.conn);
+      t.devices.splice(t.devices.indexOf(d), 1);
+    };
+    t.open();
+    t.playTo();
+    // The creator's connection goes, and Carol's tab: Bob deals the next.
+    alice.host.serverDown();
+    away(alice);
+    away(carol);
+    t.rest();
+    t.tables.message(bob.conn, { type: "table-rematch", roomId: ROOM });
+    t.playTo();
+    // Both are back at once. Alice hosts again as soon as she is, so hers is
+    // the device asked for the game Carol's needs, with the old game in it.
+    t.devices.push(alice);
+    alice.host.serverUp();
+    t.toServer(alice);
+    const back = t.device(61, carol.player, carol.token);
+    back.join = { type: "join-room", roomId: ROOM };
+    t.tables.message(back.conn, { type: "table-join", roomId: ROOM, clientToken: carol.token as string });
+    expect(alice.down.find((m) => m.type === "table-start")).toMatchObject({ host: alice.player, recipe: { gameNumber: 2 } });
+    expect(alice.down.some((m) => m.type === "table-state-wanted")).toBe(true);
+    t.rest();
+    expect(back.starts).toHaveLength(1);
+    for (const d of t.devices) expect(errors(d)).toEqual([]);
+    expect(new Set(t.digests()).size).toBe(1);
+    expect(t.frames(alice).at(-1)).toMatchObject({ game: 2, isHost: true });
+  }, PLAYS);
+
   it("lets go of the copy when the page leaves", () => {
     const t = table(["person", "person"]);
     const [alice] = t.devices;
