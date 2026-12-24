@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Mask Token",
+  tokenName: "Mask",
   art: "b21b5504-c5ef-4dfc-8219-8db90aca7694",
   colors: ["W"],
   types: ["enchantment"],

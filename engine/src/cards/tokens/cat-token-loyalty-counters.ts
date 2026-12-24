@@ -7,7 +7,7 @@ const TAP = "{T}: Put a loyalty counter on each planeswalker you control.";
 
 export default defineCard({
   name: "Cat Token (Loyalty Counters)",
-  tokenName: "Cat",
+  tokenName: "Cat Token",
   colors: ["W"],
   types: ["creature"],
   subtypes: ["Cat"],

@@ -5,6 +5,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Mutavault Token",
+  tokenName: "Mutavault",
   art: "3d2f5d31-a1c6-465f-b518-b40acdfab8aa",
   colors: [],
   types: ["land"],

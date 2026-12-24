@@ -7,6 +7,7 @@ const MANA_TEXT = "{T}: Add one mana of any color.";
 
 export default defineCard({
   name: "Meteorite Token",
+  tokenName: "Meteorite",
   art: "00b41ca9-0bf0-41fc-af65-854e602ee007",
   types: ["artifact"],
   text: `${ENTER_TEXT}\n${MANA_TEXT}`,

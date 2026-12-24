@@ -3,6 +3,7 @@ import { defineCard } from "../define.js";
 /** 3/1 red Elemental, trample, haste, sacrificed at end step — Sparkspitter's token. */
 export default defineCard({
   name: "Spark Elemental Token",
+  tokenName: "Spark Elemental",
   art: "b1270173-72fc-489a-beef-85e2d8096bd7",
   colors: ["R"],
   types: ["creature"],

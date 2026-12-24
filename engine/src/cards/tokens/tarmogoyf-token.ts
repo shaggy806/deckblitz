@@ -10,6 +10,7 @@ const TEXT =
 
 export default defineCard({
   name: "Tarmogoyf Token",
+  tokenName: "Tarmogoyf",
   art: "f26e1f55-284c-4540-bf5c-ebc7ab9687ab",
   manaCost: "{1}{G}",
   colors: ["G"],

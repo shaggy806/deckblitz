@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Cherubael Token",
+  tokenName: "Cherubael",
   art: "065e30fe-03e5-4558-8f41-42992b07712e",
   colors: ["B"],
   supertypes: ["legendary"],

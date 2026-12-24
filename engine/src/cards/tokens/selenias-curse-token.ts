@@ -6,6 +6,7 @@ const DOUBLE_TEXT = "If enchanted player would lose life, they lose twice that m
 
 export default defineCard({
   name: "Selenia's Curse Token",
+  tokenName: "Selenia's Curse",
   colors: ["B"],
   supertypes: ["legendary"],
   types: ["enchantment"],

@@ -5,7 +5,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Green Sheep Token",
-  tokenName: "Sheep",
+  tokenName: "Sheep Token",
   art: "3acb4442-e7e5-482b-9ce8-f1af8069114e",
   colors: ["G"],
   types: ["creature"],

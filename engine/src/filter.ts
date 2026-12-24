@@ -4738,9 +4738,10 @@ export function matchesFilter(
       ...(ctx.amount !== undefined ? { amount: ctx.amount } : {}),
       ...(ctx.source !== undefined ? { source: ctx.source } : {}),
     };
+    const mine = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
     const sameName = (other: ObjectId): boolean => {
       const object = state.objects[other];
-      return object !== undefined && nameOf(object) === named;
+      return object !== undefined && namesOf(registry, object).some((name) => mine.includes(name));
     };
     if (
       others !== undefined &&
@@ -5340,38 +5341,21 @@ export type DistinctOf =
   | { readonly subtypesOf: "land"; readonly nonbasic?: true };
 
 /** The name a "differently named" count tells an object by: its names
- * ({@link namesOf}) as one, a token's the one its maker gave it — a
- * `tokenName` or a copy's — else, where its registry key is a generic "…
- * Token", its subtypes plus "Token" (rule 111.4). `undefined` for none (face
- * down). */
+ * ({@link namesOf}) as one. `undefined` for none (face down). */
 export function distinctNameOf(registry: CardRegistry, object: GameObject): string | undefined {
   const names = namesOf(registry, object);
   if (names.length === 0) return undefined;
-  if (!object.isToken) return names.join(" // ");
-  const named = nameOf(object);
-  return named === printedCardName(object) ? tokenNameFor(registry, named) : named;
-}
-
-/** The name of a token whose registry key is `key` and that was given no other:
- * the key itself or, where that's a generic "… Token", often with a size or a
- * note to tell it apart, its subtypes plus "Token" (rule 111.4). */
-function tokenNameFor(registry: CardRegistry, key: string): string {
-  return /\bToken\b/.test(key) && registry.has(key) ? `${registry.get(key).subtypes.join(" ")} Token` : key;
+  return object.isToken ? names[0] : names.join(" // ");
 }
 
 /** The names whose letters `nameHasLetter` and `{ letterInName }` read: an
- * object's own ({@link namesOf}) or, once it has left, the ones it had, a
- * token's as rule 111.4 names it rather than by its registry key. */
+ * object's own ({@link namesOf}) or, once it has left, the ones it had. */
 function spelledNames(
   registry: CardRegistry,
   live: GameObject | undefined,
   lki: LastKnownInfo | undefined,
 ): readonly string[] {
-  if (live === undefined && lki === undefined) return [];
-  const names = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
-  if (!(live !== undefined ? live.isToken : lki!.isToken)) return names;
-  const key = live !== undefined ? printedCardName(live) : lki!.name;
-  return names.map((name) => (name === key ? tokenNameFor(registry, key) : name));
+  return live !== undefined ? namesOf(registry, live) : lki !== undefined ? lastKnownNames(registry, lki) : [];
 }
 
 const PERMANENT_TYPES: readonly CardType[] = ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"];

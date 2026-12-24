@@ -29,7 +29,7 @@ export default defineCard({
       text: BANANAS,
     },
     {
-      trigger: { on: "sacrifice", who: "you", filter: { name: "Banana Token" } },
+      trigger: { on: "sacrifice", who: "you", filter: { name: "Banana" } },
       targets: [{ kind: "permanent", filter: { type: "creature", attacking: true } }],
       effect: {
         kind: "may",

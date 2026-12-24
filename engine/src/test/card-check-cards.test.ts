@@ -607,3 +607,69 @@ describe("Boseiju, Who Endures: a land card with a basic land type, not a basic 
     expect(wrong).toEqual([]);
   });
 });
+
+describe("a token's name is the one its maker gives it, or else its types and \"Token\" (rules 111.4, 111.11)", () => {
+  it("Mutable Explorer's Mutavault is named Mutavault: Pithing Needle stops its {1} too", () => {
+    const { game, a } = table();
+    a.chooseCardNameFn = () => "Mutavault";
+    enter(game, "Mutable Explorer");
+    const token = game.battlefield.find((id) => game.state.objects[id].isToken)!;
+    const card = spawn(game, "Mutavault");
+    lands(game, "Wastes", 3);
+    expect([refusal(game, card, 1), refusal(game, token, 1)]).toEqual([null, null]);
+    cast(game, toHand(game, "Pithing Needle"));
+    expect([refusal(game, card, 1), refusal(game, token, 1)]).not.toContain(null);
+  });
+
+  it("Bitterbloom Bearer's blue and black Faerie Token goes back with the blue ones (Echoing Truth)", () => {
+    const { game } = table();
+    lands(game, "Island", 4);
+    for (const token of ["Blue-Black Faerie Token", "Faerie Token", "Faerie Token", "Faerie Rogue Token"]) {
+      game.debugApplyEffect(A, { kind: "create-token", token, count: 1 }, []);
+    }
+    const tokens = (): ObjectId[] => game.battlefield.filter((id) => game.state.objects[id].isToken);
+    const [target] = tokens();
+    // "… and all other permanents with the same name as that permanent …": not the Faerie Rogue.
+    cast(game, toHand(game, "Echoing Truth"), { targets: [ref(target)] });
+    expect(tokens().map((id) => game.state.objects[id].cardName)).toEqual(["Faerie Rogue Token"]);
+  });
+
+  it("each card's tokens have the names its words give them", () => {
+    const tokens = new Map(TOKEN_CARDS.map((def) => [def.name, def]));
+    const registry = registryOf(table().game);
+    const nameIn = (key: string): string => {
+      const def = tokens.get(key)!;
+      return def.tokenName ?? (/\bToken\b/.test(key) && def.subtypes.length > 0 ? `${def.subtypes.join(" ")} Token` : key);
+    };
+    // "A token named X", "create X, a legendary … token", and "a X token" where X is a card.
+    const NAME = "[A-Z][\\w'’-]*(?:,? (?:the |of )?[A-Z][\\w'’-]*)*";
+    const wrong: string[] = [];
+    let named = 0;
+    for (const def of BUILTIN_CARDS) {
+      const text = def.text.replace(/\([^)]*\)/g, "");
+      if (!text.includes("token")) continue;
+      const given = [
+        ...text.matchAll(/\btokens? (?:with [a-z, ]+ )?named ([A-Z][^."]*)/g),
+        ...text.matchAll(new RegExp(`\\b[Cc]reates? (${NAME}), an? `, "g")),
+        ...[...text.matchAll(new RegExp(`\\b(?:an?|tapped|X|two|three|four) (${NAME}) tokens?\\b`, "g"))].filter(
+          ([, name]) => registry.has(name) && !tokens.has(name) && !tokens.get(`${name} Token`)?.subtypes.includes(name),
+        ),
+      ].map(([, name]) => name);
+      if (given.length === 0) continue;
+      const json = JSON.stringify(def);
+      const made = [...tokens.keys()].filter((key) => json.includes(JSON.stringify(key))).map(nameIn);
+      for (const name of given) {
+        named += 1;
+        // Kobolds of Kher Keep are made from the card itself.
+        if (!made.some((own) => name.startsWith(own)) && !json.includes(`"token":"${name.split(/,? (?:where|with)\b/)[0]}"`)) wrong.push(`${def.name}: ${name}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(named).toBeGreaterThan(120);
+  });
+
+  it("a name given for the types alone ends in \"Token\"", () => {
+    const wrong = TOKEN_CARDS.filter((def) => def.tokenName !== undefined && def.tokenName === def.subtypes.join(" "));
+    expect(wrong.map((def) => `${def.name}: ${def.tokenName}`)).toEqual([]);
+  });
+});

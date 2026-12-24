@@ -9,7 +9,7 @@ const PUMP = "This creature gets +1/+1 for each Bear you control.";
 
 export default defineCard({
   name: "0/0 Flying Bear Vehicle Token",
-  tokenName: "Vehicle",
+  tokenName: "Vehicle Token",
   colors: [],
   types: ["artifact"],
   subtypes: ["Vehicle"],

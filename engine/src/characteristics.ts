@@ -55,7 +55,6 @@ import {
   aggregateOver,
   aggregateValueOf,
   compareNum,
-  distinctNameOf,
   liveReferenceObjects,
   manaValueOfObject,
   matchesFilter,
@@ -1333,7 +1332,7 @@ function evalStaticCondition(
         )) {
           // Rule 201.2: a Room's unlocked doors, each a name (Promising Stairs'
           // ruling), a split card's halves; none face down or fully locked.
-          for (const name of namesForComparing(registry, state.objects[id])) names.add(name);
+          for (const name of namesOf(registry, state.objects[id])) names.add(name);
         }
         return names.size >= condition.atLeast;
       }
@@ -1346,7 +1345,7 @@ function evalStaticCondition(
           except,
           condition.countsSelf === true,
         )) {
-          for (const name of namesForComparing(registry, state.objects[id])) {
+          for (const name of namesOf(registry, state.objects[id])) {
             groups.set(name, (groups.get(name) ?? 0) + weight);
           }
         }
@@ -3053,15 +3052,6 @@ export function journalSetMembers(
     });
   }
   return out;
-}
-
-/** The names to tell a permanent by when comparing them (rule 201.2): its own
- * ({@link namesOf}), or a token's as its maker gave it (rule 111.4 — two "Elf
- * Token"s of different registry keys share a name; {@link distinctNameOf}). */
-function namesForComparing(registry: CardRegistry, object: GameObject): readonly string[] {
-  if (!object.isToken) return namesOf(registry, object);
-  const name = distinctNameOf(registry, object);
-  return name === undefined ? [] : [name];
 }
 
 /** Whether `n` is a prime number (Zimone, All-Questioning). */

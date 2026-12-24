@@ -1339,7 +1339,9 @@ differently named tokens you control" is `{ token: true, controlledBy: "you"
 }`; a token's name is the one its maker gave it — a `tokenName`, or a named
 token's own key (Karox Bladewing) — what it copies, or its subtypes plus
 "Token" — rule 111.4 — never a generic token's registry key: so a generic
-token's key must say "Token", and no card's may),
+token's key must say "Token", and no card's may. Every "same name" reads it the
+same way (`namesOf`), so a token whose maker **names** it — "named Meteorite",
+"create Ravage, a legendary …", "a Tarmogoyf token" — needs its `tokenName`),
 `{ cardTypesInGraveyard: CardFilter }` (card types among cards in graveyards,
 each type once and a two-typed card giving both — Tarmogoyf is `{}`, delirium's
 "in your graveyard" `{ ownedBy: "you" }`), `{ cardTypesAmong: ObjectSetRef }`

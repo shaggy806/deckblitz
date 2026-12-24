@@ -4,7 +4,7 @@ import { defineCard } from "../define.js";
  * Suleiman). */
 export default defineCard({
   name: "5/5 Djinn Artifact Token",
-  tokenName: "Djinn",
+  tokenName: "Djinn Token",
   colors: [],
   types: ["artifact", "creature"],
   subtypes: ["Djinn"],

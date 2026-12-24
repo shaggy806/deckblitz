@@ -3,6 +3,7 @@ import { defineCard } from "../define.js";
 /** 1/1 blue Faerie, flying, blocks only fliers — Cloudseeder's token. */
 export default defineCard({
   name: "Cloud Sprite Token",
+  tokenName: "Cloud Sprite",
   art: "4a2144f2-d4be-419e-bfca-116cedfdf18b",
   colors: ["U"],
   types: ["creature"],

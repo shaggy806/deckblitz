@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Munitions Token",
+  tokenName: "Munitions",
   art: "a16f931a-9fa3-45b1-8d54-04b6b5bf7b71",
   colors: [],
   types: ["artifact"],

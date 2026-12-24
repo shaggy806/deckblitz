@@ -49379,11 +49379,8 @@ export class Game {
         // A token's name (rule 111.4): the one its maker gave it — a
         // `tokenName` or a copy exception's (`nameOf`), or the key of a
         // named token's definition (Karox Bladewing) — else its subtypes
-        // plus "Token". A generic token's key says "Token", often with a
-        // size or a note to tell it apart ("4/4 Vigilant Angel Token" is an
-        // Angel Token), and a copy has the name of what it copies (rule
-        // 707.2): a card's, or a token's worked out the same way.
-        // `distinctNameOf` names it so.
+        // plus "Token" (`namesOf`), and a copy has the name of what it
+        // copies (rule 707.2): a card's, or a token's worked out the same way.
         const names = new Set<string>();
         for (const id of this.battlefieldMatching(controller, filter)) {
           const object = this.state.objects[id];

@@ -8,6 +8,7 @@ const DIES_TEXT =
 
 export default defineCard({
   name: "Smoke Blessing Token",
+  tokenName: "Smoke Blessing",
   art: "5eb01bef-8989-4b38-a303-0aafab1b33e5",
   colors: ["R"],
   types: ["enchantment"],

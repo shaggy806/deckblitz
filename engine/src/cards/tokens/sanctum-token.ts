@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Sanctum Token",
+  tokenName: "Sanctum",
   colors: [],
   types: ["land"],
   text: "{T}: Add one mana of any color.",

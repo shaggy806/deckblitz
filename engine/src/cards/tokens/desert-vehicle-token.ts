@@ -8,7 +8,7 @@ const TAPPED_TEXT =
 
 export default defineCard({
   name: "Desert Vehicle Token",
-  tokenName: "Desert Vehicle",
+  tokenName: "Desert Vehicle Token",
   colors: [],
   types: ["artifact", "land"],
   subtypes: ["Desert", "Vehicle"],

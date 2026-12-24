@@ -5,6 +5,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Laserbeak Token",
+  tokenName: "Laserbeak",
   art: "47b48ea5-a12f-4a3b-b7d9-2124e43d8833",
   colors: ["U"],
   supertypes: ["legendary"],

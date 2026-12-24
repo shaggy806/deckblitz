@@ -6,6 +6,7 @@ import { manaTapAbility } from "../helpers.js";
 
 export default defineCard({
   name: "Everywhere Token",
+  tokenName: "Everywhere",
   art: "6b76b7a4-f398-4bb4-833e-97ec0d4e581a",
   colors: [],
   types: ["land"],

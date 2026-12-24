@@ -7,6 +7,7 @@ const TEXT =
 // controller's: the filter is read from this ability's controller's side.
 export default defineCard({
   name: "Contract Token",
+  tokenName: "Contract",
   art: "4c5e0caa-a043-41de-acbf-cdf3a6b6ab18",
   colors: ["W"],
   types: ["enchantment"],

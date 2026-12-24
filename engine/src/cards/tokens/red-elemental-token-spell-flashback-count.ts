@@ -8,7 +8,7 @@ const CDA =
 
 export default defineCard({
   name: "Red Elemental Token (Trample, Spells and Flashback Count)",
-  tokenName: "Elemental",
+  tokenName: "Elemental Token",
   art: "0e99650f-a153-4a80-86d8-8fd2c3f19d85",
   colors: ["R"],
   types: ["creature"],

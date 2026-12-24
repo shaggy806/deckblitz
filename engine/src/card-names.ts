@@ -158,18 +158,23 @@ export function isNameableAs(registry: CardRegistry, name: string, filter?: Card
  * anywhere but the stack (709.4a — on the stack only the half cast exists,
  * and it is its own definition), none for a face-down one (708.2a), and
  * otherwise the one it has now ({@link nameOf} — a copy's, a flipped card's,
- * the face that's up).
+ * the face that's up), a token's as rule 111.4 names it.
  */
 export function namesOf(registry: CardRegistry, object: GameObject): readonly string[] {
   if (object.faceDown !== undefined || printedCardName(object) === LOCKED_ROOM) return [];
   return withAllNames(registry, ownNames(registry, nameOf(object)), object.allNames?.filter);
 }
 
-/** A name's names: either half's for a whole split card, else itself. */
+/** A name's names: either half's for a whole split card, else itself. A token
+ * its maker gave no name (a `tokenName`, or a key without the word "Token") is
+ * named for its subtypes plus "Token" (rule 111.4): its registry key often
+ * says more, to tell it from others ("Blue-Black Faerie Token" is a Faerie
+ * Token, as the blue one is). */
 function ownNames(registry: CardRegistry, name: string): readonly string[] {
   if (registry.has(name)) {
     const def = registry.get(name);
     if (def.split && def.faces !== null && def.faces[0] === name) return def.faces.slice(1);
+    if (/\bToken\b/.test(name) && def.subtypes.length > 0) return [`${def.subtypes.join(" ")} Token`];
   }
   return [name];
 }

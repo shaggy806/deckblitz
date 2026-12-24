@@ -5395,9 +5395,13 @@ export interface CardDefinition {
   /**
    * A token's name in the game, where it isn't `name`: the registry is keyed
    * by name, so a token named after a real card (Murmuration's "named Storm
-   * Crow") is defined under a " Token" key and gets its real name from this
-   * as it's created — a copiable value of the token (rule 111.3), read by
-   * every "named …" and "same name" check (`nameOf`).
+   * Crow", Mutable Explorer's "a tapped Mutavault token") is defined under a
+   * " Token" key and gets its real name from this as it's created — a copiable
+   * value of the token (rule 111.3), read by every "named …" and "same name"
+   * check (`nameOf`). Every token its maker names under such a key needs it
+   * ("named Meteorite", "create Ravage, a legendary …"). One its maker doesn't
+   * name needs none: `namesOf` names it for its subtypes plus "Token" (rule
+   * 111.4), whatever its key says.
    */
   readonly tokenName?: string;
   /**

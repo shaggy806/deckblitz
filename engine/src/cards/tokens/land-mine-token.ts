@@ -6,6 +6,7 @@ const TEXT = "{R}, Sacrifice this token: This token deals 2 damage to target att
 
 export default defineCard({
   name: "Land Mine Token",
+  tokenName: "Land Mine",
   art: "30093c6e-505e-4902-b535-707e364059b4",
   colors: [],
   types: ["artifact"],

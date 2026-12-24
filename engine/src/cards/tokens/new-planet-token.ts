@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "New Planet Token",
+  tokenName: "New Planet",
   art: "21d855f7-fd5c-4eb4-b997-a905849806b9",
   colors: [],
   types: ["land"],

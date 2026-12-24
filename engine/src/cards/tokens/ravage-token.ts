@@ -5,6 +5,7 @@ import { defineCard } from "../define.js";
 
 export default defineCard({
   name: "Ravage Token",
+  tokenName: "Ravage",
   art: "b3170b92-b4eb-4826-92ed-85deba4c4c88",
   colors: ["B"],
   supertypes: ["legendary"],

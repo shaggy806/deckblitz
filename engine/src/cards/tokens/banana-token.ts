@@ -5,6 +5,7 @@ const TEXT = "{T}, Sacrifice this token: Add {R} or {G}. You gain 2 life.";
 
 export default defineCard({
   name: "Banana Token",
+  tokenName: "Banana",
   types: ["artifact"],
   text: TEXT,
   activated: [

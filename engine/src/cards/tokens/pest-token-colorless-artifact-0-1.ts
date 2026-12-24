@@ -5,7 +5,7 @@ import { defineCard } from "../define.js";
  * (Attacks)`). No token printing of it exists, so it pins no art. */
 export default defineCard({
   name: "Pest Token (Colorless Artifact, 0/1)",
-  tokenName: "Pest",
+  tokenName: "Pest Token",
   colors: [],
   types: ["artifact", "creature"],
   subtypes: ["Pest"],
