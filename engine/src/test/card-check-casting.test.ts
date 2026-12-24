@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { echoedChoices, type LegalAction } from "../actions.js";
+import { BUILTIN_CARDS } from "../cards/generated.js";
 import { manaValueOfObject } from "../filter.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -629,5 +630,31 @@ describe("the mana value of a copy of a back face (rule 202.3b)", () => {
     nextTurn(game);
     const { eligible } = blockOffer(game, a, [spawn(game, "Serra Angel")]);
     expect(eligible.map((o) => o.blocker)).toEqual([delver]);
+  });
+});
+
+describe("\"from among the nonland cards exiled this way\"", () => {
+  it("Etali, Primal Conqueror: a land card isn't one, whatever its Adventure is (rule 715.4)", () => {
+    const { game } = table();
+    // Alice exiles Midgar, City of Mako on the way to Grizzly Bears, Bob a Hill Giant.
+    toLibrary(game, "Grizzly Bears", A);
+    const midgar = toLibrary(game, "Midgar, City of Mako", A);
+    toLibrary(game, "Hill Giant", B);
+    enter(game, "Etali, Primal Conqueror", A, { settle: false });
+    game.advanceUntil((s) => s.awaiting?.kind === "cast-now");
+    expect(zone(game, midgar)).toBe("exile");
+    const awaiting = game.state.awaiting;
+    expect(awaiting?.kind === "cast-now" && awaiting.offers.map((o) => o.cardName)).toEqual(["Grizzly Bears", "Hill Giant"]);
+  });
+
+  it("no effect whose text says so offers a land card's Adventure", () => {
+    const says = /from among (the|those) nonland cards|if it's a nonland card, you may cast it/i;
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      [def.text ?? "", ...(def.triggered ?? []).map((t) => t.text ?? "")].some((text) => says.test(text)) &&
+      JSON.stringify([def.effect, def.triggered, def.activated, def.castModal]).match(/\{"kind":"cast-now"[^{}]*"from":"exiled-this-way"[^{}]*\}/) !== null
+        ? [def.name]
+        : [],
+    );
+    expect(wrong).toEqual([]);
   });
 });

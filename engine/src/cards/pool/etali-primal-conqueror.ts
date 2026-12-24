@@ -55,7 +55,8 @@ export default defineCard({
       // Each player, from the active player in turn order, their own library.
       // Then any number of the nonland ones, one at a time in the order you
       // choose, each cast as this resolves — opponents' cards too, timing
-      // ignored, X 0 (the rulings). The rest stay in exile for good.
+      // ignored, X 0 (the rulings) — and never a land card as its Adventure
+      // (rule 715.4). The rest stay in exile for good.
       effect: {
         kind: "sequence",
         effects: [
@@ -64,7 +65,7 @@ export default defineCard({
             who: "each-player",
             effect: { kind: "reveal-until", whose: "that-player", filter: { notTypes: ["land"] }, exile: true, rest: "stay" },
           },
-          { kind: "cast-now", from: "exiled-this-way", repeat: true, free: true },
+          { kind: "cast-now", from: "exiled-this-way", filter: { notTypes: ["land"] }, repeat: true, free: true },
         ],
       },
       resolve: null,

@@ -40,7 +40,8 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "exile-from-library", whose: "trigger-controller", amount: 1 },
-          { kind: "cast-now", from: "exiled-this-way", free: true },
+          // "If it's a nonland card": so not a land's Adventure (rule 715.4).
+          { kind: "cast-now", from: "exiled-this-way", filter: { notTypes: ["land"] }, free: true },
         ],
       },
       resolve: null,
