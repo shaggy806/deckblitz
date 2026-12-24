@@ -52,7 +52,7 @@ import { hasRingBearerDesignation, isRingBearer } from "./ring.js";
 import type { Color, ManaCost, ManaOrigin, ManaSpentQuery, ManaType } from "./mana.js";
 import { COLORS, colorSymbols, manaValue, parseManaCost, spentManaCount } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import { spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone,isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf } from "./state.js";
+import { playedFrom, spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone,isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf } from "./state.js";
 import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnownInfo, Sector, ZoneType } from "./state.js";
 import { CREATURE_TYPES } from "./creature-types.js";
 import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker, LAND_TYPES } from "./subtypes.js";
@@ -1813,7 +1813,8 @@ export interface CardFilter {
   readonly castBy?: "you" | "opponent";
   /** …cast from this zone — "if it was cast from a graveyard". Asked of a
    * spell still on the stack, where it was cast from: Delayed Blast
-   * Fireball's "if this spell was cast from exile". */
+   * Fireball's "if this spell was cast from exile". A `"hand"` is its
+   * caster's own (`playedFrom`): "if you cast it from your hand". */
   readonly castFrom?: ZoneType | { readonly not: ZoneType };
   /** …cast under this permission — Uro, Titan of Nature's Wrath's "sacrifice
    * it unless it escaped" is `{ castVia: "escape" }` under a `not`. A spell
@@ -4260,11 +4261,13 @@ export function matchesFilter(
     if (filter.castBy === "you" && cast?.by !== ctx.you) return false;
     if (filter.castBy === "opponent" && (cast === undefined || cast.by === ctx.you)) return false;
     if (filter.castFrom !== undefined) {
-      if (typeof filter.castFrom === "object" ? cast === undefined || cast.from === filter.castFrom.not : cast?.from !== filter.castFrom) return false;
+      const from = cast === undefined ? undefined : playedFrom(cast.from, live?.owner ?? lki?.owner, cast.by);
+      if (typeof filter.castFrom === "object" ? cast === undefined || from === filter.castFrom.not : from !== filter.castFrom) return false;
     }
     // A foretold card cast for a cost it was given was foretold all the same (702.143c).
     if (filter.castVia !== undefined && (cast?.via === "foretell-given" ? "foretell" : cast?.via) !== filter.castVia) return false;
-    if (filter.enteredFrom !== undefined && entry?.from !== filter.enteredFrom) return false;
+    // "From your hand" is the asking player's own here too.
+    if (filter.enteredFrom !== undefined && playedFrom(entry?.from, live?.owner ?? lki?.owner, ctx.you) !== filter.enteredFrom) return false;
     if (filter.played !== undefined && (entry?.played === true) !== filter.played) return false;
     if (filter.putThereBySource !== undefined) {
       const by = entry?.by;

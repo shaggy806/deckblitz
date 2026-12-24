@@ -79,6 +79,7 @@ import {
   printedCardName,
   playerCountersHeld,
   rulesTextName,
+  playedFrom,
   spellCaster,
   speedOf,
   textBoxFrom,
@@ -2979,8 +2980,14 @@ export function journalCount(
   // A view about what the entry's act was done to reads that instead.
   const aboutRecipient = view.whose === "recipient";
   for (const entry of entries) {
-    if (options?.from !== undefined && (entry.from === undefined || !options.from.includes(entry.from))) continue;
-    if (options?.notFrom !== undefined && entry.from !== undefined && options.notFrom.includes(entry.from)) continue;
+    if (options?.from !== undefined || options?.notFrom !== undefined) {
+      const from =
+        entry.kind === "land-played" && entry.object !== undefined && entry.player !== undefined
+          ? playedFrom(entry.from, state.objects[entry.object]?.owner, entry.player)
+          : entry.from;
+      if (options.from !== undefined && (from === undefined || !options.from.includes(from))) continue;
+      if (options.notFrom !== undefined && from !== undefined && options.notFrom.includes(from)) continue;
+    }
     if (options?.toPlayer !== undefined && (entry.target?.kind !== "player" || entry.target.player !== options.toPlayer)) continue;
     // "By a spell or ability an opponent controlled" (Cobra Trap).
     if (options?.by !== undefined && (entry.by === undefined || (entry.by === you) !== (options.by === "you"))) continue;
@@ -3110,8 +3117,9 @@ export function spellGrantReaches(
   // (cascade, casualty, conspire) can't tell them apart, so needn't say.
   const whose = grant.firstEachTurn === true || grant.filter?.castBy === "you" ? spellCaster(spell) : spell.controller;
   if (grant.allSpells !== true && whose !== source.controller) return false;
-  if (grant.castFrom !== undefined && (spell.castFrom === undefined || !grant.castFrom.includes(spell.castFrom))) {
-    return false;
+  if (grant.castFrom !== undefined) {
+    const from = playedFrom(spell.castFrom, spell.owner, spellCaster(spell));
+    if (from === undefined || !grant.castFrom.includes(from)) return false;
   }
   if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) {
     return false;
@@ -3163,7 +3171,10 @@ export function castGrantReaches(
   if ((source.zone !== "battlefield" && source.kind !== "emblem") || hasLostAbilities(state, registry, source)) return false;
   if (state.players[source.controller]?.hasLost === true) return false;
   if (grant.allSpells !== true && player !== source.controller) return false;
-  if (grant.castFrom !== undefined && !grant.castFrom.includes(card.zone)) return false;
+  if (grant.castFrom !== undefined) {
+    const from = playedFrom(card.zone, card.owner, player);
+    if (from === undefined || !grant.castFrom.includes(from)) return false;
+  }
   if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) {
     return false;
   }
@@ -3203,7 +3214,10 @@ export function turnSpellGrantReaches(
   if (grant.next === true) {
     return grant.usedBy?.id === spell.id && grant.usedBy.zoneChangeCount === (spell.zoneChangeCount ?? 0);
   }
-  if (grant.castFrom !== undefined && (spell.castFrom == null || !grant.castFrom.includes(spell.castFrom))) return false;
+  if (grant.castFrom !== undefined) {
+    const from = playedFrom(spell.castFrom, spell.owner, whose);
+    if (from === undefined || !grant.castFrom.includes(from)) return false;
+  }
   return grant.filter === undefined || matchesFilter(state, registry, spell.id, grant.filter, { you: grant.player });
 }
 
@@ -3223,7 +3237,10 @@ export function turnCastGrantReaches(
   from: ZoneType | undefined,
 ): boolean {
   if (grant.player !== player || (grant.next === true && grant.usedBy !== undefined)) return false;
-  if (grant.castFrom !== undefined && (from === undefined || !grant.castFrom.includes(from))) return false;
+  if (grant.castFrom !== undefined) {
+    const named = playedFrom(from, state.objects[cardId]?.owner, player);
+    if (named === undefined || !grant.castFrom.includes(named)) return false;
+  }
   return grant.filter === undefined || matchesFilter(state, registry, cardId, grant.filter, { you: player });
 }
 

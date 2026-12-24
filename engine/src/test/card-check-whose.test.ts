@@ -33,6 +33,7 @@ import {
   spawn,
   table,
   toHand,
+  tokensNamed,
   toLibrary,
   toStep,
   zone,
@@ -316,6 +317,96 @@ describe("what a spell asks of “you” as it's cast is asked of its caster (ru
     };
     expect(casts("Illusory Angel", blue)).toEqual([]);
     expect(casts("Illusory Angel", blue, (game) => cast(game, toHand(game, "Memnite")))).toHaveLength(1);
+  });
+});
+
+// A hand is its owner's (rule 402.1), and a card that says "your hand" or "their
+// hand" means the one casting's: not another's they may play from.
+describe("a card played from another player's hand isn't played from yours (rule 402.1)", () => {
+  /** Alice's Sen Triplets has her play from Bob's hand this turn; `set` lays
+   * out the rest before it begins. */
+  const triplets = (set: (game: Game) => void): Game => {
+    const { game, a } = table();
+    spawn(game, "Sen Triplets");
+    pickTargets(a, B);
+    set(game);
+    toStep(game, "precombat-main", A);
+    settle(game);
+    return game;
+  };
+  /** Whether Alice may play `card` now. */
+  const playable = (game: Game, card: ObjectId): boolean =>
+    game.legalActions(A).some((o) => (o.kind === "cast-spell" || o.kind === "play-land") && o.card === card);
+
+  it("“your opponents can't cast spells from anywhere other than their hands”: Drannith Magistrate", () => {
+    let cards: ObjectId[] = [];
+    const game = triplets((g) => {
+      spawn(g, "Drannith Magistrate", B);
+      lands(g, "Island", 3);
+      cards = [toHand(g, "Divination"), toHand(g, "Divination", B)];
+    });
+    expect(cards.map((card) => playable(game, card))).toEqual([true, false]);
+  });
+
+  it("“you can't play lands or cast spells from your hand”: Experimental Frenzy", () => {
+    let cards: ObjectId[] = [];
+    const game = triplets((g) => {
+      spawn(g, "Experimental Frenzy");
+      lands(g, "Island", 3);
+      cards = [toHand(g, "Divination"), toHand(g, "Island"), toHand(g, "Divination", B), toHand(g, "Island", B)];
+    });
+    expect(cards.map((card) => playable(game, card))).toEqual([false, false, true, true]);
+  });
+
+  it("“if you didn't cast it from your hand”: Chainer, Nightmare Adept, Phage the Untouchable", () => {
+    let [hers, his, phage]: ObjectId[] = [];
+    const game = triplets((g) => {
+      spawn(g, "Chainer, Nightmare Adept");
+      lands(g, "Forest", 4);
+      lands(g, "Swamp", 7);
+      [hers, his, phage] = [toHand(g, "Grizzly Bears"), toHand(g, "Grizzly Bears", B), toHand(g, "Phage the Untouchable", B)];
+    });
+    cast(game, hers);
+    cast(game, his, { via: "other-hand" });
+    expect([controller(game, his), keywords(game, hers).has("haste"), keywords(game, his).has("haste")]).toEqual([A, false, true]);
+    cast(game, phage, { via: "other-hand" });
+    expect(game.state.players[A].hasLost).toBe(true);
+  });
+
+  it("“whenever you cast a spell from anywhere other than your hand”, and a land: Graham O'Brien, Shadow of the Goblin", () => {
+    let [hers, his, land]: ObjectId[] = [];
+    const game = triplets((g) => {
+      spawn(g, "Graham O'Brien");
+      spawn(g, "Shadow of the Goblin");
+      [hers, his, land] = [toHand(g, "Memnite"), toHand(g, "Memnite", B), toHand(g, "Swamp", B)];
+    });
+    cast(game, hers);
+    expect([tokensNamed(game, "Food Token"), life(game, B)]).toEqual([0, 20]);
+    cast(game, his, { via: "other-hand" });
+    expect([tokensNamed(game, "Food Token"), life(game, B)]).toEqual([1, 19]);
+    game.dispatch({ type: "play-land", player: A, card: land });
+    settle(game);
+    expect([controller(game, land), life(game, B)]).toEqual([A, 18]);
+  });
+
+  it("“if this spell was cast from your hand”: Staggershock's rebound (rule 702.88a)", () => {
+    let shock: ObjectId | undefined;
+    const game = triplets((g) => {
+      lands(g, "Mountain", 3);
+      shock = toHand(g, "Staggershock", B);
+    });
+    cast(game, shock!, { via: "other-hand", targets: [ref(B)] });
+    expect([life(game, B), zone(game, shock!)]).toEqual([18, "graveyard"]);
+  });
+
+  it("“spend this mana only to cast a spell from anywhere other than your hand”: Mm'menon, the Right Hand", () => {
+    let cards: ObjectId[] = [];
+    const game = triplets((g) => {
+      spawn(g, "Mm'menon, the Right Hand");
+      spawn(g, "Ornithopter");
+      cards = [toHand(g, "Ponder"), toHand(g, "Ponder", B)];
+    });
+    expect(cards.map((card) => playable(game, card))).toEqual([false, true]);
   });
 });
 

@@ -8823,6 +8823,16 @@ export const printedCardName = (object: GameObject): string =>
  * the spell is its controller; "a spell you cast" and "if you cast it" are this. */
 export const spellCaster = (object: GameObject): PlayerId => object.putOnStackBy ?? object.controller;
 
+/**
+ * Where `player` cast or played a card of `owner`'s from, as cards name it.
+ * "Your hand" and "their hand" are that player's own (rule 402.1), so a card
+ * played from another's (Sen Triplets, Silent-Blade Oni) came from no hand a
+ * card speaks of: `undefined`, which isn't "from your hand" and is "from
+ * anywhere other than your hand".
+ */
+export const playedFrom = (zone: ZoneType | null | undefined, owner: PlayerId | undefined, player: PlayerId): ZoneType | undefined =>
+  zone === null || (zone === "hand" && owner !== player) ? undefined : zone;
+
 /** A merged permanent's topmost component's name, when that isn't its own
  * card (rule 730.2a). */
 const mergedTopName = (object: GameObject): string | undefined => {

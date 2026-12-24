@@ -662,6 +662,7 @@ import {
   phasedOutIds,
   heldThroughUntapStepOf,
   printedCardName,
+  playedFrom,
   spellCaster,
   rulesTextName,
   textNameOf,
@@ -20000,7 +20001,7 @@ export class Game {
    * Jailer; "cards can't enter from exile this turn" — Bad Wolf Bay). */
   private whyLandPlayProhibited(player: PlayerId, cardId: ObjectId, face: number, def: CardDefinition): string | null {
     for (const { source, prohibition } of prohibitionsOnPlayer(this.state, this.registry, "play-land", player)) {
-      if (!this.prohibitionReachesZone(prohibition, cardId)) continue;
+      if (!this.prohibitionReachesZone(prohibition, player, cardId)) continue;
       const filter = prohibition.filter;
       const barred =
         filter === undefined ||
@@ -38546,10 +38547,10 @@ export class Game {
   ): boolean {
     const card = this.state.objects[purpose.card];
     if (card === undefined) return false;
-    const zone = this.spellCastZone(card);
-    if (zone === undefined) return false;
-    if (from.zones !== undefined && !from.zones.includes(zone)) return false;
-    if (from.notZones?.includes(zone) === true) return false;
+    if (this.spellCastZone(card) === undefined) return false;
+    const zone = playedFrom(this.spellCastZone(card), card.owner, player);
+    if (from.zones !== undefined && (zone === undefined || !from.zones.includes(zone))) return false;
+    if (zone !== undefined && from.notZones?.includes(zone) === true) return false;
     if (from.yours === true && card.owner !== player) return false;
     // "Spells with flashback" (Altar of the Lost): cast for it, which is a
     // static's grant in the graveyard too (Lier), or a card that has it.
@@ -40581,8 +40582,9 @@ export class Game {
   private rebounds(object: GameObject): boolean {
     return (
       object.isCopy !== true &&
-      object.castFrom === "hand" &&
-      // "Cast from **your** hand": not for whoever has gained control of it.
+      // "Cast from **your** hand": its owner's, and not for whoever has gained
+      // control of it.
+      playedFrom(object.castFrom, object.owner, object.controller) === "hand" &&
       spellCaster(object) === object.controller &&
       (this.registry.get(printedCardName(object)).rebound ||
         computeCharacteristics(this.state, this.registry, object.id).keywords.has("rebound"))
@@ -45017,7 +45019,7 @@ export class Game {
         // 305.1) — both events, each carrying the zone it came from.
         if (event.type !== "land-played" && event.type !== "spell-cast") return false;
         if (!this.matchesWhoPlayer(spec.who, event.player, self)) return false;
-        if (spec.from !== undefined && event.from !== spec.from) return false;
+        if (spec.from !== undefined && this.playedFromIn(event) !== spec.from) return false;
         // "When they do": played under this permanent's own permission, in
         // the stint it's in now (Share the Spoils).
         if (
@@ -45755,8 +45757,8 @@ export class Game {
           (spec.who === "attached" && self.attachedToPlayer !== undefined && event.player === self.attachedToPlayer);
         if (!casterMatches) return false;
         if (spec.otherOnly === true && event.object === self.id) return false;
-        if (spec.from !== undefined && event.from !== spec.from) return false;
-        if (spec.notFrom !== undefined && event.from === spec.notFrom) return false;
+        if (spec.from !== undefined && this.playedFromIn(event) !== spec.from) return false;
+        if (spec.notFrom !== undefined && this.playedFromIn(event) === spec.notFrom) return false;
         if (!this.triggerFilterOk(spec.filter, event.object, self)) return false;
         if (spec.noncreatureOnly) {
           const castObject = this.state.objects[event.object];
@@ -45779,7 +45781,7 @@ export class Game {
         return (
           event.type === "spell-cast" &&
           event.object === self.id &&
-          (spec.notFrom === undefined || event.from !== spec.notFrom)
+          (spec.notFrom === undefined || this.playedFromIn(event) !== spec.notFrom)
         );
       case "this-cycled":
         return event.type === "card-cycled" && event.object === self.id;
@@ -46244,6 +46246,12 @@ export class Game {
   /** Like `matchesWho`, but the subject is a *player* (a life-change trigger).
    * `"any"` matches anyone; `"you"` / `"you-control"` / `"self"` all mean the
    * source's controller. */
+  /** Where the card a `spell-cast` or `land-played` event is about was played
+   * from, as cards name it (`playedFrom`). */
+  private playedFromIn(event: Extract<GameEvent, { type: "spell-cast" | "land-played" }>): ZoneType | undefined {
+    return playedFrom(event.from, this.state.objects[event.object]?.owner, event.player);
+  }
+
   /** The player who put permanent `id` onto the battlefield this stint
    * (`EntryRecord.putBy`, else the player it entered under — kept as its
    * controller until something takes it). */
@@ -63730,17 +63738,19 @@ controlledBy,
   }
 
   /** Whether a static prohibition's `from` / `notFrom` lets it reach
-   * `cardId` where the card is now — as a cast or a land play begins, before
-   * it moves (rule 601.2a): "from your hand" (Experimental Frenzy), "from
-   * anywhere other than their hands" (Drannith Magistrate). One bound to
-   * cards (`objects`) reaches only those, each in the stint it was bound in
-   * (rule 400.7): "that player … can't play **it**" (Firestorm Phoenix). */
+   * `cardId` where the card is now — as `player`'s cast or land play begins,
+   * before it moves (rule 601.2a): "from your hand" (Experimental Frenzy),
+   * "from anywhere other than their hands" (Drannith Magistrate), each that
+   * player's own (`playedFrom`). One bound to cards (`objects`) reaches only
+   * those, each in the stint it was bound in (rule 400.7): "that player …
+   * can't play **it**" (Firestorm Phoenix). */
   private prohibitionReachesZone(
     prohibits: {
       readonly from?: readonly ZoneType[];
       readonly notFrom?: readonly ZoneType[];
       readonly objects?: readonly { readonly object: ObjectId; readonly stint: number }[];
     },
+    player: PlayerId,
     cardId: ObjectId,
   ): boolean {
     if (
@@ -63750,10 +63760,11 @@ controlledBy,
       return false;
     }
     if (prohibits.from === undefined && prohibits.notFrom === undefined) return true;
-    const zone = this.state.objects[cardId]?.zone;
-    if (zone === undefined) return false;
-    if (prohibits.from !== undefined && !prohibits.from.includes(zone)) return false;
-    return prohibits.notFrom === undefined || !prohibits.notFrom.includes(zone);
+    const card = this.state.objects[cardId];
+    if (card === undefined) return false;
+    const zone = playedFrom(card.zone, card.owner, player);
+    if (prohibits.from !== undefined && (zone === undefined || !prohibits.from.includes(zone))) return false;
+    return prohibits.notFrom === undefined || zone === undefined || !prohibits.notFrom.includes(zone);
   }
 
   /**
@@ -63786,7 +63797,7 @@ controlledBy,
       // stands alone.
       if (unless === "sorcery-timing" && this.whyNotSorcerySpeed(player, `cast ${def.name}`) === null) continue;
       if (unless === "own-turn" && this.activePlayer === player) continue;
-      if (!this.prohibitionReachesZone(prohibition, cardId)) continue;
+      if (!this.prohibitionReachesZone(prohibition, player, cardId)) continue;
       // A spell's X counts in its mana value once chosen (rule 202.3e). An
       // amount is the prohibition's source's, its "each" the spell's
       // controller — Lavinia's "the number of lands **that player** controls"
