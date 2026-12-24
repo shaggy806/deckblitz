@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { A, B, cast, checkStateBased, counters, hand, keywords, lands, pt, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
+import {
+  A, B, activate, cast, checkStateBased, counters, hand, keywords, lands, life, pickTargets, pt, ref, spawn, table, toGraveyard, toHand, tokensNamed, zone,
+} from "./harness.js";
 import type { Table } from "./harness.js";
 
 type Game = Table["game"];
@@ -126,5 +128,49 @@ describe("What would save a permanent from a wipe, destroyed by it too", () => {
     const ids = bobs(game, ["Bear Umbra", "Bear Umbra", "Craw Wurm", "Grizzly Bears"], { 0: 2, 1: 2 });
     cast(game, toHand(game, "Ruinous Ultimatum", A));
     expect(zones(game, ids)).toEqual(["graveyard", "graveyard", "battlefield", "graveyard"]);
+  });
+});
+
+const refs = (ids: readonly ObjectId[]) => ids.map((id) => ref(id));
+
+describe("Run Away Together", () => {
+  // "Return those creatures to their owners' hands" is one event, so each is read as it was with the other still there (rules 603.10a,
+  // 608.2f, 608.2h), as Wrath of God's are: `simultaneously` opens a leave batch and never takes its snapshots (`snapshotLeaving`).
+  it("Run Away Together: the two leave at once, each read as it last existed beside the other, whichever was named first", () => {
+    /** Nadier ("when Nadier leaves the battlefield, create a number of … tokens equal to its power") beside bob's Elvish Champion is 4/4. */
+    const elves = (first: "Nadier" | "Champion"): number => {
+      const { game } = table();
+      lands(game, "Island", 2);
+      const nadier = spawn(game, "Nadier, Agent of the Duskenel");
+      const champion = spawn(game, "Elvish Champion", B);
+      cast(game, toHand(game, "Run Away Together"), { targets: refs(first === "Nadier" ? [nadier, champion] : [champion, nadier]) });
+      expect([zone(game, nadier), zone(game, champion)]).toEqual(["hand", "hand"]);
+      return tokensNamed(game, "Elf Warrior Token", A);
+    };
+    expect(elves("Nadier")).toBe(4); // the board is right
+    expect(elves("Champion")).toBe(4);
+  });
+});
+
+describe("Heliod's Intervention", () => {
+  // "Destroy X target artifacts and/or enchantments": the same cause as Run Away Together's second test.
+  it("Heliod's Intervention: an anthem and an artifact creature destroyed at once, the creature read as it was under the anthem", () => {
+    /** The +1/+1 counters bob's Death's Presence puts on his Bears for an Ornithopter that Glorious Anthem had made 1/3. */
+    const forTheOrnithopter = (first: "Ornithopter" | "Anthem"): number => {
+      const { game, b } = table();
+      lands(game, "Plains", 4);
+      const anthem = spawn(game, "Glorious Anthem", B);
+      const ornithopter = spawn(game, "Ornithopter", B);
+      spawn(game, "Death's Presence", B);
+      const bears = spawn(game, "Grizzly Bears", B);
+      pickTargets(b, bears);
+      cast(game, toHand(game, "Heliod's Intervention"), {
+        modes: [0], x: 2, targets: refs(first === "Anthem" ? [anthem, ornithopter] : [ornithopter, anthem]),
+      });
+      expect([zone(game, anthem), zone(game, ornithopter)]).toEqual(["graveyard", "graveyard"]);
+      return counters(game, bears);
+    };
+    expect(forTheOrnithopter("Ornithopter")).toBe(1); // the board is right
+    expect(forTheOrnithopter("Anthem")).toBe(1);
   });
 });

@@ -52483,6 +52483,9 @@ export class Game {
         }
         this.drainPendingDestruction();
       },
+      leavingTogether: (objects) => {
+        if (!this.dryRunningEvents) this.snapshotLeaving(objects);
+      },
       oneTokenEvent: (fn) => this.withTokenCopyEvent(fn),
       flicker: (flickered, options) => this.flickerByEffect(source, controller, flickered, options, refs),
       meld: (self, partnerFilter, into, partner, entry) =>

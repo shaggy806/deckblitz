@@ -15873,6 +15873,10 @@ export interface EffectApi {
    * goes until all of it is gathered, and each permanent is destroyed once
    * (rule 608.2f; `Game.drainPendingDestruction`). */
   destroyedTogether(fn: () => void): void;
+  /** `objects` are about to leave the battlefield in this one event
+   * (`simultaneously`): each is remembered as it is now, beside the others
+   * (rules 603.10a, 608.2h — `Game.snapshotLeaving`). */
+  leavingTogether(objects: readonly ObjectId[]): void;
   /** Carry out `fn` as one token-creation event: a replacement that adds one
    * token to an event gets one opportunity at all of it (rule 614.5). */
   oneTokenEvent(fn: () => void): void;
@@ -18559,12 +18563,41 @@ function actsWithin(steps: readonly EffectSpec[], ctx: ResolutionContext): { rea
   );
 }
 
+/** The object `act` takes off the battlefield, where that's all it does; an
+ * act on everything of a kind (`exile-all`) sees to its own. */
+function leavingBy({ act, ctx }: ReturnType<typeof actsWithin>[number]): readonly ObjectId[] | undefined {
+  switch (act.kind) {
+    case "exile":
+    case "return-to-hand":
+    case "sacrifice-target":
+    case "put-into-graveyard":
+    case "put-on-library":
+    case "shuffle-into-library": {
+      const target = objectRefRead(act.target, ctx);
+      return target?.kind === "object" ? [target.object] : [];
+    }
+    case "exile-all":
+    case "return-to-hand-all":
+      return [];
+    default:
+      return undefined;
+  }
+}
+
 /** `run`, which carries out `acts`, as one event. Several destroyed are
  * destroyed as a wipe's are: what's indestructible, and what would save each,
- * is settled before any goes (rule 608.2f). */
+ * is settled before any goes (rule 608.2f). Several that leave another way are
+ * each read as they were before any left. */
 function allTogether(acts: ReturnType<typeof actsWithin>, ctx: ResolutionContext, run: () => void): void {
-  const destroys = acts.length > 1 && acts.every(({ act }) => (act.kind === "destroy" && act.atRelease !== true) || act.kind === "destroy-all");
-  ctx.simultaneously(destroys ? () => ctx.destroyedTogether(run) : run);
+  if (acts.length > 1 && acts.every(({ act }) => (act.kind === "destroy" && act.atRelease !== true) || act.kind === "destroy-all")) {
+    ctx.simultaneously(() => ctx.destroyedTogether(run));
+    return;
+  }
+  const leaving = acts.length > 1 ? acts.map(leavingBy) : [];
+  ctx.simultaneously(() => {
+    if (leaving.length > 0 && leaving.every((ids) => ids !== undefined)) ctx.leavingTogether(leaving.flat());
+    run();
+  });
 }
 
 /** `effect` done to each of several, a step each: at once where it says so or
