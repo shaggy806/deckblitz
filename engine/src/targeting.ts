@@ -124,6 +124,7 @@ function targetFilterContext(forPlayer: PlayerId, source: TargetSource | undefin
   return {
     you: forPlayer,
     ...(source?.object !== undefined ? { source: source.object } : {}),
+    ...(source?.sourceStint !== undefined ? { sourceStint: source.sourceStint } : {}),
     ...(source?.triggerObject !== undefined ? { triggerObject: source.triggerObject } : {}),
     ...(source?.amount !== undefined ? { amount: source.amount } : {}),
     ...(source?.x !== undefined ? { x: source.x } : {}),

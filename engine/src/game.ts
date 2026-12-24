@@ -50903,7 +50903,7 @@ export class Game {
       permanentsMatching: (filter) =>
         // Read with the source, so a clause about it answers ("another
         // creature you control" — `isSource: false`).
-        this.battlefieldMatching(controller, filter, undefined, source).map((object) => ({
+        this.battlefieldMatching(controller, filter, undefined, source, refs.source).map((object) => ({
           object,
           count: this.state.objects[object].stackCount ?? 1,
         })),
@@ -57114,6 +57114,13 @@ controlledBy,
           (destination === "exile-face-down" || destination === "exile") && stint !== undefined && unlinked !== true
             ? { source, zoneChangeCount: stint }
             : undefined;
+        // "A creature card of the chosen type" (Icon of Ancestry), its source
+        // gone or back as a new object: the type chosen for what it was.
+        const departed = departedSource();
+        if (departed?.chosenCreatureType != null && filter?.ofChosenType === true && filter.subtype === undefined) {
+          const { ofChosenType: _chosen, ...rest } = filter;
+          filter = { ...rest, subtype: departed.chosenCreatureType };
+        }
         this.beginZoneChoice(
           // "Each player looks at … their library" — that player's own.
           chooser ?? controller,

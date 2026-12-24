@@ -2936,14 +2936,36 @@ const CARD_TYPES_CHOSEN: readonly string[] = [
   "sorcery",
 ];
 
+/** What was chosen for `source` as it entered, as it is now or, once it has
+ * left the battlefield, as it last was (rule 608.2h). With `stint`, for that
+ * battlefield stint of it: an ability of one that has left and come back goes by
+ * the choice made for the permanent it is of (400.7, 607.2d). */
+function choicesOf(
+  state: GameState,
+  source: ObjectId | undefined,
+  stint: number | undefined,
+): Pick<LastKnownInfo, "chosenCreatureType" | "chosenOnEnter" | "chosenOnEnterAlso"> | undefined {
+  if (source === undefined) return undefined;
+  const from = state.objects[source];
+  const last = from === undefined ? state.ceasedTokens?.[source] : from.lastKnown;
+  if (stint !== undefined && (from?.zone !== "battlefield" || (from.zoneChangeCount ?? 0) !== stint)) {
+    const was = last?.zoneChangeCount === stint ? last : from?.earlierLastKnown?.find((earlier) => earlier.zoneChangeCount === stint);
+    if (was !== undefined) return was;
+  }
+  if (from === undefined || from.zone === "battlefield") return from;
+  return {
+    chosenCreatureType: from.chosenCreatureType ?? last?.chosenCreatureType,
+    chosenOnEnter: from.chosenOnEnter ?? last?.chosenOnEnter,
+    chosenOnEnterAlso: from.chosenOnEnterAlso ?? last?.chosenOnEnterAlso,
+  };
+}
+
 /** The card type chosen for `source` as it entered (`chooseOnEnter` over
  * `CARD_TYPE_CHOICES` — its `chosenOnEnter`), as it last was if it has left
  * the battlefield (rule 608.2h). None when nothing was chosen, or what was
  * chosen isn't a card type. */
-export function chosenCardTypeOf(state: GameState, source: ObjectId | undefined): CardType | undefined {
-  const from = source === undefined ? undefined : state.objects[source];
-  if (from === undefined) return undefined;
-  const chosen = from.chosenOnEnter ?? (from.zone !== "battlefield" ? from.lastKnown?.chosenOnEnter : null);
+export function chosenCardTypeOf(state: GameState, source: ObjectId | undefined, stint?: number): CardType | undefined {
+  const chosen = choicesOf(state, source, stint)?.chosenOnEnter;
   return chosen != null && CARD_TYPES_CHOSEN.includes(chosen) ? (chosen as CardType) : undefined;
 }
 
@@ -2953,13 +2975,9 @@ export function chosenCardTypeOf(state: GameState, source: ObjectId | undefined)
  * as it last was if it has left the battlefield (rule 608.2h). None when
  * nothing was chosen, or what was chosen isn't a colour.
  */
-export function chosenColorsOf(state: GameState, source: ObjectId | undefined): readonly Color[] {
-  const from = source === undefined ? undefined : state.objects[source];
-  if (from === undefined) return [];
-  const gone = from.zone !== "battlefield";
-  const first = from.chosenOnEnter ?? (gone ? from.lastKnown?.chosenOnEnter : null);
-  const also = from.chosenOnEnterAlso ?? (gone ? from.lastKnown?.chosenOnEnterAlso : undefined) ?? [];
-  return [first, ...also].filter((c): c is Color => c != null && (COLORS as readonly string[]).includes(c));
+export function chosenColorsOf(state: GameState, source: ObjectId | undefined, stint?: number): readonly Color[] {
+  const chosen = choicesOf(state, source, stint);
+  return [chosen?.chosenOnEnter, ...(chosen?.chosenOnEnterAlso ?? [])].filter((c): c is Color => c != null && (COLORS as readonly string[]).includes(c));
 }
 
 /** Is `value` of the quality `clause` asks for? A negative number has a parity
@@ -3441,7 +3459,7 @@ export function matchesFilter(
   }
   if (filter.ofChosenCardType === true) {
     // As `ofChosenColor`: a source that has left reads its last choice.
-    const chosen = chosenCardTypeOf(state, ctx.source);
+    const chosen = chosenCardTypeOf(state, ctx.source, ctx.sourceStint);
     if (chosen === undefined || !types().includes(chosen)) return false;
   }
   if (
@@ -3471,16 +3489,11 @@ export function matchesFilter(
       return false;
     }
     if (filter.ofChosenType === true) {
-      // A source that has left the battlefield lost its choice as it moved:
-      // what its ability reads now is the type it had (rule 608.2h).
-      const from = ctx.source === undefined ? undefined : state.objects[ctx.source];
-      const chosen =
-        from?.chosenCreatureType ?? (from?.zone === "battlefield" ? null : from?.lastKnown?.chosenCreatureType);
+      const chosen = choicesOf(state, ctx.source, ctx.sourceStint)?.chosenCreatureType;
       if (chosen == null || !hasSubtype(subtypes, chosen)) return false;
     }
     if (filter.ofChosenLandType === true) {
-      const from = ctx.source === undefined ? undefined : state.objects[ctx.source];
-      const chosen = from?.chosenOnEnter ?? (from?.zone === "battlefield" ? null : from?.lastKnown?.chosenOnEnter);
+      const chosen = choicesOf(state, ctx.source, ctx.sourceStint)?.chosenOnEnter;
       if (chosen == null || !isBasicLandType(chosen) || !hasSubtype(subtypes, chosen)) return false;
     }
   }
@@ -3709,7 +3722,7 @@ export function matchesFilter(
     if (filter.ofChosenColor === true) {
       // As `ofChosenType`: a source that has left reads its last choice.
       // Of two chosen (Tablet of the Guilds), at least one of them.
-      if (!chosenColorsOf(state, ctx.source).some((color) => colors.has(color))) return false;
+      if (!chosenColorsOf(state, ctx.source, ctx.sourceStint).some((color) => colors.has(color))) return false;
     }
     if (filter.colors !== undefined && !filter.colors.every((col) => colors.has(col))) {
       return false;

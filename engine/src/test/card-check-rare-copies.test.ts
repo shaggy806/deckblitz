@@ -10,7 +10,7 @@ import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
   A, B, activate, cast, checkStateBased, counters, enter, hand, keywords, lands, named, pickModes, pickTargets, pt, ref,
-  settle, spawn, subtypes, table, toHand, types, zone,
+  settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types, zone, toGraveyard,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -225,5 +225,51 @@ describe("Maskwood Nexus: a creature card that isn't yours", () => {
     // Her own, right today: {3}{R} less the Horn's {1}, off three Mountains.
     expect(castable(game, toHand(game, "Hill Giant")), "her own Hill Giant").toBe(true);
     expect(castable(game, theirs), "the one she took").toBe(true);
+  });
+});
+
+/** Alice blinks `id` with Flicker of Fate, over what is on the stack, and everything resolves. */
+const flicker = (game: Game, id: ObjectId): void => {
+  lands(game, "Plains", 2);
+  cast(game, toHand(game, "Flicker of Fate"), { targets: [ref(id)] });
+};
+
+describe("Renewed Solidarity: for each token you control of the chosen type that entered this turn", () => {
+  // Rules 113.7a, 608.2h, 607.2d: the type chosen for the enchantment whose ability it is.
+  it("blinked with its end step ability waiting, another type chosen, still copies the Saproling", () => {
+    const { game, a } = table();
+    a.chooseCreatureTypeFn = () => "Saproling";
+    const solidarity = toHand(game, "Renewed Solidarity");
+    lands(game, "Plains", 3);
+    cast(game, solidarity);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Saproling Token", count: 1 }, []);
+    settle(game);
+    game.advanceUntil((s) => s.turn.step === "end" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    a.chooseCreatureTypeFn = () => "Elf";
+    flicker(game, solidarity);
+    expect(game.state.objects[solidarity].chosenCreatureType).toBe("Elf");
+    expect(tokensNamed(game, "Saproling Token", A)).toBe(2);
+  });
+
+  it("Icon of Ancestry blinked over its ability looks for the type it had, From the Rubble returns one of it", () => {
+    for (const [name, found] of [["Icon of Ancestry", "hand"], ["From the Rubble", "battlefield"]] as const) {
+      const { game, a } = table();
+      const source = choosing(game, name, "Goblin");
+      const goblin = name === "Icon of Ancestry" ? toLibrary(game, "Raging Goblin") : toGraveyard(game, "Raging Goblin");
+      a.chooseFromZoneFn = (_view: unknown, eligible: readonly ObjectId[]) => eligible.slice(0, 1);
+      pickTargets(a, goblin);
+      a.chooseCreatureTypeFn = () => "Elf";
+      if (name === "Icon of Ancestry") {
+        lands(game, "Wastes", 3);
+        activate(game, source, 0, { settle: false });
+        game.debugApplyEffect(A, { kind: "flicker", target: 0 } as never, [ref(source)]);
+        settle(game);
+      } else {
+        game.advanceUntil((s) => s.turn.step === "end" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+        flicker(game, source);
+      }
+      expect(game.state.objects[source].chosenCreatureType, name).toBe("Elf");
+      expect(zone(game, goblin), name).toBe(found);
+    }
   });
 });
