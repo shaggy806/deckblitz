@@ -4978,8 +4978,10 @@ export class EvalBotController extends HeuristicBotController {
     });
     // An overload that waits (`bounceWaits`) is its card: it isn't spent on one
     // permanent for less in the meantime, unless something on the stack asks.
+    // Not a cleaved spell, which has a target, and may have another whose
+    // moment it is: Lantern Flare at the Dragon attacking us.
     for (const held of waiting) {
-      if (held.type !== "cast-spell" || held.overload !== true || this.stackAsksForAnswer(view.state)) continue;
+      if (held.type !== "cast-spell" || held.overload !== true || (held.targets ?? []).length > 0 || this.stackAsksForAnswer(view.state)) continue;
       for (const a of [...candidates]) {
         if (a !== held && a.type === "cast-spell" && a.card === held.card && !mustKill.has(a)) candidates.splice(candidates.indexOf(a), 1);
       }
@@ -10015,10 +10017,19 @@ export class EvalBotController extends HeuristicBotController {
     if (action.type !== "activate-ability" && action.type !== "cast-spell") return false;
     if (state.turn.step !== "precombat-main" || state.turnOrder[state.turn.activePlayerIndex] !== me) return false;
     if (state.awaiting !== null || state.zones.shared.stack.length > 0) return false;
+    // The offer it is of, not another way to cast the card or another mode of
+    // the ability: Statue, read as its other half, Status's pump, was left in hand.
     const offer = view.legalActions().find((l) =>
       action.type === "cast-spell"
-        ? l.kind === "cast-spell" && l.card === action.card
-        : l.kind === "activate-ability" && l.source === action.source && l.abilityIndex === action.abilityIndex,
+        ? l.kind === "cast-spell" &&
+          l.card === action.card &&
+          l.face === action.face &&
+          l.kicked === action.kicked &&
+          l.overload === action.overload
+        : l.kind === "activate-ability" &&
+          l.source === action.source &&
+          l.abilityIndex === action.abilityIndex &&
+          JSON.stringify(l.modes) === JSON.stringify(action.modes),
     );
     if (offer === undefined || !onlyHelpsAttack(this.offerEffect(offer))) return false;
     const seat = new AskedAttacksController(me, this.cards, this.weights);

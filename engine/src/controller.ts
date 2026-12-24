@@ -5489,11 +5489,14 @@ export class HeuristicBotController extends AutomaticController {
     // first. With our own attack searched in the rollouts
     // (`rolloutAttacks: "v2"`), Lathliss, Dragon Queen's "+1/+0 until end of
     // turn" went off in the first main phase for the attack it would show
-    // (a decision diff, 2026-11-27).
+    // (a decision diff, 2026-11-27). Not a half's or an Adventure's: kept for
+    // the blocks, it goes with the card, cast meanwhile for its other text
+    // (Rimrock Knight, Integrity // Intervention).
     if (
       BEFORE_BLOCKS.has(state.turn.step) &&
       onlyRaisesPowerToughness(effect) &&
       this.instantSpeed(offer) &&
+      !(offer.kind === "cast-spell" && offer.face !== undefined) &&
       (state.zones.shared.stack.length === 0 || this.onlyQuietOwnAbilitiesOnStack(state))
     ) {
       return true;

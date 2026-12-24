@@ -28,6 +28,7 @@ import type { GameState } from "../state.js";
 import { damageOnStack, leavingByOurStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
 import {
   A,
+  afterLands,
   B,
   C,
   cast,
@@ -78,6 +79,8 @@ class Asked extends HeuristicBotController {
   readonly forMore = (state: GameState, offer: LegalAction): boolean => this.holdsWipeForMore(state, offer);
   readonly keepsElder = (state: GameState, offer: LegalAction): boolean => this.holdsCreatureFetch(state, offer);
   readonly freeFetch = (state: GameState, source: ObjectId): boolean => this.isFreeFetch(state, source, 0);
+  readonly forDanger = (state: GameState, offer: LegalAction): boolean => this.holdsOwnPhaseOut(state, offer);
+  readonly notNow = (state: GameState, offer: LegalAction): boolean => this.wastedNow(state, offer);
 }
 const asked = (game: Game): Asked => new Asked(A, game.registry);
 
@@ -149,6 +152,41 @@ describe("a spell does what it says as it is cast", () => {
     for (let i = 0; i < 3; i += 1) spawn(game, "Grizzly Bears", B);
     const spasm = offerOf(game, toHand(game, "Street Spasm"), { overload: true });
     expect(relevantXs(game.state, game.registry, A, spasm, [])).toEqual([2]);
+  });
+
+  it.each([
+    ["Status // Statue", "Shivan Dragon"],
+    ["Wax // Wane", "Glorious Anthem"],
+  ] as const)("one half of %s is a pump, and the other is cast for what it does", (name, at) => {
+    // v2 looked the cast up by its card, found the pump first, and left the
+    // removal in hand as a pump for an attack it wouldn't make.
+    const { game } = table({ life: 40 });
+    for (const land of ["Swamp", "Forest", "Plains"]) lands(game, land, 2);
+    spawn(game, "Hill Giant", B);
+    const target = spawn(game, at, B);
+    toHand(game, name);
+    expect(afterLands(game, new EvalBotController(A, game.registry))).toMatchObject({ type: "cast-spell", face: 2, targets: [ref(target)] });
+  });
+
+  it("a pump waits for the blocks, but for one whose card would go meanwhile", () => {
+    const { game } = table({ life: 40 });
+    for (const land of ["Mountain", "Plains"]) lands(game, land, 4);
+    spawn(game, "Serra Angel");
+    const waits = (name: string, way: Partial<CastOffer> = {}): boolean => asked(game).notNow(game.state, offerOf(game, toHand(game, name), way));
+    // Rimrock Knight would be cast over its Boulder Rush, and Intervention for Integrity.
+    expect([waits("Brute Strength"), waits("Rimrock Knight", { face: 1 }), waits("Integrity // Intervention", { face: 1 })]).toEqual([true, false, false]);
+  });
+
+  it("cleaved, it goes at the creature attacking us, though at another it would wait (rule 702.148a)", () => {
+    const { game, b } = table({ life: 40 });
+    for (const land of ["Mountain", "Plains"]) lands(game, land, 4);
+    const dragon = spawn(game, "Shivan Dragon", B);
+    spawn(game, "Craw Wurm", B);
+    toHand(game, "Lantern Flare");
+    b.declareAttackersFn = () => [{ attacker: dragon, defender: A }];
+    game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "declare-attackers" && s.priority.holder === A);
+    const answer = new EvalBotController(A, game.registry).act(game.controllerView(A));
+    expect(answer).toMatchObject({ type: "cast-spell", overload: true, targets: [ref(dragon)] });
   });
 });
 
