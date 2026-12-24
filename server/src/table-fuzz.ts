@@ -623,8 +623,12 @@ export function playTable(options: TableFuzzOptions): TableFuzzResult {
     }
     table.agree(`at rest after ${moves} moves`);
     checks += 1;
+    // Asked first: a game whose people have all left it to bots plays on in
+    // one go, until its room has taken as many steps as it will at once
+    // (`SETTLE_BUDGET`), and stands there with a bot to move.
+    if (table.state.turn.number > maxTurn) break;
     const waiting = table.waitingOn();
-    if (waiting === null || table.state.turn.number > maxTurn) break;
+    if (waiting === null) break;
     // The game waits on a choice of someone whose tab is closed: nobody
     // makes it for them, so here they come back.
     if (waiting.away) {
