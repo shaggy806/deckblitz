@@ -1027,6 +1027,58 @@ describe("a table in a page's worker", () => {
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
 
+  // Until its device was dealt the new game, the copy of the old one took the
+  // moves made in it for its own: played on the old board, or a place skipped
+  // and the table asked for once more, which it is three times at most.
+  it.each([
+    ["at the next place of its own", 0],
+    ["further on", 6],
+  ])("plays no move of a rematch dealt while it was away in the game it holds: %s", (_where, further) => {
+    const t = table(["person", "person", "person"]);
+    const [alice, bob] = t.devices;
+    const inputs = (): number => t.tables.summaries()[0].inputs;
+    t.open();
+    t.playTo();
+    const held = t.roomOf(bob);
+    const place = inputs() + further;
+    bob.host.serverDown();
+    t.tables.close(bob.conn);
+    t.devices.splice(t.devices.indexOf(bob), 1);
+    t.rest();
+    // The rematch is played on without him, a message at a time, until its
+    // next move is on its way to that place.
+    t.tables.message(alice.conn, { type: "table-rematch", roomId: ROOM });
+    const moving = (): Device | undefined => t.devices.find((d) => d.up[0]?.type === "table-input");
+    for (let i = 0; i < 5_000 && (inputs() < place || moving() === undefined); i += 1) {
+      if (t.devices.some((d) => t.toServer(d) || t.toDevice(d))) continue;
+      const waiting = t.waitingOn();
+      if (waiting === null) throw new Error("the game waits on nobody there");
+      t.move(waiting);
+    }
+    expect(inputs()).toBe(place);
+
+    // Bob's device is back, hears that the game is another and asks for it.
+    bob.host.serverUp();
+    t.toServer(bob);
+    t.toDevice(bob);
+    const asked = { type: "table-join", roomId: ROOM, clientToken: bob.token };
+    expect(bob.up).toEqual([asked]);
+    // The move lands before it is dealt.
+    const shown = t.frames(bob).length;
+    t.toServer(moving() as Device);
+    expect(bob.down).toMatchObject([{ type: "table-input", index: place }]);
+    t.toDevice(bob);
+    expect(t.frames(bob).length).toBe(shown);
+    expect(bob.up).toEqual([asked]);
+
+    t.devices.push(bob);
+    t.rest();
+    expect(t.roomOf(bob)).not.toBe(held);
+    expect(t.frames(bob).at(-1)).toMatchObject({ game: 2, seat: bob.player });
+    expect(new Set(t.digests()).size).toBe(1);
+    expect(errors(bob)).toEqual([]);
+  }, PLAYS);
+
   it("lets go of the copy when the page leaves", () => {
     const t = table(["person", "person"]);
     const [alice] = t.devices;

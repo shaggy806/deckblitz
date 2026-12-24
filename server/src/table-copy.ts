@@ -387,14 +387,16 @@ export class TableCopy {
    * `table-start` with no state). Returns `false`, having done nothing, if
    * that isn't what `start` is, or this copy can't carry on from it: another
    * game under the code (a rematch), a seat that isn't its own, a copy out
-   * of step. The caller then asks for the table afresh.
+   * of step. The caller then asks for the table afresh. With another game
+   * dealt this copy is done: the inputs that come until its device is dealt
+   * that game are that game's.
    */
   resume(start: TableStart): boolean {
+    if (start.recipe.gameNumber !== this.gameNumber) this.outOfStep ??= "the table has dealt another game";
     if (
       this.outOfStep !== null ||
       this.catchingUp ||
       start.state !== undefined ||
-      start.recipe.gameNumber !== this.gameNumber ||
       start.seat !== this.seat ||
       start.from !== this.count
     ) {
