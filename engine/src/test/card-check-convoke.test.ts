@@ -470,6 +470,7 @@ describe("mana a player makes by hand while something is being paid for (rules 6
     const { game } = table();
     spawn(game, "Rhystic Study", B);
     board(game, "Forest", ...names);
+    for (const name of ["Grizzly Bears", "Hill Giant"]) toHand(game, name);
     cast(game, toHand(game, "Llanowar Elves"), { settle: false });
     game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
     return game;
@@ -539,6 +540,10 @@ describe("mana a player makes by hand while something is being paid for (rules 6
       game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
       expect(asked(game)?.payFirst, others.join(", ")).toBe(pays ? true : undefined);
     }
+  });
+
+  it("nothing is asked where only a card discarded or exiled from the hand would pay: no such ability can be used as it waits", () => {
+    for (const name of ["Cadaverous Bloom", "Skirge Familiar", "Lion's Eye Diamond"]) expect(asked(studied(name)), name).toBeUndefined();
   });
 
   it("ward {2}: two creatures given to Phyrexian Altar pay it, and nobody is asked with one", () => {

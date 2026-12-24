@@ -36445,7 +36445,7 @@ export class Game {
     // One more way to tap what is listed already, or to sacrifice it: Phyrexian
     // Tower's {T} makes {C} or {B}{B}, never both.
     return computedCacheMemo(`handMana:${player}`, () => {
-      const byHand = this.handManaSources(player);
+      const byHand = this.handManaSources(player, this.countingHandMana === "asked");
       const own = (s: ManaSource): readonly ManaOption[] => byHand.filter(({ id }) => id === s.id).flatMap(({ options }) => options);
       return [
         ...listed.map((s) => (own(s).length === 0 ? s : { ...s, options: [...s.options, ...own(s)] })),
@@ -36488,9 +36488,11 @@ export class Game {
    * another (a counter off Gemstone Array). One that taps its permanent, or
    * gives up what a source listed anyway sacrifices, goes by that permanent's
    * own id: it is one of the two. Nothing is ever paid with them: which
-   * permanent goes is the player's call.
+   * permanent goes is the player's call. `whileAsked`: as something waits to be
+   * paid, when no ability that asks something itself can be activated
+   * (`manaWindowFor`): Cadaverous Bloom, which card to exile.
    */
-  private handManaSources(player: PlayerId): ManaSource[] {
+  private handManaSources(player: PlayerId, whileAsked: boolean): ManaSource[] {
     const out: ManaSource[] = [];
     const givenUp = new Map<ObjectId, ManaOption[]>();
     const add = (id: ObjectId, options: readonly ManaOption[], takes?: ManaOption["takes"]): void => {
@@ -36508,6 +36510,7 @@ export class Game {
           this.effectiveActivated(id).forEach((ability, index) => {
             const { cost, effect } = ability;
             if (!isManaAbility(ability) || !Game.leftToThePlayer(ability) || cost.mana !== null || effect === null) return;
+            if (whileAsked && !Game.asksNothingAsItPays(ability)) return;
             if (this.whyCannotActivateAbility(player, id, index) !== null) return;
             // "Remove any number of storage counters …: Add {C} for each"
             // (Mage-Ring Network): for as many as it has.
@@ -36600,10 +36603,11 @@ export class Game {
   }
 
   /** While set, a payment counts what its player could make by hand too
-   * (`handManaSources`): only ever around a question of what could be paid. */
-  private countingHandMana = false;
-  private withHandMana<T>(run: () => T): T {
-    this.countingHandMana = true;
+   * (`handManaSources`): only ever around a question of what could be paid, with
+   * priority or as something is `asked` for. */
+  private countingHandMana: false | "with-priority" | "asked" = false;
+  private withHandMana<T>(when: "with-priority" | "asked", run: () => T): T {
+    this.countingHandMana = when;
     invalidateComputedCache();
     try {
       return run();
@@ -36613,12 +36617,13 @@ export class Game {
     }
   }
 
-  /** Whether `cost` could be paid with what `player` makes by hand first. */
+  /** Whether what `player` is `asked` to pay could be paid with what they make by
+   * hand first, by `pays`. */
+  private paysByHand(player: PlayerId, pays: () => boolean): boolean {
+    return this.handManaSources(player, true).length > 0 && this.withHandMana("asked", pays);
+  }
   private payableByHand(player: PlayerId, cost: ManaCost, purpose: ManaPurpose): boolean {
-    return (
-      this.handManaSources(player).length > 0 &&
-      this.withHandMana(() => this.payMana(player, cost, undefined, undefined, purpose)) !== null
-    );
+    return this.paysByHand(player, () => this.payMana(player, cost, undefined, undefined, purpose) !== null);
   }
 
   /** Whether every one of `offers` is `idle`, and everything else `player`
@@ -36626,7 +36631,7 @@ export class Game {
    * a Goblin sacrificed to Skirk Prospector for a Lightning Bolt. */
   private allIdle(player: PlayerId, offers: readonly LegalAction[], idle: (action: LegalAction) => boolean): boolean {
     if (!offers.every(idle)) return false;
-    return this.handManaSources(player).length === 0 || this.withHandMana(() => this.offersFor(player)).every(idle);
+    return this.handManaSources(player, false).length === 0 || this.withHandMana("with-priority", () => this.offersFor(player)).every(idle);
   }
 
   private manaSourcesUncached(player: PlayerId): ManaSource[] {
@@ -75708,7 +75713,7 @@ controlledBy,
     // Mana only its payer could make by hand pays it too (rule 605.3a): two
     // creatures given to Phyrexian Altar for {2}, asked for as any other is.
     const byHand = (alt: WardCost): boolean =>
-      alt.mana !== undefined && alt.waterbend !== true && this.handManaSources(payer).length > 0 && this.withHandMana(() => payable(alt));
+      alt.mana !== undefined && alt.waterbend !== true && this.paysByHand(payer, () => payable(alt));
     if (cost.or !== undefined) {
       const { or, ...first } = cost;
       const alternatives = [first, ...or];
