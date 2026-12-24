@@ -21,9 +21,16 @@
 
 import { isManaAbility } from "../abilities.js";
 import type { ActivatedAbility } from "../abilities.js";
-import { computeCharacteristics, devotionOf, effectiveTypes, intrinsicManaColors, manaAbilitiesLostAt } from "../characteristics.js";
+import {
+  computeCharacteristics,
+  devotionOf,
+  effectiveTypes,
+  intrinsicManaColors,
+  manaAbilitiesLostAt,
+  staticConditionMet,
+} from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
-import type { CardDefinition } from "../cards/define.js";
+import type { CardDefinition, StaticCondition } from "../cards/define.js";
 import { hasSummoningSickness } from "../combat/eligibility.js";
 import type { CardFilter } from "../filter.js";
 import { matchesFilter } from "../filter.js";
@@ -119,34 +126,51 @@ interface ManaUse {
   readonly cost: number;
   readonly makes: number | Counts;
   readonly taps: boolean;
-  /** Nothing is given up but the permanent itself, and what it makes pays for
-   * more than some spells or abilities: what a payment uses by itself. Not an
-   * Ashnod's Altar, nor Castle Garenbrig's six for creatures. */
+  /** What has to hold for it to be activated: Temple of the False God's five
+   * lands, Fanatic of Rhonas's creature of 4 power. */
+  readonly condition: StaticCondition | undefined;
+  /** The counters it takes off its own permanent: Ramos, Dragon Engine's five. */
+  readonly counters: { readonly kind: string; readonly count: number } | undefined;
+  /** Nothing is given up but the permanent itself, or life: what a payment uses
+   * by itself (`Game.manaSources`). Not an Ashnod's Altar, nor a Gemstone
+   * Mine. */
   readonly byItself: boolean;
 }
+
+/** What a payment gives up by itself to use a mana ability (`tapOthers`: a
+ * Springleaf Drum's creature). */
+const GIVEN_BY_ITSELF: ReadonlySet<string> = new Set(["mana", "tap", "payLife", "tapOthers"]);
 
 const usesByDef = new WeakMap<CardDefinition, readonly ManaUse[]>();
 
 function manaUsesOf(def: CardDefinition): readonly ManaUse[] {
   let found = usesByDef.get(def);
   if (found === undefined) {
-    // One that works from another zone isn't here: a Spirit Guide's.
+    // One that works from another zone isn't here: a Spirit Guide's. Nor is one
+    // whose mana pays for some spells or abilities only (Mishra's Workshop, Helga,
+    // Skittish Seer): no ward, tax or {X}.
     found = def.activated.flatMap((ability): ManaUse[] => {
       const { cost: asked, effect } = ability;
       if (ability.zone !== undefined || effect === null || !isManaAbility(ability)) return [];
+      const only = effect.kind === "add-mana" ? effect.spendOnly : undefined;
+      if (only !== undefined && only.notSpell === undefined && only.notCastFrom === undefined) return [];
       const cost = manaValue(parseManaCost(asked.mana ?? null));
       // An amount this can't read is one more than it costs.
       const live = effect.kind === "add-mana" && typeof effect.amount !== "number";
-      const only = effect.kind === "add-mana" ? effect.spendOnly : undefined;
+      const removed = asked.removeCounter;
       return [
         {
           cost,
           makes: countsOf(ability) ?? (live ? cost + 1 : manaMade(effect)),
           taps: asked.tap === true,
+          condition: ability.condition,
+          counters:
+            removed === undefined || removed.from !== undefined || removed.orKinds !== undefined
+              ? undefined
+              : { kind: removed.kind, count: typeof removed.count === "number" ? removed.count : 1 },
           byItself:
             asked.tap === true &&
-            (asked.sacrifice === undefined || asked.sacrifice === "self") &&
-            (only === undefined || only.notSpell !== undefined || only.notCastFrom !== undefined),
+            Object.keys(asked).every((part) => GIVEN_BY_ITSELF.has(part) || (part === "sacrifice" && asked.sacrifice === "self")),
         },
       ];
     });
@@ -180,6 +204,8 @@ export function manaOnBoard(
   { floating = 0, nextTurn = false, most = false }: { readonly floating?: number; readonly nextTurn?: boolean; readonly most?: boolean } = {},
 ): number {
   let mana = floating;
+  const holds = (condition: StaticCondition, object: GameObject): boolean =>
+    (nextTurn && condition.kind === "your-turn") || staticConditionMet(state, registry, object, condition, { includeSelf: true });
   // The permanents worth paying to use: what must be there, and what that adds.
   const paid: { readonly needs: number; readonly adds: number }[] = [];
   for (const id of state.zones.shared.battlefield) {
@@ -189,19 +215,20 @@ export function manaOnBoard(
     if (!registry.has(name)) continue;
     const def = registry.get(name);
     if (object.tapped && (staysTapped(def) || untapsMissed(state, registry, object) > 0)) continue;
+    const sick = !nextTurn && summoningSick(state, registry, object);
     // One for a basic land type (rule 305.6), its text's own gone or not: a
     // Gaea's Cradle under Blood Moon is a Mountain (305.7).
-    let free = intrinsicManaColors(state, registry, object).length > 0 ? 1 : 0;
+    let free = !sick && intrinsicManaColors(state, registry, object).length > 0 ? 1 : 0;
     let best: { readonly cost: number; readonly made: number } | undefined;
-    let sick: boolean | undefined;
     for (const use of manaAbilitiesLostAt(state, registry, object) === null ? manaUsesOf(def) : []) {
-      if (!most && !use.byItself) continue;
-      if (use.taps && !nextTurn && (sick ??= summoningSick(state, registry, object))) continue;
+      if ((use.taps && sick) || (!most && !use.byItself)) continue;
+      if (use.counters !== undefined && (object.counters[use.counters.kind] ?? 0) < use.counters.count) continue;
+      if (use.condition !== undefined && !holds(use.condition, object)) continue;
       const made = typeof use.makes === "number" ? use.makes : counted(state, registry, object, use.makes);
       if (use.cost === 0) free = Math.max(free, made);
       else if (best === undefined || made - use.cost > best.made - best.cost) best = { cost: use.cost, made };
     }
-    if (most && free === 0 && effectiveTypes(state, registry, object).includes("land")) free = 1;
+    if (most && free === 0 && !sick && effectiveTypes(state, registry, object).includes("land")) free = 1;
     const copies = object.stackCount ?? 1;
     mana += free * copies;
     // Used so, it isn't used for nothing.

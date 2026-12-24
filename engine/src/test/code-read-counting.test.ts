@@ -78,22 +78,25 @@ describe("the mana a permanent makes is that of the face or copy it is now (rule
 });
 
 describe("the mana a player can pay with", () => {
+  /** What Alice destroys with Fell, on two Swamps and `mana`: the bigger
+   * creature has a ward {2}. */
+  const aimedWith = (...mana: readonly string[]): string => {
+    const game = emptyHanded();
+    lands(game, "Swamp", 2);
+    for (const name of mana) game.state.objects[spawn(game, name)].tapped = false;
+    const theirs = ["Colossal Skyturtle", "Craw Wurm"].map((name) => spawn(game, name, B));
+    toHand(game, "Fell");
+    const bot = new HeuristicBotController(A, game.registry);
+    const action = bot.act(game.controllerView(A));
+    expect(action).toMatchObject({ type: "cast-spell" });
+    game.dispatch(action);
+    playOn(game, bot);
+    return theirs.filter((id) => zone(game, id) === "graveyard").map((id) => game.state.objects[id].cardName).join();
+  };
+
   it("is both of Sol Ring's toward a ward {2}, which is paid", () => {
     // One mana, it left a ward {2} out of reach of two Swamps and a Sol Ring
     // with a two-mana spell to cast, and the lesser creature was destroyed.
-    const aimedWith = (...mana: readonly string[]): string => {
-      const game = emptyHanded();
-      lands(game, "Swamp", 2);
-      for (const name of mana) game.state.objects[spawn(game, name)].tapped = false;
-      const theirs = ["Colossal Skyturtle", "Craw Wurm"].map((name) => spawn(game, name, B));
-      toHand(game, "Fell");
-      const bot = new HeuristicBotController(A, game.registry);
-      const action = bot.act(game.controllerView(A));
-      expect(action).toMatchObject({ type: "cast-spell" });
-      game.dispatch(action);
-      playOn(game, bot);
-      return theirs.filter((id) => zone(game, id) === "graveyard").map((id) => game.state.objects[id].cardName).join();
-    };
     expect(aimedWith("Sol Ring")).toBe("Colossal Skyturtle");
     expect(aimedWith("Arcane Signet")).toBe("Craw Wurm");
     // Six for four, but for creatures alone.
@@ -131,6 +134,22 @@ describe("the mana a player can pay with", () => {
     expect(manaPayableNow(game.state, game.registry, A)).toBe(1);
   });
 
+  it("isn't what an ability can't be used for as the board stands", () => {
+    // Two mana, with five lands: with three it was counted on for the ward,
+    // and the spell was countered.
+    expect(aimedWith("Temple of the False God")).toBe("Craw Wurm");
+    expect(payable("Temple of the False God", ...Array<string>(4).fill("Wastes"))).toBe(6);
+    // {G}{G}{G}{G} beside a creature of 4 power, and {G} alone.
+    expect(payable("Fanatic of Rhonas", "Grizzly Bears")).toBe(1);
+    expect(payable("Fanatic of Rhonas", "Craw Wurm")).toBe(4);
+    // Ten, for five +1/+1 counters it hasn't got.
+    expect(payable("Ramos, Dragon Engine")).toBe(0);
+    // A creature that came this turn, land or not (rule 302.6).
+    const game = emptyHanded();
+    spawn(game, "Dryad Arbor", A, { sick: true });
+    expect(manaPayableNow(game.state, game.registry, A)).toBe(0);
+  });
+
   it("is what an ability adds past the mana it costs, where that is there to pay", () => {
     expect(payable("Island", "Dimir Signet")).toBe(2);
     expect(payable("Dimir Signet")).toBe(0);
@@ -154,6 +173,17 @@ describe("the mana a player can pay with", () => {
     // Three mana, but not again: it doesn't untap.
     expect(swing(["Basalt Monolith"], 1)).toBe(3);
     expect(swing(["Basalt Monolith"], 1, true)).toBe(0);
+    // Three mana, for artifact spells alone.
+    expect(swing(["Mishra's Workshop"], 1)).toBe(0);
+  });
+
+  it("is what an ability makes on its player's own turn, for an attack then", () => {
+    const game = emptyHanded({ life: 40 });
+    spawn(game, "Ghostly Prison");
+    spawn(game, "Hill Giant", B);
+    // Its power, only during Bob's turn: {2} for the Giant.
+    game.state.objects[spawn(game, "Vivi Ornitier", B)].counters["+1/+1"] = 2;
+    expect(crackback(game.state, game.registry, A, 1).damage).toBe(3);
   });
 
   it("finds a kill it casts with Sol Ring's second", () => {
