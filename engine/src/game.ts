@@ -49955,15 +49955,9 @@ export class Game {
         if (by === undefined) return;
         this.dealDamage(by.id, this.splitTargetRef(target), amount, false, by.lastKnown);
       },
-      equippedCreature: () => {
-        // The Helm's rulings: still on the battlefield, what it equips now —
-        // nothing once that creature has left (it's unattached); gone itself,
-        // the creature it last equipped, which the copy reads as it last
-        // existed if it has left too (`createTokenCopy`'s `lastKnownOf`).
-        const departed = departedSource();
-        if (departed !== undefined) return departed.attachedTo;
-        const host = this.state.objects[source]?.attachedTo;
-        return host !== null && host !== undefined && this.state.objects[host]?.zone === "battlefield" ? host : undefined;
+      attachedKnown: () => {
+        const known = attachedKnown();
+        return known === undefined ? undefined : { object: known.id, ...(known.lastKnown !== undefined ? { was: known.lastKnown } : {}) };
       },
       attachedHost: attachedHostNow,
       attachedRead: () => {

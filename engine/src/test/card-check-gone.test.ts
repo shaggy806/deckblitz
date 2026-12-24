@@ -17,6 +17,7 @@ import {
   counters,
   destroy,
   enter,
+  graveyard,
   hand,
   lands,
   life,
@@ -27,10 +28,8 @@ import {
   spawn,
   table,
   toHand,
-  toLibrary,
   tokensNamed,
   toStep,
-  zone,
 } from "./harness.js";
 
 type Table = ReturnType<typeof table>;
@@ -252,5 +251,40 @@ describe("what 'that player' may do, once they have left the game", () => {
     game.concede(B);
     settle(game);
     expect([hand(game).length, hand(game, C).length]).toEqual([8, 7]);
+  });
+});
+
+// Rule 608.2h: what an effect needs to know of an object that has left, it takes from how the object last was.
+describe("what an Aura or Equipment was on, once it has left", () => {
+  /** `aura` goes on alice's Sol Ring; in her upkeep, with its ability waiting, `respond` happens. How many Rings she has then. */
+  const rings = (aura: string, respond: (game: Game, ring: ObjectId, aura: ObjectId) => void): number => {
+    const { game } = table();
+    const ring = spawn(game, "Sol Ring");
+    const enchanting = spawn(game, aura);
+    game.debugApplyEffect(A, { kind: "attach", attachment: 0, target: 1 }, [ref(enchanting), ref(ring)]);
+    expect(game.state.objects[enchanting].attachedTo).toBe(ring);
+    toStep(game, "upkeep");
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    respond(game, ring, enchanting);
+    checkStateBased(game);
+    settle(game);
+    return game.battlefield.filter((id) => game.state.objects[id].copyOf === "Sol Ring" || game.state.objects[id].cardName === "Sol Ring").length;
+  };
+
+  it("Mechanized Production copies nothing once the artifact has left first, and the Aura after it (its ruling)", () => {
+    const destroyed = (what: "ring" | "aura" | "both") => (game: Game, ring: ObjectId, aura: ObjectId) => {
+      if (what !== "aura") game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(ring)]);
+      if (what === "both") game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(aura)]);
+      if (what === "aura") game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(aura)]);
+    };
+    expect(rings("Mechanized Production", () => {})).toBe(2);
+    expect(rings("Mechanized Production", destroyed("aura"))).toBe(2); // the Ring there still, and its copy
+    expect(rings("Mechanized Production", destroyed("ring"))).toBe(0);
+  });
+
+  it("both gone at once, the token is a copy of the artifact as it was", () => {
+    expect(
+      rings("Mechanized Production", (game) => game.debugApplyEffect(B, { kind: "destroy-all", filter: { typesAnyOf: ["artifact", "enchantment"] } })),
+    ).toBe(1);
   });
 });

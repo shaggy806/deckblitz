@@ -15865,9 +15865,13 @@ export interface EffectApi {
   /** Carry out `fn` as one token-creation event: a replacement that adds one
    * token to an event gets one opportunity at all of it (rule 614.5). */
   oneTokenEvent(fn: () => void): void;
-  /** The creature this effect's source equips — see `create-token-copy`'s
-   * `of: "equipped"`. */
-  equippedCreature(): ObjectId | undefined;
+  /** What this effect's source equips or enchants, for a copy of it
+   * (`create-token-copy`'s `of: "equipped"`, `"enchanted"`): now, or — the
+   * source gone — what it was last attached to, `was` it as it last existed if
+   * it has left as well (Helm of the Host's rulings). Nothing once that has
+   * left first: an Aura left behind was attached to nothing (Mechanized
+   * Production's). */
+  attachedKnown(): { readonly object: ObjectId; readonly was?: LastKnownInfo } | undefined;
   /** The permanent an {@link ObjectRef} `"attached"` names: what the
    * source is attached to now, or — the source gone — what it was last
    * attached to, while that is still on the battlefield as the same object. */
@@ -27854,15 +27858,19 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         return;
       }
       let of: ObjectId | undefined;
+      let was: LastKnownInfo | undefined;
       if (spec.of === "source") of = ctx.source;
       else if (spec.of === "trigger-object") of = ctx.triggerObject;
-      else if (spec.of === "equipped" || spec.of === "enchanted") of = ctx.equippedCreature();
-      else if (typeof spec.of === "number") {
+      else if (spec.of === "equipped" || spec.of === "enchanted") {
+        const host = ctx.attachedKnown();
+        of = host?.object;
+        was = host?.was;
+      } else if (typeof spec.of === "number") {
         const ref = ctx.targets[spec.of];
         of = ref?.kind === "object" ? ref.object : undefined;
       }
       const times = spec.perTimeKicked === true ? ctx.sourceTimesKicked() : 1;
-      if (of !== undefined) copy(of, specCount * times * ctx.stackMultiplier);
+      if (of !== undefined) copy(of, specCount * times * ctx.stackMultiplier, was);
       return;
     }
     case "conditional": {
