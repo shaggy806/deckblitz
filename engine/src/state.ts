@@ -2116,13 +2116,17 @@ export interface SpellThatWas {
   readonly manaSpent: readonly SpentMana[];
 }
 
+/** The spells the card `object` has been, the last first. */
+export function spellsThatWere(object: GameObject): readonly SpellThatWas[] {
+  if (object.lastOnStack === undefined) return [];
+  const last = { spell: object.lastOnStack, manaValue: object.lastStackManaValue ?? 0, manaSpent: object.lastStackManaSpent ?? [] };
+  return [last, ...(object.earlierOnStack ?? [])];
+}
+
 /** What the card `object` was as a spell in its stint `stint` on the stack,
- * which it has left: the last one it was, or one before it. */
+ * which it has left. */
 export function spellThatWas(object: GameObject, stint: number): SpellThatWas | undefined {
-  if (object.lastOnStack?.zoneChangeCount === stint) {
-    return { spell: object.lastOnStack, manaValue: object.lastStackManaValue ?? 0, manaSpent: object.lastStackManaSpent ?? [] };
-  }
-  return object.earlierOnStack?.find((was) => was.spell.zoneChangeCount === stint);
+  return spellsThatWere(object).find((was) => was.spell.zoneChangeCount === stint);
 }
 
 /** A permanent's copiable values as a copy effect sets them (rule 707.2):

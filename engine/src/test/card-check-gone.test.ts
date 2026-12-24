@@ -640,6 +640,27 @@ describe("the spell an ability triggered on, its card cast again meanwhile", () 
     again(u, toHand(u.game, "Volcanic Geyser"), { targets: [ref(B)], x: 3 }, { targets: [ref(B)], x: 1 });
     expect(u.game.state.players[A].energy).toBe(5 + 3 + 2);
   });
+
+  // Mana Drain: "At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."
+  it("Mana Drain and Mana Sculpt give the mana of the spell they countered, flashed back since for less", () => {
+    const drained = (counterspell: string): number => {
+      const { game } = table();
+      const play = toHand(game, "Devil's Play"); // {X}{R}, flashback {X}{R}{R}{R}
+      lands(game, "Mountain", 8);
+      lands(game, "Island", 3, B);
+      spawn(game, "Voidmage Prodigy", B); // a Wizard, for Mana Sculpt
+      cast(game, play, { x: 4, targets: [ref(B)], settle: false });
+      game.advanceUntil((s) => s.priority.holder === B);
+      cast(game, toHand(game, counterspell, B), { player: B, targets: [ref(play)] });
+      expect(zone(game, play)).toBe("graveyard");
+      cast(game, play, { via: "flashback", x: 0, targets: [ref(B)] });
+      expect([zone(game, play), life(game, B)]).toEqual(["exile", 20]);
+      game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "precombat-main" && s.zones.shared.stack.length === 0 && s.priority.holder === B);
+      return game.state.players[B].manaPool.reduce((n, unit) => n + (unit.count ?? 1), 0);
+    };
+    expect(drained("Mana Drain")).toBe(5);
+    expect(drained("Mana Sculpt")).toBe(5);
+  });
 });
 
 // "The existence of each half of an object with a shared type line is part of that object's copiable values" (rule 709.5b);

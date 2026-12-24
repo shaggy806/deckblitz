@@ -684,6 +684,7 @@ import {
   playedFrom,
   spellCaster,
   spellThatWas,
+  spellsThatWere,
   roomOf,
   rulesTextName,
   copyOfText,
@@ -42237,7 +42238,15 @@ export class Game {
         // transformed since it was put on the stack — a delayed trigger,
         // since it was created.
         ...(transformSince !== undefined ? { transformSince } : {}),
-        ...(readTargets !== undefined ? { readTargets } : {}),
+        ...(readTargets !== undefined
+          ? {
+              readTargets,
+              spokenOf: readTargets.flatMap((t, slot) => {
+                const stint = object.targetStints?.[slot];
+                return t?.kind === "object" && stint !== undefined && stint !== null ? [{ object: t.object, stint }] : [];
+              }),
+            }
+          : {}),
         ...(illegalTargets.length > 0 ? { illegalTargets } : {}),
         ...(legality.held !== undefined ? { illegalHeld: legality.held } : {}),
         // A divided amount, split as it went on the stack.
@@ -48961,6 +48970,9 @@ export class Game {
       readonly abilityKey?: string;
       readonly transformSince?: number;
       readonly readTargets?: ResolvedTargets;
+      /** The objects a delayed ability speaks of, each in the stint it was in as
+       * the ability was made (`GameObject.targetStints`). */
+      readonly spokenOf?: readonly { readonly object: ObjectId; readonly stint: number }[];
       readonly illegalTargets?: readonly number[];
       readonly illegalHeld?: ResolvedTargets;
       readonly announcedModes?: readonly number[];
@@ -49047,6 +49059,17 @@ export class Game {
       const spell = id === triggerObject && refs.triggerSpell !== undefined ? this.state.objects[id] : undefined;
       if (spell === undefined || (spell.zone === "stack" && (spell.zoneChangeCount ?? 0) === refs.triggerSpell)) return undefined;
       return spellThatWas(spell, refs.triggerSpell!);
+    };
+    // A spell this delayed ability speaks of ("the countered spell's mana
+    // value", Mana Drain), as it last was on the stack: the last one its card
+    // was by the time the ability was made, whatever it was cast as since.
+    const spokenOfGone = (target: TargetRef): SpellThatWas | undefined => {
+      if (target.kind !== "object" || expectedZoneOf(target) !== "stack") return undefined;
+      const stint = opts.spokenOf?.find((it) => it.object === target.object)?.stint;
+      const spell = this.state.objects[target.object];
+      if (spell === undefined || stint === undefined) return undefined;
+      if (spell.zone === "stack" && (spell.zoneChangeCount ?? 0) === stint) return undefined;
+      return spellsThatWere(spell).find((was) => was.spell.zoneChangeCount <= stint);
     };
     const lastKnownOf = (target: TargetRef): LastKnownInfo | undefined => {
       if (target.kind !== "object") return undefined;
@@ -50173,7 +50196,7 @@ export class Game {
         // The spell whose casting fired this, gone from the stack since
         // (countered in response): its mana value as it last was there, its
         // {X} included (rule 608.2h).
-        const was = target.kind === "object" ? triggerSpellGone(target.object) : undefined;
+        const was = target.kind === "object" ? (triggerSpellGone(target.object) ?? spokenOfGone(target)) : undefined;
         if (was !== undefined) return was.manaValue;
         return this.manaValueOfTarget(target, expectedZoneOf(target), lastKnownOf(target));
       },
@@ -50182,7 +50205,7 @@ export class Game {
         // The spell that fired a cast trigger, gone from the stack since
         // (countered in response): what was spent on it there (608.2h;
         // Magmablood Archaic's ruling).
-        const was = triggerSpellGone(target.object);
+        const was = triggerSpellGone(target.object) ?? spokenOfGone(target);
         if (was !== undefined) return was.manaSpent;
         const lki = lastKnownOf(target);
         if (lki !== undefined) return lki.manaSpent ?? [];
