@@ -12272,7 +12272,8 @@ export class Game {
     // Which replacement applies to a draw (rule 616.1 — the Words cycle).
     if (awaiting.nextDrawFor !== undefined) {
       this.state.awaiting = null;
-      this.applyNextDrawReplacement(player, awaiting.nextDrawFor.effects[modeIndices[0] ?? 0] ?? null, awaiting.nextDrawFor.event);
+      const { effects, event, replacing } = awaiting.nextDrawFor;
+      this.goOnWithDraw(replacing, () => this.applyNextDrawReplacement(player, effects[modeIndices[0] ?? 0] ?? null, event));
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
       return;
     }
@@ -15263,52 +15264,56 @@ export class Game {
     // What already applied to the instruction doesn't again to the draws
     // it became, nor to any a replacement of one of them makes (rule
     // 614.5): those, and what's carrying out its effect now.
-    const replacing = [...this.applyingReplacements, ...applied];
-    this.withReplacing(applied, () => {
-      for (let i = 0; i < count; i += 1) {
-        // Behind a dredge question: the rest wait their turn, in order.
-        if (this.drawsWaiting()) {
-          this.queueDraws(player, count - i, replacing);
-          return;
-        }
-        // A draw `player` can't make: nor can they the rest (Narset's "subsequent
-        // card draws during that turn are ignored").
-        if (this.cantDrawMore(player)) return;
-        // Once a draw finds the library empty, every later one in the same
-        // effect is the same failed draw again (rule 704.5b only needs one).
-        // Stopping keeps "draw a card for each creature" over a big token
-        // stack from emitting millions of identical events. Not while a
-        // "next time you would draw" could take this one instead.
-        const from = this.eventualDrawer(player);
-        // Nor while an effect could replace it: an optional "you may
-        // instead" (Abundance) is the player's to apply or not, each draw
-        // (its ruling), and a mandatory one replaces every draw left, each
-        // on its own (rule 614.11 — Ormos, Archive Keeper's five counters a
-        // draw, Out of the Tombs' creature a draw).
-        const empty =
-          this.state.zones.perPlayer[from].library.length === 0 &&
-          !this.state.activeReplacements.some((r) => r.replacement.event === "would-draw" && r.next === true && (r.owner === from || r.owner === player)) &&
-          this.drawEffectReplacementsFor(from, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0 &&
-          // Nor while one of the drawing player's own could apply before a
-          // Thief hands the draw on (rule 616.1 — `drawRedirectOrderAsked`).
-          (from === player ||
-            this.drawEffectReplacementsFor(player, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0);
-        const unasked = this.state.awaiting === null;
-        const parkedBefore = this.state.suspendedResolutions.length;
-        this.drawCard(player);
-        // A draw replaced by a win (Laboratory Maniac) ended the game.
-        if (empty || this.state.result.over) break;
-        // A draw replaced by an effect that asks something (Underrealm
-        // Lich's look at three, Chains of Mephistopheles' discard): all of
-        // it is done before the next card is drawn (rule 614.11a), so the
-        // rest wait their turn behind what it parked.
-        if (unasked && this.state.awaiting !== null && i + 1 < count) {
-          this.queueDraws(player, count - i - 1, replacing);
-          this.holdDrawsBehind(parkedBefore);
-          return;
-        }
+    this.withReplacing(applied, () => this.drawEach(player, count));
+  }
+
+  /** `count` draws of `player`'s, one after another, behind any question one
+   * of them raises, inside the replacements applying now. */
+  private drawEach(player: PlayerId, count: number): void {
+    const replacing = [...this.applyingReplacements];
+    for (let i = 0; i < count; i += 1) {
+      // Behind a dredge question: the rest wait their turn, in order.
+      if (this.drawsWaiting()) {
+        this.queueDraws(player, count - i, replacing);
+        return;
       }
-    });
+      // A draw `player` can't make: nor can they the rest (Narset's "subsequent
+      // card draws during that turn are ignored").
+      if (this.cantDrawMore(player)) return;
+      // Once a draw finds the library empty, every later one in the same
+      // effect is the same failed draw again (rule 704.5b only needs one).
+      // Stopping keeps "draw a card for each creature" over a big token
+      // stack from emitting millions of identical events. Not while a
+      // "next time you would draw" could take this one instead.
+      const from = this.eventualDrawer(player);
+      // Nor while an effect could replace it: an optional "you may
+      // instead" (Abundance) is the player's to apply or not, each draw
+      // (its ruling), and a mandatory one replaces every draw left, each
+      // on its own (rule 614.11 — Ormos, Archive Keeper's five counters a
+      // draw, Out of the Tombs' creature a draw).
+      const empty =
+        this.state.zones.perPlayer[from].library.length === 0 &&
+        !this.state.activeReplacements.some((r) => r.replacement.event === "would-draw" && r.next === true && (r.owner === from || r.owner === player)) &&
+        this.drawEffectReplacementsFor(from, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0 &&
+        // Nor while one of the drawing player's own could apply before a
+        // Thief hands the draw on (rule 616.1 — `drawRedirectOrderAsked`).
+        (from === player ||
+          this.drawEffectReplacementsFor(player, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0);
+      const unasked = this.state.awaiting === null;
+      const parkedBefore = this.state.suspendedResolutions.length;
+      this.drawCard(player);
+      // A draw replaced by a win (Laboratory Maniac) ended the game.
+      if (empty || this.state.result.over) break;
+      // A draw replaced by an effect that asks something (Underrealm
+      // Lich's look at three, Chains of Mephistopheles' discard): all of
+      // it is done before the next card is drawn (rule 614.11a), so the
+      // rest wait their turn behind what it parked.
+      if (unasked && this.state.awaiting !== null && i + 1 < count) {
+        this.queueDraws(player, count - i - 1, replacing);
+        this.holdDrawsBehind(parkedBefore);
+        return;
+      }
+    }
   }
 
   /** Whether the active player's upkeep step, draw step or combat phase, about
@@ -53993,7 +53998,7 @@ controlledBy,
         }
         if ("drawn" in of) {
           return thisWayEntries(this.state, "drawn", since)
-            .filter((e) => this.state.zones.perPlayer[e.player]?.hand.includes(e.object) === true)
+            .filter((e) => e.instead !== true && this.state.zones.perPlayer[e.player]?.hand.includes(e.object) === true)
             .map((e) => e.object)
             .filter((id) => matchesFilter(this.state, this.registry, id, of.drawn, { you: controller, source }))
             .map((id) => facts(id, false));
@@ -55053,6 +55058,7 @@ controlledBy,
       revealDrawn: () => {
         const byPlayer = new Map<PlayerId, ObjectId[]>();
         for (const e of thisWayEntries(this.state, "drawn", since)) {
+          if (e.instead === true) continue;
           if (this.state.zones.perPlayer[e.player]?.hand.includes(e.object) !== true) continue;
           byPlayer.set(e.player, [...(byPlayer.get(e.player) ?? []), e.object]);
         }
@@ -83613,6 +83619,7 @@ controlledBy,
     if (!noDredge) {
       const cards = this.dredgeCards(player);
       if (cards.length > 0) {
+        const more = this.drawMoreInstead(player, this.peekWouldDraw(player));
         this.state.awaiting = {
           kind: "choose-modes",
           player,
@@ -83620,7 +83627,7 @@ controlledBy,
           minModes: 1,
           maxModes: 1,
           modes: [
-            { text: "Draw a card", effect: { kind: "sequence", effects: [] } },
+            { text: more?.text ?? "Draw a card", effect: { kind: "sequence", effects: [] } },
             ...cards.map((id) => {
               const card = this.state.objects[id];
               const n = this.dredgeOf(id);
@@ -83694,22 +83701,19 @@ controlledBy,
     if (this.state.replacementAnswers !== undefined) delete this.state.replacementAnswers[`draw:${player}`];
     if (redirected) {
       // The draw is the Thief's controller's now, a draw event of theirs, and
-      // theirs to replace (rule 616.2): "the next time", an effect (Chains of
-      // Mephistopheles, Underrealm Lich) or "draw N instead" — none of the
-      // Thieves again (614.5), nor in the draws that replacement makes, or
-      // after a question it asks (`drawRedirectKeys`, carried by `replacing`).
-      const theirs = this.noteWouldDraw(drawer);
+      // theirs to replace (rule 616.2): dredge, "the next time", an effect
+      // (Chains of Mephistopheles, Underrealm Lich) or "draw N instead" — none
+      // of the Thieves again (614.5), nor in the draws that replacement makes,
+      // or after a question it asks (`drawRedirectKeys`, carried by `replacing`).
       const to = drawer;
-      this.withReplacing(this.drawRedirectKeys(applied), () => {
-        if (!this.nextDrawReplaced(to, theirs)) this.drawReplacedByEffectOr(to, theirs);
-      });
+      this.withReplacing(this.drawRedirectKeys(applied), () => this.drawCard(to));
       return;
     }
     // "If you would draw a card, instead look at the top three cards of your
     // library, then put one into your hand…" (Underrealm Lich): the draw
     // becomes the effect, which applies though the library is empty (rule
-    // 614.11). Taken before a "draw N instead" on the same draw — one of the
-    // orders the drawing player could pick (616.1).
+    // 614.11). Beside a "draw N instead" on the same draw, the drawing player
+    // says which goes first (616.1).
     // "If you would draw a card, you may instead …" (Abundance): asked of the
     // drawing player (rule 616.1), "Draw a card" among the options unless a
     // mandatory one of theirs replaces the draw anyway.
@@ -83733,13 +83737,61 @@ controlledBy,
    * and the draw itself. */
   private drawUnreplacedByEffect(player: PlayerId, drawEvent: WouldDrawEvent): void {
     // "If you would draw a card, draw N cards instead" — those N aren't
-    // replaced again by it (rule 614.5), though one that finds the library
-    // empty is Laboratory Maniac's to replace (616.2).
-    const draws = this.drawCountFor(player, drawEvent);
-    this.drawAlsoFor(player, drawEvent);
-    for (let i = 0; i < draws && !this.state.result.over; i += 1) {
-      if (!this.drawWonInstead(player)) this.drawCardRaw(player);
+    // replaced again by it (rule 614.5, its `draw-count` key), but by anything
+    // else (616.2): dredge, Abundance, a Notion Thief that spared the first
+    // card of a draw step, Laboratory Maniac.
+    const key = `draw-count:${player}`;
+    const draws = this.applyingReplacements.has(key) ? 1 : this.drawCountFor(player, drawEvent);
+    if (draws <= 1) {
+      if (!this.applyingReplacements.has(key)) this.drawAlsoFor(player, drawEvent);
+      if (draws === 1 && !this.state.result.over && !this.drawWonInstead(player)) this.drawCardRaw(player);
+      return;
     }
+    this.drawAlsoFor(player, drawEvent);
+    this.withReplacing([key], () => {
+      if (this.furtherDrawReplaceable(player)) {
+        this.drawEach(player, draws);
+        return;
+      }
+      for (let i = 0; i < draws && !this.state.result.over; i += 1) {
+        if (!this.drawWonInstead(player)) this.drawCardRaw(player);
+      }
+    });
+  }
+
+  /** Whether something could replace a card `player` draws after the first of
+   * "draw two cards instead" (`drawUnreplacedByEffect`). */
+  private furtherDrawReplaceable(player: PlayerId): boolean {
+    return (
+      this.dredgeCards(player).length > 0 ||
+      this.drawEffectReplacementsFor(player, { firstInDrawStep: false, before: { all: 1, exceptDrawStepFirst: 1 } }).length > 0 ||
+      this.drawRedirectsFor(player, this.drawRedirectsApplying(), true).length > 0
+    );
+  }
+
+  /** "Draw two cards instead" as an option beside what else could replace a
+   * draw of `player`'s (rule 616.1): its words, naming the permanent, or
+   * `null` with nothing that makes the draw more than one. */
+  private drawMoreInstead(player: PlayerId, event: WouldDrawEvent): { readonly text: string; readonly source: ObjectId } | null {
+    if (this.applyingReplacements.has(`draw-count:${player}`)) return null;
+    const draws = this.drawCountFor(player, event);
+    if (draws <= 1) return null;
+    const source = this.state.zones.shared.battlefield.find((id) => {
+      const by = this.state.objects[id];
+      return (
+        by.controller === player &&
+        !hasLostAbilities(this.state, this.registry, by) &&
+        this.ownStatics(by).some(
+          ({ replacement: r }) =>
+            r?.event === "would-draw" &&
+            r.who === "you" &&
+            insteadModify(r.instead)?.set !== undefined &&
+            this.drawReplacementReachesNow(r, player, event),
+        )
+      );
+    });
+    if (source === undefined) return null;
+    return { text: `Draw ${draws} cards instead (${printedCardName(this.state.objects[source])})`, source };
   }
 
   /** What a whole draw instruction comes to under the `instruction`
@@ -83869,7 +83921,7 @@ controlledBy,
       modes: options.map((o) => ({ text: o.text, effect: { kind: "sequence", effects: [] } as EffectSpec })),
       x: 0,
       targets: [],
-      nextDrawFor: { effects: options.map((o) => o.index), event },
+      nextDrawFor: { effects: options.map((o) => o.index), event, ...this.replacingNow() },
     };
     return true;
   }
@@ -84002,15 +84054,31 @@ controlledBy,
    * 614.11a), as `drawNextWaiting` runs one — and inside the replacements
    * that were carrying out their effect as it asked (`replacing`, 614.5). */
   private drawAheadOfQueue(player: PlayerId, replacing: readonly string[] | undefined): void {
+    this.goOnWithDraw(replacing, () => this.drawCard(player, true));
+  }
+
+  /** The rest of a draw once a question about it is answered, `run`: ahead of
+   * the draws waiting, and inside the replacements it was asked in. */
+  private goOnWithDraw(replacing: readonly string[] | undefined, run: () => void): void {
     const parkedBefore = this.state.suspendedResolutions.length;
     const outer = this.drawsAheadOfQueue;
     this.drawsAheadOfQueue = true;
     try {
-      this.withReplacing(replacing, () => this.drawCard(player, true));
+      this.withReplacing(replacing, run);
     } finally {
       this.drawsAheadOfQueue = outer;
     }
     if ((this.state.pendingDraws?.length ?? 0) > 0) this.holdDrawsBehind(parkedBefore);
+  }
+
+  /** Whether a card drawn now is one "draw two cards instead" or a Notion
+   * Thief made of a draw: what an instruction does with the card it has a
+   * player draw isn't done with it (rule 121.6c). The innermost replacement
+   * says: Breathstealer's Crypt has its own card drawn and revealed. */
+  private drawingInstead(): boolean {
+    if (this.applyingReplacements.size === 0) return false;
+    const key = [...this.applyingReplacements].pop() ?? "";
+    return key.startsWith("draw-count:") || key.startsWith("draw-redirect:");
   }
 
   /** The replacements carrying out their effect now (`applyingReplacements`),
@@ -84068,9 +84136,13 @@ controlledBy,
    * applies to that draw event alone, so the draws it or another makes can't
    * meet it again: at most one of those applies, the biggest — taken before
    * the others, which then apply to each card it draws (rule 616.1: the
-   * order the drawing player would pick for the most cards). */
+   * order the drawing player would pick for the most cards). What passes the
+   * draw step's first card by still replaces the others that something else
+   * makes of it (616.2: with a Thought Reflection, one card and then two). */
   private drawCountFor(player: PlayerId, event: WouldDrawEvent): number {
     let draws = 1;
+    /** Of the ones that pass the draw step's first card by, for the rest. */
+    let afterTheFirst = 1;
     let firstEachTurn = 1;
     // "While you have no cards in hand" (Blood Scrivener) is true of the first
     // card drawn alone, so a second of them replaces only that one: one card
@@ -84084,14 +84156,24 @@ controlledBy,
         if (r?.event !== "would-draw" || r.who !== "you") continue;
         const set = insteadModify(r.instead)?.set;
         if (set === undefined) continue;
-        if (!this.drawReplacementReachesNow(r, player, event) || !this.staticActive(source, ability)) continue;
+        const passedBy = event.firstInDrawStep && r.exceptFirstInDrawStep === true;
+        if (
+          !this.drawReplacementReachesNow(r, player, passedBy ? { ...event, firstInDrawStep: false } : event) ||
+          !this.staticActive(source, ability)
+        ) {
+          continue;
+        }
         const n = this.replacementAmount(set, source);
+        if (passedBy) {
+          if (r.firstEachTurn !== true && r.whileHandAtMost === undefined) afterTheFirst *= n ** (source.stackCount ?? 1);
+          continue;
+        }
         if (r.firstEachTurn === true) firstEachTurn = Math.max(firstEachTurn, n);
         else if (r.whileHandAtMost !== undefined) ofTheFirst += (n - 1) * (source.stackCount ?? 1);
         else draws *= n ** (source.stackCount ?? 1);
       }
     }
-    return draws * ofTheFirst * firstEachTurn;
+    return 1 + (draws * ofTheFirst * firstEachTurn - 1) * afterTheFirst;
   }
 
   /** What a `modify` replacement does beside the draw (Blood Scrivener's "and
@@ -84232,10 +84314,13 @@ controlledBy,
    * replace this draw, asks them by a `choose-modes` question — each such
    * replacement (identical ones once), each mandatory one of theirs
    * (Underrealm Lich) as an alternative to them, or, with none, "Draw a
-   * card"; two different mandatory ones ask the same. Says whether it asked.
+   * card"; two different mandatory ones ask the same, and so does one beside a
+   * "draw two cards instead" (Alhammarret's Archive), which is offered in the
+   * plain draw's place. Says whether it asked.
    */
   private optionalDrawReplacementAsked(player: PlayerId, event: WouldDrawEvent): boolean {
     const all = this.drawEffectReplacementsFor(player, event);
+    if (all.length === 0) return false;
     const seen = new Set<string>();
     // One that exiles cards with its own permanent (rule 607.2a) is that
     // permanent's alone, so two of them are a choice: "if more than one
@@ -84258,9 +84343,11 @@ controlledBy,
         return { ...r, text: `${r.text} (${linked} card${linked === 1 ? "" : "s"} exiled with it)` };
       });
     const musts = distinct.filter((r) => !r.may);
-    if (!all.some((r) => r.may) && musts.length < 2) return false;
+    const more = this.drawMoreInstead(player, event);
+    if (!all.some((r) => r.may) && musts.length < 2 && more === null) return false;
     const options: { readonly choice: "draw" | { readonly printed: ObjectId }; readonly text: string; readonly source: ObjectId }[] = [];
-    if (musts.length === 0) options.push({ choice: "draw", text: "Draw a card", source: all[0].source });
+    if (more !== null) options.push({ choice: "draw", ...more });
+    else if (musts.length === 0) options.push({ choice: "draw", text: "Draw a card", source: all[0].source });
     for (const r of musts) options.push({ choice: { printed: r.source }, text: r.text, source: r.source });
     for (const r of distinct) {
       if (r.may) options.push({ choice: { printed: r.source }, text: r.text, source: r.source });
@@ -84275,7 +84362,7 @@ controlledBy,
       modes: options.map((o) => ({ text: o.text, effect: { kind: "sequence", effects: [] } as EffectSpec })),
       x: 0,
       targets: [],
-      nextDrawFor: { effects: options.map((o) => o.choice), event },
+      nextDrawFor: { effects: options.map((o) => o.choice), event, ...(more !== null ? { more: true as const } : {}), ...this.replacingNow() },
     };
     return true;
   }
@@ -84490,9 +84577,12 @@ controlledBy,
   private drawRedirectsFor(
     player: PlayerId,
     applied: ReadonlyMap<ObjectId, number>,
+    /** Asked of a draw after the next one: not the draw step's first. */
+    later = false,
   ): readonly { readonly source: ObjectId; readonly to: PlayerId }[] {
     const seat = this.state.players[player];
     const firstInDrawStep =
+      !later &&
       this.state.turn.step === "draw" && player === this.activePlayer && seat?.drewInDrawStepThisTurn !== true;
     const order = this.state.turnOrder;
     const after = (p: PlayerId): number =>
@@ -84549,6 +84639,7 @@ controlledBy,
       player,
       object: id,
       ...(firstInDrawStep ? { firstInDrawStep: true } : {}),
+      ...(this.drawingInstead() ? { instead: true } : {}),
     });
     // Keranos's "reveal the first card you draw on each of your turns".
     // Booby Trap's "the chosen player reveals each card they draw".

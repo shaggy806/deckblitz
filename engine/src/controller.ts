@@ -8802,6 +8802,7 @@ export class HeuristicBotController extends AutomaticController {
     // random-deck games, 2026-12-17). A replacement that skips the draw
     // (Obstinate Familiar, Pursuit of Knowledge) is left to the rest.
     const draws = awaiting.nextDrawFor?.effects;
+    if (awaiting.nextDrawFor?.more === true) return [draws?.indexOf("draw") ?? 0];
     if (draws !== undefined && minModes === 1 && maxModes === 1 && draws.includes("draw")) {
       const better = draws.findIndex(
         (choice) => typeof choice === "object" && choice !== null && this.drawReplacedForChoice(state, choice.printed),

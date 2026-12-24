@@ -3371,7 +3371,8 @@ export function matchesFilter(
     filter.thisWayScope === "across-passes" ? (state.repeatSince ?? state.resolutionSince) : state.resolutionSince;
   if (filter.thisWay !== undefined) {
     const done = thisWayEntries(state, filter.thisWay, thisWaySince).filter(byScope);
-    if (!(filter.thisWayScope === "last" ? done.slice(-1) : done).some((e) => e.object === id)) return false;
+    // A card what replaced the draw drew is none "it" speaks of (rule 121.6c).
+    if (!(filter.thisWayScope === "last" ? done.slice(-1) : done).some((e) => e.object === id && e.instead !== true)) return false;
   }
   if (
     filter.notThisWay !== undefined &&

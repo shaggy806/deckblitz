@@ -672,6 +672,9 @@ export type GameEvent =
       /** The first card they drew in their own draw step (Xyris's "except
        * the first one they draw in each of their draw steps"). */
       readonly firstInDrawStep?: true;
+      /** Drawn by "draw two cards instead" or a Notion Thief: nothing more is
+       * done with it by what had a card drawn (rule 121.6c). */
+      readonly instead?: true;
     })
   | (Base & {
       readonly type: "draw-from-empty-library";

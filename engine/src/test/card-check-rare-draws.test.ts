@@ -217,6 +217,56 @@ describe("a creature that deals damage is a permanent on the battlefield, not a 
   });
 });
 
+describe("Alhammarret's Archive: the two draws it makes, or another makes, may be replaced in their turn (rules 616.1f, 616.2)", () => {
+  /** What Alice's hand gains in the draw step of her next turn. */
+  const drawStep = (permanents: readonly string[]): number => {
+    const { game } = table({ life: 40 });
+    emptyHand(game);
+    for (const name of permanents) spawn(game, name);
+    game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "upkeep" && s.priority.holder === A);
+    const before = hand(game).length;
+    game.advanceUntil((s) => s.turn.step === "draw" && s.priority.holder === A);
+    settle(game);
+    return hand(game).length - before;
+  };
+
+  it("Alhammarret's Archive: 'except the first one you draw' spares only the first of Thought Reflection's two in the draw step", () => {
+    expect(drawStep(["Alhammarret's Archive"])).toBe(1);
+    expect(drawStep(["Thought Reflection"])).toBe(2);
+    // One for the first card, and the second, which isn't the first one she draws in that step, is two. The engine: 2.
+    expect(drawStep(["Alhammarret's Archive", "Thought Reflection"])).toBe(3);
+  });
+
+  it("the second of Thought Reflection's two in the draw step is one bob's Notion Thief takes", () => {
+    const { game } = table({ life: 40 });
+    emptyHand(game);
+    spawn(game, "Thought Reflection");
+    spawn(game, "Notion Thief", B);
+    game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "upkeep" && s.priority.holder === A);
+    const before = [hand(game).length, hand(game, B).length];
+    game.advanceUntil((s) => s.turn.step === "draw" && s.priority.holder === A);
+    settle(game);
+    expect([hand(game).length - before[0], hand(game, B).length - before[1]]).toEqual([1, 1]);
+  });
+
+  it("Alhammarret's Archive: 'the player drawing the card chooses the order in which to apply them' beside Underrealm Lich", () => {
+    const drawOne = (permanents: readonly string[]): number => {
+      const { game, a } = table({ life: 40 });
+      emptyHand(game);
+      for (const name of permanents) spawn(game, name);
+      // Asked, she applies the Archive first; the Lich then replaces each of the two draws.
+      a.chooseModesFn = (_view, _min, _max, texts) => [Math.max(0, texts.findIndex((text) => text.includes("Alhammarret's Archive")))];
+      a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
+      game.debugApplyEffect(A, { kind: "draw", amount: 1 }, []);
+      settle(game);
+      return hand(game).length;
+    };
+    expect(drawOne(["Alhammarret's Archive"])).toBe(2);
+    expect(drawOne(["Underrealm Lich"])).toBe(1);
+    expect(drawOne(["Alhammarret's Archive", "Underrealm Lich"])).toBe(2);
+  });
+});
+
 // How often a cost paid any number of times is offered is the mana its player can make over that cost (`kickedVariants` in
 
 /** The types of `player`'s floating mana, sorted. */
@@ -249,4 +299,64 @@ function drawsOne(game: Game, a: Seat, wanted: readonly string[]): number {
   settle(game);
   return hand(game).length - before;
 }
+
+describe("Teferi's Ageless Insight", () => {
+  it("Fa'adiyah Seer's draw replaced by two: the rest of her ability doesn't apply, nothing is discarded (her ruling, rule 121.6c)", () => {
+    const { game } = table();
+    spawn(game, "Teferi's Ageless Insight");
+    const seer = spawn(game, "Fa'adiyah Seer");
+    toLibrary(game, "Grizzly Bears");
+    toLibrary(game, "Lightning Bolt");
+    const before = hand(game).length;
+    activate(game, seer, 0);
+    expect(graveyard(game)).toEqual([]);
+    expect(hand(game).length - before).toBe(2);
+  });
+
+  // The next two are KNOWN.md's line on the draws "draw two cards instead"
+  // makes, on the two cards of this batch that it names.
+  it("the player chooses the order (2020 ruling): each of its two draws is Abundance's to replace", () => {
+    const { game, a } = table();
+    for (let i = 0; i < 4; i += 1) toLibrary(game, "Grizzly Bears");
+    spawn(game, "Teferi's Ageless Insight");
+    spawn(game, "Abundance");
+    expect(drawsOne(game, a, ["Ageless Insight", "Abundance", "Nonland"])).toBe(2);
+  });
+
+  it("the player chooses the order (2020 ruling): each of its two draws can be a dredge", () => {
+    const { game, a } = table();
+    const troll = toGraveyard(game, "Golgari Grave-Troll");
+    const imp = toGraveyard(game, "Stinkweed Imp");
+    spawn(game, "Teferi's Ageless Insight");
+    expect(drawsOne(game, a, ["Ageless Insight", "Dredge"])).toBe(2);
+    expect([zone(game, troll), zone(game, imp)]).toEqual(["hand", "hand"]);
+  });
+});
+
+describe("Life from the Loam: \"if you would draw a card, you may mill three cards instead\"", () => {
+  /** Bob has the Loam in his graveyard and dredges whenever he's asked; `card` is drawn by its caster, alice or bob. */
+  const drawnBy = (caster: typeof A, thief: boolean) => {
+    const { game, b } = table();
+    if (thief) spawn(game, "Notion Thief", B);
+    const loam = toGraveyard(game, "Life from the Loam", B);
+    let asked = 0;
+    b.chooseModesFn = (_view: any, min: number, _max: any, texts: any) => {
+      const dredge = texts.findIndex((t: string) => t.startsWith("Dredge"));
+      if (dredge >= 0) asked += 1;
+      return dredge >= 0 ? [dredge] : min > 0 ? [0] : [];
+    };
+    const before = game.state.zones.perPlayer[B].library.length;
+    game.debugApplyEffect(caster, { kind: "draw", amount: 1 } as any, []);
+    game.advanceUntil(quiet);
+    return { asked, loam: zone(game, loam), left: before - game.state.zones.perPlayer[B].library.length };
+  };
+
+  it("(control, passes) bob's own draw", () => {
+    expect(drawnBy(B, false)).toEqual({ asked: 1, loam: "hand", left: 3 });
+  });
+
+  it("the draw bob's Notion Thief takes from alice is his to dredge (rule 616.2)", () => {
+    expect(drawnBy(A, true)).toEqual({ asked: 1, loam: "hand", left: 3 });
+  });
+});
 

@@ -9412,8 +9412,10 @@ The `prevent-damage` family makes the same record.
   empty `{ kind: "sequence", effects: [] }`. It applies though the library is empty (rule
   614.11: no loss for it), the card isn't drawn (no draw trigger or count),
   and each draw of several is finished, its choice answered, before the next
-  (614.11a). It takes the exemptions too, and is applied before a "draw N"
-  on the same draw. A card its effect draws is a new draw event: this
+  (614.11a). It takes the exemptions too; beside a "draw N" on the same draw
+  the player says which goes first (616.1), and each of the N can be replaced
+  in its turn (616.2), as a dredge declined for the "draw N" is offered again.
+  A card its effect draws is a new draw event: this
   replacement can't replace it again, but any other can (rules 614.5, 616.2),
   after a decision in the effect too (`ParkedSteps.replacing`), and "this
   way" in it reads its own effect. Chains of Mephistopheles is `who:

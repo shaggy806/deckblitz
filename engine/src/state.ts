@@ -5927,6 +5927,11 @@ export type AwaitingDecision =
       readonly nextDrawFor?: {
         readonly effects: readonly (number | null | "draw" | { readonly printed: ObjectId })[];
         readonly event: { readonly firstInDrawStep: boolean; readonly before: { readonly all: number; readonly exceptDrawStepFirst: number } };
+        /** `"draw"` is more than one card (Alhammarret's Archive), each of
+         * them to be replaced in its turn. */
+        readonly more?: true;
+        /** The replacements carrying out their effect as it was asked. */
+        readonly replacing?: readonly string[];
       };
       /** Centaur of Attention's "reroll any number of this creature's stored
        * results" (`reroll-stored-results`): mode i is `object`'s stored result

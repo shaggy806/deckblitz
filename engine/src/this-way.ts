@@ -33,6 +33,9 @@ export interface ThisWayEntry {
   /** Shown to everyone: its mana value can be read in a hidden zone too (Naya
    * Soulbeast's "the total mana value of all cards revealed this way"). */
   readonly revealed?: true;
+  /** A card drawn by what replaced the draw (`card-drawn`'s `instead`): it
+   * counts as drawn, but nothing more is done with it (rule 121.6c). */
+  readonly instead?: true;
 }
 
 /** The events since `seq` (inclusive), oldest first. The log is append-only
@@ -174,13 +177,13 @@ export function thisWayEntries(
   if (since === undefined) return [];
   const out: ThisWayEntry[] = [];
   const seen = new Set<ObjectId>();
-  const add = (object: ObjectId, player: PlayerId | undefined, departed: boolean): void => {
+  const add = (object: ObjectId, player: PlayerId | undefined, departed: boolean, instead?: true): void => {
     if (player === undefined || seen.has(object)) return;
     seen.add(object);
     // A compacted stack moved whole is every token in it; it keeps its
     // `stackCount` until the tokens cease to exist.
     const count = departed ? (state.objects[object]?.stackCount ?? 1) : 1;
-    out.push({ object, player, departed, count });
+    out.push({ object, player, departed, count, ...(instead === true ? { instead } : {}) });
   };
   // Who controlled a permanent as it left: its last-known information, or a
   // ceased token's.
@@ -225,7 +228,7 @@ export function thisWayEntries(
         if (event.type === "cards-milled") for (const id of event.objects) add(id, event.player, false);
         break;
       case "drawn":
-        if (event.type === "card-drawn") add(event.object, event.player, false);
+        if (event.type === "card-drawn") add(event.object, event.player, false, event.instead);
         break;
       case "sacrificed":
         if (event.type === "permanent-sacrificed") add(event.object, event.player, true);
