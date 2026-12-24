@@ -22255,9 +22255,10 @@ export class Game {
   private couldEnterBattlefield(card: ObjectId, under?: PlayerId): boolean {
     const object = this.state.objects[card];
     if (object === undefined) return false;
+    const controller = under ?? object.owner;
+    if (this.enterProhibited(card, () => controller)) return false;
     const def = this.registry.get(printedCardName(object));
     if (!def.subtypes.includes("Aura")) return true;
-    const controller = under ?? object.owner;
     return (
       this.enchantableObjects(def).some((host) => this.canEnchant(card, host, controller, def)) ||
       this.state.turnOrder.some((player) => this.canEnchantPlayer(card, player, controller, def))

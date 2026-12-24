@@ -95,6 +95,34 @@ describe("Rhythm of the Wild", () => {
   });
 });
 
+describe("a card that can't enter the battlefield", () => {
+  it("Loot, Exuberant Explorer: under Grafdigger's Cage the creature card goes to the bottom with the rest", () => {
+    const { game, a } = table();
+    lands(game, "Forest", 6);
+    const loot = spawn(game, "Loot, Exuberant Explorer");
+    spawn(game, "Grafdigger's Cage", B);
+    const six = ["Forest", "Sol Ring", "Forest", "Sol Ring", "Forest", "Craw Wurm"].map((n) => toLibrary(game, n));
+    const wurm = six[5];
+    a.chooseFromZoneFn = (_view: any, eligible: any) => eligible.filter((id: any) => id === wurm);
+    activate(game, loot);
+    expect(zone(game, wurm)).toBe("library");
+    const library = game.state.zones.perPlayer[A].library;
+    expect([...library.slice(-6)].sort()).toEqual([...six].sort());
+  });
+
+  it("Genesis Wave: under Grafdigger's Cage a creature card among them goes to the graveyard with the rest, and an artifact enters", () => {
+    const { game, a } = table();
+    lands(game, "Forest", 5);
+    spawn(game, "Grafdigger's Cage", B);
+    const wurm = toLibrary(game, "Craw Wurm");
+    const ring = toLibrary(game, "Sol Ring");
+    a.chooseFromZoneFn = (_view: any, eligible: any, _min: any, max: any) => eligible.slice(0, max);
+    const wave = toHand(game, "Genesis Wave");
+    cast(game, wave, { x: 2 } as any);
+    expect([zone(game, wurm), zone(game, ring)]).toEqual(["graveyard", "battlefield"]);
+  });
+});
+
 // How often a cost paid any number of times is offered is the mana its player can make over that cost (`kickedVariants` in
 
 /** The types of `player`'s floating mana, sorted. */

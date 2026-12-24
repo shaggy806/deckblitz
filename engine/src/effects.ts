@@ -15624,8 +15624,8 @@ export interface EffectApi {
   /** Set up a delayed triggered ability — see the `"delayed-trigger"`
    * {@link EffectSpec}. `controller` is who will control it when it fires. */
   /** Whether this card, put onto the battlefield under its owner's control
-   * (or `under` this player's), could stay there: an Aura needs something to
-   * enchant (rule 303.4g). */
+   * (or `under` this player's), could get there and stay: nothing keeps it out
+   * (Grafdigger's Cage), and an Aura needs something to enchant (rule 303.4g). */
   couldEnterBattlefield(card: ObjectId, under?: PlayerId): boolean;
   delayTrigger(
     at:
