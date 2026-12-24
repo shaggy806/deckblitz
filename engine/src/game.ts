@@ -72179,23 +72179,22 @@ controlledBy,
         });
         if (this.state.objects[id]?.zone === "battlefield") entered.push(id);
       }
-    });
-    // Announced once every one of them is back: they return simultaneously,
-    // so each one's enters triggers see the others (rule 603.6a).
-    // "…tapped and attacking" (rule 508.4): as they enter, before anything
-    // sees them arrive — each by its controller (`putIntoAttack` leaves one
-    // that isn't the attacking player's, or out of combat, where it is).
-    if (attacking !== undefined) {
-      for (const player of this.state.turnOrder) {
-        const theirs = entered.filter((id) => this.state.objects[id]?.controller === player);
-        if (theirs.length > 0) this.putIntoAttack(theirs, player, attacking);
+      // "…tapped and attacking" (rule 508.4): as they enter, before anything
+      // sees them arrive — each by its controller (`putIntoAttack` leaves one
+      // that isn't the attacking player's, or out of combat, where it is).
+      if (attacking !== undefined) {
+        for (const player of this.state.turnOrder) {
+          const theirs = entered.filter((id) => this.state.objects[id]?.controller === player);
+          if (theirs.length > 0) this.putIntoAttack(theirs, player, attacking);
+        }
       }
-    }
-    for (const id of entered) {
-      this.emit({ type: "permanent-entered-battlefield", object: id });
-    }
+      // Announced once every one of them is back, as part of the one entry:
+      // each one's enters triggers see the others (rule 603.6a), and "whenever
+      // one or more … enter" hears them once (603.2c).
+      for (const id of entered) this.emit({ type: "permanent-entered-battlefield", object: id });
+    });
     if (counters === undefined || counters.entering === true) return;
-    this.putFlickerCounters(entered, counters);
+    this.onceEntered(() => this.putFlickerCounters(entered, counters));
   }
 
   /** A flicker's `thenCounters`, on each returned permanent they match. */

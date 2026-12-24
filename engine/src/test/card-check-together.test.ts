@@ -34,6 +34,7 @@ import {
   toLibrary,
   tokensNamed,
   toStep,
+  zone,
 } from "./harness.js";
 
 /** `by` carries out `spec`, and what it set off settles. */
@@ -241,5 +242,23 @@ describe("'whenever you create a token' hears the creation, not a permanent ente
     };
     for (const card of BUILTIN_CARDS) look(card, card.name);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("what a flicker returns enters together (rule 603.2c)", () => {
+  it("Ingenious Artillerist: two artifacts Ghostly Flicker returns are one trigger, for 2", () => {
+    // Torbran, Thane of Red Fell adds 2 to each damage a red source deals an
+    // opponent: one trigger for two artifacts is 4, two for one each 6.
+    for (const how of ["Open the Vaults", "Ghostly Flicker"]) {
+      const { game } = table();
+      const artillerist = spawn(game, "Ingenious Artillerist");
+      spawn(game, "Torbran, Thane of Red Fell");
+      lands(game, "Plains", 6);
+      lands(game, "Island", 3);
+      const two = ["Sol Ring", "Mind Stone"].map((name) => (how === "Ghostly Flicker" ? spawn(game, name) : toGraveyard(game, name)));
+      cast(game, toHand(game, how), how === "Ghostly Flicker" ? { targets: two.map((id) => ref(id)) } : {});
+      expect(two.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+      expect([how, fired(game, artillerist), life(game, B)]).toEqual([how, 1, 16]);
+    }
   });
 });
