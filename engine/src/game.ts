@@ -3499,6 +3499,12 @@ interface PlaneswalkHow {
 
 
 
+/** A {@link SpellCopyEvent} as it's added to. */
+interface OpenSpellCopyEvent {
+  instruction?: SpellCopyEvent["instruction"];
+  readonly fixed: ObjectId[];
+}
+
 /** Whether an effect lasting `duration` on `object` begins at all: one
  * "for as long as it has a [kind] counter on it" does nothing if it has none
  * as it would begin, and one "for as long as [its source] remains on the
@@ -3757,7 +3763,7 @@ export class Game {
   /** The instruction to copy a spell under way. See
    * {@link withSpellCopyEvent}. Not game state: it only ever spans one
    * synchronous call. */
-  private spellCopyEvent: { instruction?: SpellCopyEvent["instruction"]; readonly fixed: ObjectId[] } | null = null;
+  private spellCopyEvent: OpenSpellCopyEvent | null = null;
   /** The players whose first tokens of the turn are in the entry under way.
    * Not game state: it spans one outermost `withEnterBatch`. */
   private readonly firstTokenCreators = new Set<PlayerId>();
@@ -63952,7 +63958,7 @@ controlledBy,
       act();
       return;
     }
-    const event: NonNullable<typeof this.spellCopyEvent> = {
+    const event: OpenSpellCopyEvent = {
       ...(begun?.instruction !== undefined ? { instruction: begun.instruction } : {}),
       fixed: [...(begun?.fixed ?? [])],
     };
