@@ -7,7 +7,9 @@ import { A, B, activate, cast, checkStateBased, controller, counters, destroy, l
 
 type Game = ReturnType<typeof table>["game"];
 
-const pass = (game: Game, player = A): void => game.dispatch({ type: "pass-priority", player });
+const pass = (game: Game, player = A): void => {
+  game.dispatch({ type: "pass-priority", player });
+};
 /** Lands for anything these tests cast. */
 const mana = (game: Game, player = A, n = 4): void => {
   for (const land of ["Mountain", "Plains", "Island", "Swamp"]) lands(game, land, n, player);
@@ -122,7 +124,7 @@ describe("N276: Essence Flux's counter is put there by whoever cast it", () => {
     const { game, a } = table();
     spawn(game, permanent);
     const phantom = spawn(game, "Supreme Phantom", B);
-    game.debugApplyEffect(A, { kind: "gain-control", target: 0, duration: "permanent" }, [ref(phantom)]);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(phantom)]);
     checkStateBased(game);
     settle(game);
     expect(controller(game, phantom)).toBe(A);
