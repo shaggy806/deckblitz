@@ -592,3 +592,35 @@ describe("a static ability had as a copy works from when the copy effect gave it
     expect(abilities(game, bears)[0]).toBe(any);
   });
 });
+
+describe("the Forest land Yedora, Grave Gardener makes of a dead creature has a Forest's mana ability (rule 305.6)", () => {
+  const planted = () => {
+    const { game, b } = table({ life: 40 });
+    spawn(game, "Yedora, Grave Gardener", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    pickModes(b, 0);
+    destroy(game, bears, A);
+    expect([types(game, bears), subtypes(game, bears)]).toEqual([["land"], ["Forest"]]);
+    return { game, bears };
+  };
+
+  it("its controller taps it for {G}, and a Fellwar Stone or an Exotic Orchard across the table could make that", () => {
+    const { game, bears } = planted();
+    const stone = spawn(game, "Fellwar Stone");
+    const orchard = spawn(game, "Exotic Orchard");
+    const colors = (id: ObjectId): string[] =>
+      game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === id ? [(o.manaColors ?? []).join("")] : []));
+    expect([colors(stone), colors(orchard)]).toEqual([["G"], ["G"]]);
+    toStep(game, "precombat-main", B);
+    expect(abilities(game, bears, B)).toEqual(["{T}: Add {G}."]);
+    cast(game, toHand(game, "Llanowar Elves", B), { player: B });
+    expect(game.state.objects[bears].tapped).toBe(true);
+  });
+
+  it("under Blood Moon it's a Mountain, and taps for {R}", () => {
+    const { game, bears } = planted();
+    spawn(game, "Blood Moon");
+    toStep(game, "precombat-main", B);
+    expect(abilities(game, bears, B)).toEqual(["{T}: Add {R}."]);
+  });
+});

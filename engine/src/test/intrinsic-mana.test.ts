@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { FACE_DOWN_DEFINITIONS } from "../cards/face-down.js";
 import { createDefaultRegistry } from "../cards/registry.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import { intrinsicStandIns } from "../characteristics.js";
@@ -61,9 +62,9 @@ const mountain = (game: Game, id: ObjectId): void =>
   );
 
 describe("intrinsic mana abilities", () => {
-  it("every typed land's printed '{T}: Add', a token's too, stands in for exactly its basic land types", () => {
+  it("every typed land's printed '{T}: Add', a token's and a face-down one's too, stands in for exactly its basic land types", () => {
     const wrong: string[] = [];
-    for (const def of BUILTIN_CARDS) {
+    for (const def of [...BUILTIN_CARDS, ...FACE_DOWN_DEFINITIONS]) {
       if (!def.types.includes("land")) continue;
       const printed = BASIC_LAND_TYPE_COLORS.filter(([type]) => def.subtypes.includes(type)).map(([, c]) => c);
       const covered = new Set(intrinsicStandIns(def).flatMap((colors) => colors ?? []));

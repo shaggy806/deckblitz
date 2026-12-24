@@ -11,7 +11,7 @@
 import { FACE_DOWN_AS_CARDS, FACE_DOWN_CARDS } from "../state.js";
 import { defineCard } from "./define.js";
 import type { CardDefinition } from "./define.js";
-import { ward } from "./helpers.js";
+import { manaTapAbility, ward } from "./helpers.js";
 
 const NOTED_COPY_TEXT =
   "Whenever this creature deals combat damage to a player, you may create a copy of the card with the noted name. You may cast the copy without paying its mana cost.";
@@ -63,14 +63,15 @@ export const FACE_DOWN_DEFINITIONS: readonly CardDefinition[] = [
     toughness: 5,
     text: "",
   }),
-  // A Forest land: its "{T}: Add {G}" is Forest's intrinsic ability (rule
-  // 305.6), which `intrinsicManaColors` gives it from the subtype.
+  // A Forest land, and so its "{T}: Add {G}" (rule 305.6), printed here as on
+  // every typed land (`intrinsicStandIns`).
   defineCard({
     name: FACE_DOWN_AS_CARDS["Forest land"],
     colors: [],
     types: ["land"],
     subtypes: ["Forest"],
-    text: "",
+    text: "({T}: Add {G}.)",
+    activated: [manaTapAbility("G")],
   }),
   // Magar of the Magic Strings' "It's a 3/3 creature with …" (rule 707.14):
   // the two abilities are its copiable values, the noted name isn't (the
