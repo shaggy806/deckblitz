@@ -69,6 +69,12 @@ describe("the mana a permanent makes is that of the face or copy it is now (rule
     expect(sources("Fell Mire")).toEqual(["B"]);
   });
 
+  it("a land under Blood Moon makes a Mountain's, not its own (rule 305.7)", () => {
+    expect(sources("Blood Moon", "Tropical Island", "City of Brass", "Forest")).toEqual(["R", "R", "G"]);
+    // Nor a creature that has lost its abilities (613.1f).
+    expect(sources("Humility", "Birds of Paradise", "Forest")).toEqual(["G"]);
+  });
+
   it("so two Fell Mires and two Swamps have a commander of {2}{B}{B} ready", () => {
     const game = emptyHanded({ commanders: ["Sheoldred, the Apocalypse"] });
     lands(game, "Swamp", 2);

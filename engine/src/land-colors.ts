@@ -20,7 +20,7 @@
 import { goneAtEndStep } from "./bot/gone-at-end-step.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
-import { effectiveTypes, intrinsicManaColors, staticConditionMet } from "./characteristics.js";
+import { effectiveTypes, intrinsicManaColors, manaAbilitiesLostAt, staticConditionMet } from "./characteristics.js";
 import { matchesFilter } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { EffectSpec } from "./effects.js";
@@ -141,7 +141,8 @@ function printedManaColors(
 }
 
 /** The colours permanent or card `id` could make mana of: by the text it has
- * now, a Pathway's played as its other side or a copy's. By its card's own
+ * now, a Pathway's played as its other side or a copy's, and none of its own
+ * where that is lost (Tropical Island under Blood Moon). By its card's own
  * name Tidechannel Pathway made {G}, and Fell Mire, the land behind Fell the
  * Profane, was no source at all (2026-12-23). */
 function colorsOf(
@@ -154,8 +155,10 @@ function colorsOf(
   const object = state.objects[id];
   const name = object === undefined ? undefined : rulesTextName(object);
   if (object === undefined || name === undefined || !registry.has(name)) return new Set();
+  const intrinsic = intrinsicManaColors(state, registry, object);
+  if (manaAbilitiesLostAt(state, registry, object) !== null) return new Set(intrinsic);
   return new Set([
-    ...intrinsicManaColors(state, registry, object),
+    ...intrinsic,
     ...printedManaColors(
       registry.get(name),
       identity,
