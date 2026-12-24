@@ -356,8 +356,14 @@ const kills = (one: CombatCreature, dealt: number, other: CombatCreature): boole
 /** Whether `one` kills `other` in the first combat damage step. */
 const killsFirst = (one: CombatCreature, other: CombatCreature): boolean => strikesFirst(one) && kills(one, one.damage, other);
 
-/** Whether `one`'s combat damage alone kills `other`. */
-export const killsAlone = (one: CombatCreature, other: CombatCreature): boolean => kills(one, one.damage, other);
+/** Whether `one`'s combat damage alone kills `other`, in a fight between the
+ * two: a double striker's twice over, and none that `other`, striking first,
+ * doesn't leave it alive to deal. */
+export const killsAlone = (one: CombatCreature, other: CombatCreature): boolean => {
+  const struck = killsFirst(other, one);
+  if (struck && !strikesFirst(one)) return false;
+  return kills(one, one.keywords.has("double-strike") && !struck ? 2 * one.damage : one.damage, other);
+};
 
 /** Damage an attacker deals if nothing blocks it. */
 const unblockedDamage = (attacker: CombatCreature): number =>

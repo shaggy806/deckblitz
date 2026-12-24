@@ -142,6 +142,7 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     ["has shadow (702.28b)", "Dauthi Voidwalker", "Grizzly Bears"],
     ["has protection from the blocker's color (702.16f)", "Silver Knight", "Hill Giant"],
     ["walks past the defender's Swamp (702.14c)", "Bog Wraith", "Craw Wurm"],
+    ["kills the blocker before it deals damage (510.4)", "Youthful Knight", "Grizzly Bears"],
   ])("one that %s goes: %s at a %s", (_why, attacker, blocker) => {
     const attack = sent((game) => {
       spawn(game, attacker);
@@ -155,6 +156,14 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     const attack = sent((game) => {
       spawn(game, "Darksteel Colossus");
       spawn(game, "Blightsteel Colossus", B);
+    });
+    expect(attack).toEqual([]);
+  });
+
+  it("a double striker's two hits kill what one doesn't (702.4b)", () => {
+    const attack = sent((game) => {
+      spawn(game, "Craw Wurm");
+      spawn(game, "Mirran Crusader", B);
     });
     expect(attack).toEqual([]);
   });
