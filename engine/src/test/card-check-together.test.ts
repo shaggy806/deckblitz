@@ -16,15 +16,20 @@ import {
   counters,
   enter,
   hand,
+  keywords,
   lands,
   life,
+  loyalty,
+  named,
   nextTurn,
+  pickModes,
   ref,
   settle,
   spawn,
   table,
   toGraveyard,
   toHand,
+  toLibrary,
   tokensNamed,
   toStep,
 } from "./harness.js";
@@ -98,5 +103,61 @@ describe("token copies one instruction makes are created together (rules 608.2f,
     expect(tokensNamed(game, "Impulsive Pilferer", A)).toBe(3);
     expect(counters(game, staff, "story")).toBe(1);
     expect(tokensNamed(game, "Food Token", A)).toBe(1);
+  });
+});
+
+describe("what an effect does with the token it made, a doubler's additional one has too (Adrix and Nev's ruling)", () => {
+  it("Fractal Harness for X = 3 makes two Fractals with three +1/+1 counters each", () => {
+    // Fractal Summoning puts them the same way.
+    const summoning = table().game;
+    spawn(summoning, "Adrix and Nev, Twincasters");
+    lands(summoning, "Forest", 5);
+    cast(summoning, toHand(summoning, "Fractal Summoning"), { x: 3 });
+    expect(named(summoning, "Fractal Token").map((id) => counters(summoning, id))).toEqual([3, 3]);
+
+    const { game } = table();
+    spawn(game, "Adrix and Nev, Twincasters");
+    lands(game, "Forest", 6);
+    cast(game, toHand(game, "Fractal Harness"), { x: 3 });
+    expect(named(game, "Fractal Token").map((id) => counters(game, id))).toEqual([3, 3]);
+  });
+
+  it("Amzu, Swarm's Hunger; Grist, the Plague Swarm; Determined Iteration: the second token has the counters, or the haste, as well", () => {
+    const { game: amzu, a } = table();
+    pickModes(a, 0); // "you may create"
+    spawn(amzu, "Adrix and Nev, Twincasters");
+    spawn(amzu, "Amzu, Swarm's Hunger");
+    // The greatest mana value among the cards that left is 4.
+    apply(amzu, A, { kind: "exile", target: 0 }, [toGraveyard(amzu, "Hill Giant")]);
+    expect(named(amzu, "Insect Token (Black-Green)").map((id) => counters(amzu, id))).toEqual([4, 4]);
+
+    const grist = table().game;
+    spawn(grist, "Adrix and Nev, Twincasters");
+    const walker = spawn(grist, "Grist, the Plague Swarm");
+    toLibrary(grist, "Murder");
+    loyalty(grist, walker, 1, { atLeast: 3 });
+    expect(named(grist, "Insect Token (Black-Green)").map((id) => counters(grist, id, "deathtouch"))).toEqual([1, 1]);
+
+    const { game } = table();
+    spawn(game, "Adrix and Nev, Twincasters");
+    spawn(game, "Determined Iteration");
+    apply(game, A, { kind: "create-token", token: "Soldier Token", count: 1 });
+    const before = named(game, "Soldier Token", A);
+    toStep(game, "begin-combat");
+    settle(game);
+    const populated = named(game, "Soldier Token", A).filter((id) => !before.includes(id));
+    expect(populated.map((id) => keywords(game, id).has("haste"))).toEqual([true, true]);
+  });
+
+  it("Brimaz, King of Oreskos: both Cats are blocking that creature", () => {
+    const { game, a, b } = table();
+    spawn(game, "Adrix and Nev, Twincasters", B);
+    const brimaz = spawn(game, "Brimaz, King of Oreskos", B);
+    const giant = spawn(game, "Hill Giant");
+    a.declareAttackersFn = () => [{ attacker: giant, defender: B }];
+    b.declareBlockersFn = () => [{ blocker: brimaz, attacker: giant }];
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.zones.shared.stack.length > 0);
+    settle(game);
+    expect(named(game, "Cat Soldier Token (Vigilance)", B).map((id) => game.state.objects[id].blocking)).toEqual([giant, giant]);
   });
 });

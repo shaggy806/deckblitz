@@ -21172,6 +21172,17 @@ function createdThisWay(ctx: ResolutionContext): TargetRef | undefined {
   return made === undefined ? undefined : { kind: "object", object: made.object };
 }
 
+/** The field of `spec` that says it of "it", a token just created, where that is
+ * true of each token a replacement made of the one ("the additional token will
+ * also get those counters", Adrix and Nev's ruling; Mirror Match's says so of
+ * what it's blocking): the counters put on it, what it gains. An `attach` goes on
+ * one of them, and `put-counters-of` finds them all by itself. */
+function saidOfCreated(spec: EffectSpec): "target" | "blocker" | undefined {
+  if (spec.kind === "enter-blocking") return spec.blocker === "created" ? "blocker" : undefined;
+  if (spec.kind === "attach" || spec.kind === "put-counters-of") return undefined;
+  return "target" in spec && spec.target === "created" ? "target" : undefined;
+}
+
 /** The first card this resolution has put onto the battlefield that is still
  * there as the same object — Pre-War Formalwear's "return target creature
  * card … and attach this Equipment to it". */
@@ -23081,6 +23092,15 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
   // the instruction that needs it doesn't happen (rule 608.2b): Superior
   // Numbers deals no damage when its opponent is gone.
   if (needsIllegalPlayerTarget(spec, ctx)) return;
+  // Said of "it", where a replacement made more than one: of each, at once.
+  const said = saidOfCreated(spec);
+  if (said !== undefined && ctx.thisWay("created").reduce((n, made) => n + (made.departed ? 0 : made.count), 0) > 1) {
+    const slot = ctx.targets.length;
+    ctx.simultaneously(() => {
+      for (const token of ctx.createdTokensApart()) applyEffectSpec({ ...spec, [said]: slot } as EffectSpec, ctx.withFoundAt(slot, token));
+    });
+    return;
+  }
   switch (spec.kind) {
     case "sequence": {
       // Learn (rule 701.48a), which a `would-learn` replacement may replace
