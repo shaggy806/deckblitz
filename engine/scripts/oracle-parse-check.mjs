@@ -54,6 +54,11 @@ function canon(v) {
   if (v.kind === "sequence" && v.simultaneous !== true && v.effects.some((e) => e?.kind === "sequence" && e.simultaneous !== true)) {
     v = { ...v, effects: v.effects.flatMap((e) => (e?.kind === "sequence" && e.simultaneous !== true ? e.effects : [e])) };
   }
+  // a trigger about what you control says so once: `who`, or its filter too;
+  if (v.on !== undefined && v.who === "you-control" && v.filter?.controlledBy === "you") {
+    const { controlledBy: _you, ...filter } = v.filter;
+    v = { ...v, filter };
+  }
   // an instant-or-sorcery spell target is its literal;
   if (v.kind === "spell" && v.filter?.typesAnyOf?.length === 2 && v.filter.typesAnyOf.includes("instant") && v.filter.typesAnyOf.includes("sorcery") && Object.keys(v.filter).length === 1) {
     return "instant-or-sorcery-spell";

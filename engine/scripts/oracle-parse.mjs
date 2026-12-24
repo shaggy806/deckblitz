@@ -10559,7 +10559,14 @@ function chosenAndTheRest(text) {
       kind: "sequence",
       effects: [
         { kind: "vote", choose: true, for: { permanent: { ...kept, controlledBy: "you" }, own: true, keep: true } },
-        { kind: "add-counter-all", filter: { thisWay: "chosen" }, counter: vowed[1], amount: 1 },
+        // Each puts their own (Vorinclex cares who does).
+        {
+          kind: "for-each-voted",
+          which: "voted",
+          eachVote: true,
+          simultaneous: true,
+          effect: { kind: "add-counter", target: 0, counter: vowed[1], amount: 1, by: "that-player" },
+        },
         { kind: "sacrifice-all", who: "each-player", filter: { ...kept, notThisWay: "chosen" } },
         {
           kind: "restrict",

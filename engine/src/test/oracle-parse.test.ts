@@ -19184,7 +19184,7 @@ describe("a kept creature with a counter, and a restriction while it stays", () 
         "Each player puts a vow counter on a creature they control and sacrifices the rest. Each of those creatures can't attack you or planeswalkers you control for as long as it has a vow counter on it.",
     });
     expect(face.complete).toBe(true);
-    expect(face.effect.effects.map((e: { kind: string }) => e.kind)).toEqual(["vote", "add-counter-all", "sacrifice-all", "restrict"]);
+    expect(face.effect.effects.map((e: { kind: string }) => e.kind)).toEqual(["vote", "for-each-voted", "sacrifice-all", "restrict"]);
     expect(face.effect.effects[3].duration).toEqual({ whileCounter: "vow" });
   });
 });
