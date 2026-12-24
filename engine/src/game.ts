@@ -13970,6 +13970,7 @@ export class Game {
       // SBAs, which would put an Aura not yet attached into a graveyard, and
       // with its choice answered before they're next checked (rule 704.3).
       if (this.state.awaiting === null) {
+        this.announceActivation();
         if (this.finishTurningFaceUp()) continue;
         if (this.applyNextAsTurnedFaceUp()) {
           const asked = this.state.awaiting as GameState["awaiting"];
@@ -34778,7 +34779,7 @@ export class Game {
       // 400.7). See `resolveAbility`.
       this.state.objects[abilityId].sourceZoneChangeCount = source.zoneChangeCount ?? 0;
     }
-    this.emit({
+    const announcement: NonNullable<GameState["pendingActivation"]> = {
       type: "ability-activated",
       source: sourceId,
       player,
@@ -34794,7 +34795,18 @@ export class Game {
       ...(lifePaidToActivate > 0 ? { lifePaid: lifePaidToActivate } : {}),
       ...(manaSpentOnThis.length > 0 ? { manaSpent: manaSpentOnThis } : {}),
       ...(ability.cost.tap ? { tapCost: true as const } : {}),
-    });
+    };
+    // It's activated once all its costs are paid (rules 602.2b, 601.2i): what
+    // the parts below may yet take off the battlefield, an Illusionist's
+    // Bracers or the creature wearing them, sees nothing activated.
+    const costs = ability.cost;
+    const takesPermanents =
+      costs.do !== undefined ||
+      costs.returnToHand !== undefined ||
+      costs.craft !== undefined ||
+      sacrificeParts?.some((part) => part.count > 0) === true;
+    if (takesPermanents) this.state.pendingActivation = announcement;
+    else this.emit(announcement);
     // What it was activated targeting, each permanent as it was: "the first
     // activated ability you activate … that targets a creature you control"
     // (Professor Hojo — `abilityCostModification`'s `firstEachTurn`). After
@@ -34973,6 +34985,26 @@ export class Game {
       );
     }
     this.afterPlayerAction(player);
+  }
+
+  /** Announce the ability of `GameState.pendingActivation` once every part of
+   * its cost is paid, before anything else is looked at. */
+  private announceActivation(): void {
+    const event = this.state.pendingActivation;
+    if (
+      event === undefined ||
+      this.state.pendingCostSacrifice !== undefined ||
+      this.state.suspendedResolutions.length > 0 ||
+      (this.state.pendingAlsoCosts?.length ?? 0) > 0 ||
+      this.state.pendingSacrifices.length > 0 ||
+      this.state.pendingSacrificeVictims.length > 0 ||
+      this.state.pendingDiscards.length > 0
+    ) {
+      return;
+    }
+    unset(this.state, "pendingActivation");
+    // Unless it's gone from the stack meanwhile, its player having left.
+    if (event.ability === undefined || this.state.objects[event.ability] !== undefined) this.emit(event);
   }
 
   /**

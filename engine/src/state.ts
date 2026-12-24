@@ -8153,6 +8153,11 @@ export interface GameState {
    * Absent otherwise.
    */
   searchShufflesOwed?: readonly PlayerId[];
+  /** The announcement of an ability on the stack whose cost has a part still to
+   * be paid that asks for permanents or does something: it's activated once
+   * all of the cost is paid (rules 601.2i, 602.2b), so what triggers on that
+   * is asked of the board that leaves (`Game.announceActivation`). */
+  pendingActivation?: Extract<GameEventInput, { type: "ability-activated" }>;
   /**
    * A sacrifice *cost* of several permanents being paid (rules 601.2h, 602.2b
    * — Sai, Master Thopterist's "Sacrifice two artifacts", Jarad, Golgari Lich

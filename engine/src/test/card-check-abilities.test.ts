@@ -624,3 +624,51 @@ describe("the Forest land Yedora, Grave Gardener makes of a dead creature has a 
     expect(abilities(game, bears, B)).toEqual(["{T}: Add {R}."]);
   });
 });
+
+describe("an ability is activated once its costs are paid (rules 602.2b, 601.2i; Illusionist's Bracers' ruling)", () => {
+  const wearing = (creature: string) => {
+    const t = table();
+    const wearer = spawn(t.game, creature);
+    const bracers = spawn(t.game, "Illusionist's Bracers");
+    lands(t.game, "Wastes", 3);
+    activate(t.game, bracers, 0, { targets: [ref(wearer)] });
+    expect(t.game.state.objects[bracers].attachedTo).toBe(wearer);
+    return { ...t, wearer, bracers };
+  };
+
+  it("one that exiles the creature wearing the Bracers isn't copied: Nyx Weaver", () => {
+    const { game, a, wearer } = wearing("Nyx Weaver");
+    lands(game, "Swamp", 2);
+    lands(game, "Forest", 1);
+    const [first, second] = [toGraveyard(game, "Sol Ring"), toGraveyard(game, "Mind Stone")];
+    pickTargets(a, second); // the copy's new target, were there a copy
+    activate(game, wearer, 0, { targets: [ref(first)] });
+    expect([zone(game, wearer), zone(game, first), zone(game, second)]).toEqual(["exile", "hand", "graveyard"]);
+  });
+
+  it("nor one the Bracers is sacrificed for, one of two artifacts; with two others it is: Sai, Master Thopterist", () => {
+    for (const withBracers of [true, false]) {
+      const { game, a, wearer, bracers } = wearing("Sai, Master Thopterist");
+      lands(game, "Island", 2);
+      const others = [spawn(game, "Ornithopter"), spawn(game, "Ornithopter")];
+      const paid = withBracers ? [bracers, others[0]] : others;
+      a.chooseSacrificesFn = () => paid;
+      const before = hand(game).length;
+      activate(game, wearer);
+      expect(paid.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+      expect(hand(game).length - before).toBe(withBracers ? 1 : 2);
+    }
+  });
+
+  it("nor does Rings of Brighthearth see the ability it's sacrificed for", () => {
+    const { game, a } = table();
+    lands(game, "Island", 6);
+    const sai = spawn(game, "Sai, Master Thopterist");
+    const [rings, thopter] = [spawn(game, "Rings of Brighthearth"), spawn(game, "Ornithopter")];
+    a.chooseSacrificesFn = () => [rings, thopter];
+    pickModes(a, 0); // yes, pay {2}, were it asked
+    const before = hand(game).length;
+    activate(game, sai);
+    expect([zone(game, rings), hand(game).length - before]).toEqual(["graveyard", 1]);
+  });
+});
