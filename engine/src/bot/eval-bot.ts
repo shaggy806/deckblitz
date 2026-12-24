@@ -153,7 +153,7 @@ import {
   tokensPerFiring,
 } from "./features.js";
 import type { LibraryTop } from "./features.js";
-import { mostWorthKeepingFirst } from "./hand-worth.js";
+import { mostWorthKeepingFirst, tutorOf } from "./hand-worth.js";
 import type { EvalWeights } from "./evaluate.js";
 import {
   CombatRolloutController,
@@ -1075,14 +1075,6 @@ function paysForItself(def: CardDefinition): boolean {
   if (def.static.some((s) => s.replacement?.event === "enters-battlefield" && s.replacement.tapped === true)) return false;
   const made = manaPerTurn(def);
   return made > 0 && made >= manaValue(parseManaCost(def.manaCost)) && !makesManaByCounters(def);
-}
-
-/** Whether `effect` searches our library for a card and puts it in our hand,
- * alone or among its steps. */
-function findsToHand(effect: EffectSpec | null | undefined): boolean {
-  if (effect === null || effect === undefined) return false;
-  if (effect.kind === "sequence") return effect.effects.some(findsToHand);
-  return effect.kind === "search-library" && effect.destination === "hand" && effect.who === undefined && effect.whose === undefined;
 }
 
 /** Whether a plan step is `action`. */
@@ -9299,7 +9291,7 @@ export class EvalBotController extends HeuristicBotController {
         const name = state.objects[action.card]?.cardName;
         if (name === undefined || seen.has(name) || !this.cards.has(name)) return false;
         const def = this.cards.get(name);
-        const enables = paysForItself(def) || findsToHand(def.effect);
+        const enables = paysForItself(def) || tutorOf(def.effect) !== null;
         if (enables) seen.add(name);
         return enables;
       })

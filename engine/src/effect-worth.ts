@@ -46,7 +46,7 @@ import { isSideTaken, tookSide } from "./side-taken.js";
 import type { GameObject, GameState } from "./state.js";
 import { activePlayerOf, rulesTextName, seatingOf } from "./state.js";
 import type { ResolvedTargets, TargetSpec } from "./target.js";
-import { alternativesIn, sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
+import { HARMFUL_COUNTERS, alternativesIn, sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
 import { legalTargets, permanentSource, protectionQualitiesMatch } from "./targeting.js";
 import { isCardSet, isObjectSetRef } from "./object-sets.js";
 
@@ -71,8 +71,6 @@ const LIFE_POINT_IN_DANGER = 0.75;
 const LIFE_DANGER_AT = 15;
 /** Mana spent on a choice, per point of mana value. */
 const MANA_POINT = 0.5;
-/** Counters that are bad to have (`target-polarity.ts`' list). */
-const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight", "flood", "stun", "slumber", "ice"]);
 
 export interface WorthContext {
   readonly state: GameState;
@@ -1422,7 +1420,7 @@ export function temporaryEffectCanMatter(
 }
 
 /** Does this effect counter a spell? Anywhere in the tree. */
-function countersASpell(effect: unknown): boolean {
+export function countersASpell(effect: unknown): boolean {
   if (effect === null || typeof effect !== "object") return false;
   if (Array.isArray(effect)) return effect.some(countersASpell);
   if ((effect as { readonly kind?: unknown }).kind === "counter") return true;

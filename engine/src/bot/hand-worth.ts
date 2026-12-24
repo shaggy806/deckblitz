@@ -216,7 +216,7 @@ type SearchToHand = Extract<EffectSpec, { readonly kind: "search-library" }>;
 
 /** The search of our own library into hand that `effect` is, alone or as a
  * step of a sequence (the shuffle after it is the search's own). */
-function tutorOf(effect: EffectSpec | null | undefined): SearchToHand | null {
+export function tutorOf(effect: EffectSpec | null | undefined): SearchToHand | null {
   if (effect === null || effect === undefined) return null;
   if (effect.kind === "search-library") {
     return effect.destination === "hand" && effect.who === undefined && effect.whose === undefined ? effect : null;

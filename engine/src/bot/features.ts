@@ -46,7 +46,7 @@ import {
 import type { Characteristics } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.js";
-import { entersToCounter, lowersToughness, takesASpell } from "../effect-worth.js";
+import { countersASpell, entersToCounter, lowersToughness, takesASpell } from "../effect-worth.js";
 import type { EffectAmount, EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -1014,14 +1014,6 @@ function isOneShot(trigger: TriggeredAbility["trigger"]): boolean {
   );
 }
 
-/** Does this effect counter a spell? Anywhere in the tree. */
-function counters(effect: unknown): boolean {
-  if (effect === null || typeof effect !== "object") return false;
-  if (Array.isArray(effect)) return effect.some(counters);
-  if ((effect as { readonly kind?: unknown }).kind === "counter") return true;
-  return Object.values(effect).some((value) => value !== null && typeof value === "object" && counters(value));
-}
-
 /** What takes a target permanent away for good: destroyed, exiled, dealt
  * damage, or shuffled or put into its owner's library (Chaos Warp, Terminus'
  * fellows). Not a return to hand, which is tempo. */
@@ -1165,8 +1157,8 @@ export function isAnswer(def: CardDefinition): boolean {
   if (found === undefined) {
     const quick = def.types.includes("instant") || (def.keywords ?? []).includes("flash");
     found =
-      counters(def.effect) ||
-      counters(def.castModal) ||
+      countersASpell(def.effect) ||
+      countersASpell(def.castModal) ||
       entersToCounter(def) ||
       (quick &&
         (redirects(def.effect) ||
