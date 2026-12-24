@@ -514,6 +514,30 @@ describe("a card's types off the battlefield are what they are now", () => {
     }
   });
 
+  it("so are those of an ability's source, and of the creature cards in a graveyard (Rust, Volo)", () => {
+    // "Target activated ability from an artifact source": a creature card's own
+    // cycling, under Biotransference.
+    for (const artifact of [false, true]) {
+      const { game } = table();
+      if (artifact) spawn(game, "Biotransference");
+      lands(game, "Wastes", 2);
+      lands(game, "Forest", 1, B);
+      game.dispatch({ type: "cycle", player: A, card: toHand(game, "Barkhide Mauler") });
+      const [cycling] = game.state.zones.shared.stack;
+      game.dispatch({ type: "pass-priority", player: A });
+      const rust = { type: "cast-spell", player: B, card: toHand(game, "Rust", B), targets: [ref(cycling)] } as const;
+      expect(game.canDispatch(rust) === null).toBe(artifact);
+    }
+    // "A creature spell that doesn't share a creature type with … a creature card
+    // in your graveyard": Grist is an Insect there.
+    const { game } = table();
+    spawn(game, "Volo, Guide to Monsters");
+    toGraveyard(game, "Grist, the Hunger Tide");
+    lands(game, "Swamp", 4);
+    cast(game, toHand(game, "Giant Cockroach"));
+    expect(named(game, "Giant Cockroach").length).toBe(1);
+  });
+
   it("a creature spell is an enchantment spell under Secret Arcade, for Swan Song too", () => {
     const { game } = table();
     spawn(game, "Secret Arcade");

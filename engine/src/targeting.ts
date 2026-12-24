@@ -155,8 +155,8 @@ export function targetSpecReadsX(spec: TargetSpec): boolean {
  * The card types of the source of `ability`, an ability object on the stack
  * — what "an ability … from an enchantment source" asks (Weaver of Harmony).
  * The source as it is while it's still the object it was as the ability went
- * on the stack (rule 400.7): its current types on the battlefield, its
- * printed ones elsewhere (a channel ability's card in a hand — the ruling).
+ * on the stack (rule 400.7), wherever that is (a channel ability's card in a
+ * hand — the ruling).
  * Once it has moved, its last-known information (rule 113.7a): as it last
  * existed on the battlefield, or, from another zone, the card it still is.
  * A permanent's ability knows which stint on the battlefield its source was
@@ -172,9 +172,7 @@ export function abilitySourceTypes(
   const as = abilitySourceAs(state, ability);
   if (as === undefined) return [];
   if (as.snapshot !== undefined) return as.snapshot.types;
-  return as.live.zone === "battlefield"
-    ? effectiveTypes(state, registry, as.live)
-    : registry.get(printedCardName(as.live)).types;
+  return effectiveTypes(state, registry, as.live);
 }
 
 /**

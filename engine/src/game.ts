@@ -45507,7 +45507,7 @@ export class Game {
     }
     for (const card of this.state.zones.perPlayer[player].graveyard) {
       const o = this.state.objects[card];
-      if (o === undefined || !this.registry.get(printedCardName(o)).types.includes("creature")) continue;
+      if (o === undefined || !effectiveTypes(this.state, this.registry, o).includes("creature")) continue;
       theirs.push(effectiveSubtypes(this.state, this.registry, o));
     }
     return theirs.some((subtypes) => its.some((t) => hasSubtype(subtypes, t)));
