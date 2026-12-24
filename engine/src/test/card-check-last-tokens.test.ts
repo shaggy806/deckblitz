@@ -77,3 +77,31 @@ describe("Tokens created instead: what else the effect says of its tokens still 
     });
   }
 });
+
+describe("a copy another player's effect has you create is your token event (rule 614.1a)", () => {
+  /** Alice, on her turn, casts `name` on her own Hill Giant beside `by`, taking its copies of bob's Craw Wurm wherever she is asked. */
+  const beside = (name: string, who: typeof A): { asked: number; copies: number } => {
+    const { game, a } = table();
+    lands(game, "Swamp", 3);
+    lands(game, "Island", 1);
+    spawn(game, "Esix, Fractal Bloom", A);
+    const giant = spawn(game, "Hill Giant", who);
+    pickPermanents(a, spawn(game, "Craw Wurm", B));
+    let asked = 0;
+    a.chooseModesFn = () => {
+      asked += 1;
+      return [1];
+    };
+    cast(game, toHand(game, name), { targets: [ref(giant)] });
+    return { asked, copies: tokensNamed(game, "Craw Wurm", A) };
+  };
+
+  it("Saw in Half, \"its controller creates two tokens\": asked of their own Esix, as by Pongify's Ape", () => {
+    expect(beside("Pongify", A)).toEqual({ asked: 1, copies: 1 });
+    expect(beside("Saw in Half", A)).toEqual({ asked: 1, copies: 2 });
+  });
+
+  it("Saw in Half on bob's creature: bob creates them, so alice isn't asked", () => {
+    expect(beside("Saw in Half", B)).toEqual({ asked: 0, copies: 0 });
+  });
+});

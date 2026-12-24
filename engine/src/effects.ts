@@ -22205,6 +22205,18 @@ function singleTokenCreator(who: "target-controller" | PlayerScope, ctx: Resolut
   return players.length === 1 ? players[0] : undefined;
 }
 
+/** The one player a `create-token-copy`'s `who` has create its tokens:
+ * "its controller", of one permanent, is its controller as it last was. */
+function singleCopyCreator(spec: Extract<EffectSpec, { kind: "create-token-copy" }>, ctx: ResolutionContext): PlayerId | undefined {
+  const { of, who } = spec;
+  if (who === undefined || who === "you") return ctx.controller;
+  if (who !== "its-controller") return resolvePlayerRef(who, ctx);
+  if (typeof of === "object" || isObjectSetRef(of)) return undefined;
+  const copied = of === "enchanted" || of === "equipped" ? ctx.attachedKnown()?.object : objectRefRead(of, ctx);
+  if (copied === undefined) return undefined;
+  return ctx.controllerOf(typeof copied === "string" ? { kind: "object", object: copied } : copied);
+}
+
 /** The one player `ref` names, or `undefined` for nobody. One who has left
  * the game does and is given nothing (rule 800.4a), so is nobody here, but
  * for what's read of them, as they last were (800.4i: `evenIfGone`). */
@@ -27915,6 +27927,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ctx.tokenEventReplaced(spec, copiesToCreate(spec, ctx))
       ) {
         return;
+      }
+      // One other player creates them ("its controller creates" — Saw in
+      // Half): their token event, as a `create-token`'s.
+      if (spec.replacementAsked !== true && spec.who !== undefined && spec.attachedTo === undefined) {
+        const creator = singleCopyCreator(spec, ctx);
+        if (creator !== undefined && ctx.tokenEventReplaced(spec, copiesToCreate(spec, ctx), { creator })) return;
       }
       // Copies of cards are read as the cards they are, and "create a token"
       // is the effect's controller's: nothing on the battlefield to read a
