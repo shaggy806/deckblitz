@@ -60797,9 +60797,10 @@ controlledBy,
         return `${player} has too few cards in their graveyard to pay ${def.name}'s ${keyword} cost`;
       }
     }
-    for (const also of costs) {
-      if (also.do !== undefined && !costActPayable(also.do, this.makeResolutionContext(cardId, player, [], x))) {
-        return `${player} can't pay ${def.name}'s ${keyword} cost: ${also.text}`;
+    for (const { do: act, text } of costs) {
+      // The spell is on the stack by then (rule 601.2a), no card to discard.
+      if (act !== undefined && !this.asSpellOf(player, cardId, true, () => costActPayable(act, this.makeResolutionContext(cardId, player, [], x)))) {
+        return `${player} can't pay ${def.name}'s ${keyword} cost: ${text}`;
       }
     }
     if (sum((also) => also.opponentGainsLife) > 0 && !this.giftCandidates(player).some((p) => !this.playerCantGainLife(p))) {

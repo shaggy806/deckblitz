@@ -487,3 +487,38 @@ describe("what taps toward a spell's cost pays for what is added to it (rules 60
     expect(offer.castModal?.maxModes).toBeGreaterThan(1);
   });
 });
+
+describe("\"discard a card\" as part of a cost never counts the spell being cast (rules 118.3, 601.2a)", () => {
+  /** Alice's hand empty but for `cards`: no opening hand, and the one land she drew played. */
+  const holding = (...cards: readonly string[]): { game: Game; held: readonly ObjectId[] } => {
+    const { game } = table({ openingHandSize: 0 });
+    for (const card of [...hand(game)]) game.dispatch({ type: "play-land", player: A, card });
+    settle(game);
+    expect(hand(game)).toHaveLength(0);
+    return { game, held: cards.map((name) => toHand(game, name)) };
+  };
+  /** Every way `card` is offered: what its additional cost is called, "" for one that isn't a choice. */
+  const costs = (game: Game, card: ObjectId): string[] => castsOf(game, card).map((o) => o.costOptionText ?? "");
+
+  it("Bitter Triumph alone in hand: only 'Pay 3 life'", () => {
+    const board = (...others: readonly string[]): { game: Game; giant: ObjectId; triumph: ObjectId } => {
+      const { game, held } = holding("Bitter Triumph", ...others);
+      lands(game, "Swamp", 2);
+      return { game, giant: spawn(game, "Hill Giant", B), triumph: held[0] };
+    };
+    const two = board("Shock");
+    expect(costs(two.game, two.triumph)).toEqual(["Discard a card", "Pay 3 life"]);
+    const { game, giant, triumph } = board();
+    expect(() => cast(game, triumph, { targets: [ref(giant)], costOption: 0 })).toThrow();
+    expect(costs(game, triumph)).toEqual(["Pay 3 life"]);
+  });
+
+  it("Demand Answers alone in hand, with no artifact, can't be cast", () => {
+    const { game, held } = holding("Demand Answers");
+    lands(game, "Mountain", 2);
+    expect(() => cast(game, held[0], { costOption: 1 })).toThrow();
+    expect(costs(game, held[0])).toEqual([]);
+    toHand(game, "Shock");
+    expect(costs(game, held[0])).toHaveLength(1);
+  });
+});
