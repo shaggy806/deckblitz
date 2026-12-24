@@ -3942,9 +3942,10 @@ export type EffectSpec =
       /**
        * "Excess damage is dealt to that creature's controller instead" (Ram
        * Through — rule 120.4a): of the damage to a target creature, what's
-       * beyond lethal (`lethalDamageTo`: toughness — power under Zilortha,
-       * Strength Incarnate — less damage marked, 1 from deathtouch) goes to
-       * its controller, both dealt at once. `ifSourceHas`
+       * beyond lethal (`damageBeforeExcess`: toughness — power under Zilortha,
+       * Strength Incarnate — less damage marked, 1 from deathtouch; loyalty if
+       * that's less, of one that is a planeswalker too) goes to its
+       * controller, both dealt at once. `ifSourceHas`
        * makes it conditional on the source's keyword ("if the creature you
        * control has trample"). `then` is what else the redirect does
        * ("…instead that damage is dealt to that creature's controller **and
@@ -15944,10 +15945,10 @@ export interface EffectApi {
    * existed, if it has left (rule 608.2h) — while that one is still on the
    * battlefield as the object that was chosen (rule 400.7). */
   chosenPermanent(): ObjectId | undefined;
-  /** How much damage from the effect's damage source (`from`) is lethal to
-   * the creature `target` now — see the `damage` effect's
-   * `excessToController`. */
-  lethalDamageTo(target: ObjectId, from: ObjectRef | undefined): number;
+  /** How much damage from the effect's damage source (`from`) `target` can be
+   * dealt now before the rest is excess (rule 120.4a) — see the `damage`
+   * effect's `excessToController`. */
+  damageBeforeExcess(target: ObjectId, from: ObjectRef | undefined): number;
   /** Whether the effect's damage source (`from`) has `keyword` — as it last
    * existed, if it has left. */
   damageSourceHas(keyword: Keyword, from: ObjectRef | undefined): boolean;
@@ -24196,7 +24197,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           controller !== undefined &&
           (excess.ifSourceHas === undefined || ctx.damageSourceHas(excess.ifSourceHas, spec.from))
         ) {
-          const lethal = Math.min(amount, ctx.lethalDamageTo(target.object, spec.from));
+          const lethal = Math.min(amount, ctx.damageBeforeExcess(target.object, spec.from));
           if (amount > lethal) {
             ctx.simultaneously(() => {
               if (lethal > 0) ctx.dealDamage(target, lethal, spec.from);

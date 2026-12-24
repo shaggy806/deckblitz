@@ -50479,11 +50479,11 @@ export class Game {
         const on = this.state.objects[chosen.id];
         return on?.zone === "battlefield" && (on.zoneChangeCount ?? 0) === chosen.stint ? chosen.id : undefined;
       },
-      lethalDamageTo: (target, from) => {
+      damageBeforeExcess: (target, from) => {
         const by = damageSource(from);
         const object = this.state.objects[target];
         if (by === undefined || object === undefined) return 0;
-        return this.lethalDamageTo(object, by.id, by.lastKnown);
+        return this.damageBeforeExcess(object, by.id, by.lastKnown);
       },
       damageSourceHas: (keyword, from) => {
         const by = damageSource(from);
@@ -79514,18 +79514,7 @@ controlledBy,
   ): number {
     const turn = this.state.turn.number;
     const c = computeCharacteristics(this.state, this.registry, object.id);
-    // How much is excess (rule 120.4a): the greatest of what each of its
-    // types makes it — past its loyalty, past its defense, past lethal damage.
-    let excessAmount = 0;
-    if (c.types.includes("planeswalker")) {
-      excessAmount = Math.max(excessAmount, amount - (object.counters.loyalty ?? 0));
-    }
-    if (c.types.includes("battle")) {
-      excessAmount = Math.max(excessAmount, amount - (object.counters.defense ?? 0));
-    }
-    if (c.types.includes("creature")) {
-      excessAmount = Math.max(excessAmount, amount - this.lethalDamageTo(object, source, sourceLastKnown));
-    }
+    const excessAmount = Math.max(0, amount - this.damageBeforeExcess(object, source, sourceLastKnown));
     const excess = excessAmount > 0;
     const live = this.state.objects[source];
     const from =
@@ -80427,6 +80416,19 @@ controlledBy,
     const needed = lethalDamageLeft(c, object.damageMarked);
     if (needed === 0 || object.markedByDeathtouch) return 0;
     return this.sourceHasKeyword(source, "deathtouch", sourceLastKnown) ? 1 : needed;
+  }
+
+  /** How much damage from `source` `object` can be dealt before the rest is
+   * excess (rule 120.4a): a creature's lethal damage, a planeswalker's
+   * loyalty, a battle's defense, and the least of them for one that is
+   * several, whose excess is the greatest any of its types makes it. */
+  private damageBeforeExcess(object: GameObject, source: ObjectId, sourceLastKnown?: LastKnownInfo): number {
+    const { types } = computeCharacteristics(this.state, this.registry, object.id);
+    return Math.min(
+      types.includes("planeswalker") ? (object.counters.loyalty ?? 0) : Infinity,
+      types.includes("battle") ? (object.counters.defense ?? 0) : Infinity,
+      types.includes("creature") ? this.lethalDamageTo(object, source, sourceLastKnown) : Infinity,
+    );
   }
 
   private sourceHasKeyword(

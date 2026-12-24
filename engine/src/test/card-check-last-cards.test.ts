@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
-  A, B, C, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickFromZone,
-  pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
+  A, B, C, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, life, loyalty, named, nextTurn,
+  pickFromZone, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
 type Game = ReturnType<typeof table>["game"];
@@ -311,5 +311,20 @@ describe("Seize the Spotlight", () => {
     c.chooseModesFn = () => [0];
     cast(game, toHand(game, "Seize the Spotlight"));
     expect([silumgar, angel, bears].map((id) => controller(game, id))).toEqual([A, C, A]);
+  });
+});
+
+describe("Ram Through: \"excess damage is dealt to that creature's controller instead\"", () => {
+  it("6 trample damage to a 6/6 Gideon Jura with two loyalty counters: 4 of it is excess (rule 120.4a)", () => {
+    const { game } = table();
+    lands(game, "Forest", 2);
+    const dreadmaw = spawn(game, "Colossal Dreadmaw");
+    const gideon = spawn(game, "Gideon Jura", B);
+    nextTurn(game);
+    game.state.objects[gideon].counters.loyalty = 2;
+    loyalty(game, gideon, 0, { player: B }); // a 6/6 creature that's still a planeswalker
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, toHand(game, "Ram Through"), { targets: [ref(dreadmaw), ref(gideon)] });
+    expect(life(game, B)).toBe(16);
   });
 });
