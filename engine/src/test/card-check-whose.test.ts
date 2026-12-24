@@ -25,6 +25,7 @@ import {
   keywords,
   lands,
   life,
+  loyalty,
   nextTurn,
   pickFromZone,
   pickModes,
@@ -34,6 +35,7 @@ import {
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   tokensNamed,
   toLibrary,
@@ -498,6 +500,41 @@ describe("“that player” of a trigger isn't whoever controls its card by then
     };
     for (const def of BUILTIN_CARDS) look([def.triggered, def.static, def.activated, def.effect, def.chapters], def.name);
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("Elesh Norn, Mother of Machines silences permanents only (rules 110.1, 114.5)", () => {
+  const NORN = "Elesh Norn, Mother of Machines";
+
+  it("not a card in a graveyard: Bloodghast", () => {
+    const { game, a } = table();
+    spawn(game, NORN, B);
+    spawn(game, "Soul Warden"); // a permanent's: kept quiet, rightly
+    const ghast = toGraveyard(game, "Bloodghast");
+    pickModes(a, 0);
+    enter(game, "Swamp");
+    enter(game, "Grizzly Bears");
+    expect([zone(game, ghast), life(game)]).toEqual(["battlefield", 20]);
+  });
+
+  it("nor a commander in the command zone: Inalla, Archmage Ritualist's eminence", () => {
+    const { game, a } = table({ commanders: ["Inalla, Archmage Ritualist"] });
+    lands(game, "Island", 4);
+    spawn(game, NORN, B);
+    pickModes(a, 0);
+    cast(game, toHand(game, "Fugitive Wizard"));
+    expect(tokensNamed(game, "Fugitive Wizard")).toBe(1);
+  });
+
+  it("nor an emblem: Kiora, Master of the Depths'", () => {
+    const { game, a } = table();
+    spawn(game, NORN, B);
+    const kiora = spawn(game, "Kiora, Master of the Depths");
+    const giant = spawn(game, "Hill Giant", B);
+    pickModes(a, 0);
+    pickTargets(a, giant);
+    loyalty(game, kiora, -8, { atLeast: 8 });
+    expect([tokensNamed(game, "Octopus Token"), zone(game, giant)]).toEqual([3, "graveyard"]);
   });
 });
 

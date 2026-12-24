@@ -42707,10 +42707,12 @@ export class Game {
               : this.refsAtTrigger(live, lastSeen, event, this.eventTriggerObject(ability.trigger, event), ability.trigger)?.player,
           ) &&
           // Elesh Norn, Mother of Machines / Torpor Orb: an entering
-          // permanent causes none of this controller's triggers.
+          // permanent causes none of this controller's triggers — to Elesh
+          // Norn, those of its permanents: not a card's in a graveyard or the
+          // command zone, nor an emblem's (rules 110.1, 114.5).
           !(
             event.type === "permanent-entered-battlefield" &&
-            this.entryTriggersSuppressed(object.controller, event.object)
+            this.entryTriggersSuppressed(object.controller, event.object, live.zone === "battlefield" || lastSeen !== undefined)
           ) &&
           // Nowhere to Run: this permanent's ward abilities don't trigger.
           !(ability.effect?.kind === "ward" && this.wardTriggersSuppressed(id))
