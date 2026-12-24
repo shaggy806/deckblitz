@@ -15,6 +15,7 @@ import {
   controller,
   counters,
   destroy,
+  enter,
   graveyard,
   hand,
   keywords,
@@ -563,4 +564,25 @@ it("a creature that phases in prepared has a new copy of its prepare spell to ca
   game.debugApplyEffect(A, { kind: "become-prepared", target: 0 }, [ref(researcher)]);
   settle(game);
   expect(game.state.objects[researcher].prepared).toBeDefined();
+});
+
+it("the life Reanimate and its like cost is the card's mana value in the graveyard: 4 for a Clone, whatever it enters as (its ruling)", () => {
+  /** How far alice's life moves as `name` brings back a Clone that enters as bob's Grizzly Bears. */
+  const moved = (name: string, how: (game: Game, clone: ObjectId, a: ScriptedController) => void): number => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears", B);
+    const clone = toGraveyard(game, "Clone");
+    lands(game, "Swamp", 5);
+    lands(game, "Plains", 3);
+    a.chooseCopyFn = () => bears;
+    pickTargets(a, clone);
+    how(game, clone, a);
+    expect([name, zone(game, clone), pt(game, clone)]).toEqual([name, "battlefield", { power: 2, toughness: 2 }]);
+    return life(game) - 20;
+  };
+  const casting = (name: string) => (game: Game, clone: ObjectId): void => cast(game, toHand(game, name), { targets: [ref(clone)] });
+  expect(moved("Reanimate", casting("Reanimate"))).toBe(-4);
+  expect(moved("Sheoldred's Restoration", casting("Sheoldred's Restoration"))).toBe(-4);
+  expect(moved("Phyrexian Delver", (game) => enter(game, "Phyrexian Delver"))).toBe(-4);
+  expect(moved("Sister Hospitaller", (game) => enter(game, "Sister Hospitaller"))).toBe(4);
 });

@@ -76715,7 +76715,9 @@ controlledBy,
    * changed it, and a token may have ceased to exist). A *spell*'s is as it
    * last existed on the stack (`expectedZone` "stack"): Mana Drain's "that
    * spell's mana value" includes the X of the spell it countered. A card
-   * targeted in a graveyard is read as it is now.
+   * targeted in a graveyard and put onto the battlefield since is read as it
+   * last existed in the graveyard, "not the creature once it's on the
+   * battlefield", which may be a copy of another (Reanimate's ruling).
    */
   private manaValueOfTarget(
     target: TargetRef,
@@ -76729,6 +76731,9 @@ controlledBy,
     if (object.zone === "stack") return this.manaValueOnStack(object);
     if (expectedZone === "stack" && object.lastStackManaValue !== undefined) {
       return object.lastStackManaValue;
+    }
+    if (expectedZone === "graveyard" && object.zone === "battlefield" && this.registry.has(object.cardName)) {
+      return manaValue(parseManaCost(this.registry.get(object.cardName).manaCost));
     }
     if (!this.registry.has(printedCardName(object))) return 0;
     return manaValue(parseManaCost(printedManaCost(this.registry, object)));
