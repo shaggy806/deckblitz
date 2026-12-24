@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isDeckableCard } from "../cards/classify.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
+import { evolve } from "../cards/helpers.js";
 import { createDefaultRegistry } from "../cards/registry.js";
 import type { ScriptedController } from "../controller.js";
 import { validateCommanderDeck } from "../deck-validation.js";
@@ -23,6 +24,7 @@ import {
   named,
   nextTurn,
   pickFromZone,
+  pickModes,
   pickTargets,
   pt,
   ref,
@@ -32,6 +34,7 @@ import {
   toHand,
   toLibrary,
   toStep,
+  types,
   zone,
   type Table,
 } from "./harness.js";
@@ -208,6 +211,50 @@ describe("one face of a card is no card of its own (rules 709.4, 712.3, 715.2c)"
       validateCommanderDeck({ commanders: ["Yawgmoth, Thran Physician"], cards: ["Midgar, City of Mako", card, ...Array<string>(97).fill("Swamp")] }, registry).violations;
     expect(problems("Swamp")).toEqual([]);
     expect(problems("Reactor Raid")).toEqual([expect.stringContaining("Midgar, City of Mako")]);
+  });
+});
+
+describe("evolve: no creature has greater power or toughness than a noncreature permanent (rule 702.100c)", () => {
+  /** `name` comes back as Myrkul's token, an enchantment and no creature, evolve and all; then a 6/6 enters. */
+  const asEnchantment = (name: string): Table & { copy: ObjectId } => {
+    const t = table();
+    const { game, a } = t;
+    spawn(game, "Myrkul, Lord of Bones"); // "… you may exile it. If you do, create a token that's a copy of that card, except it's an enchantment and loses all other card types."
+    const creature = spawn(game, name);
+    pickModes(a, 0);
+    destroy(game, creature);
+    const [copy] = named(game, name, A);
+    expect(types(game, copy)).toEqual(["enchantment"]);
+    enter(game, "Colossal Dreadmaw");
+    return { ...t, copy };
+  };
+
+  it("Gyre Sage and Fathom Mage as Myrkul's enchantments don't evolve", () => {
+    for (const name of ["Gyre Sage", "Fathom Mage", "Experiment One"]) {
+      const { game, copy } = asEnchantment(name);
+      expect(counters(game, copy), name).toBe(0);
+    }
+  });
+
+  it("nor one that stops being a creature before the ability resolves (rule 603.4)", () => {
+    const evolved = (inResponse: boolean): number => {
+      const { game } = table();
+      const sage = spawn(game, "Gyre Sage");
+      enter(game, "Colossal Dreadmaw", A, { settle: false });
+      expect(game.state.zones.shared.stack).toHaveLength(1);
+      if (inResponse) game.debugApplyEffect(A, { kind: "become", target: 0, setTypes: ["enchantment"], duration: "end-of-turn" }, [ref(sage)]);
+      settle(game);
+      return counters(game, sage);
+    };
+    expect(evolved(false)).toBe(1);
+    expect(evolved(true)).toBe(0);
+  });
+
+  it("every card that has evolve has this one", () => {
+    const wrong = BUILTIN_CARDS.filter((def) =>
+      (def.triggered ?? []).some((ability) => /^Evolve\b/.test(ability.text ?? "") && JSON.stringify(ability) !== JSON.stringify(evolve())),
+    );
+    expect(wrong.map((def) => def.name)).toEqual([]);
   });
 });
 

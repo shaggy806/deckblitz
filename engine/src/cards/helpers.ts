@@ -2324,7 +2324,9 @@ export const embalmAbility = (cost: string, text: string): ActivatedAbility => (
  * counters it entered with count) and again as the ability resolves (the
  * `conditional`, the entering creature read as it last existed if it has
  * left — the Gyre Sage ruling). Power is compared with power and toughness
- * with toughness, never across. Each instance triggers on its own
+ * with toughness, never across, and none is greater than a noncreature
+ * permanent's (702.100c — Myrkul, Lord of Bones's enchantment copy of a Gyre
+ * Sage): the ability's own intervening-if. Each instance triggers on its own
  * (702.100d). Its counter is marked, so "whenever this creature evolves"
  * (702.100b) is a `{ on: "evolves", who: "self" }` trigger. Put the keyword
  * line in `text`.
@@ -2339,6 +2341,7 @@ export const evolve = (): TriggeredAbility => {
   };
   return {
     trigger: { on: "enters-battlefield", who: "you-control", filter: bigger },
+    condition: { kind: "source", filter: { type: "creature" } },
     targets: [],
     effect: {
       kind: "conditional",
