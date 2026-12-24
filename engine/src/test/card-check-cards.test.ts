@@ -4,7 +4,7 @@ import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, attack, cast, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toStep, zone } from "./harness.js";
+import { A, B, activate, attack, cast, checkStateBased, controller, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 
 /**
  * Faults in cards' own definitions, found when the most played cards were read
@@ -307,5 +307,107 @@ describe("\"You may … target …\": the choice is made as the ability resolves
     expect(mayTarget.length).toBeGreaterThan(400);
     // Only "up to" and "any number of" can be aimed at nothing, and then "you may" is still asked.
     expect(mayTarget.filter((t) => t.mayBeEmpty && !(t.upTo && t.asks)).map((t) => t.card)).toEqual([]);
+  });
+});
+
+describe("\"That card from your graveyard\": a card that went anywhere else is left where it is", () => {
+  /** Bob, holding `held` alone, discards it to alice's Mind Rot, `watcher` in play under `whose` control; every "you may" is a yes. */
+  const discarded = (watcher: string, whose: PlayerId, held: string, others: readonly string[] = []) => {
+    const t = table();
+    const { game, a, b } = t;
+    lands(game, "Swamp", 3);
+    game.state.zones.perPlayer[B].hand = [];
+    const card = toHand(game, held, B);
+    const source = spawn(game, watcher, whose);
+    for (const other of others) spawn(game, other);
+    pickModes(a, 0);
+    pickModes(b, 0);
+    cast(game, toHand(game, "Mind Rot"), { targets: [ref(B)] });
+    return { ...t, card, source };
+  };
+  const EXILERS: readonly (readonly [string, PlayerId])[] = [
+    ["Bag of Holding", B],
+    ["Containment Construct", B],
+    ["Currency Converter", B],
+    ["Moonstone, Harsh Mistress", B],
+    ["Necropotence", B],
+    ["Tinybones, Bauble Burglar", A],
+  ];
+
+  for (const [name, whose] of EXILERS) {
+    it(`${name}: an Island is exiled, an Obstinate Baloth put onto the battlefield instead stays there`, () => {
+      const island = discarded(name, whose, "Island");
+      expect(zone(island.game, island.card)).toBe("exile");
+      const baloth = discarded(name, whose, "Obstinate Baloth");
+      expect(zone(baloth.game, baloth.card)).toBe("battlefield");
+      expect(controller(baloth.game, baloth.card)).toBe(B);
+    });
+  }
+
+  it("Containment Construct doesn't ask about a card that isn't there", () => {
+    const asked = (held: string): number => {
+      const { game, b } = table();
+      lands(game, "Swamp", 3);
+      game.state.zones.perPlayer[B].hand = [];
+      toHand(game, held, B);
+      spawn(game, "Containment Construct", B);
+      let times = 0;
+      b.chooseModesFn = () => {
+        times += 1;
+        return [];
+      };
+      cast(game, toHand(game, "Mind Rot"), { targets: [ref(B)] });
+      return times;
+    };
+    expect([asked("Island"), asked("Obstinate Baloth")]).toEqual([1, 0]);
+  });
+
+  it("Tergrid takes a discarded or a sacrificed card from a graveyard, and none that was exiled instead", () => {
+    const taken = (others: readonly string[]): readonly string[] => {
+      const { game, card } = discarded("Tergrid, God of Fright", A, "Grizzly Bears", others);
+      const elves = spawn(game, "Llanowar Elves", B);
+      game.debugApplyEffect(A, { kind: "sacrifice", who: "each-opponent", filter: { type: "creature" }, count: 1 }, []);
+      checkStateBased(game);
+      settle(game);
+      return [card, elves].map((id) => (controller(game, id) === A ? "taken" : zone(game, id)));
+    };
+    expect(taken([])).toEqual(["taken", "taken"]);
+    expect(taken(["Rest in Peace"])).toEqual(["exile", "exile"]);
+  });
+
+  it("Yidaro, exiled as it was cycled, isn't shuffled in or put onto the battlefield (its ruling)", () => {
+    const cycled = (times: number, others: readonly string[]): string => {
+      const { game } = table();
+      for (const other of others) spawn(game, other);
+      lands(game, "Mountain", 2 * times);
+      let yidaro = toHand(game, "Yidaro, Wandering Monster");
+      for (let i = 0; i < times; i += 1) {
+        if (i > 0) yidaro = toHand(game, "Yidaro, Wandering Monster");
+        const way = game.legalActions(A).find((o) => o.kind === "cycle" && o.card === yidaro);
+        expect(way).toBeDefined();
+        game.dispatch({ type: "cycle", player: A, card: yidaro });
+        settle(game);
+      }
+      return zone(game, yidaro);
+    };
+    expect([cycled(1, []), cycled(4, [])]).toEqual(["library", "battlefield"]);
+    expect([cycled(1, ["Rest in Peace"]), cycled(4, ["Rest in Peace"])]).toEqual(["exile", "exile"]);
+  });
+
+  it("no trigger that says \"from … graveyard\" of a card takes it from anywhere else", () => {
+    const wrong = TRIGGERS.filter(({ ability: { trigger, effect, text } }) => {
+      if (trigger.on !== "discards" && trigger.on !== "sacrifice" && trigger.on !== "this-cycled") return false;
+      if (!/\b(that card|it)\b[^.]* from (your|a|their) graveyard/i.test(text ?? "")) return false;
+      let anywhere = false;
+      JSON.parse(ownText(effect), (_key, node: { kind?: string; target?: unknown; from?: unknown; fromGraveyard?: unknown } | null) => {
+        const names = node?.target === "trigger-object" || node?.target === "source";
+        if (names && ["exile", "put-onto-battlefield", "return-to-hand", "shuffle-into-library"].includes(node?.kind ?? "")) {
+          if (node?.from !== "graveyard" && node?.fromGraveyard !== true) anywhere = true;
+        }
+        return node;
+      });
+      return anywhere;
+    }).map(({ card }) => card);
+    expect(wrong).toEqual([]);
   });
 });

@@ -35,7 +35,7 @@ export default defineCard({
     {
       trigger: { on: "discards", who: "opponent", perCard: true },
       targets: [],
-      effect: { kind: "exile", target: "trigger-object", withCounters: { kind: "stash", amount: 1 } },
+      effect: { kind: "exile", target: "trigger-object", fromGraveyard: true, withCounters: { kind: "stash", amount: 1 } },
       resolve: null,
       text: EXILE_TEXT,
     },

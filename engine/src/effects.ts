@@ -5068,6 +5068,11 @@ export type EffectSpec =
        * a plane or an emblem (`exileLinkStint`).
        */
       readonly linked?: boolean;
+      /** "Exile that card **from your graveyard**" (Necropotence): only a card
+       * still in its owner's graveyard. One that was discarded and went
+       * anywhere else stays there: onto the battlefield (Obstinate Baloth, in
+       * Necropotence's ruling), on top of the library (Library of Leng). */
+      readonly fromGraveyard?: true;
     }
   | {
       /**
@@ -13530,6 +13535,10 @@ export type EffectSpec =
        */
       readonly kind: "shuffle-into-library";
       readonly target: ObjectRef;
+      /** "Shuffle it into your library **from your graveyard**" (Yidaro,
+       * Wandering Monster): one that is anywhere else stays there, and the
+       * library is shuffled all the same (its ruling). */
+      readonly fromGraveyard?: true;
     }
   | {
       /**
@@ -21532,6 +21541,14 @@ export function objectRefAct(
   return ctx.slotStillMeant(ctx.targets[ref]);
 }
 
+/** Is `target` a card in its owner's graveyard — what "from your graveyard"
+ * holds an effect to (`fromGraveyard`)? */
+function inItsGraveyard(target: TargetRef | undefined, ctx: ResolutionContext): boolean {
+  if (target?.kind !== "object") return false;
+  const owner = ctx.ownerOf(target);
+  return owner !== undefined && ctx.cardsIn(owner, "graveyard").includes(target.object);
+}
+
 /** {@link objectRefAct} for an effect that moves the object to another zone:
  * a cast trigger's `"trigger-object"` only while it's still that spell on the
  * stack — not the card in a graveyard once it's countered, nor the permanent
@@ -22669,6 +22686,12 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost =
   // "You may pay {1} and exile it": not once it has gone from where the
   // trigger found it (Timothar, Baron of Bats's ruling).
   if (action.kind === "exile" && action.target === "trigger-object" && ctx.triggerObjectLost === true) return false;
+  // "You may exile that card from your graveyard" (Containment Construct),
+  // "put that card from a graveyard onto the battlefield" (Tergrid): not one
+  // that isn't there.
+  if ((action.kind === "exile" || action.kind === "put-onto-battlefield") && action.fromGraveyard === true) {
+    return inItsGraveyard(objectRefAct(action.target, ctx), ctx);
+  }
   // "For each permanent chosen this way, its controller may exile it"
   // (Disorienting Choice): an `exile-all` over a set's members, read from the
   // asked player's side — a player who controls none of them has nothing to
@@ -24389,6 +24412,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           ? ctx.objectSet(spec.target).filter((member) => ctx.stintNow(member.object) === member.stint)
           : [];
       const target = several.length > 1 ? undefined : movedRefAct(spec.target, ctx);
+      if (spec.fromGraveyard === true && !inItsGraveyard(target, ctx)) return;
       if (spec.fromHand === true) {
         if (target?.kind === "object") ctx.exileFromHand(target.object);
         return;
@@ -24562,10 +24586,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const parked = ctx.parkedCount();
       if (target !== undefined) {
         if (spec.ifPermanentCard === true && !ctx.isPermanentCard(target)) return;
-        if (spec.fromGraveyard === true) {
-          const owner = ctx.ownerOf(target);
-          if (target.kind !== "object" || owner === undefined || !ctx.cardsIn(owner, "graveyard").includes(target.object)) return;
-        }
+        if (spec.fromGraveyard === true && !inItsGraveyard(target, ctx)) return;
         let under = spec.underYourControl === true ? ctx.controller : undefined;
         if (spec.under !== undefined) {
           // Someone else puts it there, under their control: an illegal
@@ -28864,7 +28885,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "shuffle-into-library": {
       const target = objectRefAct(spec.target, ctx);
-      if (target !== undefined) ctx.shuffleIntoLibrary(target);
+      if (target !== undefined && (spec.fromGraveyard !== true || inItsGraveyard(target, ctx))) ctx.shuffleIntoLibrary(target);
       // "When this creature dies, shuffle it into its owner's library" with
       // the card gone from the graveyard since: it stays where it is, and its
       // owner shuffles all the same (rule 701.24c; Angel of Fury's ruling).

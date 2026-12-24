@@ -37,8 +37,8 @@ export default defineCard({
       effect: {
         kind: "conditional",
         condition: { kind: "cycled-this-game", named: "Yidaro, Wandering Monster", atLeast: 4 },
-        then: { kind: "put-onto-battlefield", target: "source" },
-        else: { kind: "shuffle-into-library", target: "source" },
+        then: { kind: "put-onto-battlefield", target: "source", fromGraveyard: true },
+        else: { kind: "shuffle-into-library", target: "source", fromGraveyard: true },
       },
       resolve: null,
       text: CYCLED,

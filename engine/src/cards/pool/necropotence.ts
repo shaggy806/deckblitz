@@ -19,7 +19,7 @@ export default defineCard({
     {
       trigger: { on: "discards", who: "you", perCard: true },
       targets: [],
-      effect: { kind: "exile", target: "trigger-object" },
+      effect: { kind: "exile", target: "trigger-object", fromGraveyard: true },
       resolve: null,
       text: DISCARD_TEXT,
     },

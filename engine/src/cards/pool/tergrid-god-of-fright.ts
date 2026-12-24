@@ -12,7 +12,7 @@ const TRIGGER_TEXT =
 const takeIt: EffectSpec = {
   kind: "may",
   prompt: "Put that card onto the battlefield under your control?",
-  effect: { kind: "put-onto-battlefield", target: "trigger-object", underYourControl: true },
+  effect: { kind: "put-onto-battlefield", target: "trigger-object", fromGraveyard: true, underYourControl: true },
 };
 
 export default defineCard({

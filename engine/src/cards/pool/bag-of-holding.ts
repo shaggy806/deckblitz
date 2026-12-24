@@ -46,7 +46,7 @@ export default defineCard({
     {
       trigger: { on: "discards", who: "you", perCard: true },
       targets: [],
-      effect: { kind: "exile", target: "trigger-object", linked: true },
+      effect: { kind: "exile", target: "trigger-object", fromGraveyard: true, linked: true },
       resolve: null,
       text: "Whenever you discard a card, exile that card from your graveyard.",
     },

@@ -57,7 +57,7 @@ export default defineCard({
       effect: {
         kind: "may",
         prompt: "Exile that card from your graveyard with Currency Converter?",
-        effect: { kind: "exile", target: "trigger-object", linked: true },
+        effect: { kind: "exile", target: "trigger-object", fromGraveyard: true, linked: true },
       },
       resolve: null,
       text: "Whenever you discard a card, you may exile that card from your graveyard.",
