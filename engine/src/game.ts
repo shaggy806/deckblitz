@@ -67513,6 +67513,10 @@ controlledBy,
       step === "end-combat";
     if (!inCombat || controller !== this.activePlayer) return;
     const defenders = this.legalDefenders(controller);
+    // "A player or planeswalker": never a battle (Goldlust Triad's ruling).
+    const noBattle = (d: PlayerId | ObjectId): boolean =>
+      this.state.players[d as PlayerId] !== undefined ||
+      effectiveTypes(this.state, this.registry, this.state.objects[d as ObjectId]).includes("planeswalker");
     let options: (PlayerId | ObjectId)[];
     let chooser = controller;
     if (how === "choose") {
@@ -67527,12 +67531,7 @@ controlledBy,
         const target = this.state.objects[id].attacking;
         if (target !== null && !ids.includes(id)) attacked.add(target);
       }
-      options = defenders.filter(
-        (d) =>
-          attacked.has(d) &&
-          (this.state.players[d as PlayerId] !== undefined ||
-            effectiveTypes(this.state, this.registry, this.state.objects[d as ObjectId]).includes("planeswalker")),
-      );
+      options = defenders.filter((d) => attacked.has(d) && noBattle(d));
       chooser = how.chooser;
     } else if ("defender" in how) {
       // That one, if it can still be attacked: a player still in the game, a
@@ -67544,7 +67543,7 @@ controlledBy,
       const named = how.player;
       if (named === undefined || !defenders.includes(named)) return;
       options = defenders.filter(
-        (d) => d === named || (how.orTheirPlaneswalker && this.state.objects[d as ObjectId]?.controller === named),
+        (d) => d === named || (how.orTheirPlaneswalker && this.state.objects[d as ObjectId]?.controller === named && noBattle(d)),
       );
     }
     if (options.length === 0) return;

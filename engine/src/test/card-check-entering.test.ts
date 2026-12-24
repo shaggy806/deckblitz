@@ -7,14 +7,16 @@ import { describe, expect, it } from "vitest";
 
 import { manaValueOfObject } from "../filter.js";
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import { printedCardName } from "../state.js";
 import {
   A,
   activate,
   B,
+  C,
   cast,
   counters,
+  D,
   destroy,
   hand,
   keywords,
@@ -587,5 +589,47 @@ describe("compleated is one of the replacements of how many counters it enters w
     expect(loyalty(5, "Vorinclex, Monstrous Raider")).toBe(10);
     // Halved by an opponent's, whichever way is better for her: (6 - 2) / 2.
     expect(loyalty(5, "Vorinclex, Monstrous Raider", B)).toBe(2);
+  });
+});
+
+describe("a token created attacking that player or a planeswalker they control", () => {
+  /** What Alice is asked a creature attacks, answering with the last thing offered. */
+  const askedTargets = (seat: ReturnType<typeof table>["a"]): (PlayerId | ObjectId)[][] => {
+    const offered: (PlayerId | ObjectId)[][] = [];
+    seat.chooseAttackTargetsFn = (_view, creatures) => {
+      offered.push(...creatures.map((c) => [...c.options]));
+      return creatures.map((c) => ({ object: c.object, target: c.options.at(-1)! }));
+    };
+    return offered;
+  };
+  /** Attack `defender` with `attacker` and run until its attack triggers have resolved. */
+  const attackAt = (game: Game, seat: ReturnType<typeof table>["a"], attacker: ObjectId, defender: PlayerId): void => {
+    seat.declareAttackersFn = () => [{ attacker, defender }];
+    game.advanceUntil((s) => s.turn.step === "declare-blockers");
+  };
+
+  it("Goldlust Triad, Adeline: never a battle that player controls (its ruling)", () => {
+    const board = (name: string, walker: boolean) => {
+      const { game, a } = table({ players: 4 });
+      const attacker = spawn(game, name);
+      const battle = spawn(game, "Invasion of Zendikar", C);
+      game.state.objects[battle].protector = D; // so Alice could attack it (rule 310.9b)
+      const jace = walker ? spawn(game, "Jace Beleren", C) : null;
+      a.chooseModesFn = (view) => (view.state.awaiting?.kind === "choose-modes" && view.state.awaiting.about === C ? [0] : []);
+      const offered = askedTargets(a);
+      attackAt(game, a, attacker, B);
+      const atCarol = game.battlefield.filter((id) => {
+        const { isToken, attacking } = game.state.objects[id];
+        return isToken && (attacking === C || attacking === battle || attacking === jace);
+      });
+      expect(atCarol).toHaveLength(1);
+      return { offered, attacking: game.state.objects[atCarol[0]].attacking, jace };
+    };
+    for (const name of ["Goldlust Triad", "Adeline, Resplendent Cathar"]) {
+      expect(board(name, false)).toMatchObject({ offered: [], attacking: C });
+      const { offered, attacking, jace } = board(name, true);
+      expect(offered).toEqual([[C, jace]]);
+      expect(attacking).toBe(jace);
+    }
   });
 });
