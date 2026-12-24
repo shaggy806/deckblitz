@@ -29774,7 +29774,10 @@ export class Game {
     const def = mutate === undefined ? printed : this.registry.get(gainedMutateKey(printedCardName(object), mutate));
     // Read before the move to the stack, which would make every cast look
     // like one a sorcery couldn't be.
-    const flashSacrificeOwed = def.flashThenSacrifice && this.castsByOwnFlashOnly(player, cardId, def, via, face, kicked);
+    const flashSacrificeOwed =
+      def.flashThenSacrifice &&
+      this.castsByOwnFlashOnly(player, cardId, def, via, face, kicked) &&
+      !this.permissionGivesFlash(player, cardId, face, this.permissionVia(via, cardId, player), free, altCost, xValue, graveyardGrant);
     // Read while the card is still where it's cast from: a granted escape or
     // alternative cost belongs to it there.
     const escape = via === "escape" ? this.escapeOf(cardId, face, graveyardGrant) : null;
@@ -30138,7 +30141,9 @@ export class Game {
             face,
             this.permissionCastMode(player, cardId, face, free, altCost),
             chosenX,
-            this.castNeedsPermissionFlash(player, cardId, def, face, kicked),
+            // Its own "as though it had flash" lets it be under one that
+            // doesn't say so, and owes the sacrifice (Necromancy).
+            !flashSacrificeOwed && this.castNeedsPermissionFlash(player, cardId, def, face, kicked),
           )
         : undefined;
     if (underPermission !== undefined) this.spendPlay(underPermission, graveyardGrant?.asType, def.types);
@@ -40858,7 +40863,7 @@ export class Game {
         id,
         object.controller,
         delayedStep("cleanup"),
-        { kind: "sacrifice-source" },
+        { kind: "sacrifice-target", target: "source", byItsController: true },
         `Sacrifice ${def.name} at the beginning of the next cleanup step.`,
         [],
       );
@@ -65903,7 +65908,8 @@ controlledBy,
    * be — not an instant's or flash's timing, an effect's "cast it now", or
    * another effect's "as though it had flash", any of which the caster would
    * rather use (the ruling: "the sacrifice occurs only if you cast it using
-   * its own ability"). */
+   * its own ability"). A play permission that says so itself is asked for
+   * beside this (`permissionGivesFlash`). */
   private castsByOwnFlashOnly(
     player: PlayerId,
     cardId: ObjectId,
