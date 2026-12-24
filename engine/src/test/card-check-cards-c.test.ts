@@ -23,6 +23,7 @@ import {
   loyalty,
   named,
   nextTurn,
+  pickFromZone,
   pickModes,
   pickTargets,
   pt,
@@ -563,5 +564,24 @@ describe("Cloud, Midgar Mercenary: \"if a triggered ability of Cloud or an Equip
     other.game.debugApplyEffect(A, { kind: "attach", target: 0 }, [ref(spawn(other.game, "Grizzly Bears"))], { source: haunch });
     destroy(other.game, haunch);
     expect(tokensNamed(other.game, "1/1 White Dog Token", A)).toBe(2);
+  });
+});
+
+describe("Kodama of the East Tree: \"if it wasn't put onto the battlefield with this ability\"", () => {
+  it("what Auspicious Starrix's ability puts there wasn't, though Starrix has mutated onto Kodama (rule 702.140e)", () => {
+    const { game, a } = table();
+    const kodama = spawn(game, "Kodama of the East Tree");
+    lands(game, "Forest", 6);
+    toLibrary(game, "Craw Wurm");
+    const elves = toHand(game, "Llanowar Elves");
+    const mystics = [toHand(game, "Elvish Mystic"), toHand(game, "Elvish Mystic")];
+    pickFromZone(a, elves);
+    // "Whenever this creature mutates, exile cards from the top of your library until you exile X permanent cards, … Put those permanent cards onto the battlefield."
+    cast(game, toHand(game, "Auspicious Starrix"), { overload: true, targets: [ref(kodama)] });
+    expect([named(game, "Craw Wurm", A).length, zone(game, elves)]).toEqual([1, "battlefield"]);
+    // What its own ability puts there it still doesn't hear: one Mystic for a Hill Giant, not both.
+    a.chooseFromZoneFn = (_view, eligible) => eligible.filter((id) => mystics.includes(id)).slice(0, 1);
+    enter(game, "Hill Giant");
+    expect(mystics.map((id) => zone(game, id)).sort()).toEqual(["battlefield", "hand"]);
   });
 });

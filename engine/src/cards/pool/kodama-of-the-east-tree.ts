@@ -2,9 +2,9 @@ import { defineCard } from "../define.js";
 
 // #359 in top-commanders.txt.
 //
-// "If it wasn't put onto the battlefield with this ability" is
-// `putThereBySource: false` on the trigger's filter, which is what stops a
-// chain. The mana-value bound is read off the entering permanent.
+// "If it wasn't put onto the battlefield with this ability" is the trigger's
+// `notByThis`, which is what stops a chain. The mana-value bound is read off
+// the entering permanent.
 const TEXT =
   "Whenever another permanent you control enters, if it wasn't put onto the battlefield with this " +
   "ability, you may put a permanent card with equal or lesser mana value from your hand onto the battlefield.";
@@ -23,7 +23,7 @@ export default defineCard({
   text: `Reach\n${TEXT}\nPartner (You can have two commanders if both have partner.)`,
   triggered: [
     {
-      trigger: { on: "enters-battlefield", who: "you-control", otherOnly: true, filter: { putThereBySource: false } },
+      trigger: { on: "enters-battlefield", who: "you-control", otherOnly: true, notByThis: true },
       targets: [],
       effect: {
         kind: "look-and-choose",

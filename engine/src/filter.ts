@@ -1833,8 +1833,8 @@ export interface CardFilter {
    * played. */
   readonly played?: boolean;
   /** It was (or wasn't) put onto the battlefield by an ability of the
-   * permanent applying the filter, this stint of it — Kodama of the East
-   * Tree's "if it wasn't put onto the battlefield with this ability". Needs
+   * permanent applying the filter, this stint of it, any of them ("with this
+   * **ability**" is an `enters-battlefield` trigger's `notByThis`). Needs
    * `FilterContext.source`; without one, nothing was. `{ triggered: n }` /
    * `{ activated: n }`: by that one ability of the face the permanent shows
    * now — the first of a linked pair (rule 607.2c), Havengul Mystery's

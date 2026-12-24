@@ -1410,6 +1410,13 @@ export type TriggerKind =
       readonly filter?: CardFilter;
       /** "another …" — the source permanent entering doesn't count. */
       readonly otherOnly?: boolean;
+      /** "…, if it wasn't put onto the battlefield **with this ability**"
+       * (Kodama of the East Tree), which is what keeps it from going on by
+       * itself. With this ability, not another of the same permanent: what
+       * the ability of a creature mutated onto it puts there counts (rule
+       * 702.140e). Of this stint: a permanent that has come back has a new
+       * ability. */
+      readonly notByThis?: true;
       /** "Whenever **one or more** … enter" (Marneus Calgar's tokens): once
        * per simultaneous entry, however many of its permanents match — a
        * batch of tokens, a mass reanimation. Its trigger object is the first

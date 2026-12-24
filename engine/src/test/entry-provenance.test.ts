@@ -69,7 +69,7 @@ const registry = createDefaultRegistry()
   .register(
     watcher(
       KODAMA,
-      { on: "enters-battlefield", who: "you-control", otherOnly: true, filter: { putThereBySource: false } },
+      { on: "enters-battlefield", who: "you-control", otherOnly: true, notByThis: true },
       {
         kind: "look-and-choose",
         zone: "hand",

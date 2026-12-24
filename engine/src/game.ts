@@ -45715,6 +45715,16 @@ export class Game {
     return subjects.player !== undefined && this.matchesWhoPlayer(spec.who, subjects.player, self);
   }
 
+  /** Whether `entered` was put onto the battlefield by the ability of
+   * `self`, in this stint of it, that says "if it wasn't put onto the
+   * battlefield with this ability" (`notByThis`, Kodama of the East Tree). */
+  private putThereByItsNotByThis(entered: ObjectId, self: GameObject): boolean {
+    const by = this.state.objects[entered]?.entry?.by;
+    if (by?.ability?.kind !== "triggered" || by.source !== self.id || by.stint !== (self.zoneChangeCount ?? 0)) return false;
+    const trigger = this.effectiveTriggered(self.id)[by.ability.index]?.trigger;
+    return trigger?.on === "enters-battlefield" && trigger.notByThis === true;
+  }
+
   private triggerKindMatches(
     spec: TriggerSpec,
     event: GameEvent,
@@ -45732,6 +45742,7 @@ export class Game {
           this.matchesWho(spec.who, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
           (spec.created !== true || event.notCreated !== true) &&
+          !(spec.notByThis === true && this.putThereByItsNotByThis(event.object, self)) &&
           (spec.firstCreationEachTurn !== true || this.firstTokenCreators.has(self.controller)) &&
           (spec.putBy === undefined ||
             (() => {

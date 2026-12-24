@@ -4626,9 +4626,10 @@ the trigger's `condition: { kind: "source", filter: { castVia:
 zone it entered (Fire Lord Zuko's "whenever a permanent you control enters
 from exile" — a spell comes from the stack, so a creature cast from exile
 doesn't), and whether an ability of the permanent applying the filter put it
-there — Kodama of the East Tree's "if it wasn't put onto the battlefield
-with this ability" is `putThereBySource: false` on its enters trigger, which
-is what keeps it from triggering off its own lands. `putThereBySource: {
+there (`putThereBySource`). Kodama of the East Tree's "if it wasn't put onto
+the battlefield with this ability" is `notByThis: true` on its enters trigger
+itself, which is what keeps it from triggering off its own lands, and hears what
+another ability of the same permanent puts there (a creature mutated onto it). `putThereBySource: {
 triggered: n }` (or `{ activated: n }`) names the one ability, by its index in
 that list on the face the permanent shows — the second of a linked pair (rule
 607.2c): Havengul Mystery's "When the creature put onto the battlefield with
