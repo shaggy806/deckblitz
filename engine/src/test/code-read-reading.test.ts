@@ -14,6 +14,7 @@ import { worthLater } from "../bot/exiled-for-later.js";
 import { isRemoval, playerFeatures, removalKinds } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
 import { aimedAt } from "../bot/interaction.js";
+import { doublesOnLand } from "../bot/opens.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
 import { textsOf } from "../cast-text.js";
@@ -609,6 +610,17 @@ describe("a permanent is what it is now, not its card's front", () => {
     settle(game);
     expect(rulesTextName(game.state.objects[vesuva])).toBe("Fabled Passage");
     expect(asked(game).freeFetch(game.state, vesuva)).toBe(true);
+  });
+
+  it("a copy of Tifa Lockhart is worth more before the land than after", () => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    lands(game, "Island", 2);
+    spawn(game, "Tifa Lockhart", B);
+    const image = toHand(game, "Phantasmal Image");
+    expect(doublesOnLand(game.state, game.registry, A)).toBe(false);
+    cast(game, image);
+    expect(rulesTextName(game.state.objects[image])).toBe("Tifa Lockhart");
+    expect(doublesOnLand(game.state, game.registry, A)).toBe(true);
   });
 
   it("a copy of Young Pyromancer is a reason to cast our spells", () => {

@@ -16,6 +16,7 @@ import { isLandfallPermanent } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { rulesTextName } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
+import { textOf } from "./permanents.js";
 
 /** The permanent that `move`, an activation of `ability`, does nothing but
  * untap; `null` for any other move. */
@@ -100,7 +101,8 @@ export function doublesOnLand(state: GameState, registry: CardRegistry, me: Play
   };
   return state.zones.shared.battlefield.some((id) => {
     const object = state.objects[id];
-    if (object?.controller !== me || !isLandfallPermanent(registry, object.cardName)) return false;
-    return registry.get(object.cardName).triggered.some((t) => t.trigger.on === "enters-battlefield" && doubles(t.effect));
+    const def = object?.controller === me ? textOf(registry, object) : undefined;
+    if (def === undefined || !isLandfallPermanent(registry, def.name)) return false;
+    return def.triggered.some((t) => t.trigger.on === "enters-battlefield" && doubles(t.effect));
   });
 }
