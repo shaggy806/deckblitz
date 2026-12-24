@@ -389,6 +389,101 @@ describe("'each creature deals 1 damage to its controller' is one event (rule 12
   });
 });
 
+describe("a stack of tokens deals damage as its tokens would one by one (Rakdos Charm)", () => {
+  /** `count` tokens made at once: eight or more are kept as one stack. */
+  const made = (game: Game, name: string, count: number, player: PlayerId): ObjectId => {
+    game.debugApplyEffect(player, { kind: "create-token", token: name, count });
+    const [first] = named(game, name, player);
+    expect(game.state.objects[first].stackCount ?? 1).toBe(count < 8 ? 1 : count);
+    return first;
+  };
+  /** Each creature deals 1 damage to its controller, bob controlling `count`
+   * of a token. `cards` are there too, each under its player, and a shield
+   * over bob for the next `shield` damage. */
+  const charm = (
+    cards: Readonly<Record<string, PlayerId>>,
+    token: string,
+    count: number,
+    shield = 0,
+    before: (t: ReturnType<typeof table>) => void = () => {},
+  ): { game: Game; ids: readonly ObjectId[]; lost: number; gained: readonly number[] } => {
+    const t = table({ life: 40 });
+    const { game } = t;
+    lands(game, "Swamp", 1);
+    lands(game, "Mountain", 1);
+    made(game, token, count, B);
+    const ids = Object.entries(cards).map(([name, player]) => spawn(game, name, player));
+    if (shield > 0) game.debugApplyEffect(B, { kind: "prevent-damage", target: 0, amount: shield }, [ref(B)]);
+    before(t);
+    cast(game, toHand(game, "Rakdos Charm"), { modes: [2] });
+    const gained = game.eventsOfType("life-changed").flatMap((e) => (e.player === B && e.delta > 0 ? [e.delta] : []));
+    return { game, ids, lost: 40 - life(game, B), gained };
+  };
+  /** 120 of a token attack bob, more than attack token by token, with the
+   * creatures of `beside`; alice's `cards` watch. */
+  const swing = (
+    cards: readonly string[],
+    token: string,
+    opts: { shield?: number; beside?: string; before?: (t: ReturnType<typeof table>) => void } = {},
+  ): { game: Game; ids: readonly ObjectId[]; dealt: number; gained: readonly number[] } => {
+    const t = table({ life: 200 });
+    const { game, a } = t;
+    const ids = cards.map((name) => spawn(game, name, A));
+    const attackers = [made(game, token, 120, A), ...(opts.beside === undefined ? [] : [spawn(game, opts.beside, A)])];
+    for (const id of attackers) game.state.objects[id].summoningSick = false;
+    if (opts.shield !== undefined) game.debugApplyEffect(B, { kind: "prevent-damage", target: 0, amount: opts.shield }, [ref(B)]);
+    opts.before?.(t);
+    attack(game, a, attackers);
+    const gained = game.eventsOfType("life-changed").flatMap((e) => (e.player === A && e.delta > 0 ? [e.delta] : []));
+    return { game, ids, dealt: 200 - life(game, B), gained };
+  };
+  const each = (amount: number, times: number): readonly number[] => Array<number>(times).fill(amount);
+
+  it("'that much' is one token's, once for each (Justice, Essence Sliver)", () => {
+    for (const count of [7, 12]) {
+      expect(charm({ Justice: A }, "Goblin Token", count).lost).toBe(2 * count);
+      expect(charm({ "Essence Sliver": A }, "Sliver Token", count).gained).toEqual(each(1, count));
+    }
+  });
+
+  it("so too for a stack too big to attack token by token (Noble Purpose)", () => {
+    const { game, ids, dealt, gained } = swing(["Noble Purpose", "Ajani's Pridemate"], "Goblin Token");
+    expect([dealt, gained]).toEqual([120, each(1, 120)]);
+    expect(counters(game, ids[1])).toBe(120);
+  });
+
+  it("a shield too small for all of them covers some, whose damage is nothing (rule 615.7)", () => {
+    for (const count of [7, 12]) {
+      expect(charm({ "Essence Sliver": A }, "Sliver Token", count, 3).gained).toEqual(each(1, count - 3));
+      // The three it covered dealt bob none, and stay (Dissipation Field).
+      expect(tokensNamed(charm({ "Dissipation Field": B }, "Goblin Token", count, 3).game, "Goblin Token", B)).toBe(3);
+      // The rest is doubled, or 1 more, and what was all prevented isn't.
+      expect(charm({ "Essence Sliver": A, "Dictate of the Twin Gods": A }, "Sliver Token", count, 3).gained).toEqual(each(2, count - 3));
+      expect(charm({ "Embermaw Hellion": B }, "Goblin Token", count, 3).lost).toBe(2 * (count - 3) + 1);
+    }
+    const { dealt, gained } = swing(["Noble Purpose"], "Goblin Token", { shield: 3 });
+    expect([dealt, gained]).toEqual([117, each(1, 117)]);
+  });
+
+  it("as many of them as its player has it cover", () => {
+    const asked: (readonly (number | undefined)[])[] = [];
+    const { dealt, gained } = swing(["Noble Purpose"], "Goblin Token", {
+      shield: 3,
+      beside: "Grizzly Bears",
+      before: ({ b }) => (b.chooseNumberFn = (_view, offer) => (asked.push([offer.min, offer.max]), 2)),
+    });
+    // Two of the Goblins' 120, and so 1 of the Bears' 2.
+    expect(asked).toEqual([[1, 3]]);
+    expect([dealt, gained]).toEqual([119, each(1, 119)]);
+  });
+
+  it("with first strike, one split off meanwhile has dealt its damage (rule 510.4)", () => {
+    expect(swing(["Stensia Masquerade"], "Goblin Token", { shield: 3 }).dealt).toBe(117);
+    // Each Vampire gets a +1/+1 counter between the two steps.
+    expect(swing(["Stensia Masquerade"], "Lifelink Vampire Token").dealt).toBe(120);
+  });
+});
+
 describe("a harmonized spell is exiled any time it would leave the stack (rule 702.180a)", () => {
   it("whatever would send it to a hand or a library (Remand, Unsubstantiate, Memory Lapse)", () => {
     for (const answer of ["Remand", "Unsubstantiate", "Memory Lapse"]) {

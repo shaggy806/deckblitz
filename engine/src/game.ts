@@ -1451,6 +1451,25 @@ function runDamageSteps(
   return { dealt: Math.max(0, total), ...rest() };
 }
 
+/** How many of `sources` identical sources are dealt with as `one` of them
+ * alone would be, where `all` is what became of their damage together: all of
+ * them, unless a shield runs out partway through (rule 615.7), or the counters
+ * of a Rock Hydra. */
+function sourcesAlike(
+  sources: number,
+  all: ReturnType<typeof runDamageSteps>,
+  one: ReturnType<typeof runDamageSteps>,
+): number {
+  let alike = sources;
+  for (const { shield, prevented } of one.shields) {
+    if (prevented > 0) alike = Math.min(alike, (all.shields.find((s) => s.shield === shield)?.prevented ?? 0) / prevented);
+  }
+  for (const { step, removed } of one.perCounter) {
+    alike = Math.min(alike, (all.perCounter.find((c) => c.step === step)?.removed ?? 0) / removed);
+  }
+  return Math.max(1, Math.floor(alike));
+}
+
 /** What one triggered mana ability adds as a permanent is tapped for mana by
  * hand — see `Game.extraManaOutputs`. */
 type ManaExtraOutput = {
@@ -9058,6 +9077,12 @@ export class Game {
       if (entry.object !== id) continue;
       const { turn: _turn, count: _count, ...rest } = entry;
       this.journal({ ...rest, object: newId });
+    }
+    // Likewise that it had first strike as the first combat damage step began:
+    // in the second, it has dealt its damage (rule 510.4).
+    const strikers = this.state.combatDamage?.firstStepStrikers;
+    if (this.state.combatDamage && strikers?.[id] !== undefined) {
+      this.state.combatDamage = { ...this.state.combatDamage, firstStepStrikers: { ...strikers, [newId]: strikers[id] } };
     }
     this.state.zones.shared.battlefield.push(newId);
     // A new permanent on the battlefield: anything memoized about the board
@@ -18478,7 +18503,9 @@ export class Game {
       // Each sub-pass's assignment is its own (510.1), "as though unblocked"
       // chosen afresh in the next.
       const { asThoughUnblocked: _u, dividing: _v, divideDeclined: _n, divided: _a, ...rest } = cd;
-      this.state.combatDamage = { ...rest, pendingAssignments: [], assigned: {} };
+      // With the tokens split off a stack as it was dealt (`splitOneFromStack`).
+      const { firstStepStrikers } = this.state.combatDamage ?? cd;
+      this.state.combatDamage = { ...rest, firstStepStrikers, pendingAssignments: [], assigned: {} };
       return;
     }
     this.state.combatDamage = null;
@@ -41177,7 +41204,9 @@ export class Game {
   /** Add `event`'s damage to what a `deals-damage` trigger that names no
    * recipient is owed for the damage event under way: one entry per watcher
    * and source, its "that much" everything that source dealt
-   * ({@link dealsDamageOncePerEvent}). `ability` is null for a delayed one. */
+   * ({@link dealsDamageOncePerEvent}) — one token's of a stack, each token
+   * being a source of its own (`multiplier`). `ability` is null for a delayed
+   * one. */
   private oweDealsDamage(
     batch: NonNullable<Game["damageBatch"]>,
     watcher: string,
@@ -41188,11 +41217,11 @@ export class Game {
     event: Extract<GameEvent, { type: "damage-dealt" }>,
   ): void {
     const key = `${watcher}@${event.source}`;
-    const amount =
-      event.target.kind === "object" ? event.amount * (this.state.objects[event.target.object]?.stackCount ?? 1) : event.amount;
+    const each = event.amount / (event.sources ?? 1);
+    const amount = event.target.kind === "object" ? each * (this.state.objects[event.target.object]?.stackCount ?? 1) : each;
     const owed = batch.dealsDamage.get(key);
     const exactly = spec.on === "deals-damage" ? spec.anyRecipientExactly : undefined;
-    const hit = exactly !== undefined && event.amount / (event.sources ?? 1) === exactly;
+    const hit = exactly !== undefined && each === exactly;
     if (owed === undefined) {
       batch.dealsDamage.set(key, {
         ability,
@@ -68019,12 +68048,14 @@ controlledBy,
         const recipients: readonly TargetRef[] =
           to === "its-controller" ? [{ kind: "player", player: this.state.objects[id].controller }] : to;
         // A permanent whose death reads each source's damage alone (Ogre
-        // Enforcer): wake the stack, so each token is its own source and a
-        // shield shared among them is shared as the recipient chooses
-        // (615.7), not as an even share.
+        // Enforcer), or a shield that may cover some of the tokens on one of
+        // several recipients (615.7), what each deals them all being one
+        // source's: wake the stack, so each token is its own source.
         if (
           tokens > 1 &&
-          recipients.some((r) => r.kind === "object" && this.damageReadPerSource(r.object))
+          (recipients.some((r) => r.kind === "object" && this.damageReadPerSource(r.object)) ||
+            (recipients.length > 1 &&
+              this.state.activeReplacements.some((r) => r.left !== undefined || r.eachRecipient !== undefined)))
         ) {
           for (const token of this.materializeStack(id, undefined, Game.MAX_EFFECT_INSTANCES)) {
             for (const recipient of recipients) {
@@ -76286,6 +76317,28 @@ controlledBy,
               return share === undefined ? shieldLeft(shield) : Math.min(Number(share), shieldLeft(shield));
             };
       const outcome = runDamageSteps(amount, sources, order, sharedLeft, unpreventable);
+      // A shield that runs out partway through a token stack covers some of
+      // its tokens and not the rest (rule 615.7). Those it covers are split
+      // off and deal theirs first, with what they take of the stack's share:
+      // from here on every token of one object deals alike.
+      const alike = sources === 1 ? 1 : sourcesAlike(sources, outcome, runDamageSteps(amount, 1, order, sharedLeft, unpreventable));
+      if (alike < sources) {
+        const part = this.splitCountFromStack(source, alike);
+        if (shares !== undefined) {
+          const answers = { ...shares };
+          for (const { shield, prevented } of runDamageSteps(amount, alike, order, sharedLeft, unpreventable).shields) {
+            const given = shares[shieldShareKey(shield, source, target)]?.[0];
+            if (given === undefined) continue;
+            answers[shieldShareKey(shield, part, target)] = [String(prevented)];
+            answers[shieldShareKey(shield, source, target)] = [String(Number(given) - prevented)];
+          }
+          this.state.replacementAnswers = answers;
+        }
+        return (
+          this.dealDamage(part, target, amount, combat, sourceLastKnown, alike, applied) +
+          this.dealDamage(source, target, amount, combat, sourceLastKnown, sources - alike, applied)
+        );
+      }
       const spent: ActiveReplacement[] = [];
       const redirected: { readonly to: TargetRef; readonly amount: number; readonly applied: DamageApplied }[] = [];
       // Rock Hydra: the 1s prevented, and a counter for each — for each 1
@@ -76330,7 +76383,7 @@ controlledBy,
       // recipient's own replacements and shields see, but not those already
       // applied to it (614.5), so two redirecting at each other can't loop.
       for (const r of redirected) {
-        this.dealDamage(source, r.to, r.amount, combat, sourceLastKnown, 1, r.applied);
+        this.dealDamage(source, r.to, r.amount / sources, combat, sourceLastKnown, sources, r.applied);
       }
       for (const { shield, prevented, thenAmount } of outcome.shields) {
         // Reverse Damage: life equal to what its shield prevented.
