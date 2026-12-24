@@ -807,7 +807,7 @@ it("no spell's or ability's condition in game.ts is asked without naming its pla
     "source,ability.condition",
     "source,condition",
     "of,printed.condition",
-    "this.state.objects[id],c.condition",
+    "permanent,c.condition",
     "self,spec.toPlayerIf",
     "object,printed.if",
     "object,r.tappedUnless",

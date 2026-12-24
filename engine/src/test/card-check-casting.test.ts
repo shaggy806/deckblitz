@@ -97,8 +97,9 @@ describe("a library's new top card isn't seen until the play that changed it is 
     const land = toLibrary(game, "Stomping Ground");
     expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([land, land]);
     game.dispatch({ type: "play-land", player: A, card: land });
+    // Asked before it enters (rule 614.12a), so it is still the card on top.
     expect(game.state.awaiting?.kind).toBe("pay-life-for-untapped");
-    expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([null, null]);
+    expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([land, land]);
     settle(game);
     expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([next, next]);
   });
