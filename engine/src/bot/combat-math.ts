@@ -1481,6 +1481,19 @@ function pastOurTurn(state: GameState, me: PlayerId): GameState {
   return { ...state, objects };
 }
 
+/** What `read` says of the board the swing back meets ({@link pastOurTurn}),
+ * in one computed-value cache region of that board's own. Every count of the
+ * swing back reads it: an animated Mutavault was nobody's blocker to the
+ * crackback, and a blocker still to {@link opponentsLethalAlone} (2026-12-24). */
+function onceOurTurnEnds<T>(state: GameState, me: PlayerId, read: (state: GameState) => T): T {
+  const later = pastOurTurn(state, me);
+  if (later === state) return withComputedCache(() => read(state), state);
+  return suspendComputedCache(() => {
+    invalidateComputedCache();
+    return withComputedCache(() => read(later), later);
+  });
+}
+
 /** The opponents whose attack is still to come before `me` untaps again, in
  * the order they act: every living one from a turn of our own; in another
  * player's turn, that player while its attack is still to be declared
@@ -1519,16 +1532,7 @@ function crackbackByOpponent(
   cautious: boolean,
   each: (opponent: PlayerId, sofar: DamageThrough) => boolean,
 ): void {
-  // What ends with our turn is over before anyone swings.
-  const later = pastOurTurn(state, me);
-  if (later !== state) {
-    suspendComputedCache(() => {
-      invalidateComputedCache();
-      crackbackByOpponent(later, registry, me, paranoia, lost, killShot, cautious, each);
-    });
-    return;
-  }
-  withComputedCache(() => {
+  onceOurTurnEnds(state, me, (state) => {
     const home = swingBack(state, registry, me, lost);
     const attackersOf = home.attackersOf;
     let blockers = home.blockers;
@@ -1589,7 +1593,7 @@ function crackbackByOpponent(
       }
       if (!each(opponent, sofar())) return;
     }
-  }, state);
+  });
 }
 
 /** Whether an activated ability prevents all combat damage for nothing but
@@ -1872,10 +1876,10 @@ export function swingFrom(
   opponent: PlayerId,
   lost?: ReadonlySet<ObjectId> | "all",
 ): DamageThrough {
-  return withComputedCache(() => {
+  return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
     return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
-  }, state);
+  });
 }
 
 /**
@@ -1896,13 +1900,13 @@ export function opponentsLethalAlone(
   lost?: ReadonlySet<ObjectId> | "all",
   margin = 0,
 ): PlayerId[] {
-  return withComputedCache(() => {
+  return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
     const harmless = damageCantKill(state, registry, me);
     return opponentsToAct(state, me).filter((opponent) =>
       isLethal(state, registry, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
     );
-  }, state);
+  });
 }
 
 /**

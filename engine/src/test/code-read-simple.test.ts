@@ -6,13 +6,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
+import { opponentsLethalAlone } from "../bot/combat-math.js";
 import { legendWouldGo } from "../bot/copy-targets.js";
 import { EvalBotController } from "../bot/index.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
-import { A, afterLands, B, C, cast, D, enter, lands, ref, settle, spawn, table, toHand } from "./harness.js";
+import { A, activate, afterLands, B, C, cast, D, enter, lands, ref, settle, spawn, table, toHand, types } from "./harness.js";
 
 /** `n` of each creature named, for `player`. */
 function army(game: Game, player: PlayerId, creatures: Readonly<Record<string, number>>): ObjectId[] {
@@ -50,6 +51,18 @@ describe("the swing back, read the same way wherever it is asked", () => {
     };
     expect(discarded(20, C)).toBe("Shatter");
     for (const theirs of [B, C]) expect(discarded(12, theirs), theirs).not.toBe("Shatter");
+  });
+
+  it("and what lasts until end of turn is over before anyone swings", () => {
+    // Animated in our own turn, Mutavault blocks nobody's Craw Wurm in theirs.
+    const { game } = table({ players: 3, life: 6, openingHandSize: 0 });
+    const vault = spawn(game, "Mutavault");
+    lands(game, "Wastes", 1);
+    spawn(game, "Craw Wurm", B);
+    expect(opponentsLethalAlone(game.state, game.registry, A)).toEqual([B]);
+    activate(game, vault, 1);
+    expect(types(game, vault)).toContain("creature");
+    expect(opponentsLethalAlone(game.state, game.registry, A)).toEqual([B]);
   });
 
   describe("v1 and its only blocker, an Archivist ({T}: draw a card), with Craw Wurms across the table", () => {
