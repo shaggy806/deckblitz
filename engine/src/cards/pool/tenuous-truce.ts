@@ -15,13 +15,7 @@ export default defineCard({
     {
       trigger: { on: "step-begins", step: "end", who: "attached" },
       targets: [],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1 },
-          { kind: "draw", amount: 1, who: "active-player" },
-        ],
-      },
+      effect: { kind: "draw", amount: 1, who: { youAnd: "active-player" } },
       resolve: null,
       text: "At the beginning of enchanted opponent's end step, you and that player each draw a card.",
     },

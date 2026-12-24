@@ -40,10 +40,8 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "draw", amount: 1 },
-          { kind: "draw", amount: 1, who: "active-player" },
-          { kind: "lose-life", amount: 1 },
-          { kind: "lose-life", amount: 1, who: "active-player" },
+          { kind: "draw", amount: 1, who: { youAnd: "active-player" } },
+          { kind: "lose-life", amount: 1, who: { youAnd: "active-player" } },
         ],
       },
       resolve: null,

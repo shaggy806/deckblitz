@@ -10,11 +10,5 @@ export default defineCard({
   types: ["sorcery"],
   text: "You and target opponent each draw three cards.",
   targets: ["opponent"],
-  effect: {
-    kind: "sequence",
-    effects: [
-      { kind: "draw", amount: 3 },
-      { kind: "draw", amount: 3, target: 0 },
-    ],
-  },
+  effect: { kind: "draw", amount: 3, who: { youAnd: { target: 0 } } },
 });

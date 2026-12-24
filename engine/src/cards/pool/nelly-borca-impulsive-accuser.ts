@@ -52,17 +52,7 @@ export default defineCard({
         once: "per-event",
       },
       targets: [],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1 },
-          {
-            kind: "conditional",
-            condition: { kind: "trigger-object", filter: { controlledBy: "opponent" } },
-            then: { kind: "draw", amount: 1, who: "trigger-controller" },
-          },
-        ],
-      },
+      effect: { kind: "draw", amount: 1, who: { youAnd: "trigger-controller" } },
       resolve: null,
       text: DRAW_TEXT,
     },

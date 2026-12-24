@@ -6,6 +6,7 @@
 // ties: the bots never did either (the card census, 2026-12-16).
 
 import type { CardDefinition } from "../cards/define.js";
+import { drawsForYou } from "../effect-worth.js";
 
 /** What one is worth beside another permanent. Under the share
  * a delayed draw is counted at (`features.ts`' `DELAYED_DRAW`), so the
@@ -19,7 +20,7 @@ function bringsACard(effect: unknown): boolean {
   if (effect === null || typeof effect !== "object") return false;
   if (Array.isArray(effect)) return effect.some(bringsACard);
   const node = effect as { readonly kind?: unknown; readonly who?: unknown; readonly target?: unknown; readonly destination?: unknown };
-  if (node.kind === "draw") return (node.who === undefined || node.who === "you") && node.target === undefined;
+  if (node.kind === "draw") return drawsForYou(node.who) && node.target === undefined;
   if (node.kind === "search-library") return node.destination === "hand" || node.destination === "battlefield";
   return Object.values(effect).some(bringsACard);
 }

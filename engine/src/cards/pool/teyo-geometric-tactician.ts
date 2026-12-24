@@ -41,13 +41,7 @@ export default defineCard({
       loyaltyCost: 1,
       cost: { mana: null, tap: false },
       targets: ["opponent"],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1 },
-          { kind: "draw", amount: 1, target: 0 },
-        ],
-      },
+      effect: { kind: "draw", amount: 1, who: { youAnd: { target: 0 } } },
       resolve: null,
       text: DRAW_TEXT,
     },

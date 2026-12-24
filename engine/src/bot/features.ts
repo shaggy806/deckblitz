@@ -46,7 +46,7 @@ import {
 import type { Characteristics } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.js";
-import { countersASpell, entersToCounter, lowersToughness, takesASpell } from "../effect-worth.js";
+import { countersASpell, drawsForYou, entersToCounter, lowersToughness, takesASpell } from "../effect-worth.js";
 import type { EffectAmount, EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -1250,7 +1250,7 @@ export function drawsPerFiring(
     readonly whose?: unknown;
     readonly duration?: unknown;
   };
-  if (node.kind === "draw" && node.target === undefined && (node.who === undefined || node.who === "you")) {
+  if (node.kind === "draw" && node.target === undefined && drawsForYou(node.who)) {
     const cards = typeof node.amount === "number" ? Math.max(1, node.amount) : (counted?.(node.amount) ?? 1);
     return unless ? cards / 2 : cards;
   }

@@ -20,13 +20,7 @@ export default defineCard({
     effects: [
       {
         kind: "choose-opponent",
-        then: {
-          kind: "sequence",
-          effects: [
-            { kind: "draw", amount: 3 },
-            { kind: "draw", amount: 3, who: "that-player" },
-          ],
-        },
+        then: { kind: "draw", amount: 3, who: { youAnd: "that-player" } },
       },
       {
         kind: "choose-opponent",

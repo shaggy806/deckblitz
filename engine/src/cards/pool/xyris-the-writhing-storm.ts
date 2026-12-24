@@ -28,13 +28,7 @@ export default defineCard({
     {
       trigger: { on: "deals-combat-damage-to-player", who: "self" },
       targets: [],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: { triggerValue: true } },
-          { kind: "draw", amount: { triggerValue: true }, who: "trigger-player" },
-        ],
-      },
+      effect: { kind: "draw", amount: { triggerValue: true }, who: { youAnd: "trigger-player" } },
       resolve: null,
       text: "Whenever Xyris deals combat damage to a player, you and that player each draw that many cards.",
     },

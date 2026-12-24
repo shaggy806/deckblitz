@@ -755,10 +755,10 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       return typeof effect.toughness === "number" && effect.toughness < 0 ? sweepWorth(effect, ctx) : 0;
     case "draw": {
       // A player named through a target ("its controller draws") is the
-      // target's to judge.
-      if (typeof effect.target === "number" || typeof effect.who === "object") return 0;
+      // target's to judge, and the other's of "you and target opponent each".
+      if (typeof effect.target === "number" || (typeof effect.who === "object" && !drawsForYou(effect.who))) return 0;
       const n = sizeHere(effect.amount, 1, ctx);
-      const players = playersIn(effect.who ?? "you", ctx);
+      const players = playersIn(effect.who === undefined || drawsForYou(effect.who) ? "you" : effect.who, ctx);
       if (!(players ?? []).includes(ctx.me)) return onPlayers(players, CARD * n, ctx);
       // Drawing from a library too small to draw from loses the game (rule
       // 104.3c), and each card that takes ours below `LIBRARY_RESERVE` is a
@@ -1152,6 +1152,12 @@ export function onlyUntilEndOfTurn(effect: EffectSpec | null | undefined): boole
   }
 }
 
+/** Whether a `draw`'s `who` is its controller, alone or with another ("you and
+ * target opponent each draw a card"), as a definition says it. */
+export function drawsForYou(who: unknown): boolean {
+  return who === undefined || who === "you" || (typeof who === "object" && who !== null && "youAnd" in who);
+}
+
 /**
  * How many cards `effect` takes off its controller's own library whether
  * they like it or not: every "draw N" and "mill N" in it that is theirs and
@@ -1167,7 +1173,7 @@ export function forcedLibraryLoss(effect: unknown, drawsOnly = false): number {
   if (Array.isArray(effect)) return effect.reduce((n: number, part) => n + forcedLibraryLoss(part, drawsOnly), 0);
   const node = effect as Record<string, unknown>;
   if (node.optional === true || node.kind === "may" || node.kind === "each-player-may") return 0;
-  const mine = (who: unknown): boolean => who === undefined || who === "you" || who === "each-player";
+  const mine = (who: unknown): boolean => drawsForYou(who) || who === "each-player";
   if (node.kind === "draw" && typeof node.amount === "number" && node.target === undefined && mine(node.who)) {
     return node.amount;
   }

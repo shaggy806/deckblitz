@@ -31,13 +31,7 @@ export default defineCard({
     {
       at: [1],
       targets: ["opponent"],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 2 },
-          { kind: "draw", amount: 2, target: 0 },
-        ],
-      },
+      effect: { kind: "draw", amount: 2, who: { youAnd: { target: 0 } } },
       resolve: null,
       text: CHAPTER_I,
     },

@@ -46,13 +46,7 @@ export default defineCard({
           {
             kind: "for-each-vote",
             option: 2,
-            effect: {
-              kind: "sequence",
-              effects: [
-                { kind: "draw", amount: 1 },
-                { kind: "draw", amount: 1, who: "that-player" },
-              ],
-            },
+            effect: { kind: "draw", amount: 1, who: { youAnd: "that-player" } },
           },
         ],
       },

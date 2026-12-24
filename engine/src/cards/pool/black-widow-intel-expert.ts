@@ -23,13 +23,7 @@ export default defineCard({
     {
       trigger: { on: "deals-combat-damage-to-player", who: "self" },
       targets: [],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 2 },
-          { kind: "draw", amount: 2, who: "trigger-player" },
-        ],
-      },
+      effect: { kind: "draw", amount: 2, who: { youAnd: "trigger-player" } },
       resolve: null,
       text: DRAW_TEXT,
     },

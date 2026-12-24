@@ -24,13 +24,7 @@ export default defineCard({
     {
       trigger: { on: "dealt-damage", who: "self" },
       targets: ["opponent"],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1 },
-          { kind: "draw", amount: 1, target: 0 },
-        ],
-      },
+      effect: { kind: "draw", amount: 1, who: { youAnd: { target: 0 } } },
       resolve: null,
       text: "Whenever this creature is dealt damage, you and target opponent each draw a card.",
     },

@@ -35,13 +35,7 @@ export default defineCard({
       effect: {
         kind: "conditional",
         condition: { kind: "object-matches", object: "trigger-object", filter: { assisted: true } },
-        then: {
-          kind: "sequence",
-          effects: [
-            { kind: "draw", amount: 1 },
-            { kind: "draw", amount: 1, who: { assistantOf: "trigger-object" } },
-          ],
-        },
+        then: { kind: "draw", amount: 1, who: { youAnd: { assistantOf: "trigger-object" } } },
       },
       resolve: null,
       text: "When you cast that spell, if another player spent mana to cast it, you and that player each draw a card.",

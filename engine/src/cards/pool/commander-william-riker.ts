@@ -19,13 +19,7 @@ export default defineCard({
     {
       cost: { mana: "{1}", tap: true },
       targets: ["opponent"],
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 2 },
-          { kind: "draw", amount: 2, target: 0 },
-        ],
-      },
+      effect: { kind: "draw", amount: 2, who: { youAnd: { target: 0 } } },
       resolve: null,
       text: DRAW_TEXT,
     },
