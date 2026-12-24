@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import * as abilities from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
+import type { CastVia } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
@@ -22,6 +23,7 @@ import {
   enter,
   graveyard,
   hand,
+  keywords,
   lands,
   life,
   named,
@@ -500,5 +502,83 @@ describe("a card returned as no creature isn't one entering, for Gather Specimen
     expect(underSpecimens("Enduring Tenacity", (game, id) => game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(id)]))).toBe(
       `battlefield, enchantment, ${A}`,
     );
+  });
+});
+
+// "A copy of a spell or ability copies both the characteristics of the spell or ability and all decisions made for it,
+// including … additional or alternative costs" (rule 707.10); what those costs turn on is there for the permanent the copy
+// becomes (608.3g and Lithoform Engine's ruling: "as though those same costs were paid for the copy").
+describe("the copy of a permanent spell cast for an alternative cost had it paid too", () => {
+  /** Alice copies the artifact or creature spells she casts; `name` is cast `via` its cost, and the token found. */
+  const copied = (name: string, via: CastVia, land: string) => {
+    const { game } = table({ players: 3 });
+    spawn(game, "Jin-Gitaxias, Progress Tyrant");
+    spawn(game, "Biotransference"); // her creature spells are artifacts
+    lands(game, land, 4);
+    const card = toHand(game, name);
+    cast(game, card, { via });
+    const [token] = named(game, name).filter((id) => game.state.objects[id].isToken);
+    expect(token, name).toBeDefined();
+    return { game, card, token };
+  };
+
+  it("warp: Bygone Colossus and its copy are both exiled at the next end step", () => {
+    const { game, card, token } = copied("Bygone Colossus", "warp", "Island");
+    nextTurn(game);
+    expect(zone(game, card)).toBe("exile");
+    expect(game.battlefield).not.toContain(token);
+  });
+
+  it("dash: Mardu Scout's copy has haste, and is gone at the next end step", () => {
+    const { game, card, token } = copied("Mardu Scout", "dash", "Mountain");
+    expect([keywords(game, card).has("haste"), keywords(game, token).has("haste")]).toEqual([true, true]);
+    nextTurn(game);
+    expect(zone(game, card)).toBe("hand");
+    expect(game.battlefield).not.toContain(token);
+  });
+
+  it("blitz: Mezzio Mugger's copy has haste and is sacrificed, each drawing a card", () => {
+    const { game, token } = copied("Mezzio Mugger", "blitz", "Mountain");
+    expect(keywords(game, token).has("haste")).toBe(true);
+    const before = hand(game).length;
+    toStep(game, "end");
+    settle(game);
+    expect(hand(game).length - before).toBe(2);
+    expect(game.battlefield).not.toContain(token);
+  });
+
+  it("impending: Overlord of the Hauntwoods' copy enters with its time counters, and is no creature", () => {
+    const { game, card, token } = copied("Overlord of the Hauntwoods", "impending", "Forest");
+    expect([counters(game, card, "time"), counters(game, token, "time")]).toEqual([4, 4]);
+    expect(types(game, token)).not.toContain("creature");
+  });
+
+  it("sneak: Foot Ninjas' copy enters tapped and attacking whom the card does", () => {
+    const { game, a } = table({ players: 3 });
+    spawn(game, "Jin-Gitaxias, Progress Tyrant");
+    spawn(game, "Biotransference");
+    lands(game, "Swamp", 4);
+    const bears = spawn(game, "Grizzly Bears");
+    const ninjas = toHand(game, "Foot Ninjas");
+    a.declareAttackersFn = () => [{ attacker: bears, defender: C }];
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A);
+    cast(game, ninjas, { via: "sneak", sneakReturn: bears });
+    expect(named(game, "Foot Ninjas").map((id) => [game.state.objects[id].tapped, game.state.objects[id].attacking])).toEqual([
+      [true, C],
+      [true, C],
+    ]);
+  });
+
+  it("a copy still isn't cast: Uro copied hasn't escaped", () => {
+    const { game } = table();
+    spawn(game, "Jin-Gitaxias, Progress Tyrant");
+    spawn(game, "Biotransference");
+    for (const land of ["Forest", "Island"]) lands(game, land, 4);
+    const uro = toGraveyard(game, "Uro, Titan of Nature's Wrath");
+    for (let i = 0; i < 5; i += 1) toGraveyard(game, "Shock");
+    cast(game, uro, { via: "escape" });
+    expect(zone(game, uro)).toBe("battlefield");
+    expect(tokensNamed(game, "Uro, Titan of Nature's Wrath")).toBe(0);
+    expect(life(game)).toBe(20 + 3 + 3 - 1); // each gained 3, and Biotransference took 1
   });
 });

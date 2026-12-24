@@ -2073,10 +2073,14 @@ export interface SpellSnapshot {
   readonly modifiers: readonly PtModifier[];
   /** A copy without its epic ability (`GameObject.withoutEpic`). */
   readonly withoutEpic?: true;
-  /** The permission it was cast under (`GameObject.castVia`), which a copy
-   * never has, for the card itself put back onto the stack as a copy of the
-   * spell it was (Ertai's Meddling's flashback ruling: it's exiled again as
-   * it leaves the stack). */
+  /** What the creature its sneak cost returned was attacking
+   * (`GameObject.sneakAttacking`): a copy's attacks that too. */
+  readonly sneakAttacking?: PlayerId | ObjectId;
+  /** The permission it was cast under (`GameObject.castVia`): a copy has it
+   * only where it's a cost that was paid (`Game.COPIED_COSTS`), and the card
+   * itself, put back onto the stack as a copy of the spell it was, always
+   * (Ertai's Meddling's flashback ruling: it's exiled again as it leaves the
+   * stack). */
   readonly castVia?: CastVia;
   /** The faces of a double-faced permanent spell: a copy of it, and the token
    * that becomes, has both (rule 707.10g). A Room spell's too, the half that

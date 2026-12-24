@@ -9741,6 +9741,12 @@ export class Game {
    * its permanent coming back and leaving again a few times over. */
   private static readonly EARLIER_LAST_KNOWN = 3;
 
+  /** The `castVia`s that are a cost paid rather than a cast from somewhere,
+   * or a cast at all, which a copy is not (it hasn't escaped, and wasn't cast
+   * using web-slinging), and that the permanent the spell becomes still
+   * answers to: a copy's was paid too (rule 707.10). */
+  private static readonly COPIED_COSTS: ReadonlySet<CastVia> = new Set(["dash", "blitz", "warp", "impending", "sneak"]);
+
   /**
    * The most separate objects one kind of token is woken into when its tokens
    * are granted an activated ability (Cryptolith Rite's "{T}: Add"). Small on
@@ -63009,6 +63015,7 @@ controlledBy,
       ...this.delvedFor(object, cardName),
       ...(object.convokedBy !== undefined ? { convokedBy: [...object.convokedBy] } : {}),
       ...(object.lastKnownRefs?.sets?.paid !== undefined ? { paidCost: object.lastKnownRefs.sets.paid } : {}),
+      ...(object.sneakAttacking !== undefined ? { sneakAttacking: object.sneakAttacking } : {}),
       // A copy of a spell cast for its mutate cost is a mutating spell too
       // (rule 707.10), whatever gave the card that cost.
       modifiers: object.modifiers
@@ -63130,6 +63137,10 @@ controlledBy,
       ...(spell.spectaclePaid === true ? { spectaclePaid: true } : {}),
       ...(spell.surgePaid === true ? { surgePaid: true } : {}),
       ...(spell.prowlPaid === true ? { prowlPaid: true } : {}),
+      // Its dash, blitz, warp, impending or sneak cost was paid for the copy
+      // too, which goes for the permanent it becomes (rules 608.3g, 707.10).
+      ...(spell.castVia !== undefined && Game.COPIED_COSTS.has(spell.castVia) ? { castVia: spell.castVia } : {}),
+      ...(spell.sneakAttacking !== undefined ? { sneakAttacking: spell.sneakAttacking } : {}),
       ...(spell.alternativeCostPaid !== undefined ? { alternativeCostPaid: spell.alternativeCostPaid } : {}),
       ...(spell.offspringGrantPaid === true ? { offspringGrantPaid: true } : {}),
       // Kicked by a sticker kicker (rule 702.33h): a copy of a kicked spell is
