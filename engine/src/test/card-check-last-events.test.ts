@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  A, B, activate, cast, checkStateBased, counters, hand, keywords, lands, life, pickTargets, pt, ref, spawn, table, toGraveyard, toHand, tokensNamed, zone,
+  A, B, cast, checkStateBased, counters, hand, keywords, lands, life, pickTargets, pt, ref, spawn, table, toGraveyard, toHand, tokensNamed, zone,
 } from "./harness.js";
 import type { Table } from "./harness.js";
 

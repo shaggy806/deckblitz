@@ -28,6 +28,9 @@ Read a file's entry before changing that file; you don't need the rest.
   `zoneChangeCount`/stints. A permanent that left is read through its `lastKnown` snapshot
   (603.10a, 608.2h). Simultaneous leaves, graveyard leaves and entries are each one event
   (`withLeaveBatch`, `withGraveyardLeaveBatch`, `withEnterBatch`).
+  One instruction over several objects goes through `allTogether` (`effects.ts`): several destroyed are
+  destroyed as a wipe's are, what would save each settled before any goes (`drainPendingDestruction`),
+  and several that leave another way are each remembered before any does (`snapshotLeaving`).
 - **`moveObject` is the single zone-transition function** and returns whether the move
   happened. It can defer a commander's move (903.9b) or refuse a card that can't enter. Its
   `under` is all an entry under another player's control needs: handing the permanent over after
