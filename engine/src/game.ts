@@ -25348,6 +25348,9 @@ export class Game {
    * kept by the list: `manaSources` hands the same one out all through a
    * cache region. */
   private static readonly extraUnitsOf = new WeakMap<readonly ManaSource[], boolean>();
+  /** `optionOfExtras`, kept with the option: one list of sources hands it to
+   * every payment, and the planner keeps what it reads of one with it too. */
+  private static readonly extrasAlone = new WeakMap<ManaOption, ManaOption>();
   private static carriesExtraUnits(sources: readonly ManaSource[]): boolean {
     let carries = Game.extraUnitsOf.get(sources);
     if (carries === undefined) {
@@ -37522,6 +37525,14 @@ export class Game {
     const spendable = (extra: ManaExtraUnit): boolean =>
       extra.tag?.restriction === undefined ||
       this.manaUnitCanPay(player, { type: extra.type ?? "C", ...extra.tag }, purpose);
+    // Whether mana with this tag, a source's own, can't be spent on this: asked
+    // once for all a source makes.
+    const barredTags = new Map<Omit<ManaUnit, "type">, boolean>();
+    const barred = (tag: Omit<ManaUnit, "type">): boolean => {
+      let is = barredTags.get(tag);
+      if (is === undefined) barredTags.set(tag, (is = !this.manaUnitCanPay(player, { type: "C", ...tag }, purpose)));
+      return is;
+    };
     const onlyType = this.spendOnlyManaTypeFor(purpose);
     // What this cost taps itself (`withheld`) may be what a mana ability's
     // cost was to tap (`ManaOption.tapsOthers`, picked before anything was
@@ -37565,11 +37576,10 @@ export class Game {
                 // Its own mana can't be spent on this, what's added to it can
                 // (Kinnan's {U} beside Herd Heirloom's "only to cast a creature
                 // spell").
-                const barred =
-                  kept.extras !== undefined &&
-                  kept.tag?.restriction !== undefined &&
-                  !this.manaUnitCanPay(player, { type: "C", ...kept.tag }, purpose);
-                return barred ? optionOfExtras(kept, source.id, this.deckColors(player)) : kept;
+                if (kept.extras === undefined || kept.tag?.restriction === undefined || !barred(kept.tag)) return kept;
+                let alone = Game.extrasAlone.get(kept);
+                if (alone === undefined) Game.extrasAlone.set(kept, (alone = optionOfExtras(kept, source.id, this.deckColors(player))));
+                return alone;
               }),
             },
       )
