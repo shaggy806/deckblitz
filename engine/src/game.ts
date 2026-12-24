@@ -1073,6 +1073,15 @@ function firesOncePerMove(spec: TriggerSpec): boolean {
   return spec.on === "put-into-exile" || (spec.on === "leaves-battlefield" && spec.batched === true);
 }
 
+/** What a "one or more" ability counts as "that many" and "those cards" once
+ * `event` — `happened`, less the deaths a Hushbringer bars — has triggered it:
+ * all there were, though the barred ones couldn't cause it to. A batch of
+ * entries counts those a Torpor Orb bars the same way (Woodland Champion's
+ * ruling: "the number of tokens that entered"). */
+function countedEvent(spec: TriggerSpec, event: GameEvent, happened: GameEvent): GameEvent {
+  return "batched" in spec && spec.batched === true ? happened : event;
+}
+
 /** The one index two entries joined by `sameAbilityAs` are counted under:
  * the lower of an entry's own and the one it names, so it holds whichever
  * entry names the other, and when each names the other (Aang and Katara). */
@@ -24188,7 +24197,8 @@ export class Game {
    * {@link deathSuppressors}): unchanged when none are, `null` when nothing
    * is left to trigger on. A lone death goes whole; a batch ("one or more
    * creatures die", "one or more cards are put into graveyards") loses the
-   * barred ones only, so what it counts is right too.
+   * barred ones only: what's left is what can cause the ability to trigger,
+   * not how many there were (`countedEvent`).
    */
   private withoutBarredDeaths(
     event: GameEvent,
@@ -41596,7 +41606,7 @@ export class Game {
         continue;
       }
       if (at.once === true) usedUp.push(trigger);
-      const triggerValue = this.triggerValueOf(at.whenever, event, object);
+      const triggerValue = this.triggerValueOf(at.whenever, countedEvent(at.whenever, event, happened), object);
       const pending: PendingTrigger = {
         sourceObjectId: trigger.source,
         cardName: trigger.sourceName,
@@ -42085,11 +42095,12 @@ export class Game {
         if (lost === true) return;
         // "You lose control of this": whoever had it just before (603.10d).
         const object = this.controlLookedBack(ability.trigger, unbarred, seen);
-        // Hushbringer: the deaths it bars are no part of the event for this
-        // ability — gone whole, or left out of a batch.
+        // Hushbringer: the deaths it bars can't cause this ability to trigger,
+        // alone or in a batch.
         const event =
           deathBars === null ? unbarred : this.withoutBarredDeaths(unbarred, deathBars, object.controller, ability, id);
         if (event === null) return;
+        const counted = countedEvent(ability.trigger, event, unbarred);
         if (this.state.players[object.controller]?.hasLost === true) return;
         if (onlyEminence && ability.fromCommandZone !== true) return;
         if (leftGraveyard.has(id)) {
@@ -42122,7 +42133,7 @@ export class Game {
         const moveKey = `${id}#${sameAbilityIndex(ability.sameAbilityAs, index)}`;
         if (this.moveAlreadyFired(ability, moveKey)) {
           if (this.triggerMatches(ability.trigger, event, object)) {
-            this.addToMoveTrigger(moveKey, id, ability, index, this.triggerValueOf(ability.trigger, event, object));
+            this.addToMoveTrigger(moveKey, id, ability, index, this.triggerValueOf(ability.trigger, counted, object));
           }
           return;
         }
@@ -42162,7 +42173,7 @@ export class Game {
             ability.condition === undefined
               ? undefined
               : this.triggerTurnKey(id, index, ref, false),
-            ability.condition === undefined ? undefined : this.triggerValueOf(ability.trigger, event, object),
+            ability.condition === undefined ? undefined : this.triggerValueOf(ability.trigger, counted, object),
             // "If any of those creatures …": the batch it will carry.
             ability.condition === undefined
               ? undefined
@@ -42239,7 +42250,7 @@ export class Game {
           // The object whose entering / attacking / etc. fired this trigger —
           // for `create-token-copy` `of: "trigger-object"` (Miirym). P5b.
           const triggerObject = this.eventTriggerObject(ability.trigger, event);
-          const triggerValue = this.triggerValueOf(ability.trigger, event, object);
+          const triggerValue = this.triggerValueOf(ability.trigger, counted, object);
           // Rule 107.3m: an enters ability of a permanent cast with X, or a
           // cast trigger, snapshots that X now (`triggerCastX`).
           const castX = this.triggerCastX(ability.trigger, event, object);
@@ -42288,13 +42299,13 @@ export class Game {
                 // the objects they are in that graveyard.
                 ability.trigger.on === "put-into-graveyard" &&
                   ability.trigger.batched === true &&
-                  event.type === "cards-put-into-graveyard"
+                  counted.type === "cards-put-into-graveyard"
                 ? {
                     ...(atTrigger ?? {}),
                     sets: addToSet(
                       atTrigger?.sets,
                       "batch",
-                      this.graveyardArrivals(ability.trigger, event.arrivals, object).map((card) => ({
+                      this.graveyardArrivals(ability.trigger, counted.arrivals, object).map((card) => ({
                         object: card,
                         stint: this.state.objects[card]?.zoneChangeCount ?? 0,
                       })),
@@ -42352,13 +42363,13 @@ export class Game {
                     }
                 : // "Return one of them": the cards among what died. A token
                   // is no card to return (rule 111.1).
-                  ability.trigger.on === "dies" && event.type === "permanents-died"
+                  ability.trigger.on === "dies" && counted.type === "permanents-died"
                   ? {
                       ...(atTrigger ?? {}),
                       sets: addToSet(
                         atTrigger?.sets,
                         "batch",
-                        this.diedBatchMatching(ability.trigger, event, object)
+                        this.diedBatchMatching(ability.trigger, counted, object)
                           .filter((card) => this.state.objects[card]?.isToken !== true)
                           .map((card) => {
                             const died = this.state.objects[card];

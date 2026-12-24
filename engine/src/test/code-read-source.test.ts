@@ -488,3 +488,21 @@ describe("what a prevention shield does, in the question of which effect applies
     expect(wordsOf(asked, "Shielded Passage")).toEqual(["prevents all of it"]);
   });
 });
+
+it('"that many" is how many there were, those that can\'t cause a trigger among them (Voracious Brood, Hushbringer)', () => {
+  const { game } = table();
+  const brood = spawn(game, "Voracious Brood");
+  spawn(game, "Hushbringer");
+  const bears = spawn(game, "Grizzly Bears");
+  const blades = spawn(game, "Lizard Blades");
+  const thopter = spawn(game, "Ornithopter");
+  lands(game, "Forest", 6);
+  activate(game, blades, 0, { targets: [ref(bears)] });
+  expect([types(game, blades), types(game, thopter)].map((t) => t.includes("creature"))).toEqual([false, true]);
+  const before = counters(game, brood);
+  // Two creature cards at once. The Ornithopter's death can't cause the
+  // trigger; the Blades, attached and no creature, can.
+  cast(game, toHand(game, "Creeping Corrosion"));
+  expect([blades, thopter].map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+  expect(counters(game, brood) - before).toBe(2);
+});
