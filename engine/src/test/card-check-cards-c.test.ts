@@ -422,3 +422,51 @@ describe("shuffling several things into one library, by one instruction, shuffle
     expect(counters(game, trickster)).toBe(1);
   });
 });
+
+describe("\"target opponent may have you draw\": not where you can't (rules 121.2b, 121.3a, 608.2d)", () => {
+  /** Bob takes the first thing he is offered, with Narset ("each opponent can't draw more than one card each turn") or not. */
+  const board = (narset: boolean): Table & { asked: () => number } => {
+    const t = table();
+    if (narset) spawn(t.game, "Narset, Parter of Veils", B);
+    for (let i = 0; i < 3; i += 1) toLibrary(t.game, "Grizzly Bears");
+    pickTargets(t.a, B);
+    let asked = 0;
+    t.b.chooseModesFn = () => {
+      asked += 1;
+      return [0];
+    };
+    return { ...t, asked: () => asked };
+  };
+
+  it("Combustible Gearhulk: bob isn't asked, alice mills three, and he is dealt their 6", () => {
+    const entersBeside = (narset: boolean): number[] => {
+      const { game, asked } = board(narset);
+      const before = hand(game).length;
+      enter(game, "Combustible Gearhulk");
+      return [asked(), hand(game).length - before, graveyard(game).length, life(game, B)];
+    };
+    expect(entersBeside(false)).toEqual([1, 3, 0, 20]);
+    expect(entersBeside(true)).toEqual([0, 0, 3, 14]);
+  });
+
+  it("Shakedown Heavy: bob can't have her draw, so it isn't untapped and stays in combat", () => {
+    const attackBeside = (narset: boolean): number[] => {
+      const { game, a, asked } = board(narset);
+      const heavy = spawn(game, "Shakedown Heavy");
+      attack(game, a, [heavy]);
+      return [asked(), life(game, B)];
+    };
+    expect(attackBeside(false)).toEqual([1, 20]);
+    expect(attackBeside(true)).toEqual([0, 14]);
+  });
+
+  it("every card that says so says which choice that is", () => {
+    const wrong: string[] = [];
+    for (const def of BUILTIN_CARDS) {
+      const json = JSON.stringify(def, (_key, value: unknown) => (value === undefined ? null : value));
+      if (!/\b(?:opponent|player) may have you draw\b/.test(def.text)) continue;
+      if (!json.includes('"mayHave":true') && !/"prompt":"[^"]*","effect":\{"kind":"sequence","effects":\[\]\},"ifDid"/.test(json)) wrong.push(def.name);
+    }
+    expect(wrong).toEqual([]);
+  });
+});

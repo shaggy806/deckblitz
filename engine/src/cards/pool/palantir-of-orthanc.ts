@@ -27,7 +27,7 @@ export default defineCard({
             kind: "each-player-may",
             who: { controllerOf: 0 },
             choices: [
-              { text: "Have Palantír of Orthanc's controller draw a card.", effect: { kind: "draw", amount: 1 } },
+              { text: "Have Palantír of Orthanc's controller draw a card.", effect: { kind: "draw", amount: 1 }, mayHave: true },
               {
                 text: "Palantír of Orthanc's controller mills X cards, where X is the number of influence counters on it, and you lose life equal to the total mana value of those cards.",
                 effect: {

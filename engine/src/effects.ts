@@ -14784,6 +14784,13 @@ export interface ModeOption {
    * on it") or a chosen one's, offered only then (Curse of the Pierced
    * Heart's "or a planeswalker that player controls"). */
   readonly onlyIf?: StaticCondition;
+  /** One of an `each-player-may`'s `choices`: what the player asked **may
+   * have** done, the other being what happens if they don't — "target opponent
+   * may have you draw three cards. If the player doesn't, you mill three
+   * cards, …" (Combustible Gearhulk). Offered only where it can be done (rules
+   * 121.2b, 121.3a, 608.2d: Narset, Parter of Veils keeps you from it);
+   * otherwise the other happens, unasked. */
+  readonly mayHave?: true;
 }
 
 /** `discard-chosen`'s `alsoFrom` as the engine is handed it: a target slot
@@ -18874,6 +18881,16 @@ function applyEachPlayerMay(
     // already tapped or gone counts as their not doing it (rule 701.26a;
     // Charismatic Conqueror's ruling). Nor what this can't cause them to do.
     if (spec.effect !== undefined && !optionOpen(spec.effect, player, ctx)) continue;
+    // Nor having somebody else do what they can't: "defending player may have
+    // you draw a card" (Shakedown Heavy), only a question, whose yes is in
+    // `ifDid`, and a choice's `mayHave` (rules 121.3a, 608.2d).
+    const about = ctx.aboutPlayer(player);
+    const asksOnly =
+      spec.options === undefined &&
+      spec.choices === undefined &&
+      (spec.effect === undefined || (spec.effect.kind === "sequence" && spec.effect.effects.length === 0));
+    if (asksOnly && spec.ifDid !== undefined && !mayBeDone(spec.ifDid, about)) continue;
+    const open = spec.choices?.filter((choice) => choice.mayHave !== true || mayBeDone(choice.effect, about));
     const parked = ctx.parkedCount();
     const pendingBefore = ctx.decisionPending();
     // "Half their life": a life amount is the asked player's own, read now
@@ -18892,11 +18909,11 @@ function applyEachPlayerMay(
     // A choice that explains its X has it written in (Palantír of Orthanc's
     // "mills X cards, where X is …").
     const worded =
-      theirs.choices !== undefined
-        ? { ...theirs, choices: theirs.choices.map((c) => ({ ...c, text: withKnownX(c.text, c.effect, ctx) })) }
-        : theirs;
+      open !== undefined ? { ...theirs, choices: open.map((c) => ({ ...c, text: withKnownX(c.text, c.effect, ctx) })) } : theirs;
     if (spec.guess === true) ctx.notePileOrGuess(player);
-    ctx.askEachPlayerMay(player, worded, deferred);
+    // What they may not have done leaves nothing to choose.
+    if (open?.length === 1 && open.length < (spec.choices?.length ?? 0)) applyEffectSpec(open[0].effect, about);
+    else ctx.askEachPlayerMay(player, worded, deferred);
     if (!pendingBefore && ctx.decisionPending()) {
       park({ since, asked, toAsk }, parked);
       return;

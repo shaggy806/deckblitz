@@ -27,7 +27,7 @@ export default defineCard({
         kind: "each-player-may",
         who: { controllerOf: 0 },
         choices: [
-          { text: "Have Combustible Gearhulk's controller draw three cards.", effect: { kind: "draw", amount: 3 } },
+          { text: "Have Combustible Gearhulk's controller draw three cards.", effect: { kind: "draw", amount: 3 }, mayHave: true },
           {
             text: "Combustible Gearhulk's controller mills three cards, then Combustible Gearhulk deals damage to you equal to the total mana value of those cards.",
             effect: {

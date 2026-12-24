@@ -33,7 +33,7 @@ export default defineCard({
         kind: "each-player-may",
         who: { controllerOf: 0 },
         choices: [
-          { text: "Have them draw a card.", effect: { kind: "draw", amount: 1 } },
+          { text: "Have them draw a card.", effect: { kind: "draw", amount: 1 }, mayHave: true },
           {
             text: "They may put a creature card with equal or lesser toughness from their hand onto the battlefield.",
             effect: {

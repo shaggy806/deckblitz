@@ -1829,7 +1829,11 @@ offered to a player who couldn't do it (`mayBeDone`, as for a plain `may`) and
 counts as their not doing it: "they may tap that permanent. If they don't, you
 create …" is `who: "trigger-player"` (the opponent it entered under), `ifDidnt`
 the token, and the token comes with it already tapped or gone (Charismatic
-Conqueror, rule 701.26a). "For each permanent chosen this way, its controller
+Conqueror, rule 701.26a). "**Target opponent may have you** draw three cards. If the
+player doesn't, you mill three cards, …" (Combustible Gearhulk) is two `choices`, so
+that both outcomes are told, the first with `mayHave: true`: it isn't offered where it
+can't be done (Narset, Parter of Veils: rules 121.2b, 121.3a), and the other then
+happens unasked. "For each permanent chosen this way, its controller
 may exile it" over per-opponent target slots is `who: "each-opponent"` with
 `effect: { kind: "exile-all", filter: { inSet: { targets: [0, 1, 2] },
 controlledBy: "you" } }`: only a player controlling one is asked, and every
