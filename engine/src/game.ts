@@ -15029,11 +15029,12 @@ export class Game {
 
     // A cost's discard: the spell or ability it pays for remembers the cards.
     const forCost = this.state.awaiting?.kind === "discard" ? this.state.awaiting.forCost : undefined;
+    const causedBy = this.state.awaiting?.kind === "discard" ? this.state.awaiting.causedBy : undefined;
     const manaAfter = this.state.awaiting?.kind === "discard" ? this.state.awaiting.thenManaAbility : undefined;
 
     if (fromEffect && priorityTo === undefined && this.state.heldChoices !== undefined) {
       // Chosen now, discarded once every player has chosen (rule 101.4).
-      this.holdDiscard(player, cards);
+      this.withDiscardCause(causedBy, () => this.holdDiscard(player, cards));
     } else if (forCost !== undefined) {
       this.costDiscardFor = forCost;
       try {
@@ -15042,7 +15043,7 @@ export class Game {
         this.costDiscardFor = null;
       }
     } else {
-      this.discardCards(player, cards);
+      this.withDiscardCause(causedBy, () => this.discardCards(player, cards));
     }
     this.state.awaiting = null;
 
@@ -28411,6 +28412,11 @@ export class Game {
    * asked or queued then carries it (`forCost`), and one made at once is
    * recorded on it straight away. */
   private costDiscardFor: ObjectId | null = null;
+  /** Who causes the discard being begun, where that needn't be whoever
+   * controls what is resolving: a replacement's own effect (Words of Waste's
+   * "each opponent discards a card instead"), done in the middle of another
+   * or of none. A discard asked or queued then carries it (`causedBy`). */
+  private discardCausedBy: PlayerId | undefined = undefined;
   /** The `webSlingingReturn` of the `cast-spell` being dispatched (rule
    * 702.188a), read as its cost is paid; unset otherwise. */
   private webSlingingReturnChoice: ObjectId | undefined = undefined;
@@ -51534,7 +51540,9 @@ controlledBy,
       returnFromGraveyard: (filter, destination, count, enterTapped, withCounters, opts) =>
         this.returnFromGraveyardByEffect(controller, filter, destination, count, enterTapped, withCounters, { ...opts, x, source }),
       discardCards: (target, amount, random, unlessOne, anyNumber, filter) =>
-        this.discardByEffect(target, amount, random === true, filter, unlessOne, anyNumber === true),
+        this.withDiscardCause(refs.causedBy, () =>
+          this.discardByEffect(target, amount, random === true, filter, unlessOne, anyNumber === true),
+        ),
       discardChosen: (target, filter, lookOnly, optional, upTo, to) => {
         // "Exile that card": linked to the permanent, in the stint this
         // ability refers to (rule 607.2a), as `lookAndChoose`'s exile is.
@@ -53018,6 +53026,7 @@ controlledBy,
                 ? `Remove any number of ${spec.counter === "any" ? "" : `${spec.counter} `}counters`
                 : `${countersPhrase(most, spec.counter, spec.orKinds, spec.upTo)}${single ? "" : " from among them"}`,
           }),
+          controller,
         );
       },
       suspendedCardsYouOwn: () =>
@@ -74979,6 +74988,7 @@ controlledBy,
           count: amount,
           upTo: true,
           ...(from !== null ? { source: from } : {}),
+          ...(this.discardCausedBy !== undefined ? { causedBy: this.discardCausedBy } : {}),
           ...(filter !== undefined ? { filter } : {}),
           ...(this.costDiscardFor !== null ? { forCost: this.costDiscardFor } : {}),
         });
@@ -75016,6 +75026,7 @@ controlledBy,
         player,
         count: amount,
         ...(from !== null ? { source: from } : {}),
+        ...(this.discardCausedBy !== undefined ? { causedBy: this.discardCausedBy } : {}),
         ...(filter !== undefined ? { filter } : {}),
         ...(unlessOne !== undefined ? { unlessOne } : {}),
         ...(differentNames === true ? { differentNames: true as const } : {}),
@@ -75038,14 +75049,26 @@ controlledBy,
     return causeProhibited(this.state, this.registry, "discard", player, by);
   }
 
+  /** Run `run`, its discards caused by `by` where it's given (`discardCausedBy`). */
+  private withDiscardCause(by: PlayerId | undefined, run: () => void): void {
+    const outer = this.discardCausedBy;
+    this.discardCausedBy = by;
+    try {
+      run();
+    } finally {
+      this.discardCausedBy = outer;
+    }
+  }
+
   /** Who causes the discard being made now (`cards-discarded`'s `cause`):
    * whoever controls the spell or ability resolving, its source still there to
-   * name or not (a token's dies ability); of a cost's, whoever pays it, though
+   * name or not (a token's dies ability), or the replacement whose own effect
+   * it is (`discardCausedBy`); of a cost's, whoever pays it, though
    * the ability is of an opponent's permanent (Soul Ransom). Nobody at cleanup
    * (rule 514.1). */
   private discardCause(): PlayerId | undefined {
     if (this.costDiscardFor !== null) return this.state.objects[this.costDiscardFor]?.controller;
-    return this.state.decisionSource?.controller ?? this.state.resolvingController;
+    return this.discardCausedBy ?? this.state.decisionSource?.controller ?? this.state.resolvingController;
   }
 
   /**
@@ -75607,13 +75630,15 @@ controlledBy,
     const outerSource = this.state.decisionSource;
     if (next.source !== undefined) this.state.decisionSource = next.source;
     try {
-      this.discardNow(
-        next.player,
-        next.count,
-        next.filter,
-        next.unlessOne,
-        next.upTo === true,
-        next.sameName === true ? "same" : next.differentNames === true,
+      this.withDiscardCause(next.causedBy, () =>
+        this.discardNow(
+          next.player,
+          next.count,
+          next.filter,
+          next.unlessOne,
+          next.upTo === true,
+          next.sameName === true ? "same" : next.differentNames === true,
+        ),
       );
     } finally {
       this.costDiscardFor = outer;
@@ -75648,6 +75673,7 @@ controlledBy,
         fromEffect: true,
         ...(filter !== undefined ? { eligible: hand } : {}),
         ...(this.costDiscardFor !== null ? { forCost: this.costDiscardFor } : {}),
+        ...(this.discardCausedBy !== undefined ? { causedBy: this.discardCausedBy } : {}),
       };
       return;
     }
@@ -75672,6 +75698,7 @@ controlledBy,
       ...(differentNames === true ? { differentNames: true as const } : {}),
       ...(sameName ? { sameName: true as const } : {}),
       ...(this.costDiscardFor !== null ? { forCost: this.costDiscardFor } : {}),
+      ...(this.discardCausedBy !== undefined ? { causedBy: this.discardCausedBy } : {}),
       ...(unlessOne !== undefined
         ? {
             orOneOf: hand.filter((id) => this.discardCandidates(player, unlessOne).includes(id)),
@@ -77355,6 +77382,8 @@ controlledBy,
         ...(facts.player !== undefined ? { player: facts.player } : {}),
         ...(facts.recipient !== undefined ? { recipient: facts.recipient } : {}),
         ...(record?.sourceStint !== undefined ? { source: record.sourceStint } : {}),
+        // Its controller's doing, whatever else is resolving meanwhile.
+        causedBy: controller,
       },
       { since },
     );

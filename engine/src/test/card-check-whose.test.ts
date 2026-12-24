@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { BUILTIN_CARDS } from "../cards/generated.js";
+import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
@@ -713,6 +714,70 @@ describe("“if this permanent is attached to a creature you control”, once it
     });
     expect(after).toEqual([0, 1]);
   });
+});
+
+// What a replacement has done in an event's place is its controller's doing,
+// whoever's spell or turn it happens in.
+describe("a discard made instead of a draw is caused by whose replacement it is", () => {
+  /** Alice's Words of Waste replaces her draw this turn, `draw` being it:
+   * Bob, holding `held`, has discarded by then if he can be made to. */
+  const wasted = (held: string, set: (game: Game) => void, draw: (game: Game) => void): string => {
+    const { game } = table({ openingHandSize: 0, step: "upkeep" });
+    const words = spawn(game, "Words of Waste");
+    lands(game, "Swamp", 1);
+    set(game);
+    const card = toHand(game, held, B);
+    activate(game, words);
+    draw(game);
+    settle(game);
+    return zone(game, card);
+  };
+  const drawStep = (game: Game): void => toStep(game, "draw", A);
+
+  it("in its controller's draw step: Words of Waste, with Obstinate Baloth or under Tamiyo, Collector of Tales", () => {
+    expect(wasted("Swamp", () => {}, drawStep)).toBe("graveyard");
+    expect(wasted("Obstinate Baloth", () => {}, drawStep)).toBe("battlefield");
+    expect(wasted("Swamp", (game) => spawn(game, "Tamiyo, Collector of Tales", B), drawStep)).toBe("hand");
+  });
+
+  it("in the middle of the discarding player's own effect", () => {
+    const hisGift = (game: Game): void => {
+      game.debugApplyEffect(B, { kind: "draw", amount: 1, target: 0 }, [ref(A)]);
+    };
+    expect(wasted("Obstinate Baloth", () => {}, hisGift)).toBe("battlefield");
+    expect(wasted("Swamp", (game) => spawn(game, "Tamiyo, Collector of Tales", B), hisGift)).toBe("hand");
+  });
+
+  it("and where they choose which card", () => {
+    const { game, b } = table({ openingHandSize: 0, step: "upkeep" });
+    const words = spawn(game, "Words of Waste");
+    lands(game, "Swamp", 1);
+    const baloth = toHand(game, "Obstinate Baloth", B);
+    toHand(game, "Swamp", B);
+    b.chooseDiscardsFn = () => [baloth];
+    activate(game, words);
+    toStep(game, "draw", A);
+    settle(game);
+    expect(zone(game, baloth)).toBe("battlefield");
+  });
+});
+
+it("nor does a choice of counters on the way make a discard another's: an ability whose source is Bob's by now", () => {
+  const { game } = table({ openingHandSize: 0 });
+  const baloth = toHand(game, "Obstinate Baloth", B);
+  const bobs = spawn(game, "Hill Giant", B);
+  for (const id of [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")]) game.state.objects[id].counters["+1/+1"] = 1;
+  const effect: EffectSpec = {
+    kind: "sequence",
+    effects: [
+      { kind: "remove-counters", from: { type: "creature" }, counter: "+1/+1", count: 1 },
+      { kind: "discard", target: "each-opponent", amount: 1 },
+    ],
+  };
+  game.debugApplyEffect(A, effect, [], { source: bobs });
+  expect(game.state.awaiting).not.toBeNull();
+  settle(game);
+  expect(zone(game, baloth)).toBe("battlefield");
 });
 
 it("no spell's or ability's condition in game.ts is asked without naming its player", () => {

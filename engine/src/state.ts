@@ -2936,7 +2936,8 @@ export interface LastKnownRefs {
   /** While a player does part of another's spell or ability in their own name
    * (`as-player` — "its controller sacrifices another land"): who controls it,
    * and so causes what they do ("spells and abilities your opponents control
-   * can't cause you to sacrifice permanents"). */
+   * can't cause you to sacrifice permanents"). A replacement's own effect has
+   * its controller here, in the middle of whatever it replaces part of. */
   readonly causedBy?: PlayerId;
   /** With `triggerSpell`: the objects that spell targeted as the ability
    * triggered, each in its stint then — what `{ targetsOf: "trigger-object" }`
@@ -4389,6 +4390,10 @@ export type AwaitingDecision =
        * which remembers the cards discarded (`LastKnownRefs.discarded` —
        * "the discarded card's mana value"). */
       readonly forCost?: ObjectId;
+      /** Whose doing the discard is (`cards-discarded`'s `cause`) where that
+       * needn't be whoever controls what is resolving: a replacement's own
+       * effect (Words of Waste). */
+      readonly causedBy?: PlayerId;
       /** A mana ability's discard (Skirge Familiar's "Discard a card: Add
        * {B}"), as `choose-from-zone`'s: what adds its mana once it's answered. */
       readonly thenManaAbility?: {
@@ -7816,6 +7821,8 @@ export interface GameState {
     readonly sameName?: true;
     /** See the `discard` decision's `forCost`. */
     readonly forCost?: ObjectId;
+    /** See the `discard` decision's `causedBy`. */
+    readonly causedBy?: PlayerId;
   }[];
   /**
    * Discards a `would-discard` replacement offers to their player, the cards
