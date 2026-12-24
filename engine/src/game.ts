@@ -2584,6 +2584,19 @@ function ownEntryHeard(
   return { tokens, times: entered * tokens };
 }
 
+/** Whether `object` is what an "another" of `self`'s ability leaves out: itself.
+ * A token stack is itself and others: each of its tokens hears the rest of
+ * them, how many times `Game.eventMultiplier` (or `ownEntryHeard`) says. */
+function leftOutAsItself(spec: { readonly otherOnly?: boolean }, object: ObjectId, self: GameObject): boolean {
+  return spec.otherOnly === true && object === self.id && (self.stackCount ?? 1) <= 1;
+}
+
+/** How many of `object`'s `tokens` an ability of `self` counts: "another" is
+ * one fewer to each token of its own stack. */
+function othersOf(spec: { readonly otherOnly?: boolean }, object: ObjectId, tokens: number, self: GameObject): number {
+  return spec.otherOnly === true && object === self.id ? tokens - 1 : tokens;
+}
+
 /** Whether two granted abilities are the same static's same ability. */
 function sameGrantRef(a: GrantedAbilityRef | undefined, b: GrantedAbilityRef | undefined): boolean {
   return (
@@ -41403,7 +41416,7 @@ export class Game {
               ? this.diedBatchMatching(trigger, event, object).reduce(
                   (n, id) =>
                     n +
-                    (this.state.objects[id]?.stackCount ?? 1) *
+                    othersOf(trigger, id, this.state.objects[id]?.stackCount ?? 1, object) *
                       (trigger.batchValue === "total-power"
                         ? (this.state.objects[id]?.lastKnown ?? this.state.ceasedTokens?.[id])?.power ?? 0
                         : 1),
@@ -41412,7 +41425,7 @@ export class Game {
               : // How many permanents left, a stack as each of its tokens.
                 trigger.on === "leaves-battlefield" && event.type === "permanents-left"
               ? this.leftBatchMatching(trigger, event, object).reduce(
-                  (n, id) => n + (this.state.objects[id]?.stackCount ?? 1),
+                  (n, id) => n + othersOf(trigger, id, this.state.objects[id]?.stackCount ?? 1, object),
                   0,
                 )
               : trigger.on === "put-into-exile" && event.type === "cards-put-into-exile"
@@ -41472,19 +41485,25 @@ export class Game {
   /**
    * How many times `event` fires a trigger watching it from `id`, for the
    * token stacks in it (rule 603.2: each token its own permanent). `id` is
-   * the watcher; its own stack scales by its `stackCount` elsewhere, so an
-   * event about it isn't counted again here.
+   * the watcher, a stack itself perhaps: how many times each of its tokens
+   * hears it, they being counted elsewhere. One about that stack ("whenever
+   * this …") happens to each token once; "whenever another …" to every other
+   * one of them for each; anything wider to all (rule 603.10a, for those that
+   * leave together).
    */
   private eventMultiplier(trigger: TriggerSpec, event: GameEvent, id: ObjectId): number {
+    const heard = (object: ObjectId, tokens: number): number => {
+      if (object === id && (!("who" in trigger) || trigger.who === undefined || trigger.who === "self")) return 1;
+      return object === id && "otherOnly" in trigger && trigger.otherOnly === true ? tokens - 1 : tokens;
+    };
     // A compacted stack that left play is that many permanents leaving,
     // each its own event: Zulaport Cutthroat drains once per Goblin in
     // a stack a wrath kills.
     const departed =
       (event.type === "permanent-left-battlefield" ||
         event.type === "permanent-destroyed" ||
-        event.type === "permanent-sacrificed") &&
-      event.object !== id
-        ? (this.state.objects[event.object]?.stackCount ?? 1)
+        event.type === "permanent-sacrificed")
+        ? heard(event.object, this.state.objects[event.object]?.stackCount ?? 1)
         : 1;
     // Damage dealt to a token stack was dealt to every token in it, each
     // its own permanent: a watcher fires once per token (a stack's own
@@ -41496,30 +41515,26 @@ export class Game {
       !dealsDamageOncePerEvent(trigger) &&
       event.type === "damage-dealt" &&
       event.target.kind === "object" &&
-      event.target.object !== id
-        ? (this.state.objects[event.target.object]?.stackCount ?? 1)
+      (event.target.object !== id || trigger.on === "dealt-damage")
+        ? heard(event.target.object, this.state.objects[event.target.object]?.stackCount ?? 1)
         : 1;
     // A counted attacking stack (`attackingStackPart`) is every token in
     // it attacking, and its combat damage every token's: "whenever a
     // creature you control attacks" or "deals combat damage" fires
     // once per token.
     const attacked =
-      event.type === "attacker-declared" && event.attacker !== id
-        ? (this.state.objects[event.attacker]?.stackCount ?? 1)
-        : 1;
+      event.type === "attacker-declared" ? heard(event.attacker, this.state.objects[event.attacker]?.stackCount ?? 1) : 1;
     const dealtBy =
-      event.type === "damage-dealt" &&
-      event.source !== id &&
-      (trigger.on === "deals-damage" || trigger.on === "deals-combat-damage-to-player")
-        ? (event.sources ?? 1)
+      event.type === "damage-dealt" && (trigger.on === "deals-damage" || trigger.on === "deals-combat-damage-to-player")
+        ? heard(event.source, event.sources ?? 1)
         : 1;
     // A compacted stack untapping is every token in it untapping, each
     // its own permanent: Mesmeric Orb mills once per token. Tapping
     // likewise (a tap-all over a stack, or attacking with a declared
     // count of it): Magda makes a Treasure per Dwarf (rule 701.26a).
     const turned =
-      (event.type === "permanent-untapped" || event.type === "permanent-tapped") && event.object !== id
-        ? (this.state.objects[event.object]?.stackCount ?? 1)
+      event.type === "permanent-untapped" || event.type === "permanent-tapped"
+        ? heard(event.object, this.state.objects[event.object]?.stackCount ?? 1)
         : 1;
     // Counters put on a token stack were put on every token in it
     // (Basri's Solidarity, proliferate, Black Sun's Zenith), each its
@@ -41546,8 +41561,8 @@ export class Game {
     // A stack handed over whole is every token in it changing hands (Zidane,
     // Tantalus Thief's ruling: a trigger for each of those permanents).
     const handedOver =
-      trigger.on === "control-taken" && event.type === "control-changed" && event.object !== id
-        ? (this.state.objects[event.object]?.stackCount ?? 1)
+      trigger.on === "control-taken" && event.type === "control-changed"
+        ? heard(event.object, this.state.objects[event.object]?.stackCount ?? 1)
         : 1;
     return departed * recipients * attacked * dealtBy * turned * countered * entered * handedOver;
   }
@@ -44032,7 +44047,7 @@ export class Game {
   ): ObjectId[] {
     return event.died.filter(
       (id) =>
-        !(spec.otherOnly === true && id === self.id) &&
+        !leftOutAsItself(spec, id, self) &&
         this.matchesWho(spec.who, id, self, true) &&
         this.triggerFilterOk(spec.filter, id, self, true),
     );
@@ -44066,7 +44081,7 @@ export class Game {
     one: DepartingPermanent,
     self: GameObject,
   ): boolean {
-    if (spec.otherOnly === true && one.object === self.id) return false;
+    if (leftOutAsItself(spec, one.object, self)) return false;
     const who =
       spec.who === "you-control"
         ? one.was.controller === self.controller
@@ -44097,7 +44112,7 @@ export class Game {
         ({ object, to, byEffectOf }) =>
           (spec.to === undefined || spec.to.includes(to)) &&
           this.leftByEffectOfOk(spec.byEffectOf, byEffectOf, self) &&
-          !(spec.otherOnly === true && object === self.id) &&
+          !leftOutAsItself(spec, object, self) &&
           this.matchesWho(spec.who, object, self, true) &&
           this.triggerFilterOk(spec.filter, object, self, true),
       )
@@ -44464,7 +44479,7 @@ export class Game {
           event.type === "permanent-entered-battlefield" &&
           // "Another": a token stack's new tokens are, to the rest of it
           // (`ownEntryHeard`).
-          !(spec.otherOnly === true && event.object === self.id && (self.stackCount ?? 1) <= 1) &&
+          !leftOutAsItself(spec, event.object, self) &&
           this.matchesWho(spec.who, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
           (spec.firstCreationEachTurn !== true || this.firstTokenCreators.has(self.controller)) &&
@@ -44495,7 +44510,7 @@ export class Game {
         return (
           event.type === "permanent-left-battlefield" &&
           event.toZone === "graveyard" &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           this.matchesWho(spec.who, event.object, self, true) &&
           this.triggerFilterOk(spec.filter, event.object, self, true)
         );
@@ -44549,7 +44564,7 @@ export class Game {
           (spec.nth === undefined ||
             (event.after !== undefined && event.after >= spec.nth && event.after - event.amount < spec.nth)) &&
           this.matchesWho(spec.who, event.object, self) &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
           (spec.byYou !== true || event.by === self.controller) &&
           // "… on a creature they control" (Bold Plagiarist): its own
@@ -44717,7 +44732,7 @@ export class Game {
           (spec.whileActivatingCraft !== true ||
             event.craftBy ===
               (self.zone === "battlefield" ? self.controller : (self.lastKnown?.controller ?? self.controller))) &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           this.matchesWho(spec.who, event.object, self, true) &&
           this.triggerFilterOk(spec.filter, event.object, self, true)
         );
@@ -44765,7 +44780,7 @@ export class Game {
           // A spell on the stack counts only where the card says "or a …
           // spell you control" (Surrak, Elusive Hunter).
           (event.spell !== true || spec.orSpell === true) &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           this.matchesWho(spec.who, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
           // "… an ability that targets only it" (Agrus Kos): one object,
@@ -44788,7 +44803,7 @@ export class Game {
         return (
           event.type === "attacker-declared" &&
           this.matchesWho(spec.who, event.attacker, self) &&
-          !(spec.otherOnly === true && event.attacker === self.id) &&
+          !leftOutAsItself(spec, event.attacker, self) &&
           this.triggerFilterOk(spec.filter, event.attacker, self) &&
           (spec.attackingYou !== true || this.attacksYouOrYourPlaneswalker(event.defender, self.controller)) &&
           (spec.youDefend !== true || this.defendingPlayerOf(event.defender) === self.controller) &&
@@ -44880,7 +44895,7 @@ export class Game {
         return (
           event.type === "permanent-sacrificed" &&
           this.matchesWhoPlayer(spec.who, event.player, self) &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           !(spec.selfOnly === true && event.object !== self.id) &&
           (spec.whileCasting !== "emerge" ||
             (this.castingWithEmerge !== undefined && this.castingWithEmerge === event.player)) &&
@@ -44895,7 +44910,7 @@ export class Game {
           event.type === "permanent-destroyed" &&
           event.destroys === true &&
           this.matchesWho(spec.who, event.object, self, true) &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          !leftOutAsItself(spec, event.object, self) &&
           // "A spell or ability an opponent controls destroys": an effect's,
           // by an opponent of this ability's controller as it last was.
           (spec.byOpponent !== true ||
@@ -44973,7 +44988,7 @@ export class Game {
               this.state.objects[event.target.object] !== undefined &&
               effectiveTypes(this.state, this.registry, this.state.objects[event.target.object]!).includes("battle"))) &&
           this.matchesWho(spec.who, event.source, self) &&
-          !(spec.otherOnly === true && event.source === self.id) &&
+          !leftOutAsItself(spec, event.source, self) &&
           this.triggerFilterOk(spec.filter, event.source, self) &&
           (spec.toOpponent !== true || (event.target.kind === "player" && event.target.player !== self.controller)) &&
           (spec.toEnchantedPlayer !== true ||
@@ -45041,7 +45056,7 @@ export class Game {
             (spec.atLeast !== undefined && event.blockingBefore !== undefined && event.blockingBefore < spec.atLeast)) &&
           (spec.atLeast === undefined || this.blockingCount(event.blocker) >= spec.atLeast) &&
           this.matchesWho(spec.who, event.blocker, self) &&
-          !(spec.otherOnly === true && event.blocker === self.id) &&
+          !leftOutAsItself(spec, event.blocker, self) &&
           // With `object: "blocked"` the blocked creature is the trigger
           // object, which the blocker's filter may compare against: No
           // Quarter's "a creature blocks a creature with lesser power".
@@ -45077,7 +45092,7 @@ export class Game {
         return (
           event.type === "attacker-blocked" &&
           this.matchesWho(spec.who, event.attacker, self) &&
-          !(spec.otherOnly === true && event.attacker === self.id) &&
+          !leftOutAsItself(spec, event.attacker, self) &&
           this.triggerFilterOk(spec.filter, event.attacker, self) &&
           (spec.blockers?.atLeast === undefined || this.creatureCount(event.blockers) >= spec.blockers.atLeast) &&
           (spec.blockers?.filter === undefined ||
@@ -45748,7 +45763,7 @@ export class Game {
     ) {
       return false;
     }
-    if (spec.otherOnly === true && event.source === self.id) return false;
+    if (leftOutAsItself(spec, event.source, self)) return false;
     // The source: a spell on the stack or a permanent is read as it is; one
     // that has left the battlefield since (a dies trigger's damage) as it
     // last existed there, so "a source you control" is who controlled it.
