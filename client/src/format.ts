@@ -752,7 +752,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
     case 'attacker-blocked':
       return `${name(event.attacker)} is blocked`
     case 'permanent-entered-battlefield':
-      return `${name(event.object)} enters the battlefield${
+      // Identical tokens made at once can be one stack from the start, and
+      // one event for them all.
+      return `${name(event.object)} enters the battlefield${(event.count ?? 1) > 1 ? ` ×${event.count}` : ''}${
         event.under !== undefined ? ` under ${possessive(who(event.under))} control` : ''
       }`
     case 'permanent-left-battlefield':

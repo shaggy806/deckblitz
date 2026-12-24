@@ -51,6 +51,14 @@ describe('describeEvent', () => {
     expect(enters()).toBe('card:o1 enters the battlefield')
   })
 
+  it('says how many tokens an entry stands for, where one event does for a stack of them', () => {
+    const enters = (count?: number) =>
+      describeEvent(event({ type: 'permanent-entered-battlefield', object: 'o1', ...(count !== undefined ? { count } : {}) }), nameOf, seats)
+    expect(enters(50)).toBe('card:o1 enters the battlefield ×50')
+    expect(enters(1)).toBe('card:o1 enters the battlefield')
+    expect(enters()).toBe('card:o1 enters the battlefield')
+  })
+
   it("says a random act in words, in the detailed history only (not as the event's JSON)", () => {
     const acted = event({ type: 'acted-at-random', player: p1, act: 'dice' })
     expect(describeEvent(acted, nameOf, seats)).toBe('Toby rolls dice at random')
