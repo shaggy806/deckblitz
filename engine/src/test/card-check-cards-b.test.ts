@@ -15,6 +15,7 @@ import {
   lands,
   life,
   named,
+  nextTurn,
   pickFromZone,
   pickTargets,
   ref,
@@ -80,6 +81,28 @@ describe("the lands that say 'When this land enters, sacrifice it. When you do, 
       }),
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("a land token with a basic land type taps for its colour (rule 305.6)", () => {
+  it("the Everywhere token does once Overlord of the Hauntwoods has left, and Horizon of Progress reads all five from it", () => {
+    const { game } = table();
+    const offers = (source: ObjectId): string[] =>
+      game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === source && o.abilityIndex < 5 ? [...(o.manaColors ?? [o.text])] : []));
+    lands(game, "Forest", 5);
+    const overlord = toHand(game, "Overlord of the Hauntwoods");
+    cast(game, overlord);
+    nextTurn(game);
+    nextTurn(game);
+    const [everywhere] = named(game, "Everywhere Token", A);
+    const horizon = spawn(game, "Horizon of Progress"); // "{T}, Pay 1 life: Add one mana of any type that a land you control could produce."
+    expect(game.state.objects[everywhere].tapped).toBe(false);
+    const beside = [offers(everywhere), offers(horizon)];
+    destroy(game, overlord);
+    expect([zone(game, overlord), zone(game, everywhere)]).toEqual(["graveyard", "battlefield"]);
+    expect([offers(everywhere), offers(horizon)]).toEqual(beside);
+    activate(game, everywhere, 4);
+    expect(game.state.players[A].manaPool.map((unit) => unit.type)).toEqual(["G"]);
   });
 });
 

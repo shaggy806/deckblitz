@@ -6540,8 +6540,9 @@ export function intrinsicStandIns(def: CardDefinition): readonly (readonly Color
  * its printed ones: no type-granting static on the battlefield, and no
  * modifier of its own that changes types, text or abilities. Then its
  * printed stand-ins are exactly its intrinsic mana abilities (the pool test
- * holds every typed land to that) — the case nearly every land is in, and
- * the one `Game.effectiveActivated` asks about for every permanent. */
+ * holds every typed land, a token too, to that) — the case nearly every land
+ * is in, and the one `Game.effectiveActivated` asks about for every
+ * permanent. */
 function printedLandTypesHold(state: GameState, registry: CardRegistry, object: GameObject): boolean {
   if (textBoxFrom(object) !== undefined) return false;
   if (object.zone === "battlefield" && typeGrantSources(state, registry).length > 0) return false;
