@@ -34,7 +34,10 @@ export default defineCard({
     {
       trigger: { on: "dies", who: "self" },
       targets: [],
-      effect: { kind: "put-onto-battlefield", target: "source", enterTapped: true, transformed: true },
+      // "It" is the card in the graveyard this triggered over (rule 400.7e), and
+      // not one that went to the command zone from there (903.9a): `"source"` is
+      // whatever it has become by the time this goes on the stack.
+      effect: { kind: "put-onto-battlefield", target: "trigger-object", enterTapped: true, transformed: true },
       resolve: null,
       text: DIES_TEXT,
     },

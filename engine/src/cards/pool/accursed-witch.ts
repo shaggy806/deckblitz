@@ -30,7 +30,7 @@ export default defineCard({
     {
       trigger: { on: "dies", who: "self" },
       targets: ["opponent"],
-      effect: { kind: "put-onto-battlefield", target: "source", transformed: true, underYourControl: true, attachedTo: 0 },
+      effect: { kind: "put-onto-battlefield", target: "trigger-object", transformed: true, underYourControl: true, attachedTo: 0 },
       resolve: null,
       text: DIES_TEXT,
     },

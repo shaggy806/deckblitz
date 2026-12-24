@@ -14,7 +14,7 @@ export default defineCard({
     {
       trigger: { on: "dies", who: "self" },
       targets: [],
-      effect: { kind: "put-onto-battlefield", target: "source", flipped: true },
+      effect: { kind: "put-onto-battlefield", target: "trigger-object", flipped: true },
       resolve: null,
       text: "When Homura dies, return it to the battlefield flipped.",
     },

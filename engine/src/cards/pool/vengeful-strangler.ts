@@ -20,7 +20,7 @@ export default defineCard({
       targets: [{ kind: "permanent", whose: "opponent", filter: { typesAnyOf: ["creature", "planeswalker"] } }],
       effect: {
         kind: "put-onto-battlefield",
-        target: "source",
+        target: "trigger-object",
         transformed: true,
         underYourControl: true,
         attachedTo: 0,

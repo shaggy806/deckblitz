@@ -43,7 +43,7 @@ export default defineCard({
     {
       trigger: { on: "dies", who: "self" },
       targets: [],
-      effect: { kind: "put-onto-battlefield", target: "source", enterTapped: true, transformed: true },
+      effect: { kind: "put-onto-battlefield", target: "trigger-object", enterTapped: true, transformed: true },
       resolve: null,
       text: "When Aclazotz dies, return it to the battlefield tapped and transformed under its owner's control.",
     },

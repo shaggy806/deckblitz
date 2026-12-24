@@ -4,7 +4,7 @@ import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, cast, destroy, lands, life, pickModes, pickTargets, pt, ref, settle, spawn, table, toHand, zone } from "./harness.js";
 
 /**
  * Faults in cards' own definitions, found when the most played cards were read
@@ -141,6 +141,65 @@ describe("Otawara, Soaring City: target artifact, creature, enchantment, or plan
       visit(def, "");
       return found;
     });
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"When [this] dies, return it\": a commander put into the command zone isn't in the graveyard to return (rules 903.9a, 400.7e)", () => {
+  const LEGENDS = [
+    "Aclazotz, Deepest Betrayal",
+    "Edgar, Charmed Groom",
+    "Homura, Human Ascendant",
+    "Ojer Axonil, Deepest Might",
+    "Ojer Kaslem, Deepest Growth",
+    "Ojer Pakpatiq, Deepest Epoch",
+    "Ojer Taq, Deepest Foundation",
+    "Optimus Prime, Hero",
+  ];
+  /** Where `name`, alice's commander, is once it has died, she putting it into the command zone or not. */
+  const died = (name: string, toCommandZone: boolean): string => {
+    const { game, a } = table();
+    const id = spawn(game, name);
+    game.state.objects[id].isCommander = true;
+    a.commanderReplacementFn = () => toCommandZone;
+    destroy(game, id);
+    return zone(game, id);
+  };
+
+  for (const name of LEGENDS) {
+    it(`${name} stays in the command zone, and returns from the graveyard`, () => {
+      expect(died(name, true)).toBe("command");
+      expect(died(name, false)).toBe("battlefield");
+    });
+  }
+
+  it("Galian Beast too, as Vincent Valentine's other side", () => {
+    const beast = (toCommandZone: boolean): string => {
+      const { game, a } = table();
+      const id = spawn(game, "Vincent Valentine");
+      game.state.objects[id].isCommander = true;
+      game.debugApplyEffect(A, { kind: "transform", target: 0 }, [ref(id)]);
+      a.commanderReplacementFn = () => toCommandZone;
+      destroy(game, id);
+      return zone(game, id);
+    };
+    expect(beast(true)).toBe("command");
+    expect(beast(false)).toBe("battlefield");
+  });
+
+  it("no card that dies calls the card it became its source", () => {
+    const wrong = TRIGGERS.filter(({ ability: { trigger, effect } }) => {
+      if (!("who" in trigger) || trigger.who !== "self") return false;
+      if (trigger.on !== "dies" && trigger.on !== "leaves-battlefield") return false;
+      let moves = false;
+      // One held to the graveyard (`from`) finds nothing in the command zone.
+      JSON.parse(ownText(effect), (_key, node: { kind?: string; target?: unknown; from?: unknown } | null) => {
+        if (node?.target === "source" && node.kind === "put-onto-battlefield") moves = true;
+        if (node?.target === "source" && node.from === undefined && ["return-to-hand", "exile", "put-on-library", "shuffle-into-library"].includes(node.kind ?? "")) moves = true;
+        return node;
+      });
+      return moves;
+    }).map(({ card }) => card);
     expect(wrong).toEqual([]);
   });
 });

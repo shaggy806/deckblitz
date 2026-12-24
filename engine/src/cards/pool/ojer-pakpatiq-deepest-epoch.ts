@@ -31,7 +31,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "put-onto-battlefield",
-        target: "source",
+        target: "trigger-object",
         enterTapped: true,
         transformed: true,
         withCounters: { kind: "time", amount: 3 },
