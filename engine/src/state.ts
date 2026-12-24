@@ -2073,7 +2073,9 @@ export interface SpellSnapshot {
    * it leaves the stack). */
   readonly castVia?: CastVia;
   /** The faces of a double-faced permanent spell: a copy of it, and the token
-   * that becomes, has both (rule 707.10g). */
+   * that becomes, has both (rule 707.10g). A Room spell's too, the half that
+   * was cast up: its copy is a Room of both halves, and enters with that door
+   * unlocked (rules 709.5b, 709.5d; the Rooms' ruling). */
   readonly doubleFaced?: DoubleFaces;
 }
 

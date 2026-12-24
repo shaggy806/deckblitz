@@ -62960,8 +62960,10 @@ controlledBy,
   private spellSnapshot(object: GameObject): SpellSnapshot {
     const cardName = printedCardName(object);
     // Only a permanent spell's other face is ever seen: the token it becomes
-    // may turn over. One an effect made a copy of something is that alone.
-    const doubleFaced = object.copyOf === null ? this.doubleFacesOf(object.id) : undefined;
+    // may turn over, or have its other door unlocked. One an effect made a copy
+    // of something is that alone.
+    const halves = object.faces !== undefined && this.isRoom(object.id) ? { faces: object.faces, face: object.face ?? 0 } : undefined;
+    const doubleFaced = object.copyOf === null ? (this.doubleFacesOf(object.id) ?? halves) : undefined;
     const permanent = doubleFaced !== undefined && this.registry.get(cardName).types.some((type) => PERMANENT_TYPES.has(type));
     return {
       zoneChangeCount: object.zoneChangeCount ?? 0,

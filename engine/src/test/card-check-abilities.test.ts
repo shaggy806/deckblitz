@@ -827,3 +827,39 @@ describe("a copy of itself made twice is made once for each trigger, one after t
     expect({ life: life(game) - 20, drawn: hand(game).length - cards }).toEqual({ life: 9, drawn: 3 });
   });
 });
+
+describe("a copied Room spell is a Room of both halves, the one that was cast unlocked as it enters (rules 709.5b, 709.5d; the Rooms' ruling)", () => {
+  /** Alice casts the left half of `room` and copies it with Lithoform Engine's
+   * {4} ability: the card and the token. */
+  const copied = (room: string, before?: (game: Game) => void) => {
+    const { game, a } = table();
+    for (const land of ["Swamp", "Island", "Wastes"]) lands(game, land, 5);
+    const engine = spawn(game, "Lithoform Engine");
+    before?.(game);
+    a.chooseTargetsFn = (_view, _name, _specs, legal) => legal.map((slot) => slot[0] ?? null);
+    const card = toHand(game, room);
+    cast(game, card, { face: 1, settle: false });
+    activate(game, engine, 2, { targets: [ref(card)] });
+    const token = game.battlefield.find((id) => game.state.objects[id].isToken)!;
+    return { game, card, token };
+  };
+
+  it("the token has the other door to unlock too: Unholy Annex", () => {
+    const { game, card, token } = copied("Unholy Annex // Ritual Chamber");
+    expect(game.state.objects[token].doors).toEqual({ left: true, right: false });
+    const doors = game.legalActions(A).flatMap((o) => (o.kind === "unlock-door" ? [o.permanent] : []));
+    expect(doors).toEqual(expect.arrayContaining([card, token]));
+    lands(game, "Swamp", 5);
+    game.dispatch({ type: "unlock-door", player: A, permanent: token, door: "right" });
+    settle(game);
+    expect(game.state.objects[token].doors).toEqual({ left: true, right: true });
+  });
+
+  it("and \"when you unlock this door\" triggers for it as well: Bottomless Pool", () => {
+    let bobs: ObjectId[] = [];
+    const { game } = copied("Bottomless Pool // Locker Room", (g) => {
+      bobs = [spawn(g, "Serra Angel", B), spawn(g, "Savannah Lions", B)];
+    });
+    expect(bobs.map((id) => zone(game, id))).toEqual(["hand", "hand"]);
+  });
+});
