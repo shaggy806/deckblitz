@@ -28,15 +28,14 @@ Gains are points of win chance at the turn that showed the fault.
 | Maze of Ith kept as one of two lands (p01) | Any land face counted | `landMakesMana` |
 | Sakura-Tribe Elder cashed in during a combat it had no part in (a05 turn 25): 12 ± 5 | `holdsCreatureFetch` let go in any combat | Only when it blocks |
 | A turn ended on 1 life with Black Market Connections out (a07 turn 30): 21 ± 9 | `lifeOwedAtUpkeep` read upkeep triggers alone | The first main phase's too, a modal at its cheapest. The seat knows it is lost now; on that board it still doesn't find Elas il-Kor before the creatures that would save it |
+| Mana spent in the upkeep on saving one creature, with the winning spell in hand (a06 turn 28): 73 ± 9 | No rollout shows our main phase, so the spell it cost was in none | `keepsTheTurn`: an answer is weighed by the best turn it leaves, where a card in hand is castable only without it. 22 of about 7,200 saved windows, 3.5 ± 1.7 over 8 deals |
 
 **Held up, not fixed** (`BACKLOG.md`)
-- **This turn's mana spent in the upkeep on saving one creature, with the winning spell in hand** (a06 turn 28: 73 ± 9). Three mana regenerated
-  Caesar from a Beast Within, and Ruinous Ultimatum wasn't castable; passing the upkeep alone was 63 ± 15 better. `holdsManaForMain` lets go
-  once their spell aims at us, and no look-ahead shows the main phase's spell lost. An answer paid for in our own turn should be weighed
-  by the best turn it leaves (`restOfTurnValue`, as optional payments are).
 - **A repeatable mill isn't read as a clock** (a13 turn 29: 73 ± 13, the bot dead in 12 of 12). Folio of Fancies took a hand's size, 27 cards,
   a turn from a library of 13 with Despark and Void Rend in hand. `losesToNextDraw` waits for an empty library, the rollouts end before
-  that player's turn, and neither removal was scored at the pieces. It is a term of the evaluation, so it wants measuring.
+  that player's turn, and neither removal was scored at the pieces. Tried 2026-12-24 and
+  taken out: the mill read as a loss and the removal aimed at Folio still lost 12 of 12, since Forced Fruition draws seven for each spell cast.
+  The line that wins takes Fruition first (Despark), then Folio (Void Rend). One game of 2,648 saved boards has such a mill.
 - **Attackers tapped for mana with a kill on the board** (a03 turn 24, Jodah: about 33 ± 13 over 24 deals). With the turn's clock spent, v1's casts go out
   unscored (`unscoredCast`), and nothing asks what the payment taps: Jodah, Reki, Yoshimaru and Kellan, beside a dozen legends that couldn't
   attack. Refuse such a cast before combat while the attackers have a kill, and pay with creatures that can't attack first.

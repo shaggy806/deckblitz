@@ -123,3 +123,32 @@ it("holds each mode of a modal ability", () => {
   expect(offers(game, breya)).toHaveLength(3);
   expect(allHeld(game, breya)).toEqual([true]);
 });
+
+/** Bob Murders one of alice's creatures in her upkeep, with a Herbal Poultice
+ * to save it by and `held` in her hand. */
+const savesACreature = (held: string): boolean => {
+  const { game, on } = upkeep();
+  for (const land of ["Mountain", "Plains", "Swamp"]) for (let i = 0; i < (land === "Plains" ? 3 : 2); i += 1) on(land);
+  for (let i = 0; i < 3; i += 1) on("Swamp", B);
+  const wurm = on("Grave Titan");
+  const poultice = on("Herbal Poultice");
+  on("Craw Wurm", B);
+  game.debugSpawn(held, A, "hand");
+  const murder = game.debugSpawn("Murder", B, "hand");
+  game.dispatch({ type: "pass-priority", player: A });
+  game.dispatch({ type: "cast-spell", player: B, card: murder, targets: [{ kind: "object", object: wurm }] });
+  game.dispatch({ type: "pass-priority", player: B });
+  expect([game.state.turn.step, game.state.priority.holder, game.state.zones.shared.stack.length]).toEqual(["upkeep", A, 1]);
+  const action = new EvalBotController(A, registry).act(game.controllerView(A));
+  return action.type === "activate-ability" && action.source === poultice;
+};
+
+// Caesar regenerated from a Beast Within, and Ruinous Ultimatum left in hand
+// with three lands tapped (the hunt of 2026-12-24, a06 turn 28).
+it("lets a creature go when saving it costs the main phase's winning spell", () => {
+  expect(savesACreature("Ruinous Ultimatum")).toBe(false);
+});
+
+it("saves it when nothing in hand wants the mana", () => {
+  expect(savesACreature("Divination")).toBe(true);
+});

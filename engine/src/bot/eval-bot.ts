@@ -853,6 +853,11 @@ const SPREAD_BONUS = 1;
  * leader instead was 4.5 ± 3.0 worse. */
 const LEADER_FIRST = 20;
 
+/** How much worse the turn an answer leaves us has to be than the one without
+ * it for the answer to go unmade (`keepsTheTurn`): two lines planned apart
+ * differ by a point or two for nothing. */
+const TURN_KEPT_MARGIN = 3;
+
 /** How much of the damage of an attack at the leader may be sent at the weaker
  * of the two instead, where it kills them (`finishedBeside`). Taking all of it
  * is the kill that waits. */
@@ -3007,7 +3012,7 @@ export class EvalBotController extends HeuristicBotController {
     }
     const action = this.keepPieces(
       view,
-      this.onClock(view.state, () => this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view)))),
+      this.onClock(view.state, () => this.keepsTheTurn(view, this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view))))),
     );
     if (action.type === "choose-targets") return this.notItselfForever(view, action);
     if (action.type !== "activate-ability") return action;
@@ -3433,6 +3438,52 @@ export class EvalBotController extends HeuristicBotController {
     const mine = key(action);
     if (mine === null || !plan.steps.some((step) => step !== "combat" && key(step) === mine)) return action;
     return { type: "pass-priority", player: this.playerId };
+  }
+
+  /**
+   * Passes instead of `action`, an answer paid for with this turn's own mana,
+   * where the turn it leaves us is worse by {@link TURN_KEPT_MARGIN} than the
+   * one we have without it (`restOfTurnValue`).
+   *
+   * A rollout passes our own seat, so the spell the mana would have cast is in
+   * none of them. Three mana regenerated a commander from a Beast Within in
+   * our upkeep, and the Ruinous Ultimatum in hand couldn't be cast: 73 ± 9
+   * points of win chance (a hunt game, a06 turn 28, 2026-12-24). Asked only
+   * where a card in hand is castable with the mana and not without it.
+   */
+  private keepsTheTurn(view: ControllerView, action: Action): Action {
+    const state = view.state;
+    const me = this.playerId;
+    if (action.type !== "cast-spell" && action.type !== "activate-ability") return action;
+    if (this.planMode === null || this.horizon !== "turn" || state.awaiting !== null) return action;
+    if (state.zones.shared.stack.length === 0 || activePlayerOf(state) !== me || !PLANNABLE_STEPS.has(state.turn.step)) return action;
+    if (this.lastDecision?.via !== "search") return action;
+    const offer = view
+      .legalActions()
+      .find((l) =>
+        action.type === "cast-spell"
+          ? l.kind === "cast-spell" && l.card === action.card
+          : l.kind === "activate-ability" && l.source === action.source && l.abilityIndex === action.abilityIndex,
+      );
+    const paid = offer?.kind === "cast-spell" || offer?.kind === "activate-ability" ? offerMana(this.cards, offer) : 0;
+    if (paid === 0) return action;
+    const used = action.type === "cast-spell" ? action.card : action.source;
+    // A land still to play is a mana more.
+    const open = openManaSources(state, this.cards, me) + 1;
+    const lost = (state.zones.perPlayer[me]?.hand ?? []).some((id) => {
+      if (id === used) return false;
+      const value = this.manaValueOf(state.objects[id]?.cardName ?? "");
+      return value > open - paid && value <= open;
+    });
+    if (!lost) return action;
+    const leaves = this.turnLeftBy(state);
+    const budget = this.budget();
+    const kept = leaves({ type: "pass-priority", player: me }, budget);
+    const spentOn = kept === null || kept === undefined ? null : leaves(action, budget);
+    if (kept === null || kept === undefined || spentOn === null || spentOn === undefined) return action;
+    if (!(kept > spentOn + TURN_KEPT_MARGIN)) return action;
+    this.lastDecision = audit("priority", budget, "turn kept");
+    return { type: "pass-priority", player: me };
   }
 
   private actSearched(view: ControllerView): Action {
@@ -5996,6 +6047,14 @@ export class EvalBotController extends HeuristicBotController {
     // asks, and v1 pays.
     if (asked?.kind === "choose-modes" && asked.ward !== undefined) return undefined;
     if (state.turnOrder[state.turn.activePlayerIndex] !== me || !PLANNABLE_STEPS.has(state.turn.step)) return undefined;
+    return this.turnLeftBy(state);
+  }
+
+  /** What our turn is worth after an action, once it and the stack over it
+   * have resolved: the best line planned from there (`restOfTurnValue`).
+   * `null` out of time, `undefined` where it can't be told. */
+  private turnLeftBy(state: GameState): (action: Action, budget: SearchBudget) => number | null | undefined {
+    const me = this.playerId;
     const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
     const hooks = this.planHooks();
     // The hooks read the last priority decision's pass for an interaction's
