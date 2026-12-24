@@ -5,12 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { TargetRef } from "../target.js";
 import {
   A,
   activate,
+  attack,
   B,
   C,
   cast,
@@ -521,4 +523,37 @@ it("the option to sacrifice isn't one for a player an opponent can't cause to (B
   settle(game);
   expect(zone(game, mine)).toBe("graveyard");
   expect([zone(game, theirs), life(game, B)]).toEqual(["battlefield", 18]);
+});
+
+it("the counters on each of several creatures doubled are put on at once, one event (Bristly Bill, Kalonian Hydra; rule 603.2c)", () => {
+  /** How often "whenever you put one or more +1/+1 counters on one or more
+   * other Heroes you control" triggers as `doubling` doubles two Heroes'. */
+  const walls = (doubling: (game: Game, a: ScriptedController) => void): number => {
+    const { game, a } = table();
+    spawn(game, "Invisible Woman, Sue Storm");
+    const heroes = [spawn(game, "Spider-Man, Brooklyn Visionary"), spawn(game, "Captain America, First Avenger")];
+    for (const hero of heroes) game.state.objects[hero].counters["+1/+1"] = 1;
+    let asked = 0;
+    a.chooseModesFn = () => {
+      asked += 1;
+      return [0];
+    };
+    doubling(game, a);
+    settle(game);
+    expect(heroes.map((hero) => counters(game, hero))).toEqual([2, 2]);
+    return asked;
+  };
+  expect(
+    walls((game) => {
+      lands(game, "Forest", 5);
+      activate(game, spawn(game, "Bristly Bill, Spine Sower"), 0);
+    }),
+  ).toBe(1);
+  expect(
+    walls((game, a) => {
+      const hydra = spawn(game, "Kalonian Hydra");
+      game.state.objects[hydra].counters["+1/+1"] = 4;
+      attack(game, a, [hydra]);
+    }),
+  ).toBe(1);
 });

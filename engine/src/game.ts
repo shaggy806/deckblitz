@@ -64507,10 +64507,13 @@ controlledBy,
   }
 
   private doubleCountersAll(you: PlayerId, filter: CardFilter, counterKind: string): void {
-    for (const id of this.battlefieldMatching(you, filter)) {
-      const current = this.state.objects[id].counters[counterKind] ?? 0;
-      if (current > 0) this.addCounter({ kind: "object", object: id }, counterKind, current, false, you);
-    }
+    // One instruction, all of its counters put on at once (rule 603.2c).
+    this.withCounterBatch(() => {
+      for (const id of this.battlefieldMatching(you, filter)) {
+        const current = this.state.objects[id].counters[counterKind] ?? 0;
+        if (current > 0) this.addCounter({ kind: "object", object: id }, counterKind, current, false, you);
+      }
+    });
   }
 
   /** A triggered ability about to be granted, with "the player who cast
