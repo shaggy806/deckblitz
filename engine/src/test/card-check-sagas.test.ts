@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf } from "../state.js";
@@ -22,6 +23,7 @@ import {
   pickModes,
   pickPermanents,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -469,5 +471,69 @@ describe("'that card', of a permanent that left the battlefield", () => {
     game.debugApplyEffect(B, { kind: "discard", target: "you", amount: 2 }, []);
     settle(game);
     expect([zone(game, colossus), zone(game, bears), controller(game, bears)]).toEqual(["library", "battlefield", A]);
+  });
+
+  /** Where every card of that name is, and whose it is there. */
+  const where = (game: Game, name: string): string[] =>
+    Object.values(game.state.objects).flatMap((o) => (o.cardName === name ? [`${o.zone}, ${o.controller}`] : []));
+  /** `player`'s Grizzly Bears with a Glowstone Recluse mutated on top. */
+  const mutated = (game: Game, seat: ScriptedController, player: PlayerId): ObjectId => {
+    const bears = spawn(game, "Grizzly Bears", player);
+    lands(game, "Forest", 4, player);
+    pickModes(seat, 0);
+    cast(game, toHand(game, "Glowstone Recluse", player), { player, overload: true, targets: [ref(bears)] });
+    return bears;
+  };
+
+  it("is every card of a mutated creature, and both of a melded one (rules 730.3c, 712.21c)", () => {
+    const first = table();
+    spawn(first.game, "It That Betrays");
+    nextTurn(first.game);
+    sacrificed(first.game, mutated(first.game, first.b, B));
+    expect(["Grizzly Bears", "Glowstone Recluse"].map((name) => where(first.game, name))).toEqual([["battlefield, alice"], ["battlefield, alice"]]);
+
+    const { game } = table();
+    spawn(game, "It That Betrays");
+    spawn(game, "Gisela, the Broken Blade", B);
+    spawn(game, "Bruna, the Fading Light", B);
+    toStep(game, "end", B);
+    settle(game);
+    const brisela = game.battlefield.find((id) => controller(game, id) === B && types(game, id).includes("creature"))!;
+    expect(pt(game, brisela)).toEqual({ power: 9, toughness: 10 });
+    sacrificed(game, brisela);
+    expect(["Gisela, the Broken Blade", "Bruna, the Fading Light"].map((name) => where(game, name))).toEqual([["battlefield, alice"], ["battlefield, alice"]]);
+  });
+
+  it("returned to its owner's hand, exiled, or put onto the battlefield tapped: each card", () => {
+    const both = (game: Game): string[][] => ["Grizzly Bears", "Glowstone Recluse"].map((name) => where(game, name));
+    const vigor = table();
+    const enchanted = mutated(vigor.game, vigor.a, A);
+    lands(vigor.game, "Swamp", 1);
+    cast(vigor.game, toHand(vigor.game, "Demonic Vigor"), { targets: [ref(enchanted)] });
+    destroy(vigor.game, enchanted);
+    expect(both(vigor.game)).toEqual([["hand, alice"], ["hand, alice"]]);
+
+    const stamina = table();
+    const saved = mutated(stamina.game, stamina.a, A);
+    lands(stamina.game, "Swamp", 1);
+    cast(stamina.game, toHand(stamina.game, "Supernatural Stamina"), { targets: [ref(saved)] });
+    destroy(stamina.game, saved);
+    expect(both(stamina.game)).toEqual([["battlefield, alice"], ["battlefield, alice"]]);
+    expect(stamina.game.battlefield.filter((id) => types(stamina.game, id).includes("creature")).map((id) => stamina.game.state.objects[id].tapped)).toEqual([true, true]);
+
+    const bag = table();
+    spawn(bag.game, "Bag of Devouring");
+    const devoured = mutated(bag.game, bag.a, A);
+    activate(bag.game, spawn(bag.game, "Ashnod's Altar"), 0, { sacrifice: devoured });
+    expect(both(bag.game)).toEqual([["exile, alice"], ["exile, alice"]]);
+  });
+
+  it("but a card chosen as a target is that one card", () => {
+    const { game, a } = table();
+    const bears = mutated(game, a, A);
+    lands(game, "Swamp", 1);
+    destroy(game, bears);
+    cast(game, toHand(game, "Reanimate"), { targets: [ref(bears)] });
+    expect([where(game, "Grizzly Bears"), where(game, "Glowstone Recluse")]).toEqual([["battlefield, alice"], ["graveyard, alice"]]);
   });
 });

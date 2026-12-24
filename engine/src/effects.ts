@@ -15823,6 +15823,10 @@ export interface EffectApi {
   /** How many of those cards are still in that graveyard as the same objects
    * (rule 400.7). */
   arrivedStillThere(): number;
+  /** `id`, and with it the other cards it became, still where it is, if it's
+   * the merged or melded permanent whose leaving fired this ability, or whose
+   * ability this is (rules 730.3c, 712.21c). */
+  cardsItBecame(id: ObjectId): readonly ObjectId[];
   /** Carry out `fn` as one simultaneous event: the cards it takes out of
    * graveyards leave together (one `cards-left-graveyard`), the permanents
    * it takes off the battlefield leave together (rule 603.10a), and the ones
@@ -17517,6 +17521,8 @@ export interface EffectApi {
     /** What it enters attached to — see the effect's `attachedTo`; `null`
      * for nothing there. */
     attachTo?: EnterAttachHost,
+    /** The cards put there with it, the same way ({@link everyCard}). */
+    withIt?: readonly ObjectId[],
   ): boolean;
   /** See the `"search-library"` {@link EffectSpec}. */
   /** See the `"search-library"` {@link EffectSpec}'s `eachLibrary`: one
@@ -21740,6 +21746,16 @@ function inItsGraveyard(target: TargetRef | undefined, ctx: ResolutionContext): 
   return owner !== undefined && ctx.cardsIn(owner, "graveyard").includes(target.object);
 }
 
+/** Every card `ref` names, `target` being its {@link objectRefAct}: "that
+ * card", of a merged or melded permanent that has left the battlefield, is
+ * each card it became, and "the same actions are taken upon each of them"
+ * (rules 730.3c, 712.21c). A chosen target is the one card. */
+function everyCard(ref: ObjectRef, target: TargetRef, ctx: ResolutionContext): readonly TargetRef[] {
+  if ((ref !== "trigger-object" && ref !== "source") || target.kind !== "object") return [target];
+  const cards = ctx.cardsItBecame(target.object);
+  return cards.length === 1 ? [target] : cards.map((object) => ({ kind: "object", object }) as const);
+}
+
 /** {@link objectRefAct} for an effect that moves the object to another zone:
  * a cast trigger's `"trigger-object"` only while it's still that spell on the
  * stack — not the card in a graveyard once it's countered, nor the permanent
@@ -24541,7 +24557,11 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "return-to-hand": {
       const target = objectRefAct(spec.target, ctx);
       if (target !== undefined && spec.atRelease === true) ctx.returnToHandAtRelease(target);
-      else if (target !== undefined) ctx.returnToHand(target, spec.from, spec.now);
+      else if (target !== undefined) {
+        const cards = everyCard(spec.target, target, ctx);
+        if (cards.length === 1) ctx.returnToHand(target, spec.from, spec.now);
+        else ctx.simultaneously(() => cards.forEach((card) => ctx.returnToHand(card, spec.from, spec.now)));
+      }
       return;
     }
     case "manifest-dread": {
@@ -24643,13 +24663,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         const haunted = spec.haunting === undefined ? undefined : ctx.targets[spec.haunting];
         if (haunted?.kind === "object" && one.kind === "object") ctx.markHaunting(one.object, haunted.object);
       };
-      if (several.length > 1) {
-        ctx.simultaneously(() => {
-          for (const { object } of several) exileOne({ kind: "object", object });
-        });
-      } else if (target !== undefined) {
-        exileOne(target);
-      }
+      const cards =
+        several.length > 1
+          ? several.map(({ object }) => ({ kind: "object", object }) as const)
+          : target === undefined
+            ? []
+            : everyCard(spec.target, target, ctx);
+      if (cards.length === 1) exileOne(cards[0]);
+      else if (cards.length > 1) ctx.simultaneously(() => cards.forEach(exileOne));
       return;
     }
     case "collect-evidence": {
@@ -24834,6 +24855,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
             : undefined,
           resolveEnterAttacking(spec.attacking, ctx),
           attachHost(spec.attachedTo, ctx),
+          everyCard(spec.target, target, ctx).flatMap((card, i) =>
+            i > 0 && card.kind === "object" && (spec.ifPermanentCard !== true || ctx.isPermanentCard(card)) ? [card.object] : [],
+          ),
         );
         if (asked) ctx.resumeAfterDecisions(spec, parked);
       }
@@ -25514,7 +25538,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           ? { fromTop: amountValue(position.beneathTop, ctx) + 1 }
           : position;
       if (spec.atRelease === true) ctx.putOnLibraryAtRelease(target, at);
-      else ctx.putOnLibrary(target, at);
+      else for (const card of everyCard(spec.target, target, ctx)) ctx.putOnLibrary(card, at);
       return;
     }
     case "put-on-libraries": {
@@ -29143,7 +29167,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "shuffle-into-library": {
       const target = objectRefAct(spec.target, ctx);
-      if (target !== undefined && (spec.fromGraveyard !== true || inItsGraveyard(target, ctx))) ctx.shuffleIntoLibrary(target);
+      if (target !== undefined && (spec.fromGraveyard !== true || inItsGraveyard(target, ctx))) {
+        for (const card of everyCard(spec.target, target, ctx)) ctx.shuffleIntoLibrary(card);
+      }
       // "When this creature dies, shuffle it into its owner's library" with
       // the card gone from the graveyard since: it stays where it is, and its
       // owner shuffles all the same (rule 701.24c; Angel of Fury's ruling).

@@ -51531,20 +51531,39 @@ export class Game {
         });
         return false;
       },
-      putOntoBattlefield: (target, under, enterTapped, withCounters, exileIfLeaves, transformed, types, attacking, attachTo) =>
-        this.putOntoBattlefieldByEffect(
-          target,
-          controller,
-          false,
-          enterTapped,
-          withCounters,
-          exileIfLeaves ?? false,
-          transformed ?? false,
-          under,
-          types,
-          attacking,
-          attachTo,
-        ),
+      putOntoBattlefield: (target, under, enterTapped, withCounters, exileIfLeaves, transformed, types, attacking, attachTo, withIt) => {
+        const put = (card: TargetRef): boolean =>
+          this.putOntoBattlefieldByEffect(
+            card,
+            controller,
+            false,
+            enterTapped,
+            withCounters,
+            exileIfLeaves ?? false,
+            transformed ?? false,
+            under,
+            types,
+            attacking,
+            attachTo,
+          );
+        if (target.kind !== "object" || withIt === undefined || withIt.length === 0) return put(target);
+        // Several cards enter together: every one's "as this enters" choices
+        // are made before any of them moves (rule 614.12).
+        const cards = [target.object, ...withIt];
+        if (types?.faceDown === undefined) {
+          for (const card of cards) {
+            this.markEnteringWithoutAbilities(card, types);
+            if (this.askEnterChoice(card, under ?? this.state.objects[card].owner, transformed === true, cards)) return true;
+          }
+        }
+        this.withGraveyardLeaveBatch(() => this.withEnterBatch(() => cards.forEach((object) => put({ kind: "object", object }))));
+        return false;
+      },
+      cardsItBecame: (id) => {
+        const object = this.state.objects[id];
+        const left = id === triggerObject && refs.triggerObject !== undefined ? refs.triggerObject : id === source ? refs.source : undefined;
+        return object !== undefined && left !== undefined && (object.zoneChangeCount ?? 0) === left + 1 ? this.withCardsItBecame(id, object.zone) : [id];
+      },
       exileFromHand: (card) => {
         if (this.state.objects[card]?.zone === "hand") this.moveObject(card, "exile");
       },
