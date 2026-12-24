@@ -493,6 +493,22 @@ describe("a spell cast bestowed is paid for as the Aura spell it is (rule 702.10
     expect(ways("Goreclaw, Terror of Qal Sisma", 5)).toMatchObject({ creature: true, bestowed: true });
   });
 
+  it("less for what it would enchant, and offered for that alone (Strong Back); more under Thalia", () => {
+    // "Aura spells you cast that target enchanted creature cost {3} less."
+    const { game } = table();
+    const [strong, other] = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    game.state.objects[spawn(game, "Strong Back")].attachedTo = strong;
+    lands(game, "Forest", 2);
+    const satyr = toHand(game, "Boon Satyr");
+    expect(casts(game, satyr, 0).map((o) => [o.overload, o.reducingTargets])).toEqual([[true, [strong]]]);
+    const at = (host: ObjectId): string | null =>
+      game.canDispatch({ type: "cast-spell", player: A, card: satyr, overload: true, targets: [ref(host)] });
+    expect([at(strong), at(other)]).toEqual([null, expect.stringMatching(/cannot pay/)]);
+    // "Noncreature spells cost {1} more."
+    expect(ways("Thalia, Guardian of Thraben", 5)).toMatchObject({ creature: true, bestowed: false });
+    expect(ways("Thalia, Guardian of Thraben", 6)).toMatchObject({ creature: true, bestowed: true });
+  });
+
   it("the X it can have (Nyxborn Hydra under Hero of Iroas)", () => {
     const { game } = table();
     spawn(game, "Hero of Iroas");
