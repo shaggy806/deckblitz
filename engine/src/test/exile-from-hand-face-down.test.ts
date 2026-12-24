@@ -326,7 +326,7 @@ describe("become-foretold (rule 702.143d)", () => {
     const given = castOffers(game, card, "foretell-given");
     expect(castOffers(game, card, "foretell").length).toBeGreaterThan(0);
     expect(given.length).toBeGreaterThan(0);
-    expect(given[0].kind === "cast-spell" ? given[0].altCostText : null).toBe("foretell, for the {B}{B} it was given");
+    expect(given[0].kind === "cast-spell" ? given[0].viaText : null).toBe("foretell, for the {B}{B} it was given");
     const before = game.eventsOfType("scried").length;
     cast(game, card, { via: "foretell-given", targets: [ref(victim)] });
     expect(zone(game, victim)).toBe("graveyard");

@@ -17,7 +17,7 @@ describe("retrace", () => {
     const { game } = table();
     lands(game, "Swamp", 2);
     const crime = toGraveyard(game, "Raven's Crime");
-    expect(retraceCasts(game, crime)[0]).toMatchObject({ altCostText: "retrace, discarding a land card" });
+    expect(retraceCasts(game, crime)[0]).toMatchObject({ viaText: "retrace, discarding a land card" });
     const mine = hand(game).length;
     const theirs = hand(game, B).length;
     cast(game, crime, { via: "retrace", targets: [ref(B)] });

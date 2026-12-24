@@ -32,7 +32,7 @@ describe("jump-start", () => {
     const { game } = table();
     lands(game, "Island", 2);
     const idea = toGraveyard(game, "Radical Idea");
-    expect(graveyardCasts(game, idea)[0]).toMatchObject({ altCostText: "jump-start, discarding a card" });
+    expect(graveyardCasts(game, idea)[0]).toMatchObject({ viaText: "jump-start, discarding a card" });
     const before = hand(game).length;
     cast(game, idea, { via: "flashback" });
     // One card discarded for the cost, one drawn; the Idea gone, the discard in.

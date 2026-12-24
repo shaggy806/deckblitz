@@ -1787,6 +1787,10 @@ export type LegalAction =
        * Will) or an `evoke` variant's "exile a white card from your hand"
        * (Solitude). Informational: nothing echoes it back. */
       readonly altCostText?: string;
+      /** The words for this way of casting it where its `via` alone doesn't
+       * say: jump-start (a `"flashback"` cast), retrace's discard, a given
+       * foretell cost. Informational, for the label. */
+      readonly viaText?: string;
       /** The mana this way of casting it costs before anything raises or
        * lowers it (rule 601.2f): the mana cost, or the alternative cost this
        * offer is for (flashback, blitz, `{0}` for a free cast), with the

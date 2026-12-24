@@ -9399,7 +9399,7 @@ function Table({
               if (c?.via === 'other-hand') return openZoneOf?.zone === 'sideboard' ? 'Cast from sideboard' : 'Cast from their hand'
               // A morph a permission lets be cast only face down here.
               if (c?.via === 'face-down') return 'Cast face down'
-              if (c?.via) return `Cast (${c.via})`
+              if (c?.via) return `Cast (${c.viaText ?? c.via})`
               if (landByCard.has(id)) return 'Play land'
               return 'Cast'
             },

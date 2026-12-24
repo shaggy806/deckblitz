@@ -24,7 +24,7 @@ describe("Niv-Mizzet, Supreme", () => {
     lands(game, "Plains", 1);
     toHand(game, "Grizzly Bears");
     const helix = toGraveyard(game, "Lightning Helix");
-    expect(graveyardCasts(game, helix)[0]).toMatchObject({ altCostText: "jump-start, discarding a card" });
+    expect(graveyardCasts(game, helix)[0]).toMatchObject({ viaText: "jump-start, discarding a card" });
     const before = { hand: hand(game).length, graveyard: graveyard(game).length };
     cast(game, helix, { via: "flashback", targets: [{ kind: "player", player: B }] });
     expect(life(game, B)).toBe(17);

@@ -8419,15 +8419,16 @@ export class Game {
         ...(altCost === true && alternative?.gainLife !== undefined && def.alternativeCost?.othersGainLife?.who === "an-opponent"
           ? { altCostGainer: alternative.gainLife.players[0] }
           : {}),
-        // Jump-start rides the flashback cast: label it as printed.
+        // Jump-start rides the flashback cast: label it as printed. Its own
+        // words, since it may be cast for an alternative cost, which has more.
         ...(via === "flashback" && this.flashbackOf(card, graveyardGrant)?.keyword === "jump-start"
-          ? { altCostText: "jump-start, discarding a card" }
+          ? { viaText: "jump-start, discarding a card" }
           : via === "flashback" && this.flashbackOf(card, graveyardGrant)?.keyword === "beam-me-up"
-            ? { altCostText: "beam me up, returning a creature you control to its owner's hand" }
+            ? { viaText: "beam me up, returning a creature you control to its owner's hand" }
           : via === "retrace"
-            ? { altCostText: "retrace, discarding a land card" }
+            ? { viaText: "retrace, discarding a land card" }
             : via === "foretell-given"
-              ? { altCostText: `foretell, for the ${this.givenForetellCost(this.state.objects[card], def) ?? ""} it was given` }
+              ? { viaText: `foretell, for the ${this.givenForetellCost(this.state.objects[card], def) ?? ""} it was given` }
               : {}),
         ...(free ? { free: true } : {}),
         ...(harmonizeTap !== undefined

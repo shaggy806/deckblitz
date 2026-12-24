@@ -77,7 +77,7 @@ export function wayParts(
     // A split card's whole, offered beside its halves, is the fused split
     // spell (rule 702.102a): its row read "Cast Alive // Well" and no more.
     if (a.face === 0 && a.cardName.includes(' // ')) parts.push('fused')
-    if (a.via !== undefined && !SAID_BY_THE_LIST.has(a.via)) parts.push((a.via === 'flashback' || a.via === 'foretell-given') && a.altCostText !== undefined ? a.altCostText : a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via)
+    if (a.via !== undefined && !SAID_BY_THE_LIST.has(a.via)) parts.push(a.viaText ?? (a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via))
     if (a.overload) parts.push(`${a.overloadKeyword ?? 'overload'} ${a.overloadCost ?? ''}`.trim())
     parts.push(...paid)
     // Emerge's creature, whose mana value comes off (an offering's is told by

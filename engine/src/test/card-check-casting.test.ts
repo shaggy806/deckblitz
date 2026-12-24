@@ -301,6 +301,22 @@ describe("one alternative cost to a spell (rule 118.9a)", () => {
     expect([zone(six, mulldrifter), hand(six).length - before]).toEqual(["graveyard", 1]);
   });
 
+  it("a freerunning cost paid with jump-start: the card is exiled all the same (rule 702.133a)", () => {
+    const { game, a } = table();
+    const wurm = spawn(game, "Craw Wurm");
+    game.state.objects[wurm].isCommander = true;
+    // Eagle Vision, {4}{U}: "Freerunning {1}{U}. Draw three cards."
+    const vision = toGraveyard(game, "Eagle Vision");
+    game.debugApplyEffect(A, { kind: "grant-graveyard-keyword", target: 0, grant: { keyword: "jump-start", cost: "mana-cost" } }, [ref(vision)]);
+    lands(game, "Island", 2);
+    expect(castsOf(game, vision)).toEqual([]);
+    attack(game, a, [wurm]);
+    expect(castsOf(game, vision).map((o) => [o.viaText, o.altCostText])).toEqual([["jump-start, discarding a card", "freerunning {1}{U}"]]);
+    const before = hand(game).length;
+    cast(game, vision, echoedChoices(castsOf(game, vision)[0]));
+    expect([zone(game, vision), hand(game).length - before]).toEqual(["exile", 2]);
+  });
+
   it("the back half of an aftermath card is cast for its mana cost, or Jodah's (rule 702.127a)", () => {
     const { game } = table();
     spawn(game, "Jodah, Archmage Eternal");

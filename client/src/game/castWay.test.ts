@@ -119,6 +119,17 @@ describe('a button of a cast-now offer', () => {
     expect(label({ free: true, kicked: true, kickerCost: '{2}{2}', manaCost: '{2}{2}' })).toBe('Cast Grizzly Bears (free, kicked {2}{2})')
   })
 
+  it("says how a card is cast from the graveyard, and then what's paid for it instead", () => {
+    // Niv-Mizzet, Supreme's jump-start with Jodah out: for its mana cost, or {W}{U}{B}{R}{G}.
+    const jump = { via: 'flashback', viaText: 'jump-start, discarding a card' } as const
+    expect(wayLabel(way(jump), names, false)).toBe('Cast jump-start, discarding a card')
+    expect(wayLabel(way({ ...jump, altCost: true, altCostText: 'pay {W}{U}{B}{R}{G}' }), names, false)).toBe(
+      'Cast jump-start, discarding a card, pay {W}{U}{B}{R}{G}',
+    )
+    const retrace = { via: 'retrace', viaText: 'retrace, discarding a land card' } as const
+    expect(wayLabel(way({ ...retrace, evoke: true, evokeCost: '{2}{U}' }), names, false)).toBe('Cast retrace, discarding a land card, evoke {2}{U}')
+  })
+
   it("names an offering's permanent once", () => {
     const patron = { kicked: true, kickerKeyword: 'offering', kickerCost: 'sacrificing Goblin Piker: -{1}{R}', emergeSacrifice: { object: 'obj-8', cardName: 'Clone', manaValue: 2 } }
     expect(castWayLabel(way(patron as Partial<Cast>), names)).toBe('Cast Grizzly Bears (offering sacrificing Goblin Piker: -{1}{R})')

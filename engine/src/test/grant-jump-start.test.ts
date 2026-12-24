@@ -61,7 +61,7 @@ describe("Filigree Racer — an instant or sorcery card gains jump-start until e
     attackWithRacer(game, a);
     expect(game.state.players[A].energy).toBe(2);
     expect(life(game, B)).toBe(15);
-    expect(graveyardCasts(game, bolt)[0]).toMatchObject({ altCostText: "jump-start, discarding a card" });
+    expect(graveyardCasts(game, bolt)[0]).toMatchObject({ viaText: "jump-start, discarding a card" });
     const before = { hand: hand(game).length, graveyard: graveyard(game).length };
     cast(game, bolt, { via: "flashback", targets: [{ kind: "player", player: B }] });
     expect(life(game, B)).toBe(12);
@@ -99,7 +99,7 @@ describe("Filigree Racer — an instant or sorcery card gains jump-start until e
     expect(graveyardCasts(game, bolt)).toHaveLength(1);
     pickModes(a, 0);
     attackWithRacer(game, a);
-    const offers = graveyardCasts(game, bolt).map((o) => (o.kind === "cast-spell" ? o.altCostText : undefined));
+    const offers = graveyardCasts(game, bolt).map((o) => (o.kind === "cast-spell" ? o.viaText : undefined));
     expect(offers).toHaveLength(2);
     expect(offers).toContain("jump-start, discarding a card");
   });
