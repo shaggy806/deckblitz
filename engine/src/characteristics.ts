@@ -3079,7 +3079,7 @@ function isPrime(n: number): boolean {
 /** Object `id` as it last existed on the battlefield in battlefield stint
  * `stint` — its `lastKnown`, one of its `earlierLastKnown`, or a ceased
  * token's snapshot — or nothing once that snapshot is no longer kept. */
-function snapshotOfStint(state: GameState, id: ObjectId, stint: number): LastKnownInfo | undefined {
+export function snapshotOfStint(state: GameState, id: ObjectId, stint: number): LastKnownInfo | undefined {
   const object = state.objects[id];
   if (object === undefined) {
     const ceased = state.ceasedTokens?.[id];

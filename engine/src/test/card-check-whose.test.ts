@@ -17,6 +17,7 @@ import {
   B,
   C,
   cast,
+  checkStateBased,
   controller,
   counters,
   destroy,
@@ -624,6 +625,43 @@ it("“the first one they draw in each of their draw steps”: Notion Thief and 
   // The second one drawn in it is his.
   game.debugApplyEffect(A, { kind: "draw", amount: 1 }, []);
   expect([hand(game).length - before[0], hand(game, B).length - before[1]]).toEqual([1, 1]);
+});
+
+describe("“if this permanent is attached to a creature you control”, once it has left (rule 608.2h): Springheart Nantuko", () => {
+  const landfall = (respond: (game: Game, nantuko: ObjectId, giant: ObjectId, rift: ObjectId) => void): number[] => {
+    const { game, a } = table();
+    const giant = spawn(game, "Hill Giant");
+    lands(game, "Forest", 4);
+    const nantuko = toHand(game, "Springheart Nantuko");
+    cast(game, nantuko, { overload: true, targets: [ref(giant)] });
+    lands(game, "Island", 7, B);
+    const rift = toHand(game, "Cyclonic Rift", B);
+    pickModes(a, 0);
+    enter(game, "Forest", A, { settle: false });
+    checkStateBased(game);
+    game.advanceUntil((s) => s.priority.holder === B);
+    respond(game, nantuko, giant, rift);
+    settle(game);
+    return [tokensNamed(game, "Hill Giant"), tokensNamed(game, "Insect Token")];
+  };
+
+  it("with the creature: it was attached to it, and the copy can be paid for", () => {
+    const both = landfall((game, nantuko, giant, rift) => {
+      cast(game, rift, { player: B, overload: true });
+      expect([zone(game, nantuko), zone(game, giant)]).toEqual(["hand", "hand"]);
+    });
+    expect(both).toEqual([1, 0]);
+  });
+
+  it("alone, or after the creature", () => {
+    expect(landfall((game, nantuko) => destroy(game, nantuko))).toEqual([1, 0]);
+    // The Giant first: Nantuko is a creature attached to nothing as it leaves.
+    const after = landfall((game, nantuko, giant) => {
+      destroy(game, giant);
+      destroy(game, nantuko);
+    });
+    expect(after).toEqual([0, 1]);
+  });
 });
 
 it("no spell's or ability's condition in game.ts is asked without naming its player", () => {

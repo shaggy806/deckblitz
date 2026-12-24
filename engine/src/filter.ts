@@ -39,6 +39,7 @@ import {
   journalCount,
   journalReader,
   pairedPartner,
+  snapshotOfStint,
   staticConditionMet,
   turnStatOf,
 } from "./characteristics.js";
@@ -1412,7 +1413,8 @@ export interface CardFilter {
   /** Is itself attached to a permanent matching this filter — an Aura or
    * Equipment on something: Conqueror's Flail's "as long as this Equipment
    * is attached to a creature" is `{ attachedTo: { type: "creature" } }`
-   * (a `source` condition). The host is matched as it is now. */
+   * (a `source` condition). The host is matched as it is now, or as it last
+   * existed once this has left with it (rule 608.2h). */
   readonly attachedTo?: CardFilter;
   /**
    * Has permanents attached to it: at least `atLeast` (one) matching `filter`,
@@ -4561,20 +4563,19 @@ export function matchesFilter(
   }
   if (filter.attachedTo !== undefined) {
     const host = live !== undefined ? live.attachedTo : lki!.attachedTo;
+    if (host === null || host === undefined) return false;
     // The host is read as it is now, not through this object's snapshot: an
     // Equipment that has left still asks whether the creature it equipped is
-    // a Vampire (Blade of the Bloodchief) — and that creature in the stint it
-    // was attached in (rule 400.7).
+    // a Vampire (Blade of the Bloodchief) — that creature in the stint it was
+    // attached in (rule 400.7), and as it last existed once it has left too
+    // (608.2h: Springheart Nantuko returned to hand together with it).
     const { snapshot: _snapshot, lastKnown: _lastKnown, ...hostCtx } = ctx;
-    if (
-      host === null ||
-      host === undefined ||
-      state.objects[host]?.zone !== "battlefield" ||
-      (lki?.attachedToStint !== undefined && state.objects[host].zoneChangeCount !== lki.attachedToStint) ||
-      !matchesFilter(state, registry, host, filter.attachedTo, hostCtx)
-    ) {
-      return false;
-    }
+    const stint = lki?.attachedToStint;
+    const now = state.objects[host];
+    const here = now?.zone === "battlefield" && (stint === undefined || (now.zoneChangeCount ?? 0) === stint);
+    const was = here || stint === undefined ? undefined : snapshotOfStint(state, host, stint);
+    if (!here && was === undefined) return false;
+    if (!matchesFilter(state, registry, host, filter.attachedTo, was === undefined ? hostCtx : { ...hostCtx, snapshot: was })) return false;
   }
   if (filter.attachments !== undefined) {
     if (live === undefined || live.zone !== "battlefield") return false;
