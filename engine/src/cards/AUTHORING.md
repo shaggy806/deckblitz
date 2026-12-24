@@ -8110,7 +8110,8 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   controlledBy: "you" }` is "you casting or copying an instant or sorcery
   spell"), `"dealt-damage"` ("a creature you control being dealt damage" —
   either end of that damage's triggers), `"dies"` (Teysa Karlov: "a
-  creature dying" — dies and leaves-the-battlefield triggers, `filter`
+  creature dying" — dies and leaves-the-battlefield triggers, and "put into
+  a graveyard from anywhere" for the ones that died; `filter`
   matched as it last existed) or `"draws"` (Krang, the All-Powerful: "a
   player drawing a card"). `filter` narrows the permanent, spell, copy or
   card the event is about: Traveling Chocobo's "a land or Bird you control

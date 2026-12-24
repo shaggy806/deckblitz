@@ -24059,6 +24059,12 @@ export class Game {
   ): number {
     type Doubler = NonNullable<StaticAbility["doubleTriggers"]>;
     type Cause = Exclude<Doubler["cause"], readonly unknown[]>;
+    // What of a "put into a graveyard from anywhere" went there from the
+    // battlefield: a creature card that did is a creature dying.
+    const died =
+      event.type === "cards-put-into-graveyard"
+        ? event.arrivals.flatMap((a) => (a.from === "battlefield" ? [a.object] : []))
+        : undefined;
     /** What `cause` says this event was about: objects to test a filter on,
      * `null` for an event that's that cause with no object, `undefined` for
      * an event that isn't. */
@@ -24068,7 +24074,7 @@ export class Game {
           return event.type === "permanent-entered-battlefield" ? (entered ?? [event.object]) : undefined;
         case "leaves":
           if (event.type === "permanent-left-battlefield") return [event.object];
-          return event.type === "permanents-left" ? event.left.map((left) => left.object) : undefined;
+          return event.type === "permanents-left" ? event.left.map((left) => left.object) : died;
         case "attacks":
           if (event.type === "attacker-declared" || event.type === "attacked-alone") return [event.attacker];
           // A whole declaration: any attacker of the filter's kind caused it.
@@ -24090,7 +24096,7 @@ export class Game {
           return event.type === "permanent-destroyed" ||
             (event.type === "permanent-left-battlefield" && event.toZone === "graveyard")
             ? [event.object]
-            : undefined;
+            : died;
         case "draws":
           return event.type === "card-drawn" ? [event.object] : undefined;
         case "turned-face-up":
@@ -24140,7 +24146,9 @@ export class Game {
     // Karlov's rulings): a leave event also looks back at its own subject and
     // at the rest of its batch that has already left, each as it last
     // existed there (rule 603.10a). Only an unconditional static, since its
-    // condition can't be asked of a permanent that has gone.
+    // condition can't be asked of a permanent that has gone. "Put into a
+    // graveyard from anywhere" doesn't look back: a doubler gone with the
+    // creature is gone for it (as Hushbringer's ruling has it for barring).
     if (isLeaveEvent(event) || event.type === "permanents-died" || event.type === "permanents-left") {
       const lookingBack = this.lookBackSources(event);
       for (const id of isLeaveEvent(event) ? new Set([event.object, ...lookingBack]) : lookingBack) {
@@ -42934,7 +42942,7 @@ export class Game {
           // All but "an ability of your commander" (`anywhere`).
           const permanentSource = live.zone === "battlefield" || lastSeen !== undefined;
           const anywhereDoublers = this.triggerDoublersAnywhere(id, lastSeen !== undefined);
-          const entryDoublers = anywhereDoublers + (!permanentSource
+          const doublersFor = (caused: GameEvent): number => anywhereDoublers + (!permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
               : // A plane's: only what names that plane (Fractured Realities).
@@ -42944,13 +42952,7 @@ export class Game {
               : // An emblem's: only a doubler that names emblems (The
                 // Masamune's "or an emblem you own").
                 live.kind === "emblem"
-                ? this.causeTriggerDoublers(
-                    object.controller,
-                    ability.trigger.on === "dies" && event.type === "permanents-died"
-                      ? { ...event, died: this.diedBatchMatching(ability.trigger, event, object) }
-                      : event,
-                    id,
-                  )
+                ? this.causeTriggerDoublers(object.controller, caused, id)
                 : 0
             : (ability.trigger.on === "enters-battlefield" &&
               event.type === "permanent-entered-battlefield"
@@ -42958,16 +42960,14 @@ export class Game {
                 : 0) +
               this.causeTriggerDoublers(
                 object.controller,
-                // Only the deaths that caused this one (Teysa Karlov).
-                ability.trigger.on === "dies" && event.type === "permanents-died"
-                  ? { ...event, died: this.diedBatchMatching(ability.trigger, event, object) }
-                  : event,
+                caused,
                 id,
                 // And every entry that did, whichever was announced first
                 // (Gandalf the White) — not one that can't (Torpor Orb).
                 enteredTogether?.flatMap((e) => (this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object])),
               ) +
               this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
+          const entryDoublers = doublersFor(this.causeOf(ability.trigger, event, object));
           // "Triggers only once each turn": this firing is the one, whatever
           // the stack size or batch count would otherwise multiply it to.
           if (ability.oncePerTurn === true) {
@@ -43107,7 +43107,8 @@ export class Game {
                     triggerObjectAfterLeaving: this.state.objects[card]?.zoneChangeCount ?? 0,
                   },
                 },
-                multiplier,
+                // Caused by this card alone: one that died, not one milled with it.
+                times * (1 + doublersFor({ ...event, arrivals: event.arrivals.filter((a) => a.object === card) })),
               );
             }
             return;
@@ -87359,6 +87360,18 @@ controlledBy,
       n += e.count ?? 1;
     }
     return n;
+  }
+
+  /** `event` cut down to what caused `spec` of `self` to trigger, as
+   * `causeTriggerDoublers` asks it: of a batch of deaths, or of cards put into
+   * graveyards, the ones it triggers on. */
+  private causeOf(spec: TriggerSpec, event: GameEvent, self: GameObject): GameEvent {
+    if (spec.on === "dies" && event.type === "permanents-died") return { ...event, died: this.diedBatchMatching(spec, event, self) };
+    if (spec.on === "put-into-graveyard" && event.type === "cards-put-into-graveyard") {
+      const cards = this.graveyardArrivals(spec, event.arrivals, self);
+      return { ...event, arrivals: event.arrivals.filter((a) => cards.includes(a.object)) };
+    }
+    return event;
   }
 
   private graveyardArrivals(

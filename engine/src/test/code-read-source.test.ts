@@ -18,6 +18,7 @@ import {
   cast,
   controller,
   counters,
+  destroy,
   enter,
   hand,
   lands,
@@ -767,6 +768,44 @@ describe('"other creatures" are all but the permanent the ability came from: the
       settle(game);
       expect(life(game)).toBe(again ? 23 : 20);
     }
+  });
+});
+
+describe('Teysa Karlov: a creature dying causes "put into your graveyard from anywhere" to trigger too', () => {
+  it("Voracious Brood: twice for one that died, once for one milled", () => {
+    const { game } = table();
+    spawn(game, "Teysa Karlov");
+    const brood = spawn(game, "Voracious Brood");
+    destroy(game, spawn(game, "Grizzly Bears"));
+    settle(game);
+    expect(counters(game, brood)).toBe(2);
+    toLibrary(game, "Grizzly Bears");
+    game.debugApplyEffect(A, { kind: "mill", target: "you", amount: 1 });
+    settle(game);
+    expect(counters(game, brood)).toBe(3);
+  });
+
+  it("Countryside Crusher: twice for the Dryad Arbor, once for the Plains that went with it", () => {
+    const { game } = table();
+    spawn(game, "Teysa Karlov");
+    const crusher = spawn(game, "Countryside Crusher");
+    spawn(game, "Dryad Arbor");
+    lands(game, "Plains", 4);
+    lands(game, "Mountain", 4, B);
+    cast(game, toHand(game, "Armageddon"));
+    // Four Plains, and the Arbor twice.
+    expect(counters(game, crusher)).toBe(6);
+  });
+
+  it("Serra Avatar's own ability, which triggers in the graveyard, is no permanent's: once", () => {
+    const { game } = table();
+    spawn(game, "Teysa Karlov");
+    const avatar = spawn(game, "Serra Avatar");
+    const from = game.state.eventLog.length;
+    destroy(game, avatar);
+    settle(game);
+    expect(zone(game, avatar)).toBe("library");
+    expect(game.state.eventLog.slice(from).filter((e) => e.type === "ability-triggered")).toHaveLength(1);
   });
 });
 
