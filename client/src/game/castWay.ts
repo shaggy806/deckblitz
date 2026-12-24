@@ -79,7 +79,11 @@ export function wayParts(
     if (a.via !== undefined && !SAID_BY_THE_LIST.has(a.via)) parts.push((a.via === 'flashback' || a.via === 'foretell-given') && a.altCostText !== undefined ? a.altCostText : a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via)
     if (a.overload) parts.push(`${a.overloadKeyword ?? 'overload'} ${a.overloadCost ?? ''}`.trim())
     parts.push(...paid)
-    if (a.via === 'emerge' && a.emergeSacrifice) parts.push(`sacrificing ${nameOf(a.emergeSacrifice)}: −${a.emergeSacrifice.manaValue}`)
+    // Emerge's creature, whose mana value comes off (an offering's is told by
+    // its `kickerCost`): after the keyword, which is the way itself from the
+    // hand and the alternative cost of a cast from anywhere else.
+    const emerging = a.emergeSacrifice && a.kickerKeyword !== 'offering' ? `sacrificing ${nameOf(a.emergeSacrifice)}: −${a.emergeSacrifice.manaValue}` : null
+    if (emerging !== null && a.altCost !== true) parts.push(emerging)
     if (a.kicked) parts.push(`${a.kickerKeyword ?? 'kicked'} ${a.kickerCost ?? ''}`.trim())
     if (a.xCost?.minX !== undefined && a.xCost.minX === a.xCost.maxX) parts.push(`X=${a.xCost.maxX}`)
     if (a.prototype) parts.push(`prototype ${a.prototypeCost ?? ''}`.trim())
@@ -96,6 +100,7 @@ export function wayParts(
           : a.altCostText,
       )
     } else if (a.altCostGainer !== undefined) parts.push(`${playerLabel(a.altCostGainer, seats)} gains`)
+    if (emerging !== null && a.altCost === true) parts.push(emerging)
     if (a.harmonizeTap) parts.push(`tapping ${nameOf(a.harmonizeTap)} (−${a.harmonizeTap.power})`)
     if (a.sneakReturn) parts.push(`returning ${nameOf(a.sneakReturn)}`)
     if (a.webSlingingReturn) parts.push(`returning ${nameOf(a.webSlingingReturn)}`)

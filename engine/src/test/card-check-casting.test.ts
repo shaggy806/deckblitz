@@ -8,15 +8,21 @@ import {
   A,
   B,
   cast,
+  counters,
+  enter,
   graveyard,
   hand,
+  keywords,
   lands,
   life,
+  loyalty,
+  pickTargets,
   ref,
   settle,
   spawn,
   table,
   toExile,
+  toGraveyard,
   toHand,
   toLibrary,
   zone,
@@ -175,5 +181,206 @@ describe("a cast made as something resolves is carried out with all that its off
     game.debugApplyEffect(A, { kind: "cast-now", target: 0, free: false }, [ref(spell)]);
     settle(game);
     expect([zone(game, spell), zone(game, shock), zone(game, opt), life(game)]).toEqual(["graveyard", "graveyard", "hand", 20]);
+  });
+});
+
+describe("one alternative cost to a spell (rule 118.9a)", () => {
+  /** Alice's Snapcaster Mage has just given `name` flashback in her graveyard. */
+  const flashedBack = (name: string) => {
+    const { game, a } = table();
+    const card = toGraveyard(game, name);
+    pickTargets(a, card);
+    enter(game, "Snapcaster Mage");
+    return { game, a, card };
+  };
+  /** The ways a card is offered, by what is paid in its mana cost's place. */
+  const instead = (o: CastOffer): string =>
+    [o.overload === true && "overload", o.free === true && "free", o.altCost === true && "alternative", o.evoke === true && "evoke"]
+      .filter((w) => w !== false)
+      .join("+") || "plain";
+
+  it("Snapcaster Mage: no overload on the flashback it gives (its ruling)", () => {
+    const { game, card } = flashedBack("Cyclonic Rift");
+    const inHand = toHand(game, "Cyclonic Rift");
+    lands(game, "Island", 7);
+    const bears = spawn(game, "Grizzly Bears", B);
+    expect(castsOf(game, inHand).map(instead)).toEqual(["plain", "overload"]);
+    expect(castsOf(game, card).map((o) => [o.via, instead(o)])).toEqual([["flashback", "plain"]]);
+    expect(game.canDispatch({ type: "cast-spell", player: A, card, via: "flashback", overload: true, targets: [] })).toMatch(/alternative cost/);
+    cast(game, card, { via: "flashback", targets: [ref(bears)] });
+    expect([zone(game, bears), zone(game, card)]).toEqual(["hand", "exile"]);
+  });
+
+  it("nor a cleave or awaken cost: Path of Peril, Part the Waterveil", () => {
+    for (const [name, land] of [["Path of Peril", "Swamp"], ["Part the Waterveil", "Island"]] as const) {
+      const { game, card } = flashedBack(name);
+      lands(game, land, 9);
+      lands(game, "Plains", 2);
+      expect([name, castsOf(game, card).map(instead)]).toEqual([name, ["plain"]]);
+    }
+  });
+
+  it("nor \"without paying its mana cost\": Fierce Guardianship beside a commander", () => {
+    const { game, card } = flashedBack("Fierce Guardianship");
+    game.state.objects[spawn(game, "Craw Wurm")].isCommander = true;
+    const inHand = toHand(game, "Fierce Guardianship");
+    lands(game, "Island", 1, B);
+    const opt = toHand(game, "Opt", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, opt, { player: B, settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(castsOf(game, inHand).map(instead)).toEqual(["free"]);
+    expect(castsOf(game, card)).toEqual([]);
+    expect(game.canDispatch({ type: "cast-spell", player: A, card, via: "flashback", free: true, targets: [ref(opt)] })).not.toBeNull();
+    lands(game, "Island", 3);
+    expect(castsOf(game, card).map(instead)).toEqual(["plain"]);
+  });
+
+  it("nor its own \"rather than pay this spell's mana cost\": Force of Will flashed back, escaped or foretold", () => {
+    const countering = (game: Game): ObjectId => {
+      lands(game, "Island", 1, B);
+      const opt = toHand(game, "Opt", B);
+      game.dispatch({ type: "pass-priority", player: A });
+      cast(game, opt, { player: B, settle: false });
+      game.dispatch({ type: "pass-priority", player: B });
+      return opt;
+    };
+    const { game, card } = flashedBack("Force of Will");
+    toHand(game, "Divination");
+    const opt = countering(game);
+    expect(castsOf(game, card)).toEqual([]);
+    expect(game.canDispatch({ type: "cast-spell", player: A, card, via: "flashback", altCost: true, targets: [ref(opt)] })).toMatch(/alternative cost/);
+    lands(game, "Island", 5);
+    expect(castsOf(game, card).map(instead)).toEqual(["plain"]);
+
+    const { game: escaping } = table();
+    spawn(escaping, "Underworld Breach");
+    const force = toGraveyard(escaping, "Force of Will");
+    for (const _ of [1, 2, 3]) toGraveyard(escaping, "Shock");
+    toHand(escaping, "Divination");
+    countering(escaping);
+    expect(castsOf(escaping, force)).toEqual([]);
+    lands(escaping, "Island", 5);
+    expect(castsOf(escaping, force).map((o) => [o.via, instead(o)])).toEqual([["escape", "plain"]]);
+  });
+
+  it("but jump-start and retrace are additional costs, so one may go with them (rules 702.133a, 702.81a)", () => {
+    // Niv-Mizzet, Supreme gives a two-coloured card in the graveyard jump-start; Jodah's {W}{U}{B}{R}{G} may be paid for it.
+    const { game, a } = table();
+    spawn(game, "Niv-Mizzet, Supreme");
+    spawn(game, "Jodah, Archmage Eternal");
+    const helix = toGraveyard(game, "Lightning Helix");
+    const shock = toHand(game, "Shock");
+    a.chooseDiscardsFn = () => [shock];
+    for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) spawn(game, land);
+    expect(castsOf(game, helix).map((o) => [o.via, instead(o)])).toEqual([["flashback", "plain"], ["flashback", "alternative"]]);
+    cast(game, helix, { via: "flashback", altCost: true, targets: [ref(B)] });
+    expect([life(game, B), zone(game, helix), zone(game, shock)]).toEqual([17, "exile", "graveyard"]);
+    expect(game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].tapped)).toHaveLength(5);
+
+    // Six: nonland permanent cards in the graveyard have retrace on your turn, evoke and all.
+    const { game: six } = table();
+    spawn(six, "Six");
+    const mulldrifter = toGraveyard(six, "Mulldrifter");
+    toHand(six, "Forest");
+    lands(six, "Island", 3);
+    const before = hand(six).length;
+    expect(castsOf(six, mulldrifter).map((o) => [o.via, instead(o)])).toEqual([["retrace", "evoke"]]);
+    cast(six, mulldrifter, { via: "retrace", evoke: true });
+    // A land discarded, two cards drawn, and it's sacrificed.
+    expect([zone(six, mulldrifter), hand(six).length - before]).toEqual(["graveyard", 1]);
+  });
+
+  it("the back half of an aftermath card is cast for its mana cost, or Jodah's (rule 702.127a)", () => {
+    const { game } = table();
+    spawn(game, "Jodah, Archmage Eternal");
+    const card = toGraveyard(game, "Commit // Memory");
+    for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) spawn(game, land);
+    // Memory is {4}{U}{U}: five lands pay only {W}{U}{B}{R}{G}.
+    expect(castsOf(game, card).map((o) => [o.via, instead(o)])).toEqual([["aftermath", "alternative"]]);
+  });
+
+  it("two can't be named together", () => {
+    const { game } = table();
+    lands(game, "Island", 7);
+    const rift = toHand(game, "Cyclonic Rift");
+    expect(game.canDispatch({ type: "cast-spell", player: A, card: rift, overload: true, free: true, targets: [] })).toMatch(/only one alternative cost/);
+  });
+});
+
+describe("\"you may cast that card\" as something resolves: for any alternative cost it could be cast for (Chandra's ruling)", () => {
+  /** Alice's Chandra, Torch of Defiance ticks up onto `name`, `n` of `land` untapped; what she is offered, by its words. */
+  const ticked = (name: string, land: string, n: number, board: (game: Game) => void = () => {}) => {
+    const { game, a } = table();
+    const chandra = spawn(game, "Chandra, Torch of Defiance");
+    lands(game, land, n);
+    board(game);
+    const card = toLibrary(game, name);
+    let offered: CastOffer[] = [];
+    let take = 0;
+    a.chooseCastNowFn = (_view, offer) => {
+      offered = [...offer.casts];
+      const way = offer.casts[take];
+      return way === undefined ? null : castOf(way);
+    };
+    return { game, a, card, chandra, offered: () => offered, pick: (i: number) => (take = i) };
+  };
+  /** An offer taken as it stands, its first choice of each thing it asks. */
+  const castOf = (o: CastOffer) => ({
+    type: "cast-spell" as const,
+    player: A,
+    card: o.card,
+    targets: [],
+    ...echoedChoices(o),
+    ...(o.sacrifice !== undefined ? { sacrifice: o.sacrifice.choices[0] } : {}),
+  });
+
+  it("Fury: evoked, a red card exiled from the hand", () => {
+    const t = ticked("Fury", "Mountain", 2, (game) => toHand(game, "Shock"));
+    loyalty(t.game, t.chandra, 1);
+    expect(t.offered().map((o) => [o.via, o.evoke, o.altCostText])).toEqual([["effect", true, "exile a red card from your hand"]]);
+    expect(graveyard(t.game).map((id) => t.game.state.objects[id].cardName)).toEqual(["Fury"]);
+    expect(life(t.game, B)).toBe(20);
+  });
+
+  it("Elder Deep-Fiend: for its emerge cost, each creature's mana value off", () => {
+    let wurm!: ObjectId;
+    const t = ticked("Elder Deep-Fiend", "Island", 3, (game) => {
+      wurm = spawn(game, "Craw Wurm"); // {4}{G}{G}, so {5}{U}{U} less {6}, no lower than {U}{U}
+      spawn(game, "Memnite");
+    });
+    loyalty(t.game, t.chandra, 1);
+    expect(t.offered().map((o) => [o.altCostText, o.emergeSacrifice?.object])).toEqual([["emerge {5}{U}{U}", wurm]]);
+    expect([zone(t.game, t.card), zone(t.game, wurm)]).toEqual(["battlefield", "graveyard"]);
+  });
+
+  it("a dash, blitz, impending or freerunning cost, each with what it says of the permanent", () => {
+    // Mardu Scout, dash {1}{R}; its {R}{R} is out of two Wastes' reach.
+    const dash = ticked("Zurgo Bellstriker", "Mountain", 2);
+    dash.pick(1);
+    loyalty(dash.game, dash.chandra, 1);
+    expect(dash.offered().map((o) => o.altCostText)).toEqual([undefined, "dash {1}{R}"]);
+    expect([zone(dash.game, dash.card), keywords(dash.game, dash.card).has("haste")]).toEqual(["battlefield", true]);
+
+    const impending = ticked("Overlord of the Boilerbilges", "Mountain", 4);
+    loyalty(impending.game, impending.chandra, 1);
+    expect(impending.offered().map((o) => o.altCostText)).toEqual(["impending {2}{R}{R}"]);
+    expect(counters(impending.game, impending.card, "time")).toBe(4);
+  });
+
+  it("and the same from exile under a permission to play it: emerge and impending were from the hand alone", () => {
+    const { game } = table();
+    lands(game, "Island", 4);
+    lands(game, "Mountain", 2);
+    const wurm = spawn(game, "Craw Wurm");
+    const [fiend, overlord] = ["Elder Deep-Fiend", "Overlord of the Boilerbilges"].map((name) => {
+      const card = toExile(game, name);
+      game.debugApplyEffect(A, { kind: "grant-play", cards: 0, duration: "end-of-turn" }, [ref(card)]);
+      return card;
+    });
+    expect(castsOf(game, fiend).map((o) => [o.via, o.altCostText, o.emergeSacrifice?.object])).toEqual([["impulse", "emerge {5}{U}{U}", wurm]]);
+    expect(castsOf(game, overlord).map((o) => o.altCostText)).toEqual([undefined, "impending {2}{R}{R}"]);
+    cast(game, fiend, { ...echoedChoices(castsOf(game, fiend)[0]), sacrifice: wurm });
+    expect([zone(game, fiend), zone(game, wurm), game.state.objects[fiend].castVia]).toEqual(["battlefield", "graveyard", "emerge"]);
   });
 });

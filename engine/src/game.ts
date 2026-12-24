@@ -1047,8 +1047,35 @@ interface AlternativeCostOffer {
   readonly flash?: true;
   /** The keyword it is, when it's one (`"prowl"`: "if its prowl cost was
    * paid"). */
-  readonly keyword?: NonNullable<CardDefinition["alternativeCost"]>["keyword"] | "blitz" | "dash" | "sneak" | "web-slinging" | "more-than-meets-the-eye";
+  readonly keyword?: NonNullable<CardDefinition["alternativeCost"]>["keyword"] | CastKeywordCost;
+  /** The part of a printed keyword's cost that isn't mana (Tenacious
+   * Underdog's "Blitz—{2}{B}{R}, Pay 2 life"): a granted one is its mana. */
+  readonly also?: KickerAlsoCost;
 }
+
+/** The keywords whose cost a card may be cast for wherever it may be cast for
+ * its mana cost, each a way of its own from the hand (its `via`) and an
+ * alternative cost of any other cast (`Game.keywordAlternativeCosts`). */
+type CastKeywordCost = Extract<
+  CastVia,
+  "blitz" | "dash" | "emerge" | "freerunning" | "impending" | "more-than-meets-the-eye" | "sneak" | "web-slinging"
+>;
+const CAST_KEYWORD_COSTS: ReadonlySet<string> = new Set<CastKeywordCost>([
+  "blitz",
+  "dash",
+  "emerge",
+  "freerunning",
+  "impending",
+  "more-than-meets-the-eye",
+  "sneak",
+  "web-slinging",
+]);
+const isCastKeyword = (word: string | undefined): word is CastKeywordCost => word !== undefined && CAST_KEYWORD_COSTS.has(word);
+
+/** What isn't mana of the casting keyword's cost `alternative` is; none for a
+ * card's own alternative cost, whose `also` is read off the card. */
+const keywordAlsoOf = (alternative: AlternativeCostOffer | null): KickerAlsoCost | undefined =>
+  isCastKeyword(alternative?.keyword) ? alternative?.also : undefined;
 
 interface DamageApplied {
   readonly statics: readonly string[];
@@ -3082,6 +3109,46 @@ type PermissionVia = "graveyard-permission" | "impulse" | "library-top" | "other
 function isPermissionCast(via: CastVia | undefined): via is PermissionVia {
   return via === "graveyard-permission" || via === "impulse" || via === "library-top" || via === "other-hand";
 }
+
+/** What each way of casting a card pays, for the one alternative cost a spell
+ * can take (rules 118.9a, 601.2b): `true`, its mana cost, whose place one may
+ * take; `false`, a cost of its own that has that place already, so no other
+ * goes with it; `"asked"`, whichever the card, the permission or the offer
+ * says — `Game.paysManaCost`, which every such cost is asked through. */
+const PAYS_MANA_COST = {
+  // Jump-start's discard is an additional cost (702.133a), as retrace's is.
+  flashback: "asked",
+  retrace: true,
+  aftermath: true,
+  escape: false,
+  harmonize: false,
+  disturb: false,
+  // "Mayhem" with no cost of its own is a permission (702.187c).
+  mayhem: "asked",
+  foretell: false,
+  "foretell-given": false,
+  plot: false,
+  airbend: false,
+  suspend: false,
+  cascade: false,
+  adventure: true,
+  prepared: true,
+  "graveyard-permission": "asked",
+  impulse: "asked",
+  "library-top": "asked",
+  "other-hand": "asked",
+  effect: "asked",
+  blitz: false,
+  dash: false,
+  emerge: false,
+  freerunning: false,
+  impending: false,
+  "more-than-meets-the-eye": false,
+  sneak: false,
+  warp: false,
+  "web-slinging": false,
+  "face-down": false,
+} as const satisfies Record<CastVia, boolean | "asked">;
 
 /** One permission that reaches a card for a player right now, with where it's
  * kept. `Game.playOptions`. */
@@ -5399,25 +5466,19 @@ export class Game {
           const emergeOptions = this.emergeOptionsOf(player, card, def);
           for (const emerge of emergeOptions) {
             for (const victim of this.emergeSacrifices(player, emerge)) {
-              const emergeCost = emergeOptions.length > 1 ? emerge.cost : undefined;
-              const offers = this.withCastPicks(this.keywordCostsPick, emergeCost, () => this.withEmergeSacrifice(victim, () =>
+              const offers = this.withEmergeSacrifice(victim, emerge, () =>
                 this.castSpellActions(player, card, cardName, def, {
                   ...faceProp,
                   via: "emerge",
                   costString: emerge.cost,
                 }),
-              ));
+              );
               for (const offer of offers) {
                 if (offer.kind !== "cast-spell") continue;
                 out.push({
                   ...offer,
-                  ...(emergeCost !== undefined ? { emergeCost } : {}),
-                  sacrifice: { choices: [victim] },
-                  emergeSacrifice: {
-                    object: victim,
-                    cardName: printedCardName(this.state.objects[victim]),
-                    manaValue: manaValueOfObject(this.registry, this.state.objects[victim]),
-                  },
+                  ...(emergeOptions.length > 1 ? { emergeCost: emerge.cost } : {}),
+                  ...this.emergeSacrificeOffer(victim),
                 });
               }
             }
@@ -7154,9 +7215,9 @@ export class Game {
    * way of reducing by that permanent's mana cost (rule 118.7e), each priced
    * so, the permanent named on the offer (702.48b).
    */
-  /** A permission's cast for a sneak or web-slinging cost (`alternativeCostsOf`)
-   * names the creature it returns: one offer per creature, as those casts
-   * from the hand are offered. */
+  /** A cast for a sneak or web-slinging cost as its alternative cost
+   * (`keywordAlternativeCosts`) names the creature it returns: one offer per
+   * creature, as those casts from the hand are offered. */
   private withKeywordReturns(
     player: PlayerId,
     card: ObjectId,
@@ -7164,7 +7225,7 @@ export class Game {
     via: CastVia | undefined,
     offers: LegalAction[],
   ): LegalAction[] {
-    if (!isPermissionCast(via)) return offers;
+    if (via === undefined) return offers;
     const costs = this.alternativeCostsOf(card, def, via, player);
     if (!costs.some((c) => c?.keyword === "sneak" || c?.keyword === "web-slinging")) return offers;
     const named = (id: ObjectId) => ({ object: id, cardName: this.state.objects[id].cardName });
@@ -7191,6 +7252,16 @@ export class Game {
       graveyardGrant?: GraveyardGrant;
     },
   ): LegalAction[] {
+    // How it's cast, and under which grant: for the costs that may go with it
+    // (`paysManaCost`), and "flashback costs you pay" (Catalyst Stone).
+    if (this.pricedViaStale(card, opts.via, opts.graveyardGrant)) {
+      const restore = this.enterPricedVia(card, opts.via, opts.graveyardGrant);
+      try {
+        return this.castSpellActionsAlone(player, card, cardName, def, opts);
+      } finally {
+        restore();
+      }
+    }
     const offers = this.withKeywordReturns(player, card, def, opts.via, this.castSpellVariants(player, card, cardName, def, opts));
     if (this.state.objects[card].modifiers.length > 0) offers.push(...this.gainedMutateOffers(player, card, cardName, opts));
     const offering = def.kicker?.offering;
@@ -7258,6 +7329,8 @@ export class Game {
       kickCount?: number;
       /** A harmonize variant's creature to tap (rule 702.180a). */
       harmonizeTap?: ObjectId;
+      /** The creature a variant paying an emerge cost sacrifices. */
+      emergeVictim?: ObjectId;
       /** A splice variant's cards spliced onto it (rule 702.47). */
       splice?: readonly ObjectId[];
       /** The permanents whose optional life cost this variant pays (the
@@ -7319,29 +7392,17 @@ export class Game {
     if (def.kicker !== null && impulseFree !== "only") {
       variants.push(...kickedVariants(false));
     }
-    // Overload (rule 702.126) and a conditional free-cast permission (Fierce
-    // Guardianship) are each an alternative cast, mutually exclusive with
-    // kicker and each other (no card on the list has more than one) — and
-    // with warp, itself an alternative cost (rule 118.9a: only one applies).
-    // Blitz is an alternative cost from the hand too (rule 702.152a), and so
-    // is web-slinging (702.188a; its ruling: never with "without paying its
-    // mana cost"), emerge (702.119a), and airbend's {2} from exile (701.65a).
-    const warp =
-      via === "warp" ||
-      via === "blitz" ||
-      via === "dash" ||
-      via === "impending" ||
-      via === "more-than-meets-the-eye" ||
-      via === "freerunning" ||
-      via === "web-slinging" ||
-      via === "emerge" ||
-      via === "airbend";
-    if (def.overload !== null && impulseFree !== "only" && !warp) {
+    // Only one alternative cost applies to a spell (rule 118.9a), so a cast
+    // that has one already (flashback, blitz, "without paying its mana cost")
+    // takes no overload (702.96a), no conditional free cast (Fierce
+    // Guardianship) and none of `alternativeCostsOf` or `evokeCostsOf`.
+    const paysManaCost = this.paysManaCost(player, card, via, face ?? 0);
+    if (def.overload !== null && paysManaCost) {
       variants.push({ kicked: false, overload: true, free: false });
     }
     if (
-      !warp &&
-      (def.freeCastIf !== null || (via === undefined && this.freeFromHand(card)) || impulseFree !== null)
+      impulseFree !== null ||
+      (paysManaCost && (def.freeCastIf !== null || (via === undefined && this.freeFromHand(card, face ?? 0))))
     ) {
       variants.push({ kicked: false, overload: false, free: true });
     }
@@ -7364,18 +7425,21 @@ export class Game {
     if (via === "library-top" && this.libraryTopPaysLifeOnly(player, card, face ?? 0)) {
       variants.length = 0;
     }
-    if (!warp && impulseFree !== "only") {
-      // A variant per alternative cost (rules 118.9a, 601.2b), with kicker
-      // paid on top of it where the card has it (118.9d).
-      this.alternativeCostsOf(card, def, via, player).forEach((alternative, index) => {
-        if (alternative === null) return;
-        const named = index > 0 ? { altCostIndex: index } : {};
-        variants.push({ kicked: false, overload: false, free: false, altCost: true, ...named });
-        if (def.kicker !== null) {
-          variants.push(...kickedVariants(false).map((v) => ({ ...v, altCost: true, ...named })));
+    // A variant per alternative cost (rules 118.9a, 601.2b), with kicker
+    // paid on top of it where the card has it (118.9d). Emerge's is one for
+    // each creature it could sacrifice, priced with that one's mana value off
+    // (rule 702.119a).
+    this.alternativeCostsOf(card, def, via, player).forEach((alternative, index) => {
+      if (alternative === null) return;
+      const named = { overload: false, free: false, altCost: true, ...(index > 0 ? { altCostIndex: index } : {}) };
+      const paid = [{ kicked: false, ...named }, ...(def.kicker === null ? [] : kickedVariants(false).map((v) => ({ ...v, ...named })))];
+      if (alternative.keyword !== "emerge") variants.push(...paid);
+      else {
+        for (const emergeVictim of this.emergeSacrifices(player, this.emergeOptionPicked(player, card, def, alternative.mana))) {
+          variants.push(...paid.map((v) => ({ ...v, emergeVictim })));
         }
-      });
-    }
+      }
+    });
     // A resolving effect's "you may cast it without paying its mana cost"
     // (a free `cast-now`) is the only way it offers the card: that
     // alternative cost and no other (rule 118.9a), with or without kicker
@@ -7490,7 +7554,7 @@ export class Game {
     // alternative cost (rule 118.9a).
     // With a printed evoke and a granted one of a different cost, each is
     // its own offer — the caster picks which to pay.
-    const evokeCosts = impulseFree === "only" ? [] : this.evokeCostsOf(card, def, via, player);
+    const evokeCosts = this.evokeCostsOf(card, def, via, player);
     if (evokeCosts.length > 0) {
       const payingManaCost = variants.filter((v) => !v.free && !v.overload && v.altCost !== true && v.prototype !== true);
       for (const evokeCost of evokeCosts) variants.push(...payingManaCost.map((v) => ({ ...v, evoke: evokeCost })));
@@ -7564,7 +7628,7 @@ export class Game {
     const pickBefore = this.altCostPick;
     const lifePickBefore = this.optionalLifePick;
     const keywordPickBefore = this.keywordCostsPick;
-    for (const { kicked: kickedFlag, kickCount, overload, free, altCost, altCostIndex, costOption, prototype, keywordCosts, evoke, harmonizeTap, splice, optionalLife } of variants) {
+    for (const { kicked: kickedFlag, kickCount, overload, free, altCost, altCostIndex, costOption, prototype, keywordCosts, evoke, harmonizeTap, emergeVictim, splice, optionalLife } of variants) {
       // This variant's alternative cost, for everything that reads one below.
       this.altCostPick = altCost === true ? altCostIndex : undefined;
       this.optionalLifePick = optionalLife;
@@ -7572,7 +7636,7 @@ export class Game {
       const ownAltPaid = altCost === true && (altCostIndex ?? 0) === 0;
       // A multikicker variant passes its count where `kicked` goes.
       const kicked: boolean | number = kickCount ?? kickedFlag;
-      const kickKey = `${free}|${altCost}|${altCostIndex}|${costOption}|${prototype}|${JSON.stringify(keywordCosts)}|${evoke}|${splice?.join(",")}|${optionalLife?.join(",")}`;
+      const kickKey = `${free}|${altCost}|${altCostIndex}|${costOption}|${prototype}|${JSON.stringify(keywordCosts)}|${evoke}|${splice?.join(",")}|${optionalLife?.join(",")}|${emergeVictim ?? ""}`;
       if (kickCount !== undefined && kickCount > 1 && def.kicker?.second === undefined && kickFailed.has(kickKey)) continue;
       // Two costs each paid any number of times: a pair is tried only when
       // both pairs one fewer were offered (paying more is never easier).
@@ -7590,10 +7654,11 @@ export class Game {
       const undoBestowed = bestows && overload ? this.applyBestowed(card) : () => {};
       // A harmonize variant is priced, X and all, with its creature's power off.
       const undoHarmonize = via === "harmonize" ? this.enterHarmonizeTap(harmonizeTap) : () => {};
+      // And one for an emerge cost with its creature's mana value off.
+      const emerge = emergeVictim === undefined ? null : this.emergePaid(player, card, face ?? 0, via, altCost === true);
+      const undoEmerge = emergeVictim === undefined || emerge === null ? () => {} : this.enterEmergeSacrifice(emergeVictim, emerge);
       // A kicked variant's own reduction (a bargained Ice Out's {1}).
       const undoKickedReduction = this.enterKickedReduction(card, def, kicked);
-      // How it's cast, for "flashback costs you pay" (Catalyst Stone).
-      const undoPricedVia = this.enterPricedVia(card, via, graveyardGrant);
       // A splice variant is priced and targeted with its spliced cards'.
       const undoSplice = this.enterSplice(card, face ?? 0, splice);
       try {
@@ -7924,7 +7989,8 @@ export class Game {
           const total = priceAt(0, withModes, pricedAt);
           const purpose = payingFor(withModes);
           if (modal.alsoPerExtraMode !== undefined) {
-            const also = this.castAlsoCosts(card, def, kicked, altCost === true, costOption, via, graveyardGrant, modesK);
+            const also = this.castAlsoCosts(card, def, kicked, altCost === true, costOption, via, graveyardGrant, modesK,
+              altCost === true ? keywordAlsoOf(this.alternativeCostOf(card, def, via, player)) : undefined);
             if (this.whyCannotPayAlso(player, card, def, also, altCost === true) !== null) continue;
             const taps = this.spellTapCost(card, def, via, player, altCost === true, kicked, costOption, graveyardGrant, modesK);
             if (taps !== undefined) {
@@ -8239,12 +8305,10 @@ export class Game {
         ...(evoke !== undefined && evoke === def.evoke?.cost && def.evoke.exileFromHand !== undefined
           ? { altCostText: `exile ${def.evoke.exileFromHand.text} from your hand` }
           : {}),
-        ...(altCost === true &&
-        (alternative?.keyword === "blitz" || alternative?.keyword === "dash" || alternative?.keyword === "sneak" ||
-          alternative?.keyword === "web-slinging")
-          ? { altCostText: `${alternative.keyword} ${alternative.mana}` }
-          : altCost === true && alternative?.keyword === "more-than-meets-the-eye"
+        ...(altCost === true && alternative?.keyword === "more-than-meets-the-eye"
           ? { altCostText: `More Than Meets the Eye ${alternative.mana}` }
+          : altCost === true && alternative !== null && isCastKeyword(alternative.keyword)
+          ? { altCostText: [`${alternative.keyword} ${alternative.mana}`, ...(alternative.also === undefined ? [] : [alternative.also.text])].join(", ") }
           : ownAltPaid && def.alternativeCost?.exileFromHand !== undefined
           ? {
               altCostText: [
@@ -8730,13 +8794,22 @@ export class Game {
         undoBestowed();
         undoPrototype();
         undoHarmonize();
+        undoEmerge();
         undoKickedReduction();
-        undoPricedVia();
         if (kickCount !== undefined && out.length === offeredBefore) {
           if (pairKick) {
             const { first, second } = kickTimesOf(def.kicker!, kickCount);
             kickFailed.add(`${kickKey}|${first},${second}`);
           } else kickFailed.add(kickKey);
+        }
+        // The creature its emerge cost sacrifices, on every offer this
+        // variant made.
+        if (emergeVictim !== undefined && emerge !== null) {
+          const paid = { emergeCost: emerge.cost, ...this.emergeSacrificeOffer(emergeVictim) };
+          for (let i = offeredBefore; i < out.length; i += 1) {
+            const offer = out[i];
+            if (offer.kind === "cast-spell") out[i] = { ...offer, ...paid };
+          }
         }
         // The optional life it pays, on every offer this variant made.
         if (optionalLife !== undefined) {
@@ -24087,8 +24160,9 @@ export class Game {
   }
 
   /** Whether a temporary player effect lets `cardId` — in its owner's hand —
-   * be cast without paying its mana cost (Yusri). */
-  private freeFromHand(cardId: ObjectId): boolean {
+   * be cast as `face` without paying its mana cost (Yusri; Chandra, Flame's
+   * Catalyst's "red spells", asked of the face being cast, 712.11c). */
+  private freeFromHand(cardId: ObjectId, face: number): boolean {
     const card = this.state.objects[cardId];
     if (card === undefined || card.zone !== "hand") return false;
     return (this.state.playerEffects ?? []).some(
@@ -24096,7 +24170,9 @@ export class Game {
         effect.owner === card.owner &&
         effect.castFromHandFree !== undefined &&
         (effect.castFromHandFree.filter === undefined ||
-          matchesFilter(this.state, this.registry, cardId, effect.castFromHandFree.filter, { you: card.owner })),
+          this.withFace(cardId, face, () =>
+            matchesFilter(this.state, this.registry, cardId, effect.castFromHandFree!.filter!, { you: card.owner }),
+          )),
     );
   }
 
@@ -25001,7 +25077,7 @@ export class Game {
     const freeCast =
       free &&
       (def.freeCastIf !== null ||
-        (via === undefined && this.freeFromHand(cardId)) ||
+        (via === undefined && this.freeFromHand(cardId, face)) ||
         (via === "impulse" && this.playFreeMode(cardId, caster ?? this.state.objects[cardId]?.owner, face) !== null) ||
         (via === "library-top" && this.playFreeMode(cardId, caster ?? this.state.objects[cardId]?.owner, face) !== null) ||
         via === "plot" ||
@@ -25240,7 +25316,7 @@ export class Game {
     grant: GraveyardGrant | undefined,
   ): CardFilter | undefined {
     if (this.offeringProbe?.card === card) return this.faceDef(card, face).kicker?.offering;
-    if (via === "emerge") {
+    if (via === "emerge" || this.emergeProbed !== null) {
       const emerge = this.emergeOptionPicked(player, card, this.faceDef(card, face));
       return emerge === null ? undefined : Game.emergeFilter(emerge);
     }
@@ -25293,14 +25369,33 @@ export class Game {
     return [...printed, ...granted];
   }
 
-  /** The emerge the cast being judged pays: `emergeCostPick`'s, else its first. */
+  /** The emerge the cast being judged pays: the one at `cost`, or
+   * `emergeCostPick`'s, else its first. */
   private emergeOptionPicked(
     player: PlayerId | undefined,
     cardId: ObjectId,
     def: CardDefinition,
+    cost = this.emergeCostPick,
   ): NonNullable<CardDefinition["emerge"]> | null {
     const options = this.emergeOptionsOf(player, cardId, def);
-    return options.find((option) => option.cost === this.emergeCostPick) ?? options[0] ?? null;
+    return options.find((option) => option.cost === cost) ?? options[0] ?? null;
+  }
+
+  /** The emerge a cast of `cardId` as `face` pays the cost of (rule 702.119a):
+   * from the hand (`via`), or as the alternative cost of a cast made any other
+   * way; `null` when it pays none. */
+  private emergePaid(
+    player: PlayerId,
+    cardId: ObjectId,
+    face: number,
+    via: CastVia | undefined,
+    altCost: boolean,
+  ): NonNullable<CardDefinition["emerge"]> | null {
+    if (via !== "emerge" && !(altCost && via !== undefined)) return null;
+    const def = this.faceDef(cardId, face);
+    if (via === "emerge") return this.emergeOptionPicked(player, cardId, def);
+    const alternative = this.alternativeCostOf(cardId, def, via, player);
+    return alternative?.keyword === "emerge" ? this.emergeOptionPicked(player, cardId, def, alternative.mana) : null;
   }
 
   /** The keyword costs a cast judged or paid for pays beyond kicker
@@ -25620,6 +25715,17 @@ export class Game {
     targets?: readonly (TargetRef | null | undefined)[],
   ): string | null {
     noteWork(WORK.castCheck);
+    // How it's cast ("flashback costs you pay" — Catalyst Stone), which every
+    // question below may ask: priced so.
+    if (this.pricedViaStale(cardId, via, graveyardGrant)) {
+      const restore = this.enterPricedVia(cardId, via, graveyardGrant);
+      try {
+        return this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, sacrifice, overload, free, convoke,
+          altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve, targets);
+      } finally {
+        restore();
+      }
+    }
     // Offering (rule 702.48): the permanent named, asked again with its mana
     // cost off the total. Which one is chosen as the spell is cast (702.48b).
     if (kicked && this.state.objects[cardId] !== undefined && this.offeringProbe?.card !== cardId) {
@@ -25698,16 +25804,6 @@ export class Game {
         restore();
       }
     }
-    // How it's cast ("flashback costs you pay" — Catalyst Stone): priced so.
-    if (this.pricedViaStale(cardId, via, graveyardGrant)) {
-      const restore = this.enterPricedVia(cardId, via, graveyardGrant);
-      try {
-        return this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, sacrifice, overload, free, convoke,
-          altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve, targets);
-      } finally {
-        restore();
-      }
-    }
     // Cast because a resolving spell or ability says so: no priority needed,
     // but only the card it offered, by the player it offered it to.
     const offered = via === "effect" ? this.castNowOffer(player, cardId) : null;
@@ -25731,6 +25827,9 @@ export class Game {
     // A flip card is cast as its normal half only (rule 710.2): its
     // alternative half exists only on a flipped permanent.
     if (face !== 0 && def.flip) return `${def.name} is a flip card's alternative half, never cast`;
+    // The one of the casting keywords' costs it pays, from the hand (its
+    // `via`) or as another cast's alternative cost.
+    const keywordCost = this.keywordCostPaid(cardId, def, via, player, altCost);
     // A transforming double-faced card is cast with its front face up (rule
     // 712.11); its back face only when it's cast "transformed" or
     // "converted" (712.11a): by disturb, More Than Meets the Eye, or an
@@ -25739,9 +25838,8 @@ export class Game {
       face === 1 &&
       def.transform &&
       via !== "disturb" &&
-      via !== "more-than-meets-the-eye" &&
       via !== "effect" &&
-      this.keywordAltPicked(cardId, def, via, player, altCost) !== "more-than-meets-the-eye"
+      keywordCost !== "more-than-meets-the-eye"
     ) {
       return `${def.name} is a transforming card's back face, cast only transformed or converted`;
     }
@@ -25809,6 +25907,15 @@ export class Game {
     }
     // The permission a cast is under — a face-down one's from where the card is.
     const underVia = this.permissionVia(via, cardId, player);
+    // Only one alternative cost applies to a spell (rules 118.9a, 601.2b): no
+    // two of these go together, nor one with a way of casting it that is an
+    // alternative cost itself (flashback, blitz).
+    if (Number(overload) + Number(free) + Number(altCost) + Number(evoke !== null) > 1) {
+      return `only one alternative cost can be paid for ${def.name}`;
+    }
+    const paysManaCost = this.paysManaCost(player, cardId, via, face);
+    const paidAlready = `${def.name} is cast this way for an alternative cost already, and can't take another`;
+    if (!paysManaCost && underVia === undefined && (overload || altCost || evoke !== null)) return paidAlready;
     if (via === "retrace") {
       // Rule 702.81a — from the caster's graveyard, discarding a land card.
       if (!this.hasRetrace(cardId)) return `${def.name} does not have retrace`;
@@ -25919,19 +26026,13 @@ export class Game {
       if (object?.plottedOnTurn === undefined || object.zone !== "exile") return `${def.name} is not plotted`;
       if (object.owner !== player) return `only ${def.name}'s owner may cast it as a plotted card`;
       if (object.plottedOnTurn >= this.state.turn.number) return `${def.name} became plotted this turn`;
-      if (!free || overload || altCost || evoke !== null) {
-        return `a plotted card is cast without paying its mana cost, and no other way`;
-      }
+      if (!free) return `a plotted card is cast without paying its mana cost, and no other way`;
     } else if (via === "airbend") {
       // Rule 701.65a — its owner, while it remains exiled, for {2} rather
-      // than its mana cost: an alternative cost, so no other one goes with
-      // it (118.9a).
+      // than its mana cost.
       const object = this.state.objects[cardId];
       if (object?.airbended !== true || object.zone !== "exile") return `${def.name} was not airbended`;
       if (object.owner !== player) return `only ${def.name}'s owner may cast it for its airbend cost`;
-      if (overload || free || altCost || evoke !== null) {
-        return `airbend's {2} is an alternative cost, and can't be combined with another`;
-      }
     } else if (via === "disturb") {
       // Rule 702.150 — cast the back face (face 1) from the graveyard.
       if (this.frontFaceDef(cardId).disturb === null) return `${def.name} does not have disturb`;
@@ -25963,46 +26064,21 @@ export class Game {
       }
     } else if (via === "web-slinging") {
       // Rule 702.188a — from the hand (or a commander from the command zone),
-      // returning a tapped creature the caster controls: an alternative cost,
-      // so no other one goes with it (118.9a). Timing is the spell's own.
+      // returning a tapped creature the caster controls. Timing is the
+      // spell's own.
       if (this.webSlingingCostOf(player, cardId, def) === null) return `${def.name} doesn't have web-slinging`;
       if (!this.state.zones.perPlayer[player].hand.includes(cardId) && !this.isCastableCommander(player, cardId)) {
         return `${player} does not have that card in hand`;
-      }
-      if (overload || free || altCost || evoke !== null) {
-        return `web-slinging is an alternative cost, and can't be combined with another`;
       }
       if (this.webSlingingReturns(player).length === 0) {
         return `${def.name}'s web-slinging returns a tapped creature you control, and ${player} controls none`;
       }
     } else if (via === "emerge") {
-      // Rule 702.119a — from the hand (or a commander from the command zone),
-      // sacrificing a creature: an alternative cost (118.9a). Timing is the
-      // spell's own.
-      const emerge = this.emergeOptionPicked(player, cardId, def);
-      if (emerge === null) return `${def.name} doesn't have emerge`;
+      // Rule 702.119a — from the hand (or a commander from the command zone):
+      // its sacrifice is checked below. Timing is the spell's own.
+      if (this.emergeOptionPicked(player, cardId, def) === null) return `${def.name} doesn't have emerge`;
       if (!this.state.zones.perPlayer[player].hand.includes(cardId) && !this.isCastableCommander(player, cardId)) {
         return `${player} does not have that card in hand`;
-      }
-      if (overload || free || altCost || evoke !== null) {
-        return `emerge is an alternative cost, and can't be combined with another`;
-      }
-      // Emerge's sacrifice rides the cast's one `sacrifice`: a card with an
-      // additional sacrifice of its own as well isn't supported.
-      if (def.additionalCost?.sacrifice !== undefined || def.additionalCost?.options?.some((o) => o.sacrifice !== undefined)) {
-        return `${def.name}'s emerge can't be paid beside a sacrifice of its own`;
-      }
-      const victims = this.emergeSacrifices(player, emerge);
-      const victim = sacrifice ?? this.emergeProbed ?? victims[0];
-      if (victim === undefined) return `${def.name}'s emerge sacrifices a creature, and ${player} controls none`;
-      if (!victims.includes(victim)) return `that permanent cannot be sacrificed for ${def.name}'s emerge`;
-      // Priced with the sacrificed creature's mana value off.
-      if (this.emergeProbed !== victim) {
-        return this.withEmergeSacrifice(victim, () =>
-          this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, victim, overload, free, convoke,
-            altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve,
-            targets),
-        );
       }
     } else if (via === "prepared") {
       // Rule 722.3c — a prepared permanent's copy of its prepare spell, cast
@@ -26106,7 +26182,6 @@ export class Game {
           : `${player} does not have that card in hand`;
       }
       if (this.blitzCostOf(cardId, def, player, graveyardGrant) === null) return `${def.name} does not have blitz`;
-      if (overload || free || altCost) return `blitz is an alternative cost, and can't be combined with another`;
     } else if (via === "dash") {
       // Rule 702.109a — for its dash cost, from the hand or a commander from
       // the command zone: an alternative cost (118.9a).
@@ -26114,7 +26189,6 @@ export class Game {
         return `${player} does not have that card in hand`;
       }
       if (this.dashCostOf(cardId, def, player) === null) return `${def.name} does not have dash`;
-      if (overload || free || altCost) return `dash is an alternative cost, and can't be combined with another`;
     } else if (via === "impending") {
       // Rule 702.176a — for its impending cost, from the hand or a commander
       // from the command zone: an alternative cost (118.9a).
@@ -26122,7 +26196,6 @@ export class Game {
         return `${player} does not have that card in hand`;
       }
       if (def.impending === null) return `${def.name} does not have impending`;
-      if (overload || free || altCost) return `impending is an alternative cost, and can't be combined with another`;
     } else if (via === "more-than-meets-the-eye") {
       // Rule 702.162a — converted (its back face up, 712.11a) for its More
       // Than Meets the Eye cost, from the hand or a commander from the
@@ -26132,9 +26205,6 @@ export class Game {
       }
       if (this.moreThanMeetsTheEyeCostOf(cardId) === null) return `${def.name} does not have More Than Meets the Eye`;
       if (face !== 1) return `More Than Meets the Eye casts ${def.name} converted, its back face up`;
-      if (overload || free || altCost || evoke !== null || prototype) {
-        return `More Than Meets the Eye is an alternative cost, and can't be combined with another`;
-      }
     } else if (via === "freerunning") {
       // Rule 702.173a — for its freerunning cost, from the hand or a
       // commander from the command zone: an alternative cost (118.9a), only
@@ -26147,7 +26217,6 @@ export class Game {
       if (!this.freerunningAllowed(player)) {
         return `no Assassin or commander of ${player}'s has dealt combat damage to a player this turn`;
       }
-      if (overload || free || altCost) return `freerunning is an alternative cost, and can't be combined with another`;
     } else if (via === "warp") {
       // Rule 702.185a — from the hand, for its warp cost: an alternative cost,
       // so no other one goes with it (118.9a). From its owner's graveyard
@@ -26165,12 +26234,38 @@ export class Game {
       if (life !== undefined && !this.canPayLife(player, life)) {
         return `${player} cannot pay ${life} life for ${def.name}'s warp`;
       }
-      if (overload || free || altCost) return `warp is an alternative cost, and can't be combined with another`;
     } else if (
       !this.state.zones.perPlayer[player].hand.includes(cardId) &&
       !this.isCastableCommander(player, cardId)
     ) {
       return `${player} does not have that card in hand`;
+    }
+    // Emerge (rule 702.119a), from the hand or as another cast's alternative
+    // cost: a creature to sacrifice, whose mana value is taken off.
+    const emerge = keywordCost === "emerge" ? this.emergePaid(player, cardId, face, via, altCost) : null;
+    if (emerge !== null) {
+      // Its sacrifice rides the cast's one `sacrifice`: a card with an
+      // additional sacrifice of its own, or a permission's, as well isn't
+      // supported.
+      if (
+        def.additionalCost?.sacrifice !== undefined ||
+        def.additionalCost?.options?.some((o) => o.sacrifice !== undefined) === true ||
+        (underVia !== undefined && this.castPermission(player, cardId, face, underVia, graveyardGrant)?.sacrifice !== undefined)
+      ) {
+        return `${def.name}'s emerge can't be paid beside another sacrifice`;
+      }
+      const victims = this.emergeSacrifices(player, emerge);
+      const victim = sacrifice ?? this.emergeProbed ?? victims[0];
+      if (victim === undefined) return `${def.name}'s emerge sacrifices a creature, and ${player} controls none`;
+      if (!victims.includes(victim)) return `that permanent cannot be sacrificed for ${def.name}'s emerge`;
+      // Priced with the sacrificed creature's mana value off.
+      if (this.emergeProbed !== victim) {
+        return this.withEmergeSacrifice(victim, emerge, () =>
+          this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, victim, overload, free, convoke,
+            altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve,
+            targets),
+        );
+      }
     }
     if (altCost) {
       const alt = this.alternativeCostOf(cardId, def, via, player);
@@ -26232,8 +26327,7 @@ export class Game {
       via !== "effect" &&
       // Sneak: "any time you could cast an instant during your declare
       // blockers step" (rule 702.190a) — `sneakReturns` checked the step.
-      via !== "sneak" &&
-      this.keywordAltPicked(cardId, def, via, player, altCost) !== "sneak" &&
+      keywordCost !== "sneak" &&
       !def.types.includes("instant") &&
       !def.keywords.includes("flash") &&
       // "As though it had flash if you behold a Dragon as an additional
@@ -26335,7 +26429,8 @@ export class Game {
       player,
       cardId,
       def,
-      this.castAlsoCosts(cardId, def, kicked ?? false, altCost, costOption, via, graveyardGrant, modes),
+      this.castAlsoCosts(cardId, def, kicked ?? false, altCost, costOption, via, graveyardGrant, modes,
+        altCost ? keywordAlsoOf(this.alternativeCostOf(cardId, def, via, player)) : undefined),
       altCost || via === "blitz" || via === "freerunning" || via === "escape",
       Math.max(0, Math.floor(xValue)),
     );
@@ -26404,15 +26499,6 @@ export class Game {
       const stickerWhy = this.whyCannotStickerKick(player, cardId, def, face, via, paidKeywords.stickerKicker, asAura);
       if (stickerWhy !== null) return stickerWhy;
     }
-    // Evoke (rule 702.74a) is an alternative cost: only one applies (118.9a).
-    if (evoke !== null) {
-      if (this.evokeCostOf(cardId, def, via, player, evoke) === null) {
-        return `${def.name} has no evoke ${evoke === "" ? "" : `${evoke} `}to cast it for`;
-      }
-      if (free || overload || altCost || prototype) {
-        return `evoke is an alternative cost, and can't be combined with another`;
-      }
-    }
     if (overload && def.overload === null) return `${def.name} has no overload cost`;
     if (underVia !== undefined) {
       const using = this.castOnlyUsing(player, cardId, underVia, face, graveyardGrant);
@@ -26447,14 +26533,25 @@ export class Game {
     if (underVia === "library-top" && !altCost && this.libraryTopPaysLifeOnly(player, cardId, face)) {
       return `${def.name} may be cast from the top of the library only by paying life equal to its mana value`;
     }
+    // Nor one with what a permission says is paid instead (rule 118.9b), but
+    // what it does say: free, or the life or the waterbending `altCost` picks.
+    if ((overload || evoke !== null) && !paysManaCost) return paidAlready;
+    // Evoke (rule 702.74a).
+    if (evoke !== null) {
+      if (this.evokeCostOf(cardId, def, via, player, evoke) === null) {
+        return `${def.name} has no evoke ${evoke === "" ? "" : `${evoke} `}to cast it for`;
+      }
+      if (prototype) return `${def.name} isn't cast both evoked and prototyped`;
+    }
     if (
       free &&
-      !(via === undefined && this.freeFromHand(cardId)) &&
+      !(via === undefined && this.freeFromHand(cardId, face)) &&
       impulseFree === null &&
       offered?.free !== true &&
       // A plotted card's cast is free (rule 702.170d), checked above.
       via !== "plot"
     ) {
+      if (!paysManaCost) return paidAlready;
       if (def.freeCastIf === null) return `${def.name} has no free-cast permission`;
       if (!this.conditionMetFor(player, this.state.objects[cardId], def.freeCastIf.condition)) {
         return `${def.name}'s free-cast condition isn't met`;
@@ -26965,12 +27062,13 @@ export class Game {
       graveyardGrant?: GraveyardGrant;
     },
   ): LegalAction[] {
-    // More Than Meets the Eye (rule 702.162a) under a permission: the card
-    // cast converted, its back face up, for that cost: one more offer
-    // beside its front face's.
-    if (isPermissionCast(opts.via) && (opts.face ?? 0) === 0) {
+    // More Than Meets the Eye (rule 702.162a) wherever the card may be cast
+    // for its mana cost: cast converted, its back face up, for that cost
+    // instead, one more offer beside its front face's (from the hand it's
+    // `via` that).
+    if (opts.via !== undefined && (opts.face ?? 0) === 0) {
       const converted = this.moreThanMeetsTheEyeCostOf(card);
-      if (converted !== null) {
+      if (converted !== null && this.paysManaCost(player, card, opts.via, 0)) {
         const back = this.faceDef(card, 1);
         return [
           ...this.castSpellActionsOfFace(player, card, cardName, def, opts),
@@ -28304,20 +28402,41 @@ export class Game {
     return reduction === undefined ? null : { card, reduction };
   }
 
-  /** Price what `fn` prices as an emerge cast sacrificing `victim`: its mana
-   * value as it is now. Restores the probe after. */
-  private withEmergeSacrifice<T>(victim: ObjectId, fn: () => T): T {
-    const valueBefore = this.emergeManaValue;
-    const probedBefore = this.emergeProbed;
-    const object = this.state.objects[victim];
-    this.emergeManaValue = object === undefined ? 0 : manaValueOfObject(this.registry, object);
-    this.emergeProbed = victim;
+  /** Price what `fn` prices as a cast for `emerge` sacrificing `victim`: its
+   * mana value as it is now. Restores the probe after. */
+  private withEmergeSacrifice<T>(victim: ObjectId, emerge: NonNullable<CardDefinition["emerge"]>, fn: () => T): T {
+    const restore = this.enterEmergeSacrifice(victim, emerge);
     try {
       return fn();
     } finally {
+      restore();
+    }
+  }
+
+  /** {@link withEmergeSacrifice} as a set-and-restore pair, as
+   * {@link enterHarmonizeTap} is. */
+  private enterEmergeSacrifice(victim: ObjectId, emerge: NonNullable<CardDefinition["emerge"]>): () => void {
+    const valueBefore = this.emergeManaValue;
+    const probedBefore = this.emergeProbed;
+    const costBefore = this.emergeCostPick;
+    const object = this.state.objects[victim];
+    this.emergeManaValue = object === undefined ? 0 : manaValueOfObject(this.registry, object);
+    this.emergeProbed = victim;
+    this.emergeCostPick = emerge.cost;
+    return () => {
       this.emergeManaValue = valueBefore;
       this.emergeProbed = probedBefore;
-    }
+      this.emergeCostPick = costBefore;
+    };
+  }
+
+  /** What an emerge cast's offer says of the creature it sacrifices. */
+  private emergeSacrificeOffer(victim: ObjectId) {
+    const object = this.state.objects[victim];
+    return {
+      sacrifice: { choices: [victim] },
+      emergeSacrifice: { object: victim, cardName: printedCardName(object), manaValue: manaValueOfObject(this.registry, object) },
+    };
   }
   /** The `sneakReturn` of the `cast-spell` being dispatched (rule 702.190a),
    * read as its cost is paid; unset otherwise. */
@@ -28866,10 +28985,11 @@ export class Game {
     }
     // Emerge (rule 702.119a): every cost below is priced with the sacrificed
     // creature's mana value off — the one named, else the first that could be.
-    if (via === "emerge") {
-      const victim = sacrifice ?? this.emergeSacrifices(player, this.emergeOptionPicked(player, cardId, this.faceDef(cardId, face)))[0];
+    const emerge = this.emergePaid(player, cardId, face, via, altCost);
+    if (emerge !== null) {
+      const victim = sacrifice ?? this.emergeSacrifices(player, emerge)[0];
       if (victim !== undefined && this.emergeProbed !== victim) {
-        this.withEmergeSacrifice(victim, () =>
+        this.withEmergeSacrifice(victim, emerge, () =>
           this.castSpell(player, cardId, targets, xValue, via, face, modes, kicked, victim, overload, free,
             convoke, altCost, costOption, tap, graveyardGrant, escapeExile, prototype, evoke, division, delve),
         );
@@ -29387,12 +29507,8 @@ export class Game {
     // Blitzed or dashed under a permission (an alternative cost of that
     // cast): the spell is one all the same (rules 702.152a, 702.109a).
     const paidKeyword = alternativeCost?.keyword;
-    const keywordVia =
-      paidKeyword === "blitz" || paidKeyword === "dash" || paidKeyword === "sneak" || paidKeyword === "web-slinging" ||
-      paidKeyword === "more-than-meets-the-eye"
-        ? paidKeyword
-        : undefined;
-    object.castVia = freeCastOf ?? keywordVia ?? via ?? null;
+    object.castVia = freeCastOf ?? (isCastKeyword(paidKeyword) ? paidKeyword : via) ?? null;
+    if (via === "flashback" && object.castVia !== via) object.jumpStarted = true;
     if (freeCastOf === "suspend") object.hastyUntilItLeaves = true;
     // Thundermane Dragon: "if you cast a creature spell this way, it gains
     // haste until end of turn" — the spell this permission let be cast
@@ -29846,7 +29962,7 @@ export class Game {
       player,
       cardId,
       [
-        ...this.castAlsoCosts(cardId, def, kicked, altCost, costOption, via, graveyardGrant, modes),
+        ...this.castAlsoCosts(cardId, def, kicked, altCost, costOption, via, graveyardGrant, modes, keywordAlsoOf(alternativeCost)),
         ...(permissionTerms?.do !== undefined ? [{ text: "", do: permissionTerms.do }] : []),
         ...(returnsX !== undefined && chosenX > 0 ? [{ text: "", returnToHand: { filter: returnsX, count: chosenX } }] : []),
       ],
@@ -59370,13 +59486,19 @@ controlledBy,
     via?: CastVia,
     graveyardGrant?: GraveyardGrant,
     modes?: readonly number[],
+    /** What isn't mana of the keyword's cost this cast pays as its
+     * alternative cost (`AlternativeCostOffer.also`). */
+    keywordAlso?: KickerAlsoCost,
   ): readonly KickerAlsoCost[] {
     // Escalate (rule 702.120a): an additional cost for each mode chosen
     // beyond the first, paid as the others are (601.2f–h).
     const escalate = def.castModal?.alsoPerExtraMode;
     const extraModes = (modes?.length ?? 0) - 1;
     if (escalate !== undefined && extraModes > 0) {
-      return [...this.castAlsoCosts(cardId, def, kicked, altCost, costOption, via, graveyardGrant), alsoTimes(escalate, extraModes)];
+      return [
+        ...this.castAlsoCosts(cardId, def, kicked, altCost, costOption, via, graveyardGrant, undefined, keywordAlso),
+        alsoTimes(escalate, extraModes),
+      ];
     }
     const kickerAlso = kicked !== false && kicked !== 0 ? def.kicker?.also : undefined;
     const spliced = this.activeSplice?.card === cardId ? this.activeSplice.also : [];
@@ -59410,13 +59532,9 @@ controlledBy,
     // A printed blitz cost's part that isn't mana (Sabin, Master Monk's
     // "Discard a card", Tenacious Underdog's "Pay 2 life"), when it's cast for
     // that blitz cost (rule 702.152a) — a granted blitz is its mana alone.
-    // Under a permission it's the first alternative cost of a card with none
-    // of its own (`alternativeCostsOf`).
+    // As another cast's alternative cost it's `keywordAlso`.
     const blitzAlso =
-      (via === "blitz" && (graveyardGrant === undefined || graveyardGrant.source === cardId)) ||
-      (altCost && isPermissionCast(via) && def.alternativeCost === null && (this.altCostPick ?? 0) === 0)
-        ? def.blitz?.also
-        : undefined;
+      via === "blitz" && (graveyardGrant === undefined || graveyardGrant.source === cardId) ? def.blitz?.also : undefined;
     // A printed freerunning cost's part that isn't mana (Escape Detection's
     // "Return a blue creature you control to its owner's hand"), when it's
     // cast for that cost (rule 702.173a) — a granted one is its mana alone.
@@ -59433,6 +59551,7 @@ controlledBy,
       ...(flashbackAlso !== undefined ? [flashbackAlso] : []),
       ...(blitzAlso !== undefined ? [blitzAlso] : []),
       ...(freerunningAlso !== undefined ? [freerunningAlso] : []),
+      ...(keywordAlso !== undefined ? [keywordAlso] : []),
       ...(own !== undefined ? [own] : []),
       ...(branch !== undefined ? [branch] : []),
       ...(altAlso !== undefined ? [altAlso] : []),
@@ -73044,7 +73163,7 @@ controlledBy,
   ): readonly string[] {
     // It works in any zone the card can be cast from (702.74a), so under a
     // permission from anywhere, the top of the library among them.
-    if (via !== undefined && !isPermissionCast(via) && via !== "adventure" && via !== "prepared") return [];
+    if (!this.paysManaCost(player, cardId, via, Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0))) return [];
     // An evoke that exiles a card from the hand (Solitude) only with another
     // such card there to exile (rule 601.2h).
     const printedPayable = def.evoke !== null && (def.evoke.exileFromHand === undefined ||
@@ -73195,17 +73314,81 @@ controlledBy,
     return this.alternativeCostsOf(cardId, def, via, caster)[this.altCostPick ?? 0] ?? null;
   }
 
-  /** The casting keyword whose cost a permission's cast pays as its
-   * alternative cost (blitz, dash, sneak, web-slinging, More Than Meets the
-   * Eye: `alternativeCostsOf`), or `undefined`. */
-  private keywordAltPicked(
+  /** The casting keyword whose cost a cast pays: the one it's cast `via` from
+   * the hand, or the alternative cost picked for a cast made any other way
+   * (`keywordAlternativeCosts`); `undefined` for none. */
+  private keywordCostPaid(
     cardId: ObjectId,
     def: CardDefinition,
     via: CastVia | undefined,
     caster: PlayerId | undefined,
     altCost: boolean,
-  ): AlternativeCostOffer["keyword"] | undefined {
-    return altCost && isPermissionCast(via) ? this.alternativeCostOf(cardId, def, via, caster)?.keyword : undefined;
+  ): CastKeywordCost | undefined {
+    const keyword = altCost && via !== undefined ? this.alternativeCostOf(cardId, def, via, caster)?.keyword : via;
+    return isCastKeyword(keyword) ? keyword : undefined;
+  }
+
+  /**
+   * Whether a cast of `cardId` `via` is for its mana cost, so far as that way
+   * of casting it says, so that one alternative cost may take the mana cost's
+   * place, the card's own or one it's given (rules 118.9a, 601.2b). Flashback,
+   * escape and the like have that place already, and so has whatever a
+   * permission or a resolving effect says the cast costs instead: nothing,
+   * life, a cost it names (118.9b). Which flashback or graveyard permission,
+   * where there are several, is the one the cast being priced names
+   * (`pricedVia`).
+   */
+  private paysManaCost(player: PlayerId | undefined, cardId: ObjectId, via: CastVia | undefined, face: number): boolean {
+    const pays = via === undefined || PAYS_MANA_COST[via];
+    if (pays !== "asked") return pays;
+    const grant = this.pricedVia?.card === cardId ? this.pricedVia.grant : undefined;
+    if (via === "flashback") return this.flashbackOf(cardId, grant, face)?.keyword === "jump-start";
+    if (via === "mayhem") return this.mayhemCostOf(cardId) === null;
+    if (via === "effect") {
+      const asked = this.castNowOffer(player, cardId);
+      return (
+        asked !== null && !asked.free && asked.madness === undefined && asked.miracle === undefined &&
+        asked.suspendCost !== true && asked.byDiscarding !== true && asked.byPayingEnergy !== true &&
+        asked.byPayingLife !== true && asked.byPaying === undefined
+      );
+    }
+    if (player === undefined) return true;
+    // Under permissions, where any of those that reach it asks for its cost.
+    const found = via === "graveyard-permission" ? this.findGraveyardGrant(player, cardId, face, grant) : null;
+    const options = via !== "graveyard-permission" ? this.playOptions(player, cardId, face) : found === null ? [] : [found.option];
+    const modes = options.map((option) => this.optionCostMode(option, player, cardId));
+    return modes.length === 0 || modes.some((mode) => mode === "paid" || mode === "free-may");
+  }
+
+  /**
+   * The casting keywords' costs `caster` may cast `cardId` for wherever it is
+   * (blitz, 702.152a; dash, 702.109a; impending, 702.176a; freerunning,
+   * 702.173a; emerge, 702.119a; sneak, 702.190a; web-slinging, 702.188a): one
+   * list for every way to cast a card for its mana cost but from the hand or
+   * the command zone, where each is an offer of its own (`via: "blitz"`). Left
+   * out are those that can't be paid, or don't apply, now. Warp is from the
+   * hand alone (702.185a).
+   */
+  private keywordAlternativeCosts(cardId: ObjectId, def: CardDefinition, caster: PlayerId): readonly AlternativeCostOffer[] {
+    const out: AlternativeCostOffer[] = [];
+    for (const { cost, grantor } of this.blitzCostsAnywhere(cardId, def, caster)) {
+      out.push({ mana: cost, keyword: "blitz", ...(grantor === undefined && def.blitz?.also !== undefined ? { also: def.blitz.also } : {}) });
+    }
+    if (def.dash !== null) out.push({ mana: def.dash.cost, keyword: "dash" });
+    if (def.impending !== null) out.push({ mana: def.impending.cost, keyword: "impending" });
+    const freerunning = this.freerunningCostOf(caster, cardId, def);
+    if (freerunning !== null && this.freerunningAllowed(caster)) {
+      out.push({ mana: freerunning, keyword: "freerunning", ...(def.freerunning?.also !== undefined ? { also: def.freerunning.also } : {}) });
+    }
+    for (const emerge of this.emergeOptionsOf(caster, cardId, def)) {
+      if (this.emergeSacrifices(caster, emerge).length > 0) out.push({ mana: emerge.cost, keyword: "emerge" });
+    }
+    // Sneak and web-slinging while there's a creature to return for each.
+    const sneak = this.castKeywordCosts(cardId, "sneak", def.sneak?.cost ?? null)[0]?.cost;
+    if (sneak !== undefined && this.sneakReturns(caster).length > 0) out.push({ mana: sneak, keyword: "sneak" });
+    const webSlinging = this.webSlingingCostOf(caster, cardId, def);
+    if (webSlinging !== null && this.webSlingingReturns(caster).length > 0) out.push({ mana: webSlinging, keyword: "web-slinging" });
+    return out;
   }
 
   /** The card's own alternative cost, when that's the one the cast being
@@ -73257,8 +73440,6 @@ controlledBy,
     via: CastVia | undefined,
     caster: PlayerId | undefined,
   ): readonly (AlternativeCostOffer | null)[] {
-    // Cast for airbend's {2}, an alternative cost already (118.9a).
-    if (via === "airbend") return [];
     const card = this.state.objects[cardId];
     // An impulse's "pay life equal to its mana value rather than pay its mana
     // cost" (Inside Information): the only way that permission allows, so no
@@ -73292,52 +73473,21 @@ controlledBy,
     if (libraryTopPayLife && this.libraryTopPaysLifeOnly(caster!, cardId, libraryTopFace)) {
       return payLifeOnly();
     }
+    // A cost in the mana cost's place already: none goes with it (118.9a),
+    // the card's own or another's.
+    if (!this.paysManaCost(caster, cardId, via, face0)) return [];
     const out: (AlternativeCostOffer | null)[] =
       def.alternativeCost !== null ? [...this.ownAlternativeCosts(cardId, def.alternativeCost, caster)] : [];
-    // Flashback, escape, foretell, disturb, a suspend or cascade cast are
-    // alternative costs (or no cost) already: only one applies (118.9a).
-    if (via !== undefined && via !== "impulse" && via !== "graveyard-permission" && via !== "adventure" &&
-      via !== "prepared" && via !== "library-top" && via !== "effect" && via !== "other-hand") {
-      return out;
-    }
-    // "You may cast it" as something resolves (Chandra, Torch of Defiance) is
-    // a cast for its mana cost like any other, unless the offer says what it
-    // costs instead: free, for madness or miracle, by discarding or for energy.
-    // So is a graveyard permission "without paying its mana cost" (Sins of the
-    // Past): an alternative cost already, and only one applies (118.9a).
-    if (via === "graveyard-permission" && card?.playPermission?.free === true) return out;
-    if (via === "effect") {
-      const asked = this.castNowOffer(caster, cardId);
-      if (asked === null || asked.free || asked.madness !== undefined || asked.miracle !== undefined ||
-        asked.suspendCost === true || asked.byDiscarding === true || asked.byPayingEnergy === true ||
-        asked.byPayingLife === true || asked.byPaying !== undefined) {
-        return out;
-      }
-    }
     if (caster === undefined) return out;
-    // Blitz and dash (rules 702.152a, 702.109a: "you may cast this card by
-    // paying [cost] rather than its mana cost") from wherever a permission
-    // lets the card be cast for its mana cost: one more cost that cast may
-    // announce. From the hand and the command zone each is its own offer
-    // (`via: "blitz"`, `"dash"`). They come straight after the card's own
-    // (`keywordAltPicked` counts on it).
-    if (isPermissionCast(via)) {
+    // From the hand and the command zone each keyword's cost is its own offer.
+    if (via !== undefined) {
       // Its back face, cast converted (rule 702.162a): for its More Than
       // Meets the Eye cost and no other (118.9a).
       if (card?.faces?.[1] === def.name) {
         const converted = this.moreThanMeetsTheEyeCostOf(cardId);
         if (converted !== null) return [{ mana: converted, keyword: "more-than-meets-the-eye" }];
       }
-      for (const blitz of this.blitzCostsAnywhere(cardId, def, caster)) out.push({ mana: blitz.cost, keyword: "blitz" });
-      if (def.dash !== null) out.push({ mana: def.dash.cost, keyword: "dash" });
-      // Sneak (rule 702.190a) and web-slinging (702.188a) likewise, while
-      // there's a creature to return for each.
-      const sneak = this.castKeywordCosts(cardId, "sneak", def.sneak?.cost ?? null)[0]?.cost;
-      if (sneak !== undefined && this.sneakReturns(caster).length > 0) out.push({ mana: sneak, keyword: "sneak" });
-      const webSlinging = this.webSlingingCostOf(caster, cardId, def);
-      if (webSlinging !== null && this.webSlingingReturns(caster).length > 0) {
-        out.push({ mana: webSlinging, keyword: "web-slinging" });
-      }
+      out.push(...this.keywordAlternativeCosts(cardId, def, caster));
     }
     // Granted prowl (rule 702.76a — Hunting Velociraptor's "Dinosaur spells
     // you cast have prowl {2}{R}"): while a source the caster controlled
@@ -84742,7 +84892,9 @@ controlledBy,
    * harmonize (702.180a), or an aftermath half cast from a graveyard
    * (702.127a). */
   private exiledOffStack(object: GameObject): boolean {
-    return object.castVia === "flashback" || object.castVia === "harmonize" || this.aftermathExiles(object);
+    return (
+      object.castVia === "flashback" || object.castVia === "harmonize" || object.jumpStarted === true || this.aftermathExiles(object)
+    );
   }
 
   /** Aftermath's "if this spell was cast from a graveyard, exile it instead
@@ -86960,6 +87112,7 @@ controlledBy,
       // fresh 0/0 with X=0, not its old size.
       object.xValue = null;
       object.castVia = null;
+      unset(object, "jumpStarted");
       // So does what its web-slinging cost returned (rule 702.188a).
       unset(object, "webSlingingManaValue");
       // "Has haste until it leaves the battlefield" (a suspend cast) ends here.

@@ -101,6 +101,24 @@ describe('a button of a cast-now offer', () => {
     )
   })
 
+  it("names the keyword's cost a card is cast for from anywhere but the hand", () => {
+    // Chandra, Torch of Defiance's "you may cast that card".
+    const clone = { object: 'obj-8', cardName: 'Clone' }
+    const emerge = { altCost: true, altCostText: 'emerge {5}{U}{U}', emergeSacrifice: { ...clone, manaValue: 5 }, manaCost: '{U}{U}' }
+    expect(label(emerge as Partial<Cast>, { free: false })).toBe(
+      'Cast Grizzly Bears (emerge {5}{U}{U}, sacrificing Serra Angel: −5) {U}{U}',
+    )
+    expect(label({ altCost: true, altCostText: 'dash {1}{R}', manaCost: '{1}{R}' }, { free: false })).toBe('Cast Grizzly Bears (dash {1}{R}) {1}{R}')
+    expect(label({ evoke: true, evokeCost: '{0}', altCostText: 'exile a red card from your hand' }, { free: false })).toMatch(
+      /^Cast Grizzly Bears \(evoke: exile a red card from your hand\)/,
+    )
+  })
+
+  it("names an offering's permanent once", () => {
+    const patron = { kicked: true, kickerKeyword: 'offering', kickerCost: 'sacrificing Goblin Piker: -{1}{R}', emergeSacrifice: { object: 'obj-8', cardName: 'Clone', manaValue: 2 } }
+    expect(castWayLabel(way(patron as Partial<Cast>), names)).toBe('Cast Grizzly Bears (offering sacrificing Goblin Piker: -{1}{R})')
+  })
+
   it('says how the offer has it paid for, and the mana only where that is the cost', () => {
     expect(label({}, { free: false })).toBe('Cast Grizzly Bears {1}{G}')
     expect(label({}, { free: false, madness: '{R}' })).toBe('Cast Grizzly Bears (madness {R})')

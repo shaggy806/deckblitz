@@ -1410,6 +1410,10 @@ export interface GameObject {
    * is exiled instead of going anywhere else from the stack. `null` / absent
    * for a normally-cast spell. Cleared by `moveObject` on any zone change. */
   castVia?: CastVia | null;
+  /** Cast with jump-start, whose discard is an additional cost (rule
+   * 702.133a), for a casting keyword's cost (sneak, freerunning), which
+   * `castVia` is then: exiled as it leaves the stack all the same. */
+  jumpStarted?: true;
   /** A temporary "this instant/sorcery card in a graveyard has flashback"
    * grant (Snapcaster Mage — ROADMAP Phase 6b). Read alongside
    * `CardDefinition.flashback`. Cleared on any zone change and (when
