@@ -4051,7 +4051,7 @@ export class Game {
         return chooser === undefined ? this.abilityTargetSource(pending) : { ...this.abilityTargetSource(pending), chooser };
       },
       spellTargetSource: (spell) => ({
-        ...this.cardSource(this.registry.get(this.state.objects[spell].cardName), spell),
+        ...this.cardSource(this.registry.get(rulesTextName(this.state.objects[spell])), spell),
         newTargets: true,
       }),
       whyCannotOtherTargets: (targets) => {
@@ -64410,7 +64410,7 @@ controlledBy,
             }),
             ...this.targetChooserOf(object),
           }
-        : this.cardSource(this.registry.get(object.cardName), id)),
+        : this.cardSource(this.registry.get(rulesTextName(object)), id)),
       newTargets: true,
     };
     const slots: number[] = [];

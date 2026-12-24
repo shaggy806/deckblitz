@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, toLibrary, watchTargets, zone } from "./harness.js";
 
 /**
  * Rare slips in casting and paying: faults found when the most played cards were
@@ -148,5 +148,39 @@ describe("a spell off the top of the library whose X can't be 0", () => {
     spawn(game, "Future Sight");
     const top = toLibrary(game, "Mind Grind");
     expect(castsOf(game, top).map((o) => [o.xCost?.minX, o.xCost?.maxX])).toEqual([[1, 3]]);
+  });
+});
+
+describe("a spell given a new target is what was cast, not the whole card (rules 115.7a, 709.3b, 715.3b)", () => {
+  it("Imp's Mischief: Ice is a blue spell, and can be sent to a creature with protection from red", () => {
+    const { game, a } = table();
+    lands(game, "Island", 2, B);
+    lands(game, "Swamp", 2);
+    const giant = spawn(game, "Hill Giant");
+    const knight = spawn(game, "Silver Knight", B);
+    const ice = toHand(game, "Fire // Ice", B);
+    const mischief = toHand(game, "Imp's Mischief");
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, ice, { player: B, face: 2, targets: [ref(giant)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    const seen = watchTargets(a, ([slot]) => [slot.includes(knight) ? knight : slot[0]]);
+    cast(game, mischief, { targets: [ref(ice)] });
+    expect(seen.offered[0]).toContain(knight);
+    expect(game.state.objects[knight].tapped).toBe(true);
+  });
+
+  it("Imp's Mischief: Rip the Seams is a white spell, and stays where a creature with protection from white is all there is", () => {
+    const { game } = table();
+    lands(game, "Plains", 3, B);
+    lands(game, "Swamp", 2);
+    const giant = spawn(game, "Hill Giant", A, { tapped: true });
+    const knight = spawn(game, "Black Knight", B, { tapped: true });
+    const rip = toHand(game, "Threadbind Clique", B);
+    const mischief = toHand(game, "Imp's Mischief");
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, rip, { player: B, face: 1, targets: [ref(giant)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, mischief, { targets: [ref(rip)] });
+    expect([zone(game, knight), zone(game, giant)]).toEqual(["battlefield", "graveyard"]);
   });
 });
