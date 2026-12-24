@@ -714,6 +714,7 @@ import type {
   AttachmentRecord,
   LastKnownInfo,
   LastKnownRefs,
+  MergedComponent,
   ResolutionResume,
   LeaveDestination,
   MulliganHandState,
@@ -31450,17 +31451,46 @@ export class Game {
     return `${ref.granter}~${ref.granterStint ?? 0}#${which}`;
   }
 
+  /**
+   * Which of `object`'s own abilities the one at `index` of its `list` is, for
+   * what is remembered of it: its use this turn, the modes chosen for it. That
+   * is its index, but a merged permanent's list is each of its cards' in turn
+   * (rule 702.140e), so a creature mutated on top moves the others' along,
+   * though it is the same object with the same ability (730.2c). There it is
+   * the ability's index on its own card, after where that card lies from the
+   * permanent's first one, so nothing put over or under them changes either.
+   */
+  private ownAbilityPlace(object: GameObject, list: "activated" | "triggered", index: number): number | string {
+    const components = object.merged?.components;
+    if (components === undefined || components.length < 2 || object.textFrom !== undefined) return index;
+    const first = components.findIndex((c) => "self" in c);
+    const countOf = (component: MergedComponent): number =>
+      this.registry.get("self" in component ? (object.copyOf ?? faceName(object)) : component.cardName)[list].length;
+    let left = index;
+    for (const [i, component] of components.entries()) {
+      const count = countOf(component);
+      if (left < count) return i === first ? left : `${i - first}:${left}`;
+      left -= count;
+    }
+    // One granted to it, after them all.
+    return countOf(components[first]) + left;
+  }
+
+  /** Which of `source`'s activated abilities the one at `abilityIndex` is, for
+   * a limit on its use: a granted one by what it was granted from, since its
+   * index among the source's abilities shifts as grants come and go. */
+  private activatedWhich(source: GameObject, abilityIndex: number): string {
+    const granted = this.grantUsageKey(source, abilityIndex);
+    return granted !== undefined ? `granted:${granted}` : `activated:${this.ownAbilityPlace(source, "activated", abilityIndex)}`;
+  }
+
   /** The key the journal keeps the activations of `source`'s ability
    * `abilityIndex` under, for its per-turn limit (rule 602.5b): the object in
    * the stint it's in now (a zone change makes a new object, 400.7) and which
-   * ability — a granted one by what it was granted from, since its index
-   * among the source's abilities shifts as grants come and go. Not the
-   * timestamp: a change of control renews that, and the limit stays with the
-   * object (602.5b). */
+   * ability ({@link activatedWhich}). Not the timestamp: a change of control
+   * renews that, and the limit stays with the object (602.5b). */
   private usageKey(source: GameObject, abilityIndex: number): string {
-    const granted = this.grantUsageKey(source, abilityIndex);
-    const which = granted !== undefined ? `granted:${granted}` : `activated:${abilityIndex}`;
-    return `${source.id}~${source.zoneChangeCount ?? 0}#${which}`;
+    return `${source.id}~${source.zoneChangeCount ?? 0}#${this.activatedWhich(source, abilityIndex)}`;
   }
 
   /** Whether `source` has used its "once each turn" ability this turn (rule 602.5b). */
@@ -41327,10 +41357,13 @@ export class Game {
       !chapter && granted === undefined && source !== undefined
         ? this.registry.get(printedCardName(source)).triggered[abilityIndex]?.sameAbilityAs
         : undefined;
+    const index = sameAbilityIndex(same, abilityIndex);
     const which =
       granted?.kind === "static"
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
-        : `${chapter ? "chapter" : "triggered"}:${sameAbilityIndex(same, abilityIndex)}`;
+        : chapter
+          ? `chapter:${index}`
+          : `triggered:${source === undefined ? index : this.ownAbilityPlace(source, "triggered", index)}`;
     return `${sourceId}@${source?.zoneChangeCount ?? 0}#${which}`;
   }
 
@@ -41345,14 +41378,15 @@ export class Game {
     abilityIndex: number,
     granted: GrantedAbilityRef | undefined,
   ): string | undefined {
+    const source = this.state.objects[sourceId];
     const which =
       granted?.kind === "static"
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
         : abilityIndex >= 0
-          ? `activated:${abilityIndex}`
+          ? `activated:${source === undefined ? abilityIndex : this.ownAbilityPlace(source, "activated", abilityIndex)}`
           : undefined;
     if (which === undefined) return undefined;
-    return `${sourceId}@${this.state.objects[sourceId]?.zoneChangeCount ?? 0}#${which}`;
+    return `${sourceId}@${source?.zoneChangeCount ?? 0}#${which}`;
   }
 
   /** Journal one activation of a mana ability that asks how many times it has
@@ -41381,10 +41415,16 @@ export class Game {
       object.abilityKind === "triggered" && granted === undefined
         ? this.registry.get(printedCardName(object)).triggered[index]?.sameAbilityAs
         : undefined;
+    const own = sameAbilityIndex(same, index);
+    const source = object.sourceObjectId === null ? undefined : this.state.objects[object.sourceObjectId];
     const which =
       granted?.kind === "static"
         ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
-        : `${object.abilityKind}:${sameAbilityIndex(same, index)}`;
+        : `${object.abilityKind}:${
+            source !== undefined && (object.abilityKind === "triggered" || object.abilityKind === "activated")
+              ? this.ownAbilityPlace(source, object.abilityKind, own)
+              : own
+          }`;
     // Per object, one stint in a zone (rule 400.7): not a timestamp, which an
     // Equipment becoming attached or a permanent transforming renews (613.7e, g).
     return `${object.sourceObjectId ?? object.id}@${object.sourceZoneChangeCount ?? 0}#${which}`;
@@ -43199,7 +43239,8 @@ export class Game {
    * {@link onceWhich}) in `stint` (its battlefield stint; see
    * `triggeredOnceThisTurn`). */
   private onceKey(object: GameObject, which: number | string, stint?: number): string {
-    return `${object.id}~${stint ?? object.zoneChangeCount ?? 0}#triggered:${which}`;
+    const place = typeof which === "number" ? this.ownAbilityPlace(object, "triggered", which) : which;
+    return `${object.id}~${stint ?? object.zoneChangeCount ?? 0}#triggered:${place}`;
   }
 
   /**

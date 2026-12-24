@@ -23,6 +23,7 @@ import {
   lands,
   life,
   named,
+  nextTurn,
   pickModes,
   pickTargets,
   pt,
@@ -601,5 +602,67 @@ describe("a triggered ability a creature has, whatever sets it off, is doubled a
     cast(game, toHand(game, "Mistbind Clique"));
     expect(wants).toEqual([]);
     expect(theirs.flat().every((id) => game.state.objects[id].tapped)).toBe(true);
+  });
+});
+
+describe("what is remembered of an ability stays with it once a creature has mutated on top: the same object (rule 730.2c)", () => {
+  /** `name` mutates onto alice's `onto`, on top of it. */
+  const mutate = (game: Game, a: ScriptedController, name: string, onto: ObjectId): void => {
+    for (const land of ["Forest", "Island"]) lands(game, land, 4);
+    pickModes(a, 0);
+    cast(game, toHand(game, name), { overload: true, targets: [ref(onto)] });
+    expect(game.state.objects[onto].merged?.components[0]).toMatchObject({ cardName: name });
+  };
+
+  it("a mode chosen (Silent Hallcreeper under Glowstone Recluse)", () => {
+    const { game, a } = table();
+    const creeper = spawn(game, "Silent Hallcreeper");
+    const asked: (readonly string[])[] = [];
+    const first = (): void => {
+      a.chooseModesFn = (_view, _min, _max, modes) => {
+        asked.push(modes as readonly string[]);
+        return [0];
+      };
+    };
+    a.declareAttackersFn = () => [{ attacker: creeper, defender: B }];
+    first();
+    toStep(game, "postcombat-main");
+    expect(asked.map((modes) => modes.length)).toEqual([2]);
+    mutate(game, a, "Glowstone Recluse", creeper);
+    first();
+    nextTurn(game);
+    nextTurn(game);
+    toStep(game, "postcombat-main");
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0].slice(1));
+  });
+
+  it("that it has triggered this turn (Welcoming Vampire under Glowstone Recluse)", () => {
+    const { game, a } = table();
+    const vampire = spawn(game, "Welcoming Vampire");
+    const held = hand(game).length;
+    enter(game, "Memnite");
+    expect(hand(game)).toHaveLength(held + 1);
+    mutate(game, a, "Glowstone Recluse", vampire);
+    enter(game, "Memnite");
+    expect(hand(game)).toHaveLength(held + 1);
+    // The next turn's one, whatever is on top.
+    nextTurn(game);
+    const later = hand(game).length;
+    enter(game, "Memnite");
+    expect(hand(game)).toHaveLength(later + 1);
+  });
+
+  it("that it has been activated this turn (Basking Rootwalla under Parcelbeast)", () => {
+    const { game, a } = table();
+    const rootwalla = spawn(game, "Basking Rootwalla");
+    const pump = (): boolean =>
+      game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === rootwalla && o.text.includes("+2/+2"));
+    lands(game, "Forest", 6);
+    expect(pump()).toBe(true);
+    activate(game, rootwalla, 0);
+    expect(pump()).toBe(false);
+    mutate(game, a, "Parcelbeast", rootwalla);
+    expect(pump()).toBe(false);
   });
 });
