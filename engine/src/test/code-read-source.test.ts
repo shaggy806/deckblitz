@@ -660,6 +660,22 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
       expect(zone(game, elemental)).toBe(again ? "battlefield" : "graveyard");
     }
   });
+
+  it("Wolverine, Best There Is: the one that came back hasn't dealt the damage the one before did", () => {
+    for (const again of [false, true]) {
+      const { game } = table();
+      lands(game, "Wastes", 3);
+      const wolverine = spawn(game, "Wolverine, Best There Is");
+      const giant = spawn(game, "Hill Giant", B);
+      activate(game, spawn(game, "Viridian Longbow"), 0, { targets: [ref(wolverine)] });
+      activate(game, wolverine, 1, { targets: [ref(giant)], settle: false });
+      if (again) asNewObject(game, wolverine);
+      settle(game);
+      expect(game.state.objects[giant].damageMarked).toBe(2);
+      toStep(game, "upkeep", B);
+      expect(counters(game, wolverine)).toBe(again ? 0 : 1);
+    }
+  });
 });
 
 describe("an ability asks what its source was attached to, or had chosen, of the permanent it came from (rule 608.2h)", () => {

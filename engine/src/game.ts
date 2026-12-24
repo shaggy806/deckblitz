@@ -77035,7 +77035,9 @@ controlledBy,
           : [...(prior?.by ?? []), { source, ...from, ...(combat ? { combat: true as const } : {}), seq: this.state.eventSeq }],
       ...(excess || prior?.excess === true ? { excess: true as const } : {}),
     };
-    if (c.types.includes("creature") && source !== object.id && live?.zone === "battlefield") {
+    // Not for a source dealing it as it last existed: what's there now is
+    // another object (rule 400.7).
+    if (sourceLastKnown === undefined && c.types.includes("creature") && source !== object.id && live?.zone === "battlefield") {
       live.dealtDamageToCreatureOnTurn = turn;
     }
     this.announceChange(CHANGE.damage);
@@ -77631,7 +77633,7 @@ controlledBy,
         ...many,
         before: this.state.players[target.player].life,
       });
-      this.tallyDamage(source, target, amount);
+      if (sourceLastKnown === undefined) this.tallyDamage(source, target, amount);
       // The damage is dealt in full — lifelink, commander damage and "is
       // dealt damage" all see it — whatever it does to the life total.
       // From a source with infect it's that many poison counters instead of
