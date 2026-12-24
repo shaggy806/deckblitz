@@ -268,3 +268,40 @@ describe("Tempt with Discovery", () => {
     expect(game.eventsOfType("library-shuffled").filter((e) => e.player === A)).toHaveLength(1);
   });
 });
+
+describe("Season of Gathering: \"Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn\"", () => {
+  /** What alice's Soldiers are once she has cast it for one {P}, on the first creature she is offered: how many, power, keywords. */
+  const seasoned = (soldiers: number): readonly string[] => {
+    const { game, a } = table();
+    lands(game, "Forest", 6);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: soldiers });
+    settle(game);
+    a.choosePermanentsFn = (_view, eligible) => [eligible[0]];
+    cast(game, toHand(game, "Season of Gathering"), { modes: [0] });
+    return named(game, "Soldier Token", A)
+      .map((id) => `${game.state.objects[id].stackCount ?? 1} x ${pt(game, id).power}/${pt(game, id).toughness} ${counters(game, id)} ${[...keywords(game, id)].sort().join(" ")}`.trim())
+      .sort();
+  };
+
+  it("control: of two Soldiers, one gets the counter and both keywords", () => {
+    expect(seasoned(2)).toEqual(["1 x 1/1 0", "1 x 2/2 1 trample vigilance"]);
+  });
+
+  it("of ten Soldiers made at once too, and not the counter on one, vigilance on a second and trample on a third", () => {
+    expect(seasoned(10)).toEqual(["1 x 2/2 1 trample vigilance", "9 x 1/1 0"]);
+  });
+
+  it("Urge to Feed: the Vampires it taps get the counters", () => {
+    const { game, a } = table();
+    lands(game, "Swamp", 2);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Lifelink Vampire Token", count: 10 });
+    settle(game);
+    a.choosePermanentsFn = (_view, eligible) => [eligible[0], eligible[0]];
+    cast(game, toHand(game, "Urge to Feed"), { targets: [ref(spawn(game, "Hill Giant", B))] });
+    const vampires = game.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken);
+    expect(vampires.map((o) => `${o.tapped ? "tapped" : "untapped"} ${counters(game, o.id)} x${o.stackCount ?? 1}`).sort()).toEqual([
+      "tapped 1 x2",
+      "untapped 0 x8",
+    ]);
+  });
+});

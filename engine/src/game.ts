@@ -69660,7 +69660,7 @@ controlledBy,
 
   /** Answers a pending `choose-permanents` decision: `then` for each one
    * picked, in order, as target 0 — a stack named twice is two of its
-   * tokens, each peeled off as the effect singles it out. */
+   * tokens, each singled out first. */
   private applyChoosePermanents(player: PlayerId, chosen: readonly ObjectId[]): void {
     const why = choosePermanents.whyCannot(
       this.decisionCtx,
@@ -69933,11 +69933,10 @@ controlledBy,
             this.makeResolutionContext(
               source,
               player,
-              // A source of damage is an object: one token of a stack, not all.
-              [
-                { kind: "object", object: awaiting.damageSource === true ? this.splitOneFromStack(id) : id },
-                ...(awaiting.thenTargets ?? []),
-              ],
+              // One token of a stack, not all: each step of `then` is about
+              // the same one ("Put a +1/+1 counter on a creature you control.
+              // It gains vigilance …").
+              [{ kind: "object", object: this.splitOneFromStack(id) }, ...(awaiting.thenTargets ?? [])],
               x,
               resumed?.triggerValue ?? 0,
               resumed?.triggerObject,
