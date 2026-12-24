@@ -648,6 +648,18 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
       }
     });
   }
+
+  it("Fog Elemental: the one that came back isn't sacrificed at end of combat (rule 603.7c)", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      const elemental = spawn(game, "Fog Elemental");
+      a.declareAttackersFn = () => [{ attacker: elemental, defender: B }];
+      game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A);
+      if (again) asNewObject(game, elemental);
+      toStep(game, "postcombat-main");
+      expect(zone(game, elemental)).toBe(again ? "battlefield" : "graveyard");
+    }
+  });
 });
 
 describe("an ability asks what its source was attached to, or had chosen, of the permanent it came from (rule 608.2h)", () => {

@@ -25277,16 +25277,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "sacrifice-target": {
-      const target =
-        spec.target === "source"
-          ? ({ kind: "object", object: ctx.source } as const)
-          : spec.target === "trigger-object"
-            ? ctx.triggerObject === undefined || ctx.triggerObjectLost === true
-              ? undefined
-              : ({ kind: "object", object: ctx.triggerObject } as const)
-            : typeof spec.target !== "number"
-              ? objectRefAct(spec.target, ctx)
-              : ctx.targets[spec.target];
+      const target = objectRefAct(spec.target, ctx);
       if (target !== undefined) ctx.sacrificeTarget(target, spec.byItsController);
       return;
     }
