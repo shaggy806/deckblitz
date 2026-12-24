@@ -4281,6 +4281,18 @@ export class Game {
     }
   }
 
+  /** Whether a spell was cast from `zone` as a cast trigger's "from their
+   * hand", "from your graveyard" and "from anywhere other than their hand" say
+   * it: the caster's own. A card in a hand, a library or a graveyard is its
+   * owner's (rule 400.3), so one cast out of another player's hand (Sen
+   * Triplets) comes from anywhere but there. `anyones`: "whenever a player
+   * casts a spell from **a** graveyard" (Ash Zealot). */
+  private castFromOwn(event: Extract<GameEvent, { type: "spell-cast" }>, zone: ZoneType, anyones = false): boolean {
+    if (event.from !== zone) return false;
+    if (zone !== "hand" && zone !== "library" && zone !== "graveyard") return true;
+    return (anyones && zone === "graveyard") || this.state.objects[event.object]?.owner === event.player;
+  }
+
   /** An `activate-ability` action applied (it has been checked): as a
    * player activates it, or as an effect has them activate a mana ability
    * (`activateLandMana`, rule 605.3a). */
@@ -45936,8 +45948,8 @@ export class Game {
           (spec.who === "attached" && self.attachedToPlayer !== undefined && event.player === self.attachedToPlayer);
         if (!casterMatches) return false;
         if (spec.otherOnly === true && event.object === self.id) return false;
-        if (spec.from !== undefined && this.playedFromIn(event) !== spec.from) return false;
-        if (spec.notFrom !== undefined && this.playedFromIn(event) === spec.notFrom) return false;
+        if (spec.from !== undefined && !this.castFromOwn(event, spec.from, spec.who === "any")) return false;
+        if (spec.notFrom !== undefined && this.castFromOwn(event, spec.notFrom)) return false;
         if (!this.triggerFilterOk(spec.filter, event.object, self)) return false;
         if (spec.noncreatureOnly) {
           const castObject = this.state.objects[event.object];

@@ -10,6 +10,7 @@ import { viewFor } from "../view.js";
 import {
   A,
   B,
+  C,
   activate,
   attack,
   blockOffer,
@@ -656,5 +657,48 @@ describe("\"from among the nonland cards exiled this way\"", () => {
         : [],
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"from anywhere other than their hand\": another player's hand is elsewhere", () => {
+  /** Bob, at a table of three, may play from Carol's hand this turn, and casts her `name`. */
+  const fromCarols = (name: string, board: (game: Game) => void) => {
+    const { game, b } = table({ players: 3 });
+    board(game);
+    lands(game, "Mountain", 1, B);
+    spawn(game, "Sen Triplets", B);
+    pickTargets(b, C);
+    const card = toHand(game, name, C);
+    toStep(game, "precombat-main", B);
+    return { game, card };
+  };
+
+  it("Ghostly Pilferer draws for it, and not for one from the caster's own", () => {
+    const { game, card } = fromCarols("Shock", (g) => void spawn(g, "Ghostly Pilferer"));
+    const before = hand(game).length;
+    cast(game, card, { player: B, targets: [ref(C)], via: "other-hand" });
+    expect([life(game, C), hand(game).length - before]).toEqual([18, 1]);
+    lands(game, "Mountain", 1, B);
+    cast(game, toHand(game, "Shock", B), { player: B, targets: [ref(C)] });
+    expect([life(game, C), hand(game).length - before]).toEqual([16, 1]);
+  });
+
+  it("Possibility Storm (\"from their hand\") leaves it alone", () => {
+    const { game, card } = fromCarols("Shock", (g) => void spawn(g, "Possibility Storm"));
+    cast(game, card, { player: B, targets: [ref(C)], via: "other-hand" });
+    expect([life(game, C), zone(game, card)]).toEqual([18, "graveyard"]);
+  });
+
+  it("\"from your graveyard\" is the caster's own too, and \"from a graveyard\" anyone's", () => {
+    const { game, a } = table();
+    a.chooseCastNowFn = (_view, offer) => ({ type: "cast-spell", player: A, card: offer.casts[0].card, targets: [ref(B)], ...echoedChoices(offer.casts[0]) });
+    spawn(game, "Secrets of the Dead"); // Whenever you cast a spell from your graveyard, draw a card.
+    spawn(game, "River Kelpie"); // Whenever a player casts a spell from a graveyard, draw a card.
+    const theirs = toGraveyard(game, "Shock", B);
+    lands(game, "Swamp", 5);
+    const before = hand(game).length;
+    // Memory Plunder: "You may cast target instant or sorcery card from an opponent's graveyard without paying its mana cost."
+    cast(game, toHand(game, "Memory Plunder"), { targets: [ref(theirs)] });
+    expect([zone(game, theirs), hand(game).length - before]).toEqual(["graveyard", 1]);
   });
 });

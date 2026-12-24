@@ -2995,10 +2995,14 @@ export type TriggerKind =
        */
       readonly otherOnly?: boolean;
       /** Only a spell cast **from** this zone ("whenever you cast a spell
-       * from exile") — the `from` recorded on the `spell-cast` event. */
+       * from exile") — the `from` recorded on the `spell-cast` event. A hand,
+       * a library or a graveyard is the caster's own ("from their hand", "from
+       * your graveyard"), but for `who: "any"`'s "from a graveyard" (Ash
+       * Zealot): `Game.castFromOwn`. */
       readonly from?: ZoneType;
       /** Only a spell cast from anywhere **but** this zone ("whenever you
-       * cast a spell from anywhere other than your hand"). */
+       * cast a spell from anywhere other than your hand": another player's
+       * hand is elsewhere). */
       readonly notFrom?: ZoneType;
       readonly noncreatureOnly?: boolean;
       /**
