@@ -55100,6 +55100,9 @@ controlledBy,
         const object = this.state.objects[source];
         if (sourceLost || object?.zone !== "battlefield") return;
         if (refs.source !== undefined && (object.zoneChangeCount ?? 0) !== refs.source) return;
+        // At that level already (its level ability copied): it doesn't become
+        // it again (rule 603.2e).
+        if (object.classLevel === level) return;
         object.classLevel = level;
         invalidateComputedCache();
         this.emit({ type: "class-level-gained", object: source, level });

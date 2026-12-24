@@ -293,3 +293,16 @@ describe("Yorvo, Lord of Garenbrig: a second counter if its power is greater tha
     expect(nylea(true)).toEqual({ creature: false, counters: 5 });
   });
 });
+
+describe("a Class becomes a level once (rule 603.2e)", () => {
+  it("Wizard Class, its level ability copied by Rings of Brighthearth, draws two cards", () => {
+    const { game, a } = table();
+    const wizard = spawn(game, "Wizard Class");
+    spawn(game, "Rings of Brighthearth");
+    lands(game, "Island", 5);
+    pickModes(a, 0); // {2}: the copy
+    const before = hand(game).length;
+    activate(game, wizard);
+    expect([game.state.objects[wizard].classLevel, hand(game).length - before]).toEqual([2, 2]);
+  });
+});
