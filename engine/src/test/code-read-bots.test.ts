@@ -330,9 +330,16 @@ describe("an attack called a kill is one however they block", () => {
     }
     for (const name of theirs) put(name, B);
     if (bob.tapped !== undefined) spawn(game, bob.tapped, B, { tapped: true });
+    // Each is worked out as it's first looked at: v2's search over eighty
+    // tokens takes five seconds, thirty on GitHub, and most tests ask v1 alone.
+    const known: { v1?: string[]; v2?: string[] } = {};
     return {
-      v1: attackOf(game, new HeuristicBotController(A, game.registry)),
-      v2: attackOf(game, new EvalBotController(A, game.registry)),
+      get v1() {
+        return (known.v1 ??= attackOf(game, new HeuristicBotController(A, game.registry)));
+      },
+      get v2() {
+        return (known.v2 ??= attackOf(game, new EvalBotController(A, game.registry)));
+      },
     };
   };
   const all = (team: readonly string[]): string[] => team.map((name) => `${name}→bob`).sort();
