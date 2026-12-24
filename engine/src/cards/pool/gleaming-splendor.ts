@@ -37,13 +37,8 @@ export default defineCard({
       cost: { mana: "{2}{W}", tap: false },
       // Two different players (the ruling).
       targets: distinctTargets(2, "player"),
-      effect: {
-        kind: "sequence",
-        effects: [
-          { kind: "draw", amount: 1, target: 0 },
-          { kind: "draw", amount: 1, target: 1 },
-        ],
-      },
+      // In turn order (rule 121.2c).
+      effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "draw", amount: 1, target: 0 } },
       resolve: null,
       text: DRAW_TEXT,
     },

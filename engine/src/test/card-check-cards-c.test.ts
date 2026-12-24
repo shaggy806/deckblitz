@@ -739,21 +739,25 @@ describe("\"You and target opponent each draw a card\": the active player draws 
   it.each<[string, (game: Game) => void]>([
     ["Loran of the Third Path", (game) => activate(game, spawn(game, "Loran of the Third Path"), 0, { targets: [ref(B)], settle: false })],
     ["Teyo, Geometric Tactician", (game) => game.debugApplyEffect(A, registryOf(game).get("Teyo, Geometric Tactician").activated[0].effect!, [ref(B)])],
+    // "Two target players each draw a card."
+    ["Gleaming Splendor", (game) => game.debugApplyEffect(A, registryOf(game).get("Gleaming Splendor").activated[0].effect!, [ref(A), ref(B)])],
   ])("%s: on bob's turn he draws, and then discards that card to alice's replaced draw", (_name, draws) => {
     expect(left(draws)).toBe(0);
   });
 
-  it("no card has its controller draw first of the two", () => {
+  it("no card that has several \"each draw\" has them do it in an order of its own", () => {
     const wrong = new Set<string>();
     for (const def of BUILTIN_CARDS) {
-      const visit = (value: unknown): void => {
+      /** `words`: the text nearest above. */
+      const visit = (value: unknown, words: string): void => {
         if (value === null || typeof value !== "object") return;
-        const { effect, text } = value as { readonly effect?: unknown; readonly text?: unknown };
-        const both = typeof text === "string" && /\byou and [^.]*\beach draws?\b/i.test(text) && effect !== null && typeof effect === "object";
-        if (both && !/"youAnd"|"you-and-/.test(JSON.stringify(effect))) wrong.add(def.name);
-        for (const child of Object.values(value)) visit(child);
+        const node = value as { readonly kind?: unknown; readonly text?: unknown; readonly effects?: readonly { readonly kind?: unknown; readonly who?: unknown; readonly target?: unknown }[] };
+        const text = typeof node.text === "string" ? node.text : words;
+        const drawers = node.kind === "sequence" ? (node.effects ?? []).filter((e) => e.kind === "draw").map((e) => JSON.stringify(e.target ?? e.who ?? "you")) : [];
+        if (new Set(drawers).size > 1 && /\beach draws?\b/i.test(text)) wrong.add(def.name);
+        for (const child of Object.values(node)) visit(child, text);
       };
-      visit(def);
+      visit(def, def.text);
     }
     expect([...wrong]).toEqual([]);
   });

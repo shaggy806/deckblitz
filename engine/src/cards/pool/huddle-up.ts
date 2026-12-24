@@ -8,11 +8,6 @@ export default defineCard({
   assist: true,
   text: "Assist (Another player can pay up to {2} of this spell's cost.)\nTwo target players each draw a card.",
   targets: ["player", { kind: "other", of: "player", than: { slots: [0] } }],
-  effect: {
-    kind: "sequence",
-    effects: [
-      { kind: "draw", amount: 1, target: 0 },
-      { kind: "draw", amount: 1, target: 1 },
-    ],
-  },
+  // In turn order (rule 121.2c).
+  effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "draw", amount: 1, target: 0 } },
 });

@@ -19,8 +19,8 @@ export default defineCard({
     effects: [
       { kind: "tap", target: 0 },
       { kind: "tap", target: 1 },
-      { kind: "draw", amount: 1, target: 2 },
-      { kind: "draw", amount: 1, target: 3 },
+      // In turn order (rule 121.2c).
+      { kind: "for-each-target", from: 2, simultaneous: true, effect: { kind: "draw", amount: 1, target: 2 } },
     ],
   },
 });

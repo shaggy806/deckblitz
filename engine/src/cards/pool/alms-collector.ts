@@ -20,13 +20,7 @@ export default defineCard({
         who: "opponent",
         instruction: { atLeast: 2 },
         instead: {
-          effect: {
-            kind: "sequence",
-            effects: [
-              { kind: "draw", amount: 1 },
-              { kind: "draw", amount: 1, who: "trigger-player" },
-            ],
-          },
+          effect: { kind: "draw", amount: 1, who: { youAnd: "trigger-player" } },
         },
       },
       text: TEXT,

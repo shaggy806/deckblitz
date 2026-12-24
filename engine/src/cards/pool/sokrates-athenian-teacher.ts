@@ -47,13 +47,7 @@ export default defineCard({
             instead: {
               prevent: true,
               thenCountsUnprevented: true,
-              then: {
-                kind: "sequence",
-                effects: [
-                  { kind: "draw", amount: { half: "x", round: "down" } },
-                  { kind: "draw", amount: { half: "x", round: "down" }, who: "trigger-player" },
-                ],
-              },
+              then: { kind: "draw", amount: { half: "x", round: "down" }, who: { youAnd: "trigger-player" } },
             },
           },
           text: GRANTED_TEXT,
