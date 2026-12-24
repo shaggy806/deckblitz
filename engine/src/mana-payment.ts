@@ -389,6 +389,8 @@ export type ManaPurpose =
        * "granted"` asks about (Drana and Linvala's "to activate those
        * abilities"). */
       readonly ability?: ActivatedAbility;
+      /** The X it's activated with, for a "pay X life" beside the mana. */
+      readonly x?: number;
     }
   /** Neither: something a restriction names (`"turn-face-up"`, `"unlock-door"`,
    * `"foretell"`, `"cumulative-upkeep"`), or a cost with `{X}` or `{C}` in it

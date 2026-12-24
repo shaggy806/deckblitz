@@ -365,3 +365,36 @@ describe("a spell's cost is worked out for the spell it is, already on the stack
     expect([cost("Wastes", "Shock", "Sol Ring"), cost("Wastes", "Shock", "Sol Ring", "Grizzly Bears")]).toEqual([7, 5]);
   });
 });
+
+describe("life a cost takes beside its mana isn't there for a painland to take (rules 601.2g, 119.4)", () => {
+  const usable = (source: string, index: number, startingLife: number, ...others: string[]): boolean => {
+    const { game } = table({ openingHandSize: 0, life: startingLife });
+    const id = spawn(game, source, A);
+    spawn(game, "Grizzly Bears", B);
+    for (const name of others) spawn(game, name, A);
+    return game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === id && o.abilityIndex === index);
+  };
+
+  it('Vilis, Broker of Blood: "{B}, Pay 2 life" off Caves of Koilos needs 4 life, off a Swamp 2', () => {
+    const vilis = (startingLife: number, land: string): boolean => usable("Vilis, Broker of Blood", 0, startingLife, land);
+    expect([vilis(2, "Caves of Koilos"), vilis(2, "Swamp"), vilis(4, "Caves of Koilos"), vilis(1, "Swamp")]).toEqual([false, true, true, false]);
+  });
+
+  it("Toxic Deluge: the X life is what the painland leaves", () => {
+    const most = (land: string): number | undefined => {
+      const { game } = table({ openingHandSize: 0, life: 6 });
+      spawn(game, land, A);
+      lands(game, "Wastes", 2);
+      const deluge = toHand(game, "Toxic Deluge", A);
+      const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === deluge);
+      const maxX = offer?.kind === "cast-spell" ? offer.xCost?.maxX : undefined;
+      if (maxX === undefined) return undefined;
+      expect(game.canDispatch({ type: "cast-spell", player: A, card: deluge, targets: [], xValue: maxX })).toBeNull();
+      expect(game.canDispatch({ type: "cast-spell", player: A, card: deluge, targets: [], xValue: maxX + 1 })).not.toBeNull();
+      cast(game, deluge, { x: maxX });
+      expect(life(game, A)).toBeGreaterThanOrEqual(0);
+      return maxX;
+    };
+    expect([most("Swamp"), most("Caves of Koilos")]).toEqual([6, 4]);
+  });
+});

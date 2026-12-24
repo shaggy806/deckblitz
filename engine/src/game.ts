@@ -3015,6 +3015,10 @@ interface ManaSourceArrangement {
    * first, but a Treasure sacrificed for its mana is gone by the time the cost is
    * paid (rules 601.2g–h). A fact, as `withheld` is. */
   readonly kept?: ReadonlySet<ObjectId>;
+  /** The life the rest of a cast's cost takes (`Game.lifeBesideMana`), which a
+   * painland's damage or a Phyrexian symbol can't take as well (rules 601.2g,
+   * 119.4). A fact too. An ability's own is read off its purpose. */
+  readonly life?: number;
   /** Permanents a mana ability that taps others as its cost (Springleaf Drum)
    * leaves alone: they could be tapped toward the cost being paid. */
   readonly sparing?: ReadonlySet<ObjectId>;
@@ -6427,7 +6431,16 @@ export class Game {
       const caps = [manaX, sacrificeX, tapOthersX, exileX, discardX, revealX, counterX, loyaltyX, lifeX, doX, ability.maxX].filter(
         (n): n is number => n !== undefined,
       );
-      const payableX = caps.length === 0 ? undefined : Math.min(...caps);
+      let payableX = caps.length === 0 ? undefined : Math.min(...caps);
+      // "Pay X life" (Krumar Initiate) comes out of what a painland leaves.
+      while (
+        lifeX !== undefined &&
+        payableX !== undefined &&
+        payableX > (ability.minX ?? 0) &&
+        this.whyCannotActivateAbility(player, source, index, undefined, payableX) !== null
+      ) {
+        payableX -= 1;
+      }
       // "X is the mana value of that card" (rule 107.3c): the one X the
       // ability's text defines, offered when it can be paid.
       // Of several (Bargaining Table's opponents' hand sizes), those it can
@@ -8158,15 +8171,24 @@ export class Game {
       const sacrifices = sacrificeAtX ? sacrificed : givable(sacrificed, undefined, provenTaps);
       const manaXPlan =
         parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
+      // The most life that can be paid once the mana is, up to `most`: a painland
+      // the mana needs takes its damage first (rule 601.2g).
+      const lifeAfterMana = (most: number): number => {
+        let x = most;
+        while (x > xFloor && manaAffordable && !castsWith(pricedAt, undefined, x)) x -= 1;
+        return x;
+      };
       // "{X}{B}, pay X life" (Bond of Agony): no more than the life there is to
       // pay, whatever the lands can make (the ruling; rule 119.4).
       const xPlan =
         manaXPlan !== null && def.additionalCost?.payLifeX === true
           ? {
               ...manaXPlan,
-              maxX: Math.min(
-                manaXPlan.maxX,
-                playerCantLoseLife(this.state, this.registry, player) ? 0 : Math.max(0, this.state.players[player].life),
+              maxX: lifeAfterMana(
+                Math.min(
+                  manaXPlan.maxX,
+                  playerCantLoseLife(this.state, this.registry, player) ? 0 : Math.max(0, this.state.players[player].life),
+                ),
               ),
             }
           : manaXPlan;
@@ -8257,7 +8279,7 @@ export class Game {
         xPlan === null && sacrificeX === undefined && discardX === undefined && def.additionalCost?.payLifeX === true
           ? playerCantLoseLife(this.state, this.registry, player)
             ? 0
-            : Math.max(0, this.state.players[player].life)
+            : lifeAfterMana(Math.max(0, this.state.players[player].life))
           : undefined;
       const payableX = xPlan?.maxX ?? sacrificeX ?? discardX ?? lifeX;
       // A divided total that reads X ("X plus 1"): one per X, which bounds
@@ -8710,7 +8732,7 @@ export class Game {
                         paidInLife: true,
                       }
                     : {
-                        maxX: playerCantLoseLife(this.state, this.registry, player) ? 0 : Math.max(0, this.state.players[player].life),
+                        maxX: lifeX ?? (playerCantLoseLife(this.state, this.registry, player) ? 0 : Math.max(0, this.state.players[player].life)),
                         paidInLife: true,
                       },
               }
@@ -27016,11 +27038,15 @@ export class Game {
     // one chosen, or the one an offer is being priced with.
     const harmonized =
       via !== "harmonize" ? [] : (tap ?? (this.harmonizeCreature !== null ? [this.harmonizeCreature] : []));
+    const life = this.lifeBesideMana(player, cardId, def, {
+      via, graveyardGrant, kicked, altCost, costOption, modes, x: xValue, targetCount, targets,
+    });
     const arrangementWith = (tapped: Iterable<ObjectId>): ManaSourceArrangement | undefined => {
       const withheld = new Set([...convoked.map((p) => p.creature), ...harmonized, ...tapped]);
-      return withheld.size === 0 && sacrificeCandidates === undefined && sacrifice === undefined
+      return withheld.size === 0 && sacrificeCandidates === undefined && sacrifice === undefined && life === 0
         ? undefined
         : {
+            ...(life > 0 ? { life } : {}),
             ...(withheld.size > 0 ? { withheld } : {}),
             ...(sacrificeCandidates !== undefined ? { last: sacrificeCandidates } : {}),
             // What the cast gives up can't be sacrificed for its mana too.
@@ -29564,6 +29590,10 @@ export class Game {
     // sacrificed for mana as well.
     const givenUp = sacrificeVictim ?? sacrifice;
     if (givenUp !== undefined) manaArrangement = { ...(manaArrangement ?? {}), kept: new Set([givenUp]) };
+    const lifeToo = this.lifeBesideMana(player, cardId, def, {
+      via, graveyardGrant, kicked: kicked ?? false, altCost, costOption, modes, x: chosenX, targetCount, targets,
+    });
+    if (lifeToo > 0) manaArrangement = { ...(manaArrangement ?? {}), life: lifeToo };
     // Waterbend (rule 701.67a): the artifacts and creatures tapped for the
     // waterbend part pay generic mana, and none of them taps for mana too.
     const arrangementBefore = manaArrangement;
@@ -33422,7 +33452,7 @@ export class Game {
         // half as well.
         (x ?? ability.minX ?? 0) > 0 && !ability.cost.tap && ability.zone === undefined ? sourceId : undefined,
         ability.cost.tap ? sourceId : undefined,
-        { kind: "ability", source: sourceId, ability },
+        { kind: "ability", source: sourceId, ability, x: x ?? ability.minX ?? 0 },
       ) === null
     ) {
       return `${player} cannot pay for ${def.name}'s ability`;
@@ -34051,7 +34081,7 @@ export class Game {
         manaToPay,
         ability.cost.tap || ability.zone !== undefined ? undefined : sourceId,
         ability.cost.tap ? sourceId : undefined,
-        { kind: "ability", source: sourceId, ability },
+        { kind: "ability", source: sourceId, ability, x: xValue },
         manaArrangement,
       );
       if (payment === null) {
@@ -37248,14 +37278,8 @@ export class Game {
     // Paradise put first paid the {B} of Grim Backwoods' {2}{B}{G}, leaving no
     // {G} once a painful Talisman was out at 1 life, while the legality check,
     // which orders nothing, had found a way (a fuzzer crash, 2026-10-11). Any
-    // order that pays will do; `withheld` and `kept` are facts and stay.
-    const facts =
-      arrange.withheld === undefined && arrange.kept === undefined
-        ? undefined
-        : {
-            ...(arrange.withheld !== undefined ? { withheld: arrange.withheld } : {}),
-            ...(arrange.kept !== undefined ? { kept: arrange.kept } : {}),
-          };
+    // order that pays will do; the rest are facts and stay.
+    const { first: _first, last: _last, ...facts } = arrange;
     return planPayment(this.manaPlanningView(player, purpose, facts), cost, purpose, avoid, exclude);
   }
 
@@ -37407,9 +37431,16 @@ export class Game {
             },
       )
       .filter((source) => onlyType === undefined || source.options.length > 0);
-    // Life a spell's cost already spends outside the mana (Liesa's commander
-    // tax) isn't there for a painland or a Phyrexian pip to spend as well.
-    const reserved = purpose?.kind === "cast" ? this.commanderTaxLife(player, purpose.card) : 0;
+    // Life the cost already spends outside the mana (Liesa's commander tax,
+    // Toxic Deluge's X, War Room's "pay life equal to …") isn't there for a
+    // painland or a Phyrexian pip to spend as well.
+    const reserved =
+      (arrange?.life ?? 0) +
+      (purpose?.kind === "cast"
+        ? this.commanderTaxLife(player, purpose.card)
+        : purpose?.kind === "ability" && purpose.ability !== undefined
+          ? (this.activatedAbilityLifeCost(player, purpose.source, purpose.ability, purpose.x) ?? 0)
+          : 0);
     const spend = this.spendAsFor(player, purpose);
     const lifeForPips = this.lifeForPipsOf(player);
     const paying = purpose?.kind === "cast" ? purpose.card : undefined;
@@ -37702,6 +37733,48 @@ export class Game {
         identity.length > 0 ? identity.includes(c) : counts[c] > 0,
       ).sort((a, b) => counts[b] - counts[a]);
     });
+  }
+
+  /**
+   * The life casting `def` takes beside its mana, but for a commander's tax: "as
+   * an additional cost, pay 3 life", "pay X life", a pitch spell's, a flashback's
+   * or warp's, "for each target", buyback's, a Defiler's, Terror of the Peaks'.
+   * It is paid once the mana is (rules 601.2g–h), out of what a painland left.
+   */
+  private lifeBesideMana(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    how: {
+      readonly via: CastVia | undefined;
+      readonly graveyardGrant: GraveyardGrant | undefined;
+      readonly kicked: boolean | number;
+      readonly altCost: boolean;
+      readonly costOption: number | undefined;
+      readonly modes: readonly number[] | undefined;
+      readonly x: number;
+      readonly targetCount: number;
+      readonly targets: readonly (TargetRef | null | undefined)[] | undefined;
+    },
+  ): number {
+    const { via, graveyardGrant, altCost, costOption } = how;
+    const extra = def.additionalCost;
+    const alternative = altCost ? this.alternativeCostOf(cardId, def, via, player) : null;
+    const optional = this.optionalLifeOwed(player, cardId);
+    return (
+      (extra?.payLife ?? 0) +
+      (extra?.payLifeX === true ? Math.max(0, Math.floor(how.x)) : 0) +
+      (extra?.payLifePerTarget ?? 0) * how.targetCount +
+      ((costOption === undefined ? undefined : extra?.options?.[costOption]?.payLife) ?? 0) +
+      (typeof optional === "number" ? optional : 0) +
+      (altCost ? (this.ownAltCost(def)?.payLife ?? 0) : 0) +
+      (alternative?.payLifeManaValue === true || (via === "effect" && this.castNowOffer(player, cardId)?.byPayingLife === true)
+        ? this.castNowEnergyOf(cardId, Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0))
+        : 0) +
+      ((via === "flashback" ? this.flashbackOf(cardId, graveyardGrant)?.payLife : via === "warp" ? def.warp?.payLife : undefined) ?? 0) +
+      this.castAlsoCosts(cardId, def, how.kicked, altCost, costOption, via, graveyardGrant, how.modes).reduce((n, also) => n + (also.payLife ?? 0), 0) +
+      (how.targets === undefined ? 0 : this.targetingLifeCost(player, how.targets))
+    );
   }
 
   /** Carry out a {@link payMana} result: tap/sacrifice each planned source and
