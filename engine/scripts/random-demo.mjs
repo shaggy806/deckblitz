@@ -32,7 +32,6 @@ import { RandomController, asPlayerId, createRng } from "../dist/index.js";
 import { readFileSync } from "node:fs";
 
 import { coverage, forcedChunks, packedChunks, seatsFor, unknownCards } from "./fuzz-decks.mjs";
-import { printLog, printSummary } from "./format.mjs";
 import { fuzzGame } from "./fuzz-game.mjs";
 import { progress } from "./progress.mjs";
 
@@ -195,9 +194,41 @@ if (showLog && results.length > 0) {
 }
 
 if (showLog && last !== null) {
-  printLog(last);
+  await printLog(last);
   printSummary(last);
   console.log("");
+}
+
+/** The game's whole log in the client's own sentences (`client/src/format.ts`,
+ * plain TypeScript Node runs as it is), every card named: nothing is hidden. */
+async function printLog(game) {
+  const { abilitySourcesOf, describeEvent } = await import(new URL("../../client/src/format.ts", import.meta.url).href);
+  const abilities = abilitySourcesOf(game.events);
+  const cardName = (id) => {
+    const object = game.state.objects[id];
+    return object === undefined ? id : (object.faces?.[object.face ?? 0] ?? object.cardName);
+  };
+  const nameOf = (id) => (abilities.has(id) ? `${cardName(abilities.get(id))}'s ability` : cardName(id));
+  for (const event of game.events) {
+    console.log(`#${String(event.seq).padStart(4)}  ${event.type.padEnd(28)} ${describeEvent(event, nameOf)}`);
+  }
+}
+
+function printSummary(game) {
+  console.log("");
+  console.log(`events: ${game.events.length}`);
+  console.log(`turns:  ${game.state.turn.number}`);
+  console.log(`result: ${game.isOver ? `${game.winner ?? "draw"} — ${game.state.result.reason}` : "in progress"}`);
+  for (const player of game.state.turnOrder) {
+    const board = game.battlefield
+      .filter((id) => game.state.objects[id].controller === player)
+      .map((id) => game.state.objects[id].cardName);
+    console.log(
+      `  ${player}: ${game.state.players[player].life} life · hand ${game.handOf(player).length} · library ${
+        game.libraryOf(player).length
+      } · graveyard ${game.graveyardOf(player).length}${board.length > 0 ? ` · board [${board.join(", ")}]` : ""}`,
+    );
+  }
 }
 
 console.log(`seed  winner  turns  events  reason`);

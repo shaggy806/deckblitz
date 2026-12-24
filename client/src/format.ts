@@ -1,6 +1,7 @@
 /**
- * Human-readable one-liners for `GameEvent`s — the TypeScript sibling of the
- * playground scripts' `format.mjs`, used by the event log.
+ * Human-readable one-liners for `GameEvent`s, used by the event log and by the
+ * scripts that print one (`game:replay --log`, the fuzzer's `--log`), which
+ * import this file as it is: types Node strips, and nothing of the page.
  */
 
 import { MAX_SPEED, publicNameAt } from 'engine/client'
