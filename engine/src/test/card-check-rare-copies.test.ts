@@ -9,7 +9,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, B, activate, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, pickModes,
+  A, B, activate, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickModes,
   pickTargets, pt, ref, settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types, zone, toGraveyard,
 } from "./harness.js";
 
@@ -319,5 +319,47 @@ describe("Run Away Together", () => {
       settle(game);
       expect([zone(game, bears), zone(game, giant)]).toEqual([leaves === "flicker" ? "battlefield" : "graveyard", "graveyard"]);
     }
+  });
+});
+
+const effect = (game: Game, player: typeof A, spec: any, targets: any[] = []): void => {
+  game.debugApplyEffect(player, spec, targets);
+  checkStateBased(game);
+  settle(game);
+};
+/** Where every object of that name is. */
+const where = (game: Game, name: string): string[] => Object.values(game.state.objects).filter((o) => o.cardName === name).map((o) => o.zone);
+
+describe("a creature that began as a token, with a card mutated onto or under it, exiled and returned (rules 730.3, 730.3c)", () => {
+  /** Alice's Bear token with her Glowstone Recluse merged with it, on top or underneath. */
+  const merged = (onTop: boolean) => {
+    const t = table();
+    effect(t.game, A, { kind: "create-token", token: "Bear Token", count: 1 });
+    const [bear] = named(t.game, "Bear Token", A);
+    lands(t.game, "Forest", 4);
+    pickModes(t.a, onTop ? 0 : 1);
+    cast(t.game, toHand(t.game, "Glowstone Recluse"), { overload: true, targets: [ref(bear)] } as any);
+    return { ...t, bear };
+  };
+
+  for (const [name, land, n] of [["Cloudshift", "Plains", 1], ["Ephemerate", "Plains", 1], ["Essence Flux", "Island", 1]] as const) {
+    for (const onTop of [true, false]) {
+      it(`${name}: "return that card to the battlefield" — the card that was ${onTop ? "on top of" : "under"} the token comes back`, () => {
+        const { game, bear } = merged(onTop);
+        lands(game, land, n);
+        cast(game, toHand(game, name), { targets: [ref(bear)] });
+        expect(where(game, "Glowstone Recluse")).toEqual(["battlefield"]);
+        expect(where(game, "Bear Token")).toEqual([]);
+      });
+    }
+  }
+
+  it("Eerie Interlude: \"return those cards to the battlefield\" — the card that was on top of the token comes back at the end step", () => {
+    const { game, bear } = merged(true);
+    lands(game, "Plains", 3);
+    cast(game, toHand(game, "Eerie Interlude"), { targets: [ref(bear)] });
+    expect(where(game, "Glowstone Recluse")).toEqual(["exile"]);
+    nextTurn(game);
+    expect(where(game, "Glowstone Recluse")).toEqual(["battlefield"]);
   });
 });

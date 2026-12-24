@@ -73180,21 +73180,23 @@ controlledBy,
           if (!this.moveObject(id, "exile")) return false;
           if (this.state.objects[id]?.zone !== "exile") return false;
           this.emit({ type: "permanent-exiled", object: id });
-          if (isToken) return false;
-          if (options.keepCounters === true && delayed !== undefined && counters.length > 0) noted.push({ object: id, counters });
+          if (!isToken && options.keepCounters === true && delayed !== undefined && counters.length > 0) noted.push({ object: id, counters });
           // After the move: `moveObject` clears the link on the way.
           // A merged or melded permanent became several cards, and the return
           // finds every one of them (730.3c; the meld ruling: "if an effect
           // moves a melded permanent to a new zone and then affects 'that
           // card,' it affects both cards") — each back as a permanent of its
-          // own, front face up.
-          for (const card of [id, ...(this.state.objects[id].leftWith ?? [])]) {
-            if (this.state.objects[card]?.zone !== "exile") continue;
+          // own, front face up. One that began as a token is gone, and the
+          // cards merged with it come back all the same.
+          const cards = [...(isToken ? [] : [id]), ...(this.state.objects[id].leftWith ?? [])].filter(
+            (card) => this.state.objects[card]?.zone === "exile",
+          );
+          for (const card of cards) {
             const exileLink = linkNow(this.state.objects[card].owner);
             if (exileLink !== undefined) this.state.objects[card].flickerLink = exileLink;
             exiled.push(card);
           }
-          return true;
+          return cards.length > 0;
         })();
         if (withAuras) exileAuras(target.object, id, linked);
       }
