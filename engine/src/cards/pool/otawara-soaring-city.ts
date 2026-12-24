@@ -13,7 +13,9 @@ export default defineCard({
     manaTapAbility("U"),
     {
       cost: { mana: "{3}{U}", tap: false },
-      targets: ["nonland-permanent"],
+      // The four types it names: a land that is one of them too (Urza's Saga)
+      // is a target, and a battle isn't.
+      targets: [{ kind: "permanent", filter: { typesAnyOf: ["artifact", "creature", "enchantment", "planeswalker"] } }],
       effect: { kind: "return-to-hand", target: 0 },
       resolve: null,
       zone: "hand",

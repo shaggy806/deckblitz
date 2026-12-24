@@ -113,3 +113,34 @@ describe("Terror of the Peaks: the damage is the entering creature's power as th
     expect(wrong).toEqual([]);
   });
 });
+
+describe("Otawara, Soaring City: target artifact, creature, enchantment, or planeswalker", () => {
+  it("a land that is one of those too, and no battle", () => {
+    const { game } = table();
+    lands(game, "Island", 4);
+    const otawara = toHand(game, "Otawara, Soaring City");
+    const aims = (name: string): boolean =>
+      game.canDispatch({ type: "activate-ability", player: A, source: otawara, abilityIndex: 1, targets: [ref(spawn(game, name, B))] }) === null;
+    expect(["Arcane Signet", "Urza's Saga", "Darksteel Citadel", "Dryad Arbor", "Jace Beleren"].filter((name) => !aims(name))).toEqual([]);
+    expect(["Wastes", "Invasion of Zendikar"].filter(aims)).toEqual([]);
+
+    const saga = spawn(game, "Urza's Saga", B);
+    activate(game, otawara, 1, { targets: [ref(saga)] });
+    expect(zone(game, saga)).toBe("hand");
+  });
+
+  it("only a card that says \"nonland permanent\" aims at one", () => {
+    const wrong = BUILTIN_CARDS.flatMap((def) => {
+      const found: string[] = [];
+      const visit = (node: unknown, text: string): void => {
+        if (node === null || typeof node !== "object") return;
+        const own = "text" in node && typeof node.text === "string" ? node.text : text;
+        if ("targets" in node && JSON.stringify(node.targets).includes('"nonland-permanent') && !/nonland permanent/i.test(own)) found.push(def.name);
+        for (const child of Object.values(node)) visit(child, own);
+      };
+      visit(def, "");
+      return found;
+    });
+    expect(wrong).toEqual([]);
+  });
+});
