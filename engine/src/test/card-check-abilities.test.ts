@@ -24,6 +24,7 @@ import {
   lands,
   life,
   named,
+  pickFromZone,
   pickModes,
   pickTargets,
   pt,
@@ -861,5 +862,44 @@ describe("a copied Room spell is a Room of both halves, the one that was cast un
       bobs = [spawn(g, "Serra Angel", B), spawn(g, "Savannah Lions", B)];
     });
     expect(bobs.map((id) => zone(game, id))).toEqual(["hand", "hand"]);
+  });
+});
+
+describe("a copied spell's \"exiled with it\" is what the original's delve exiled (rules 707.10, 607.2q)", () => {
+  /** Alice casts `name` with Reflections of Littjara out, its type chosen,
+   * delving `cards`: the card and the token its copy becomes. */
+  const delved = (name: string, type: string, cards: readonly string[], land: string) => {
+    const t = table({ life: 40 });
+    const { game } = t;
+    game.state.objects[spawn(game, "Reflections of Littjara")].chosenCreatureType = type;
+    lands(game, land, 6);
+    const exiled = cards.map((card) => toGraveyard(game, card));
+    const card = toHand(game, name);
+    cast(game, card, { delve: exiled });
+    const token = named(game, name, A).find((id) => game.state.objects[id].isToken)!;
+    return { ...t, card, token, exiled };
+  };
+
+  it("Murktide Regent's token has a counter for each too", () => {
+    const { game, card, token } = delved("Murktide Regent", "Dragon", ["Shock", "Shock", "Shock"], "Island");
+    expect([counters(game, card), counters(game, token)]).toEqual([3, 3]);
+  });
+
+  it("Soulflayer's token has the keywords of the creature cards", () => {
+    const { game, card, token } = delved("Soulflayer", "Demon", ["Serra Angel", "Shock"], "Swamp");
+    for (const id of [card, token]) {
+      expect(["flying", "vigilance", "haste"].filter((k) => keywords(game, id).has(k)), id).toEqual(["flying", "vigilance"]);
+    }
+  });
+
+  it("Ethereal Forager's token returns one of them", () => {
+    const { game, a, token, exiled } = delved("Ethereal Forager", "Elemental", ["Shock", "Opt"], "Island");
+    const picked = pickFromZone(a, exiled[1]);
+    toStep(game, "upkeep", B);
+    toStep(game, "precombat-main");
+    a.declareAttackersFn = () => [{ attacker: token, defender: B }];
+    toStep(game, "postcombat-main");
+    expect([...picked.offered].sort()).toEqual([...exiled].sort());
+    expect(exiled.map((id) => zone(game, id))).toEqual(["exile", "hand"]);
   });
 });

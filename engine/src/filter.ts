@@ -63,7 +63,7 @@ import type { OriginalSet } from "./cards/original-set.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 import { thisWayEntries, votesThisWay } from "./this-way.js";
 import { isStickered, letterCount, type StickerKind } from "./stickers.js";
-import { exileLinkStint, isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
+import { exileLinkStint, isObjectSetRef, linkedExileCards, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
 import { ANY_CHANGE, CHANGE, noteRead, readsByField, workingOut } from "./change-kinds.js";
 
@@ -2845,6 +2845,7 @@ export function liveReferenceObjects(
   if (reference === "exiled-with-source") {
     const source = ctx.source === undefined ? undefined : state.objects[ctx.source];
     if (source === undefined) return [];
+    if (source.linkedExile !== undefined) return linkedExileCards(state, source.linkedExile);
     const stint = exileLinkStint(source) ?? source.lastKnown?.zoneChangeCount;
     if (stint === undefined) return [];
     // Linked (`exiledWith`), or exiled until it leaves (`exiledUntil`, rule

@@ -269,13 +269,25 @@ export function exileLinkStint(object: GameObject | undefined): number | undefin
   return object.zone === "battlefield" || object.kind === "emblem" ? (object.zoneChangeCount ?? 0) : undefined;
 }
 
+/** The cards in exile `links` name (`GameObject.linkedExile`): those still
+ * there as the same objects (rule 400.7). */
+export function linkedExileCards(state: GameState, links: NonNullable<GameObject["linkedExile"]>): readonly ObjectId[] {
+  return links
+    .filter(({ object, zoneChangeCount }) => {
+      const card = state.objects[object];
+      return card?.zone === "exile" && (card.zoneChangeCount ?? 0) === zoneChangeCount;
+    })
+    .map(({ object }) => object);
+}
+
 /**
  * The source-relative sets a static ability can read with no resolution
  * under way — a CDA's "the number of cards exiled with it" (rule 604.3: in
  * every zone), a condition's "as long as an Equipment is attached to it":
  *
  * - `"exiled-with-source"`: the cards in exile linked to `source` in the
- *   stint it's in now (`exileLinkStint`);
+ *   stint it's in now (`exileLinkStint`), or by a token's own record
+ *   (`linkedExileCards`);
  * - `{ attachmentsOf: "source" }`: the permanents attached to `source` now.
  *
  * Every other set is a resolution's and names nothing here.
@@ -285,6 +297,9 @@ export function staticSetMembers(state: GameState, ref: ObjectSetRef, source: Ob
   const object = state.objects[source];
   if (object === undefined) return [];
   if (ref === "exiled-with-source") {
+    if (object.linkedExile !== undefined) {
+      return linkedExileCards(state, object.linkedExile).map((id) => ({ object: id, stint: state.objects[id].zoneChangeCount ?? 0 }));
+    }
     const stint = exileLinkStint(object);
     if (stint === undefined) return [];
     const out: SetMember[] = [];

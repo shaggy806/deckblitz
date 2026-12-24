@@ -485,6 +485,7 @@ import type {
 import {
   addToSet,
   exileLinkStint,
+  linkedExileCards,
   memberCount,
   setMembersAll,
   storedSetMembers,
@@ -45442,13 +45443,7 @@ export class Game {
     const object = this.state.objects[source];
     const links =
       object?.linkedExile ?? object?.lastKnown?.linkedExile ?? this.state.ceasedTokens?.[source]?.linkedExile;
-    if (links === undefined) return undefined;
-    return links
-      .filter(({ object: card, zoneChangeCount }) => {
-        const exiled = this.state.objects[card];
-        return exiled?.zone === "exile" && (exiled.zoneChangeCount ?? 0) === zoneChangeCount;
-      })
-      .map(({ object: card }) => card);
+    return links === undefined ? undefined : linkedExileCards(this.state, links);
   }
 
   /** "One of them": those of a batched trigger's cards still in that graveyard
@@ -62996,6 +62991,7 @@ controlledBy,
       ...(object.offspringGrantPaid === true ? { offspringGrantPaid: true } : {}),
       ...(object.stickerKicked !== undefined ? { stickerKicked: object.stickerKicked } : {}),
       ...(object.giftTo !== undefined ? { giftTo: object.giftTo } : {}),
+      ...this.delvedFor(object, cardName),
       ...(object.convokedBy !== undefined ? { convokedBy: [...object.convokedBy] } : {}),
       ...(object.lastKnownRefs?.sets?.paid !== undefined ? { paidCost: object.lastKnownRefs.sets.paid } : {}),
       // A copy of a spell cast for its mutate cost is a mutating spell too
@@ -63005,6 +63001,25 @@ controlledBy,
         .map((m) => ({ ...m })),
       ...(object.withoutEpic === true ? { withoutEpic: true } : {}),
       ...(object.castVia !== undefined && object.castVia !== null ? { castVia: object.castVia } : {}),
+    };
+  }
+
+  /** What the spell `object`, of the card `cardName`, paid with by its own
+   * delve: the cards in exile linked to the permanent it becomes (rule 607.2q),
+   * the next stint of it, or the ones a copy has from what it copies; and what
+   * they had (Soulflayer). */
+  private delvedFor(object: GameObject, cardName: string): Pick<SpellSnapshot, "linkedExile" | "delvedKeywords"> {
+    if (!this.registry.get(cardName).delve) return {};
+    const stint = (object.zoneChangeCount ?? 0) + 1;
+    const cards =
+      object.linkedExile ??
+      this.state.zones.shared.exile
+        .map((id) => this.state.objects[id])
+        .filter(({ exiledWith }) => exiledWith?.source === object.id && exiledWith.zoneChangeCount === stint)
+        .map((card) => ({ object: card.id, zoneChangeCount: card.zoneChangeCount ?? 0 }));
+    return {
+      ...(cards.length > 0 ? { linkedExile: cards } : {}),
+      ...(object.delvedKeywords !== undefined ? { delvedKeywords: object.delvedKeywords } : {}),
     };
   }
 
@@ -63110,6 +63125,9 @@ controlledBy,
       ...(spell.giftTo !== undefined ? { giftTo: spell.giftTo } : {}),
       // "Each creature that convoked this spell": the original's (707.10).
       ...(spell.convokedBy !== undefined ? { convokedBy: [...spell.convokedBy] } : {}),
+      // And "exiled with it", for the permanent it becomes, its next stint.
+      ...(spell.linkedExile !== undefined ? { linkedExile: spell.linkedExile } : {}),
+      ...(spell.delvedKeywords !== undefined ? { delvedKeywords: { ...spell.delvedKeywords, stint: 1 } } : {}),
       // "The creature tapped to pay this spell's additional cost": the
       // original's (Swallow Whole's ruling).
       ...(spell.paidCost !== undefined ? { lastKnownRefs: { sets: { paid: spell.paidCost } } } : {}),

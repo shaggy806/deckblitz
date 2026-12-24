@@ -1637,7 +1637,9 @@ export interface GameObject {
    * object it is in exile (rule 400.7): the `link-exiled-to-created` effect's
    * record. On the token, not the card, so each of several tokens made
    * together has it (their rulings: any of them returns the card) and a token
-   * split off a stack keeps it; a copy of the token doesn't (the rulings).
+   * split off a stack keeps it; a copy of the token doesn't (the rulings). A
+   * copied permanent spell's token has here what the original's delve exiled
+   * (rules 607.2q, 707.10 — `SpellSnapshot.linkedExile`).
    */
   linkedExile?: readonly { readonly object: ObjectId; readonly zoneChangeCount: number }[];
   /**
@@ -2063,6 +2065,10 @@ export interface SpellSnapshot {
    * cost" is the original's, as `convokedBy` is (rule 707.10, Swallow
    * Whole's ruling). */
   readonly paidCost?: ObjectSets["paid"];
+  /** The cards its own delve exiled, and what they had: "exiled with it" to the
+   * permanent a copy becomes too, as `convokedBy` is (rules 607.2q, 707.10). */
+  readonly linkedExile?: GameObject["linkedExile"];
+  readonly delvedKeywords?: GameObject["delvedKeywords"];
   /** Its copiable modifiers (a prototyped spell's — rule 718.3c). */
   readonly modifiers: readonly PtModifier[];
   /** A copy without its epic ability (`GameObject.withoutEpic`). */
