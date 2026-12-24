@@ -6857,13 +6857,19 @@ export class HeuristicBotController extends AutomaticController {
       legal.targetSpecs,
       stateTargetFacts(state, this.registry),
     );
-    let worth = effectWorth(printedEffectOf(this.registry, legal), {
+    const effect = printedEffectOf(this.registry, legal);
+    let worth = effectWorth(effect, {
       state,
       me: this.playerId,
       controller: this.playerId,
       targets: targets.map((t) => t ?? undefined),
       source: legal.source,
     });
+    // Life the ability itself takes from us is paid for as any is: at 38, Tree
+    // of Redemption's "exchange your life total with this creature's toughness"
+    // was 25 of it for nothing, on every turn it was free to (2026-12-23).
+    const lost = -lifeDelta(state, this.registry, effect, legal.source, this.playerId);
+    if (lost > 0) worth += costWorth(state, this.playerId, { life: lost });
     // Damage aimed at an opponent's permanent that kills it takes a card
     // from them (a token, half of one). `effectWorth` reads no targeted
     // effect, so this was 0, and with a sacrifice in the cost the ability

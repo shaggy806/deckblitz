@@ -517,3 +517,14 @@ describe("what v1 casts first is what it would cast at all", () => {
     expect(next()).toBe("pass-priority");
   });
 });
+
+it("v1 doesn't trade its life for less: Tree of Redemption, 0/13", () => {
+  const { game } = table({ players: 3, life: 40, openingHandSize: 0 });
+  spawn(game, "Tree of Redemption");
+  const trades = (life: number): boolean => {
+    game.state.players[A].life = life;
+    return afterLands(game, new HeuristicBotController(A, game.registry)).type === "activate-ability";
+  };
+  expect(trades(38)).toBe(false);
+  expect(trades(4)).toBe(true);
+});
