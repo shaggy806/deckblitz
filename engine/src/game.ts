@@ -45581,11 +45581,13 @@ export class Game {
   private triggerPlacement(theirs: readonly PendingTrigger[]): PendingTrigger[] {
     if (theirs.length > 0 && theirs.every((t) => t.ordered === true)) return [...theirs];
     if (theirs.length < 2) return [...theirs];
+    const facts = theirs.map((t) => triggerOrderFacts(this.pendingTriggerAbility(t)));
     const order = triggerPlacementOrder(
-      theirs.map((t) => triggerOrderFacts(this.pendingTriggerAbility(t))),
+      facts,
       theirs.map((t) => t.stackFirst === true),
     );
     const placed = order.map((i) => theirs[i]);
+    if (facts.some((f) => f.outgrown.length > 0)) this.placeBiggestFirst(placed);
     // The player's resolution priorities come before the engine's order: a
     // higher level is placed later, so it resolves sooner (a stable sort
     // keeps the engine's order within a level).
@@ -45594,6 +45596,41 @@ export class Game {
       .map((t, i) => ({ t, i, level: this.triggerResolutionPriority(t) }))
       .sort((a, b) => a.level - b.level || a.i - b.i)
       .map(({ t }) => t);
+  }
+
+  /**
+   * One permanent's evolve triggers for several creatures that entered
+   * together, in the places `placed` has for them, the biggest creature's
+   * first. Each is compared with the permanent only as it resolves (rule
+   * 702.100a and its ruling): with Hill Giant's first to resolve, Experiment
+   * One is a 2/2 by Grizzly Bears', which then does nothing.
+   */
+  private placeBiggestFirst(placed: PendingTrigger[]): void {
+    const places = new Map<ObjectId, number[]>();
+    placed.forEach((t, i) => {
+      if (t.triggerObject === undefined || triggerOrderFacts(this.pendingTriggerAbility(t)).outgrown.length === 0) return;
+      const at = places.get(t.sourceObjectId);
+      if (at === undefined) places.set(t.sourceObjectId, [i]);
+      else at.push(i);
+    });
+    const sizeOf = (id: ObjectId): { readonly power: number; readonly toughness: number } => {
+      const { power, toughness } = computeCharacteristics(this.state, this.registry, id);
+      return { power: power ?? 0, toughness: toughness ?? 0 };
+    };
+    for (const [source, at] of places) {
+      if (at.length < 2 || this.state.objects[source] === undefined) continue;
+      const own = sizeOf(source);
+      // How many +1/+1 counters it takes to catch up with the creature.
+      const lead = (t: PendingTrigger): number => {
+        if (t.triggerObject === undefined || this.state.objects[t.triggerObject] === undefined) return 0;
+        const size = sizeOf(t.triggerObject);
+        return Math.max(...triggerOrderFacts(this.pendingTriggerAbility(t)).outgrown.map((k) => size[k] - own[k]));
+      };
+      const biggestFirst = at.map((i) => ({ t: placed[i], lead: lead(placed[i]) })).sort((a, b) => b.lead - a.lead);
+      at.forEach((i, k) => {
+        placed[i] = biggestFirst[k].t;
+      });
+    }
   }
 
   /** The resolution priority its controller gave a waiting trigger's source

@@ -68,7 +68,15 @@ export interface TriggerOrderFacts {
    * battlefield (Avengers Quinjet's Hero creature card): which card it'll be
    * is the player's, and can decide which order is better. */
   readonly putsFromHand: readonly unknown[];
+  /** The sizes in which what triggered it has to be greater than its own
+   * source, which it makes bigger (evolve). That is asked again as it resolves
+   * (rule 702.100a), so of one permanent's for several creatures at once the
+   * smallest's resolves first (`Game`'s `placeBiggestFirst`). Empty for every
+   * other ability. */
+  readonly outgrown: readonly SizeRead[];
 }
+
+type SizeRead = "power" | "toughness";
 
 const NONE: TriggerOrderFacts = {
   gives: new Set(),
@@ -78,6 +86,7 @@ const NONE: TriggerOrderFacts = {
   expires: false,
   readsGone: false,
   putsFromHand: [],
+  outgrown: [],
 };
 
 const cache = new WeakMap<object, TriggerOrderFacts>();
@@ -104,6 +113,18 @@ function takesNamedAway(ability: object): boolean {
   return TAKES_AWAY.has(took?.kind) && (took?.from === undefined || took.from === "battlefield");
 }
 
+/** The sizes in which `filter` asks for more than the ability's own source has
+ * ("if that creature has greater power or toughness than this creature"). */
+function greaterThanSource(filter: unknown): readonly SizeRead[] {
+  if (filter === null || typeof filter !== "object") return [];
+  const { anyOf, ...asked } = filter as { readonly anyOf?: readonly unknown[] } & { readonly [size in SizeRead]?: unknown };
+  const more = (size: SizeRead): boolean => {
+    const bound = asked[size] as { readonly op?: unknown; readonly n?: { readonly amount?: Record<string, unknown> } } | undefined;
+    return bound?.op === "gt" && bound.n?.amount?.[`${size}Of`] === "source";
+  };
+  return [...(["power", "toughness"] as const).filter(more), ...(anyOf ?? []).flatMap(greaterThanSource)];
+}
+
 /** What one triggered ability's definition (its whole object) gives and reads. */
 export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
   if (ability === null || typeof ability !== "object") return NONE;
@@ -115,6 +136,7 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
   let last = false;
   let readsGone = false;
   const putsFromHand: unknown[] = [];
+  const outgrown: SizeRead[] = [];
   const seen = new Set<object>();
   const walk = (node: unknown, aimed: boolean): void => {
     if (node === null || typeof node !== "object" || seen.has(node)) return;
@@ -192,6 +214,9 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
       case "sacrifice-source":
         last = true;
         break;
+      case "trigger-object":
+        outgrown.push(...greaterThanSource(obj.filter));
+        break;
       case "controls":
         wantsMore.add("board");
         break;
@@ -261,6 +286,7 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
     expires: takesNamedAway(ability),
     readsGone,
     putsFromHand,
+    outgrown: gives.has("pt") ? outgrown : [],
   };
   cache.set(ability, facts);
   return facts;
@@ -372,9 +398,10 @@ export interface TriggerOrderItem {
  *
  * - Two triggers each change what the other reads (proliferate beside a
  *   doubling of counters): which goes first changes the result, and neither
- *   way is better on the abilities alone. Not two of one ability (two
- *   Evolution Sages' proliferate), which go in either order to the same
- *   effect however much each reads what the other gives.
+ *   way is better on the abilities alone. Not two of one ability: most go
+ *   in either order to the same effect however much each reads what the
+ *   other gives (two Evolution Sages' proliferate), the game's own order is
+ *   the best for evolve (`outgrown`), and the dialog has them as one row.
  * - One puts a card from the hand onto the battlefield and another adds to
  *   something a card it could put triggers on (Avengers Quinjet and Kindred
  *   Discovery's draw, with Iron Man, Armored Avenger in hand: put first, Iron

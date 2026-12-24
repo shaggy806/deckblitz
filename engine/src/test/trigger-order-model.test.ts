@@ -215,6 +215,7 @@ describe("the order worked out by kinds of trigger", () => {
     expires: roll(8) === 0,
     readsGone: roll(6) === 0,
     putsFromHand: [],
+    outgrown: [],
   });
 
   it("is the order worked out one by one", () => {

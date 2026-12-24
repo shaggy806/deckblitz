@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { invalidateComputedCache } from "../characteristics.js";
-import { A, B, cast, lands, spawn, table, toHand } from "./harness.js";
+import { A, B, cast, lands, pt, spawn, table, toGraveyard, toHand } from "./harness.js";
 
 describe("ordering your triggers only when it matters (rule 603.3b)", () => {
   /** Alice plays a Forest under `mine`, asked only when the order matters:
@@ -27,6 +27,24 @@ describe("ordering your triggers only when it matters (rule 603.3b)", () => {
 
   it("doesn't ask which of two copies of one ability goes first (two Evolution Sages)", () => {
     expect(landfall(["Evolution Sage", "Evolution Sage", "Courser of Kruphix"])).toEqual([]);
+  });
+
+  it("resolves the smaller creature's evolve first, so both of two that enter together count (rule 702.100a)", () => {
+    // The one pair of copies whose order matters with nothing to ask about: each compares its creature
+    // with the evolving one as it resolves. A 1/1 past Grizzly Bears is still smaller than Hill Giant.
+    const evolved = (...back: readonly string[]): { power: number; toughness: number } => {
+      const { game } = table();
+      const evolver = spawn(game, "Experiment One");
+      for (const name of back) toGraveyard(game, name);
+      lands(game, "Swamp", 9);
+      cast(game, toHand(game, "Rise of the Dark Realms"));
+      return pt(game, evolver);
+    };
+    expect(evolved("Hill Giant", "Grizzly Bears")).toEqual({ power: 3, toughness: 3 });
+    expect(evolved("Grizzly Bears", "Hill Giant")).toEqual({ power: 3, toughness: 3 });
+    // By whichever is further ahead: Wall of Omens (0/4) is three past it by its toughness.
+    expect(evolved("Hill Giant", "Wall of Omens", "Grizzly Bears")).toEqual({ power: 4, toughness: 4 });
+    expect(evolved("Grizzly Bears", "Wall of Omens", "Hill Giant")).toEqual({ power: 4, toughness: 4 });
   });
 });
 
