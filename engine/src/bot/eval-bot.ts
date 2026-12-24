@@ -358,23 +358,6 @@ export interface EvalBotOptions {
    */
   readonly leaderFirst?: number;
   /**
-   * The points an attack pays when the board it leaves is dead to the swing
-   * back only by the cautious count, or as scaled up for what opponents may
-   * add (`crackbackGrowth`), and not by the plain one as it stands: the whole
-   * of it where nothing need be added, none where it takes all the growth. `null` refuses such an attack
-   * outright, whatever it wins. **Off, and judged**: at 3, over 36
-   * such attacks in fresh games, 2.6% ± 2.9 of win chance worse each
-   * (`docs/bot-methods.md`, "Tried").
-   */
-  readonly growthPrice?: number | null;
-  /**
-   * The points an attack pays when the board it leaves is dead to the swing
-   * back as it stands, while holding everything home is not. `null` refuses
-   * it outright, whatever it wins, and that is right: at 0, 22 such attacks
-   * were 7.4% ± 2.6 of win chance worse each (2026-12-17).
-   */
-  readonly openPrice?: number | null;
-  /**
    * Answers to a question priced by the turn it leaves (`byTheTurnItLeaves`)
    * share one plan of it (`PlanShare`, `turn-plan.ts`) instead of each making
    * its own; `"small"`, only for a small one (`smallQuestion`: a colour of
@@ -2706,7 +2689,6 @@ export class EvalBotController extends HeuristicBotController {
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
   private readonly leaderFirst: number;
-  private readonly growthPrice: number | null;
   /** The moves the last priority search scored whose rollout put out a player
    * the pass's didn't. */
   private readonly killsNow = new Set<Action>();
@@ -2714,7 +2696,6 @@ export class EvalBotController extends HeuristicBotController {
    * (`swingBack`), and the same for the pass. */
   private beforeSwing = 0;
   private passBefore = Infinity;
-  private readonly openPrice: number | null;
   private readonly sharedPlan: boolean | "small";
   private readonly repeats: boolean;
   private readonly lightActing: boolean;
@@ -2976,8 +2957,6 @@ export class EvalBotController extends HeuristicBotController {
     this.payoffReading = options.payoffReading ?? true;
     this.dangerHold = options.dangerHold ?? false;
     this.leaderFirst = options.leaderFirst ?? LEADER_FIRST;
-    this.growthPrice = options.growthPrice ?? null;
-    this.openPrice = options.openPrice ?? null;
     this.sharedPlan = options.sharedPlan ?? false;
     this.repeats = options.repeats ?? false;
     this.lightActing = options.lightActing ?? false;
@@ -7025,8 +7004,7 @@ export class EvalBotController extends HeuristicBotController {
       if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       const open = this.crackbackLethal(after, grown, undefined, undefined, cautious);
-      const price = open ? (this.growthRisk(after, cautious) ?? this.openPrice) : null;
-      return lessBystanders(after, !open ? value : price === null ? UNSAFE + value : value - price) - letThrough(after);
+      return lessBystanders(after, open ? UNSAFE + value : value) - letThrough(after);
     };
 
     // What the players left out of the combat gain on us for each creature it
@@ -10841,24 +10819,6 @@ export class EvalBotController extends HeuristicBotController {
     const alone = guard.alone;
     if (alone !== undefined) return opponentsLethalAlone(state, this.cards, this.playerId).some((p) => !alone.includes(p));
     return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious);
-  }
-
-  /** What `growthPrice` charges for `state`, dead to the swing back once it
-   * is scaled up for growth: by how little of the growth it takes. `null`
-   * where the price is off or the board is dead as it stands. */
-  private growthRisk(state: GameState, cautious: boolean): number | null {
-    if (this.growthPrice === null || this.weights.crackbackGrowth <= 0) return null;
-    // Dead as it stands by the plain count: refused. By the cautious one
-    // alone (each blocker chumping once, a kill shot at the life the earlier
-    // swings leave), it is a risk like growth, at its full price.
-    if (this.crackbackLethal(state, false, undefined, undefined, false)) return null;
-    const w = this.weights;
-    const swing = crackback(state, this.cards, this.playerId, w.crackbackParanoia, undefined, { weight: w.crackbackKillShot, margin: w.crackbackMargin }, cautious);
-    const through = swing.damage - (swing.gained ?? 0);
-    const life = (state.players[this.playerId]?.life ?? 0) - w.crackbackMargin;
-    // A death by poison or one commander's damage isn't on this scale: whole.
-    const needed = through <= 0 ? 0 : life / through - 1;
-    return this.growthPrice * Math.max(0, Math.min(1, 1 - needed / w.crackbackGrowth));
   }
 
   /** A card in our hand that can be cast in an opponent's turn: an instant,

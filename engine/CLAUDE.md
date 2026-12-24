@@ -340,7 +340,7 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   decisions sampled from whole games, the bot's answer and the next-best ones each played on over the same reshuffled deals,
   and those another answer beats, by how much win chance. No rule about what a misplay looks like, so it finds kinds no screen
   knows; slow (240 decisions took four hours on this PC). It keeps each position (`.scratch/regret`) to ask again on another build.
-  `--against '{"growthPrice":3}'` keeps only the attacks a bot with those options makes otherwise, and totals them: an option
+  `--against '{"dangerHold":true}'` keeps only the attacks a bot with those options makes otherwise, and totals them: an option
   judged by win chance over many deals. Confirm what one run suggests on fresh seeds: the first split found here didn't hold.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
