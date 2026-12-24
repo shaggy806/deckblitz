@@ -77178,8 +77178,12 @@ controlledBy,
       // same source, as part of the same event — a new hit there, which that
       // recipient's own replacements and shields see, but not those already
       // applied to it (614.5), so two redirecting at each other can't loop.
+      // What a token stack would have been dealt is each of its tokens' damage.
+      const hit = target.kind === "object" ? Math.min(this.state.objects[target.object]?.stackCount ?? 1, Game.MAX_EFFECT_INSTANCES) : 1;
       for (const r of redirected) {
-        this.dealDamage(source, r.to, r.amount / sources, combat, sourceLastKnown, sources, r.applied);
+        for (let n = 0; n < hit; n += 1) {
+          this.dealDamage(source, r.to, r.amount / sources, combat, sourceLastKnown, sources, r.applied);
+        }
       }
       for (const { shield, prevented, thenAmount } of outcome.shields) {
         // Reverse Damage: life equal to what its shield prevented.

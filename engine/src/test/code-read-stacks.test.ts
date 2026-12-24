@@ -185,3 +185,16 @@ describe.each([7, 10])("what %i tokens each make, they make one after another (r
     expect(tokensNamed(other, "Phyrexian Goblin Token (Haste)")).toBe((n + 1) * (2 ** n - 1));
   });
 });
+
+it("what a sweep would deal each token of a stack is dealt to what takes it instead (Palisade Giant)", () => {
+  for (const n of [6, 10]) {
+    const { game } = table();
+    const giant = spawn(game, "Palisade Giant");
+    now(game, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 20 }, giant);
+    copies(game, spawn(game, "Grizzly Bears"), n);
+    now(game, { kind: "damage-all", amount: 1, filter: { type: "creature" } }, undefined, B);
+    settle(game);
+    // Each token's, their original's, and its own.
+    expect(game.state.objects[giant].damageMarked).toBe(n + 2);
+  }
+});
