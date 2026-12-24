@@ -93,7 +93,7 @@ describe("deck reading", () => {
     expect(dragons[0]!.subject).toBe("Dragon");
     expect(payoffs(dragons[0]!)).toEqual(expect.arrayContaining(["Dragon Tempest", "Scourge of Valkas", "Crucible of Fire"]));
     // Its other trigger asks for flying, which Storm Crow has and the Bears lack: a theme of its own.
-    expect(theme(r.themes, "enters", "permanent with flying").members).toBe(3);
+    expect(theme(r.themes, "enters", "creature with flying").members).toBe(3);
     // Lathliss wants nontoken Dragons and makes Dragon tokens, so hers stays apart.
     const withTokens = readDeck(registry, [...names, "Lathliss, Dragon Queen"]).themes.filter((t) => /Dragon/.test(t.subject));
     expect(withTokens.map((t) => t.subject).sort()).toEqual(["Dragon", "nontoken Dragon"]);
