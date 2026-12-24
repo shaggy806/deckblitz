@@ -1115,6 +1115,46 @@ describe("a table in a page's worker", () => {
     expect(t.frames(alice).at(-1)).toMatchObject({ game: 2, isHost: true });
   }, PLAYS);
 
+  // It asks for the table afresh, as a device that watches now, and until it
+  // is dealt it holds the copy it played its seat with, some moves behind.
+  it("plays none of the game on in a seat that is another device's by the time it is back", () => {
+    const t = table(["person", "person", "person"]);
+    const [, bob] = t.devices;
+    t.open();
+    t.playTo();
+    // Bob's connection goes, and he takes his seat over on his phone.
+    bob.host.serverDown();
+    t.tables.close(bob.conn);
+    t.devices.splice(t.devices.indexOf(bob), 1);
+    const phone = t.device(70, bob.player, "token-phone");
+    t.tables.message(phone.conn, { type: "table-join", roomId: ROOM, clientToken: "token-phone", take: bob.player as PlayerId });
+    for (let i = 0; i < 4; i += 1) {
+      t.rest();
+      t.move(t.waitingOn() as Device);
+    }
+    t.rest();
+
+    // The first device is back, and is told the seat isn't its own.
+    bob.host.serverUp();
+    t.toServer(bob);
+    while (t.toDevice(bob));
+    const asked = { type: "table-join", roomId: ROOM, clientToken: bob.token };
+    expect(bob.up).toEqual([asked]);
+    // A move is made before it is dealt.
+    const mover = t.waitingOn() as Device;
+    t.move(mover);
+    while (t.toServer(mover));
+    expect(bob.down[0]).toMatchObject({ type: "table-input" });
+    t.toDevice(bob);
+    expect(bob.up).toEqual([asked]);
+
+    t.devices.push(bob);
+    t.rest();
+    expect(t.frames(bob).at(-1)).toMatchObject({ spectating: true });
+    expect(new Set(t.digests()).size).toBe(1);
+    expect(errors(bob)).toEqual([]);
+  }, PLAYS);
+
   it("lets go of the copy when the page leaves", () => {
     const t = table(["person", "person"]);
     const [alice] = t.devices;

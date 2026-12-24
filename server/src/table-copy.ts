@@ -388,16 +388,16 @@ export class TableCopy {
    * that isn't what `start` is, or this copy can't carry on from it: another
    * game under the code (a rematch), a seat that isn't its own, a copy out
    * of step. The caller then asks for the table afresh. With another game
-   * dealt this copy is done: the inputs that come until its device is dealt
-   * that game are that game's.
+   * dealt, or its seat another device's, this copy is done: the inputs that
+   * come until its device is dealt a copy again are not for it.
    */
   resume(start: TableStart): boolean {
     if (start.recipe.gameNumber !== this.gameNumber) this.outOfStep ??= "the table has dealt another game";
+    else if (start.seat !== this.seat) this.outOfStep ??= "its seat is another device's now";
     if (
       this.outOfStep !== null ||
       this.catchingUp ||
       start.state !== undefined ||
-      start.seat !== this.seat ||
       start.from !== this.count
     ) {
       return false;
