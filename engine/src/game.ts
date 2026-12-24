@@ -8029,22 +8029,25 @@ export class Game {
       // it there — its ruling, rule 601.3e): the least X it allows is the
       // floor everything below is checked at, and the offer's `minX`.
       // A Suspend X cost paid to cast it: "X can't be 0".
-      const leastX =
+      const topLeastX =
         via === "library-top" && variantCost !== null && parseManaCost(variantCost).x > 0
           ? this.libraryTopMinX(player, card, face ?? 0, this.xPaymentCeiling(player))
-          : altOffer?.suspendCost === true && def.suspend?.n === "x"
-            ? 1
-            : kicked && def.kicker?.minX !== undefined
-              ? def.kicker.minX
-              : // "If you cast this spell this way, X can't be 0" on a
-                // flashback cast (Light Up the Night).
-                via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.minX !== undefined
-                ? this.flashbackOf(card, graveyardGrant, def)!.minX!
-                : // "X can't be 0" on the spell's own {X} (Mind Grind).
-                def.minX !== undefined && variantCost !== null && parseManaCost(variantCost).x > 0
-                ? def.minX
-                : 0;
-      if (leastX === null) continue;
+          : 0;
+      if (topLeastX === null) continue;
+      const ownLeastX =
+        altOffer?.suspendCost === true && def.suspend?.n === "x"
+          ? 1
+          : kicked && def.kicker?.minX !== undefined
+            ? def.kicker.minX
+            : // "If you cast this spell this way, X can't be 0" on a
+              // flashback cast (Light Up the Night).
+              via === "flashback" && this.flashbackOf(card, graveyardGrant, def)?.minX !== undefined
+              ? this.flashbackOf(card, graveyardGrant, def)!.minX!
+              : // "X can't be 0" on the spell's own {X} (Mind Grind).
+              def.minX !== undefined && variantCost !== null && parseManaCost(variantCost).x > 0
+              ? def.minX
+              : 0;
+      const leastX = Math.max(topLeastX, ownLeastX);
       // An X its text defines (Spoils of War): no lower than its least value.
       const xFloor: number = Math.max(leastX, this.definedSpellX(player, card, def)?.[0] ?? 0);
       const declaredSpecs = this.effectiveTargetSpecs(def, undefined, kicked, overload, player, card);

@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, toLibrary, zone } from "./harness.js";
 
 /**
  * Rare slips in casting and paying: faults found when the most played cards were
  * read against their official text and rulings (2026-12-23 and 24).
  */
+type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
+/** The ways to cast `card` that `player` is offered now. */
+const castsOf = (game: Game, card: ObjectId, player: PlayerId = A): CastOffer[] =>
+  game.legalActions(player).filter((o): o is CastOffer => o.kind === "cast-spell" && o.card === card);
+
 describe("a land's mana that comes at a price is taken only where its other mana won't do", () => {
   /** `land` in a red and green deck, beside `others`. */
   const board = (land: string, ...others: string[]): { game: Game; id: ObjectId } => {
@@ -113,5 +119,34 @@ describe("hexproof from a quality is hexproof to what targets as though there we
     const spider = spawn(game, "Karplusan Strider");
     spawn(game, "Kaya, Bane of the Dead", B);
     expect(game.canDispatch({ type: "cast-spell", player: B, card: toHand(game, "Murder", B), targets: [ref(spider)] })).not.toBeNull();
+  });
+});
+
+describe("a spell off the top of the library whose X can't be 0", () => {
+  const kicked = (game: Game, card: ObjectId): (number | undefined)[] => castsOf(game, card).filter((o) => o.kicked === true).map((o) => o.xCost?.minX);
+
+  it("The Reality Chip, Augur of Autumn and Future Sight: Thieving Skydiver is offered kicked, as from the hand", () => {
+    for (const [from, ...others] of [["The Reality Chip"], ["Augur of Autumn", "Storm Crow", "Serra Angel"], ["Future Sight"]]) {
+      const { game } = table();
+      lands(game, "Island", 9);
+      const bears = spawn(game, "Grizzly Bears");
+      const source = spawn(game, from);
+      for (const other of others) spawn(game, other);
+      spawn(game, "Sol Ring", B);
+      if (from === "The Reality Chip") activate(game, source, 0, { targets: [ref(bears)] });
+      expect([from, kicked(game, toHand(game, "Thieving Skydiver"))]).toEqual([from, [1]]);
+      const top = toLibrary(game, "Thieving Skydiver");
+      expect(castsOf(game, top).length).toBe(2);
+      expect([from, kicked(game, top)]).toEqual([from, [1]]);
+    }
+  });
+
+  it("Mind Grind is offered there at X = 1 or more", () => {
+    const { game } = table();
+    lands(game, "Island", 3);
+    lands(game, "Swamp", 2);
+    spawn(game, "Future Sight");
+    const top = toLibrary(game, "Mind Grind");
+    expect(castsOf(game, top).map((o) => [o.xCost?.minX, o.xCost?.maxX])).toEqual([[1, 3]]);
   });
 });
