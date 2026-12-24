@@ -14896,6 +14896,9 @@ export class Game {
   private drawStep(): void {
     const active = this.activePlayer;
     if (this.activeHasLeft()) return;
+    // "The first one they draw in **each** of their draw steps": a turn may
+    // have two (Sphinx of the Second Sun).
+    this.state.players[active].drewInDrawStepThisTurn = false;
     const firstTurnForStarter =
       this.state.turn.number === 1 && active === this.state.startingPlayer;
     if (!(this.state.rules.skipFirstDraw && firstTurnForStarter)) this.drawInstruction(active, 1);

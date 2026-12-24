@@ -3513,9 +3513,10 @@ export interface PlayerState {
    */
   combatDamageCreatureTypesThisTurn?: string[];
   /** Whether this player has drawn a card during their own draw step this
-   * turn — so the next one isn't "the first one they draw in each of their
-   * draw steps" (Xyris, the Writhing Storm; Orcish Bowmasters). Reset in
-   * `beginTurn`. Optional so an older snapshot still loads. */
+   * turn, the latest of them — so the next one isn't "the first one they draw
+   * in each of their draw steps" (Xyris, the Writhing Storm; Orcish
+   * Bowmasters). Reset in `beginTurn` and as each draw step begins. Optional
+   * so an older snapshot still loads. */
   drewInDrawStepThisTurn?: boolean;
   /** How many times this player would have drawn a card this turn — each
    * single draw event, before any replacement (rule 614.11), the

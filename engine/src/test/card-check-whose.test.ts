@@ -613,6 +613,19 @@ describe("“whenever you tap a Swamp for mana”: Crypt Ghast", () => {
   });
 });
 
+it("“the first one they draw in each of their draw steps”: Notion Thief and a turn with two (Sphinx of the Second Sun)", () => {
+  const { game } = table();
+  spawn(game, "Sphinx of the Second Sun");
+  spawn(game, "Notion Thief", B);
+  const before = [hand(game).length, hand(game, B).length];
+  game.advanceUntil((s) => s.turn.number > 1 || (s.turn.step === "draw" && s.priority.holder === A));
+  expect([game.state.turn.number, game.state.turn.step]).toEqual([1, "draw"]);
+  expect([hand(game).length - before[0], hand(game, B).length - before[1]]).toEqual([1, 0]);
+  // The second one drawn in it is his.
+  game.debugApplyEffect(A, { kind: "draw", amount: 1 }, []);
+  expect([hand(game).length - before[0], hand(game, B).length - before[1]]).toEqual([1, 1]);
+});
+
 it("no spell's or ability's condition in game.ts is asked without naming its player", () => {
   // `Game.conditionMetFor` names them; what's left reads a static ability, a
   // permanent entering, or a trigger's own event, each its controller's.
