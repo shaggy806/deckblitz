@@ -21,6 +21,7 @@ import {
   destroy,
   enter,
   hand,
+  keywords,
   lands,
   life,
   named,
@@ -778,5 +779,28 @@ describe("\"X is the mana value of the exiled card\", two exiled by an ability t
     expect(xs(game, foundry)).toEqual(["2"]);
     activate(game, foundry, 0, { x: 2 });
     expect([tokensNamed(game, "Memnite"), tokensNamed(game, "Grizzly Bears")]).toEqual([1, 1]);
+  });
+});
+
+describe("\"can't be blocked\", said of a creature, gives it no ability (rule 113.12; Muraganda Petroglyphs's ruling)", () => {
+  it("by an ability, this turn (Escape Tunnel, Ruxa, Patient Professor)", () => {
+    const { game } = table();
+    spawn(game, "Ruxa, Patient Professor");
+    const memnite = spawn(game, "Memnite");
+    expect(pt(game, memnite)).toEqual({ power: 2, toughness: 2 });
+    activate(game, spawn(game, "Escape Tunnel"), 1, { targets: [ref(memnite)] });
+    expect(keywords(game, memnite).has("unblockable")).toBe(true);
+    expect(pt(game, memnite)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("by an Aura on it (Aqueous Form, Muraganda Petroglyphs); its own is one (Slither Blade)", () => {
+    const { game } = table();
+    spawn(game, "Muraganda Petroglyphs");
+    lands(game, "Island", 1);
+    const kobolds = spawn(game, "Kobolds of Kher Keep");
+    cast(game, toHand(game, "Aqueous Form"), { targets: [ref(kobolds)] });
+    expect(keywords(game, kobolds).has("unblockable")).toBe(true);
+    expect(pt(game, kobolds)).toEqual({ power: 2, toughness: 3 });
+    expect(pt(game, spawn(game, "Slither Blade"))).toEqual({ power: 1, toughness: 2 });
   });
 });

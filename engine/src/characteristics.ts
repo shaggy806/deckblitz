@@ -6779,6 +6779,16 @@ function activatedAbilityCount(
   return n;
 }
 
+/** Whether any of `keywords`, the ones an object has however it got them, is an
+ * ability. "Can't be blocked" is written as one (`unblockable`), but said of a
+ * creature by an effect or another permanent it's a quality, no ability granted
+ * (rule 113.12; Muraganda Petroglyphs' ruling). A creature's own "This creature
+ * can't be blocked" is an ability of its text's, which {@link hasAnyAbility}
+ * asks first. */
+function anyIsAnAbility(keywords: ReadonlySet<Keyword>): boolean {
+  return keywords.size > (keywords.has("unblockable") ? 1 : 0);
+}
+
 /**
  * Whether `object` has **any ability** at all (rule 113) — the other side of
  * "a creature with no abilities" (Jasmine Boreal of the Seven). Its own, as
@@ -6820,10 +6830,11 @@ export function hasAnyAbility(
   if (intrinsicManaColors(state, registry, object).length > 0) return true;
   if (object.hastyUntilItLeaves === true) return true;
   if (view.inFold === true) {
-    if ((view.keywords?.().size ?? 0) > 0 || view.hasProtection?.() === true) return true;
+    const granted = view.keywords?.();
+    if ((granted !== undefined && anyIsAnAbility(granted)) || view.hasProtection?.() === true) return true;
   } else {
     const c = computeCharacteristics(state, registry, object.id);
-    if (c.keywords.size > 0) return true;
+    if (anyIsAnAbility(c.keywords)) return true;
     const protection = c.protectionFrom;
     if (
       protection.colors.size > 0 ||
