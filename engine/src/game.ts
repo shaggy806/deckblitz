@@ -42807,7 +42807,7 @@ export class Game {
             triggerObject: card,
             lastKnownRefs: {
               ...(pending.lastKnownRefs ?? {}),
-              triggerObjectAfterLeaving: this.state.objects[card]?.zoneChangeCount ?? 0,
+              triggerObjectAfterLeaving: this.stintItIsFoundIn(card),
             },
           });
           if (at.once === true) break;
@@ -42825,7 +42825,7 @@ export class Game {
             triggerObject: card,
             lastKnownRefs: {
               ...(pending.lastKnownRefs ?? {}),
-              triggerObjectAfterLeaving: this.state.objects[card]?.zoneChangeCount ?? 0,
+              triggerObjectAfterLeaving: this.stintItIsFoundIn(card),
             },
           });
           if (at.once === true) break;
@@ -43770,7 +43770,7 @@ export class Game {
                   triggerObject: card,
                   lastKnownRefs: {
                     ...(base.lastKnownRefs ?? {}),
-                    triggerObjectAfterLeaving: this.state.objects[card]?.zoneChangeCount ?? 0,
+                    triggerObjectAfterLeaving: this.stintItIsFoundIn(card),
                   },
                 },
                 multiplier,
@@ -43792,7 +43792,7 @@ export class Game {
                   triggerObject: card,
                   lastKnownRefs: {
                     ...(base.lastKnownRefs ?? {}),
-                    triggerObjectAfterLeaving: this.state.objects[card]?.zoneChangeCount ?? 0,
+                    triggerObjectAfterLeaving: this.stintItIsFoundIn(card),
                   },
                 },
                 // Caused by this card alone: one that died, not one milled with it.
@@ -44243,6 +44243,15 @@ export class Game {
     return [...printed, ...granted];
   }
 
+  /** The stint an ability triggered by a move of `id` finds it in
+   * (`LastKnownRefs.triggerObjectAfterLeaving`): the zone it went to, if that
+   * is a public one (rules 400.7e, 400.2). One a replacement put into a
+   * library or a hand (Blightsteel Colossus, shuffled in) has none. */
+  private stintItIsFoundIn(id: ObjectId): number {
+    const object = this.state.objects[id];
+    return object?.zone === "library" || object?.zone === "hand" ? -1 : (object?.zoneChangeCount ?? 0);
+  }
+
   /**
    * What an ability that has just triggered refers to, for last-known
    * information (see {@link LastKnownRefs}): the battlefield stint its source
@@ -44303,7 +44312,7 @@ export class Game {
         // The permanent whose leaving fired this, just snapshotted — and
         // where it went, which is as far as "return it" follows it.
         triggerStint = t.lastKnown.zoneChangeCount;
-        afterLeaving = t.zoneChangeCount ?? 0;
+        afterLeaving = this.stintItIsFoundIn(triggerObject);
       } else if (
         t?.lastKnown !== undefined &&
         event.type === "ability-activated" &&
@@ -44313,7 +44322,7 @@ export class Game {
         // A permanent's ability whose own cost sacrificed it (rule 113.7a):
         // "that artifact" is as it last existed on the battlefield (608.2h).
         triggerStint = t.lastKnown.zoneChangeCount;
-        afterLeaving = t.zoneChangeCount ?? 0;
+        afterLeaving = this.stintItIsFoundIn(triggerObject);
       } else if (
         t?.lastKnown !== undefined &&
         t.zone !== "stack" &&
@@ -44328,7 +44337,7 @@ export class Game {
         // exile for madness): "it" is followed no further, since a card that
         // moves again is a new object (rule 400.7) — Oskar, Rubbish
         // Reclaimer's "you may cast it from your graveyard".
-        afterLeaving = t.zoneChangeCount ?? 0;
+        afterLeaving = this.stintItIsFoundIn(triggerObject);
       }
     }
     // What the event was aimed at, and "that player": the recipient of
@@ -72805,7 +72814,7 @@ controlledBy,
         triggerObject: event.object,
         lastKnownRefs: {
           triggerObject: stint,
-          triggerObjectAfterLeaving: object.zoneChangeCount ?? 0,
+          triggerObjectAfterLeaving: this.stintItIsFoundIn(event.object),
         },
         delayed: trigger,
       });
@@ -72868,7 +72877,7 @@ controlledBy,
         controller: trigger.controller,
         triggerObject: event.object,
         lastKnownRefs: left
-          ? { triggerObject: stint, triggerObjectAfterLeaving: object.zoneChangeCount ?? 0 }
+          ? { triggerObject: stint, triggerObjectAfterLeaving: this.stintItIsFoundIn(event.object) }
           : { triggerObject: stint },
         delayed: trigger,
       });

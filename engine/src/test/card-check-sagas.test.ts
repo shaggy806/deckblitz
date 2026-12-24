@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { activePlayerOf } from "../state.js";
 import {
   A,
   B,
@@ -17,6 +18,7 @@ import {
   keywords,
   lands,
   life,
+  nextTurn,
   pickModes,
   pickPermanents,
   pickTargets,
@@ -429,5 +431,43 @@ describe("a planeswalker attacked is out of the combat once it has left, or chan
     const { game, jace } = midCombat(steal, "Thrasta, Tempest's Roar");
     toStep(game, "postcombat-main");
     expect([life(game, B), life(game, C), counters(game, jace, "loyalty")]).toEqual([13, 20, 3]);
+  });
+});
+
+describe("'that card', of a permanent that left the battlefield", () => {
+  /** On his own turn, bob sacrifices `victim` to his Ashnod's Altar. */
+  const sacrificed = (game: Game, victim: ObjectId): void => {
+    if (activePlayerOf(game.state) !== B) nextTurn(game);
+    activate(game, spawn(game, "Ashnod's Altar", B), 0, { player: B, sacrifice: victim });
+  };
+
+  it("isn't found in a library: a Blightsteel Colossus is shuffled in instead of dying (rules 400.7e, 400.2)", () => {
+    for (const taker of ["It That Betrays", "Tergrid, God of Fright"]) {
+      const { game, a } = table();
+      spawn(game, taker);
+      pickModes(a, 0);
+      const colossus = spawn(game, "Blightsteel Colossus", B);
+      const bears = spawn(game, "Grizzly Bears", B);
+      sacrificed(game, colossus);
+      expect([taker, zone(game, colossus)]).toEqual([taker, "library"]);
+      sacrificed(game, bears);
+      expect([taker, zone(game, bears), controller(game, bears)]).toEqual([taker, "battlefield", A]);
+    }
+    const { game } = table();
+    spawn(game, "Bag of Devouring");
+    const colossus = spawn(game, "Blightsteel Colossus");
+    activate(game, spawn(game, "Ashnod's Altar"), 0, { sacrifice: colossus });
+    expect(zone(game, colossus)).toBe("library");
+  });
+
+  it("nor is a discarded one", () => {
+    const { game, a, b } = table();
+    spawn(game, "Tergrid, God of Fright");
+    pickModes(a, 0);
+    const [colossus, bears] = ["Blightsteel Colossus", "Grizzly Bears"].map((name) => toHand(game, name, B));
+    b.chooseDiscardsFn = () => [colossus, bears];
+    game.debugApplyEffect(B, { kind: "discard", target: "you", amount: 2 }, []);
+    settle(game);
+    expect([zone(game, colossus), zone(game, bears), controller(game, bears)]).toEqual(["library", "battlefield", A]);
   });
 });
