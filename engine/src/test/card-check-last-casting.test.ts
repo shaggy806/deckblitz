@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { invalidateComputedCache } from "../characteristics.js";
 import {
   A, B, activate, cast, hand, lands, life, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone,
 } from "./harness.js";
@@ -97,6 +98,41 @@ describe("the life a cast asks for in several places is paid together (rules 118
 });
 
 describe("what a cast asks for in two places is paid twice", () => {
+  // The alternative cost's discard and the spell's own additional cost are each checked against the whole hand.
+  it("Thrill of Possibility under Dream Halls: one other card isn't both discards (rules 118.3, 118.9d)", () => {
+    const board = (reds: number) => {
+      const { game } = emptyHanded();
+      spawn(game, "Dream Halls");
+      const thrill = toHand(game, "Thrill of Possibility");
+      for (let i = 0; i < reds; i += 1) toHand(game, "Shock");
+      return { game, thrill };
+    };
+    const two = board(2);
+    expect(offered(two.game, two.thrill)).toEqual([""]);
+    const one = board(1);
+    expect(offered(one.game, one.thrill)).toEqual([]);
+  });
+
+  it("Thrill of Possibility retraced under Wrenn and Six's emblem: the one land isn't both discards", () => {
+    for (const shocks of [0, 1]) {
+      const { game } = emptyHanded();
+      lands(game, "Mountain", 5);
+      const wrenn = spawn(game, "Wrenn and Six");
+      game.state.objects[wrenn].counters.loyalty = 7;
+      invalidateComputedCache();
+      activate(game, wrenn, 2);
+      const thrill = toGraveyard(game, "Thrill of Possibility");
+      toHand(game, "Forest");
+      expect(offered(game, thrill)).toEqual([]);
+      for (let i = 0; i < shocks; i += 1) toHand(game, "Shock");
+      if (shocks > 0) {
+        expect(offered(game, thrill)).toEqual([""]);
+        cast(game, thrill, { via: "retrace" });
+        expect(hand(game)).toHaveLength(2); // both discarded, two drawn
+      }
+    }
+  });
+
   // The life a cast asks for in two places is each time checked alone.
   it("Bitter Triumph on Terror of the Peaks: 3 life and 3 life can't be paid with 5 (rules 119.4, 601.2h)", () => {
     const board = (lifeTotal: number) => {

@@ -8448,12 +8448,12 @@ export class Game {
         (via === "flashback" ? this.flashbackOf(card, graveyardGrant, def)?.exileFromGraveyard : undefined);
       const discardX =
         xPlan === null && sacrificeX === undefined && def.additionalCost?.discard === "x"
-          ? this.discardCandidates(player, def.additionalCost.discardFilter, card).length
+          ? this.mostXDiscarded(player, card, def, way)
           : xPlan === null &&
               sacrificeX === undefined &&
               via === "flashback" &&
               this.flashbackOf(card, graveyardGrant, def)?.discard === "x"
-            ? this.state.zones.perPlayer[player].hand.length
+            ? this.mostXDiscarded(player, card, def, way)
           : xPlan === null && sacrificeX === undefined && graveyardExileCost?.count === "x"
             ? Math.min(
                 this.graveyardCostCandidates(player, graveyardExileCost.filter, card).length,
@@ -26484,12 +26484,8 @@ export class Game {
       }
     }
     // "By discarding a card rather than paying its mana cost" (Cruelclaw):
-    // a card to discard, besides any the spell's own costs take.
-    if (
-      offered?.byDiscarding === true &&
-      this.state.zones.perPlayer[player].hand.filter((id) => id !== cardId).length <
-        1 + (def.additionalCost?.discard === "x" ? Math.max(0, Math.floor(xValue)) : (def.additionalCost?.discard ?? 0))
-    ) {
+    // a card to discard.
+    if (offered?.byDiscarding === true && this.state.zones.perPlayer[player].hand.every((id) => id === cardId)) {
       return `${player} has no card to discard to cast ${def.name}`;
     }
     // "By paying an amount of {E} equal to its mana value" (Amped Raptor):
@@ -27067,6 +27063,11 @@ export class Game {
       Math.max(0, Math.floor(xValue)),
     );
     if (whyNotAlso !== null) return whyNotAlso;
+    // Each discard asked of the hand by itself above, and here of what the
+    // others, and a March's exiled cards, leave of it (rule 118.3).
+    if (!Game.tollsPayable(this.withFace(cardId, face, () => this.castDiscards(player, cardId, def, wayCast)), new Set(delve))) {
+      return `${player} has too few cards in hand to discard for all that ${def.name} costs`;
+    }
     // "This spell costs 3 life more to cast for each target" (Phyrexian
     // Purge — rule 601.2f, the targets chosen first, 601.2c): life the
     // caster can pay (119.4).
@@ -61582,6 +61583,47 @@ controlledBy,
     return picks;
   }
 
+  /** All a cast discards for its costs, each with the cards that could pay it:
+   * the spell's own and a chosen branch's, a kicker's, a flashback's, the
+   * alternative cost's (Dream Halls), retrace's, a permission's. */
+  private castDiscards(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay): GraveyardToll[] {
+    const x = Math.max(0, Math.floor(way.x));
+    const own = def.additionalCost;
+    const alternative = way.altCost ? this.alternativeCostOf(cardId, def, way.via, player) : null;
+    const instead = way.altCost ? (this.ownAltCost(def)?.discard ?? alternative?.discard) : undefined;
+    const flashback = way.via === "flashback" ? this.flashbackOf(cardId, way.grant, def)?.discard : undefined;
+    const underVia = this.permissionVia(way.via, cardId, player);
+    const permission = underVia === undefined ? undefined : this.castPermission(player, cardId, way.face, underVia, way.grant)?.discard;
+    const discards: { readonly count: number; readonly filter?: CardFilter | undefined }[] = [
+      ...(own?.discard === undefined ? [] : [{ count: own.discard === "x" ? x : own.discard, filter: own.discardFilter }]),
+      ...this.castAlsoCosts(cardId, def, way.kicked, way.altCost, way.costOption, way.via, way.grant, way.modes, keywordAlsoOf(alternative)).flatMap(
+        (cost) =>
+          cost.discard !== undefined
+            ? [{ count: cost.discard, filter: cost.discardFilter }]
+            : cost.do?.kind === "discard" && typeof cost.do.amount === "number"
+              ? [{ count: cost.do.amount, filter: cost.do.filter }]
+              : [],
+      ),
+      ...(flashback === undefined ? [] : [{ count: flashback === "x" ? x : flashback }]),
+      ...(instead === undefined
+        ? []
+        : [{ count: 1, filter: this.altCostDiscardFilter(instead, cardId) }, { count: instead.others ?? 0 }]),
+      ...(way.via === "retrace" ? [{ count: 1, filter: Game.RETRACE_DISCARD }] : []),
+      ...(permission === undefined ? [] : [{ count: permission }]),
+      ...(way.via === "effect" && this.castNowOffer(player, cardId)?.byDiscarding === true ? [{ count: 1 }] : []),
+    ];
+    return discards.flatMap(({ count, filter }) =>
+      count > 0 ? [{ count, cards: this.discardCandidates(player, filter, cardId) }] : [],
+    );
+  }
+
+  /** The most cards "discard X cards" can take in a cast, beside what else it discards. */
+  private mostXDiscarded(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay): number {
+    let x = this.state.zones.perPlayer[player].hand.length;
+    while (x > 0 && !Game.tollsPayable(this.withFace(cardId, way.face, () => this.castDiscards(player, cardId, def, { ...way, x })), new Set())) x -= 1;
+    return x;
+  }
+
   /** How many cards a cast's own discards and sacrifices are sure to put into
    * its caster's graveyard, `sacrifice` the permanent named for one: costs are
    * paid in any order (rule 601.2h), so escape may exile those too (Underworld
@@ -61589,16 +61631,7 @@ controlledBy,
   private buriedForCost(player: PlayerId, cardId: ObjectId, def: CardDefinition, way: CastWay, sacrifice?: ObjectId): number | undefined {
     const x = Math.max(0, Math.floor(way.x));
     const own = def.additionalCost;
-    const discards = [
-      ...(own?.discard === undefined ? [] : [{ count: own.discard === "x" ? x : own.discard, filter: own.discardFilter }]),
-      ...this.castAlsoCosts(cardId, def, way.kicked, way.altCost, way.costOption, way.via, way.grant, way.modes).flatMap((cost) =>
-        cost.discard !== undefined
-          ? [{ count: cost.discard, filter: cost.discardFilter }]
-          : cost.do?.kind === "discard" && typeof cost.do.amount === "number"
-            ? [{ count: cost.do.amount, filter: cost.do.filter }]
-            : [],
-      ),
-    ];
+    const discards = this.castDiscards(player, cardId, def, way);
     const several = this.spellSacrificeParts(player, way.face, cardId, def, way.via, way.grant, x, way.kicked, way.altCost, way.costOption) ?? [];
     const one = own?.exilesSacrifice === true ? [] : this.additionalCostSacrifices(player, def, way.costOption, undefined, x);
     if (discards.length === 0 && several.length === 0 && one.length === 0) return undefined;
@@ -61617,7 +61650,7 @@ controlledBy,
     const elsewhere = (ids: readonly ObjectId[], fromBattlefield: boolean): number =>
       permanentCount(this.state, ids.filter((id) => !buried(id, fromBattlefield)));
     return (
-      discards.reduce((n, { count, filter }) => n + Math.max(0, count - elsewhere(this.discardCandidates(player, filter, cardId), false)), 0) +
+      discards.reduce((n, { count, cards }) => n + Math.max(0, count - elsewhere(cards, false)), 0) +
       several.reduce(
         (n, { filter, count }) => n + Math.max(0, count - elsewhere(this.costSacrificeEligible(player, filter, undefined), true)),
         0,
