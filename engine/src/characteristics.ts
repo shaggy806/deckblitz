@@ -3990,16 +3990,12 @@ export function entersWithoutAbilities(state: GameState, registry: CardRegistry,
   // A land a land-type setter would reach loses its rules text there too
   // (rule 305.7 — Blood Moon's ruling: a nonbasic land doesn't enter tapped).
   if (anyLandTypeSetter(state, registry) && printedDefinition(registry, object).types.includes("land")) {
-    for (const id of state.zones.shared.battlefield) {
-      const source = state.objects[id];
-      if (source === undefined || source.id === object.id || state.players[source.controller]?.hasLost === true) continue;
-      for (const ability of staticsOf(registry, rulesTextName(source)).layer4) {
-        if (!setsBasicLandType(ability)) continue;
-        if (ability.setsChosenLandType !== undefined && chosenLandTypeSet(ability, source) === undefined) continue;
-        if (ability.affects.scope === "attached" || ability.affects.scope === "paired" || ability.affects.scope === "chosen") continue;
-        if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
-        if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) return true;
-      }
+    for (const { source, ability } of typeGrantSources(state, registry)) {
+      if (source.id === object.id || !setsBasicLandType(ability)) continue;
+      if (ability.setsChosenLandType !== undefined && chosenLandTypeSet(ability, source) === undefined) continue;
+      if (ability.affects.scope === "attached" || ability.affects.scope === "paired" || ability.affects.scope === "chosen") continue;
+      if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
+      if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) return true;
     }
   }
   const applied = staticAbilityLosses(state, registry).applied;
@@ -5279,11 +5275,13 @@ function sameSources(a: readonly ContributingStatic[], b: readonly ContributingS
  * takes away (rule 305.7): Urborg, Tomb of Yawgmoth under Blood Moon is a
  * Mountain with no ability, so no land is a Swamp. Its static depends on the
  * setter's effect, which changes whether it exists (rule 613.8a), so the
- * setter applies first whatever their timestamps — and a setter itself
- * always applies (two that reach each other settle in timestamp order, rule
- * 613.8b, which their fold already does). A land's own modifier that set its
- * land types does the same. Which lands a setter reaches is matched against
- * their types before any static (their printed types and own modifiers).
+ * setter applies first whatever their timestamps. So does a setter another
+ * one reaches: Blood Moon made a Forest by Song of the Dryads has no ability
+ * left, and nonbasic lands are themselves again. They apply round by round,
+ * as in `computeStaticAbilityLosses`: every setter no other one waiting
+ * reaches, or in a loop the earliest (rule 613.8b). A land's own modifier that
+ * set its land types does the same. Which lands a setter reaches is matched
+ * against their types before any static (their printed types and own modifiers).
  */
 function withoutTextLostSources(
   state: GameState,
@@ -5296,9 +5294,10 @@ function withoutTextLostSources(
       (s.ability.setsChosenLandType === undefined || chosenLandTypeSet(s.ability, s.source) !== undefined),
   );
   if (setters.length === 0 && !sources.some((s) => s.source.modifiers.some(modifierSetsBasicLandType))) return sources;
-  const textLost = new Map<ObjectId, boolean>();
-  const lost = (source: GameObject): boolean => {
-    const known = textLost.get(source.id);
+  /** The setters that take `source`'s text, or its own modifier (`"own"`). */
+  const takersOf = new Map<ObjectId, readonly ContributingStatic[] | "own">();
+  const takers = (source: GameObject): readonly ContributingStatic[] | "own" => {
+    const known = takersOf.get(source.id);
     if (known !== undefined) return known;
     const own = ownLayerFour(registry, source);
     let view: TargetView = { types: own.types, subtypes: own.subtypes, supertypes: supertypesOf(registry, source), inFold: true };
@@ -5312,19 +5311,33 @@ function withoutTextLostSources(
       view = { ...view, supertypes: union(view.supertypes ?? NO_SUPERTYPES, grant.ability.addSupertypes) };
     }
     const value =
-      (own.types.includes("land") && source.modifiers.some(modifierSetsBasicLandType)) ||
-      setters.some(
-        (setter) =>
-          setter.source.id !== source.id &&
-          (own.types.includes("land") || setter.ability.setTypes?.includes("land") === true) &&
-          staticAffects(state, registry, setter.ability.affects, setter.source, source, view) &&
-          (setter.ability.condition === undefined ||
-            staticConditionMet(state, registry, setter.source, setter.ability.condition)),
-      );
-    textLost.set(source.id, value);
+      own.types.includes("land") && source.modifiers.some(modifierSetsBasicLandType)
+        ? "own"
+        : setters.filter(
+            (setter) =>
+              setter.source.id !== source.id &&
+              (own.types.includes("land") || setter.ability.setTypes?.includes("land") === true) &&
+              staticAffects(state, registry, setter.ability.affects, setter.source, source, view) &&
+              (setter.ability.condition === undefined ||
+                staticConditionMet(state, registry, setter.source, setter.ability.condition)),
+          );
+    takersOf.set(source.id, value);
     return value;
   };
-  const kept = sources.filter((s) => setsBasicLandType(s.ability) || !lost(s.source));
+  const lostTo = (source: GameObject, applying: readonly ContributingStatic[]): boolean => {
+    const by = takers(source);
+    return by === "own" || by.some((setter) => applying.includes(setter));
+  };
+  const applied: ContributingStatic[] = [];
+  let waiting = setters.filter((s) => !lostTo(s.source, applied));
+  while (waiting.length > 0) {
+    const free = waiting.filter((s) => !lostTo(s.source, waiting));
+    const at = (s: ContributingStatic): number => s.timestamp ?? s.source.timestamp;
+    const next = free.length > 0 ? free : [waiting.reduce((a, b) => (at(b) < at(a) ? b : a))];
+    applied.push(...next);
+    waiting = waiting.filter((s) => !next.includes(s) && !lostTo(s.source, applied));
+  }
+  const kept = sources.filter((s) => applied.includes(s) || !lostTo(s.source, applied));
   return kept.length === sources.length ? sources : kept;
 }
 
