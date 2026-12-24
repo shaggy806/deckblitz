@@ -5163,6 +5163,9 @@ export type AwaitingDecision =
       readonly then?: EffectSpec;
       readonly targets?: ResolvedTargets;
       readonly x?: number;
+      /** What the ability referred to, for `then` ("this creature becomes the
+       * creature type of your choice" — Mistform Dreamer). */
+      readonly refs?: LastKnownRefs;
       /** A `choose-value` effect's colour, card type or counter kind: the
        * placeholder the answer replaces in `then` (`CHOSEN_COLOR`,
        * `CHOSEN_CARD_TYPE`, `CHOSEN_COUNTER`), and the whole resolution to
@@ -5333,6 +5336,9 @@ export type AwaitingDecision =
       readonly then: EffectSpec | null;
       readonly source: ObjectId;
       readonly x: number;
+      /** What the ability referred to, for `then` ("this creature gets
+       * -X/-X" — Putrid Cyclops). */
+      readonly refs?: LastKnownRefs;
     }
   | {
       /** A sacrifice *effect* (Diabolic Edict, Fleshbag Marauder) — `player`
@@ -5381,6 +5387,8 @@ export type AwaitingDecision =
       readonly then: EffectSpec | null;
       readonly source: ObjectId;
       readonly x: number;
+      /** What the ability referred to, for `then`, as `scry`'s. */
+      readonly refs?: LastKnownRefs;
     }
   | {
       /**

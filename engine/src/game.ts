@@ -11019,6 +11019,7 @@ export class Game {
       then: EffectSpec;
       targets: ResolvedTargets;
       x: number;
+      refs?: LastKnownRefs;
       prompt?: string;
       sentinel?: string;
       secret?: true;
@@ -11160,12 +11161,7 @@ export class Game {
             : substituteChosenCreatureType(awaiting.then, creatureType);
       applyEffectSpec(
         then,
-        this.makeResolutionContext(
-          awaiting.source,
-          player,
-          awaiting.targets ?? [],
-          awaiting.x ?? 0,
-        ),
+        this.makeResolutionContext(awaiting.source, player, awaiting.targets ?? [], awaiting.x ?? 0, 0, undefined, 1, 0, [], awaiting.refs),
       );
     } else {
       // A permanent about to enter, asked before it moved (`askEnterChoice`):
@@ -50424,7 +50420,7 @@ export class Game {
             source,
             controller,
             types,
-            { then, targets, x, prompt: "Choose one of its creature types", ...kept },
+            { then, targets, x, refs, prompt: "Choose one of its creature types", ...kept },
             types.length > 12,
           );
           return;
@@ -50434,7 +50430,7 @@ export class Game {
             source,
             controller,
             fixed.options.filter((t) => !(exclude ?? []).includes(t)),
-            { then, targets, x, ...(fixed.prompt !== undefined ? { prompt: fixed.prompt } : {}), ...(fixed.sentinel !== undefined ? { sentinel: fixed.sentinel } : {}), ...kept },
+            { then, targets, x, refs, ...(fixed.prompt !== undefined ? { prompt: fixed.prompt } : {}), ...(fixed.sentinel !== undefined ? { sentinel: fixed.sentinel } : {}), ...kept },
             false,
           );
         } else {
@@ -50442,7 +50438,7 @@ export class Game {
             source,
             controller,
             exclude === undefined ? undefined : CREATURE_TYPES.filter((t) => !exclude.includes(t)),
-            { then, targets, x, ...kept },
+            { then, targets, x, refs, ...kept },
             true,
           );
         }
@@ -52935,7 +52931,7 @@ controlledBy,
           }
         });
       },
-      proliferate: (then) => this.beginProliferate(source, controller, x, then),
+      proliferate: (then) => this.beginProliferate(source, controller, x, then, refs),
       splitMana: (ask) => this.beginManaSplit(source, controller, x, ask),
       timeTravel: () => this.beginTimeTravel(source, controller),
       removableCounters: (spec) =>
@@ -55643,7 +55639,7 @@ controlledBy,
               },
         ),
       scry: (amount, surveil, then) =>
-        this.beginScry(source, controller, x, amount, surveil ? "surveil" : "scry", then ?? null),
+        this.beginScry(source, controller, x, amount, surveil ? "surveil" : "scry", then ?? null, refs),
       revealTop: (then, player = controller) => {
         // Whose library it is reveals it: Chaos Warp's owner "reveals the
         // top card of their library".
@@ -56962,6 +56958,7 @@ controlledBy,
     amount: number,
     mode: "scry" | "surveil",
     then: EffectSpec | null,
+    refs: LastKnownRefs,
   ): void {
     if (mode === "scry" && amount > 0) {
       for (const id of this.staticSourceIds()) {
@@ -56974,7 +56971,7 @@ controlledBy,
           const becomes = insteadEffect(r.instead);
           if (becomes !== undefined) {
             this.runReplacedBy(becomes.effect, id, by.controller, { x: amount, player });
-            if (then !== null) applyEffectSpec(then, this.makeResolutionContext(source, player, [], x));
+            if (then !== null) applyEffectSpec(then, this.contextAfter(source, player, x, refs));
             return;
           }
           const change = insteadModify(r.instead);
@@ -57004,12 +57001,16 @@ controlledBy,
       // or surveil of one or more still happened, and its triggers trigger
       // (rules 701.22d, 701.25d); one of 0 didn't (701.22b, 701.25c).
       if (amount > 0) this.emit({ type: "scried", player, mode, looked: 0, movedAway: 0 });
-      if (then !== null) {
-        applyEffectSpec(then, this.makeResolutionContext(source, player, [], x));
-      }
+      if (then !== null) applyEffectSpec(then, this.contextAfter(source, player, x, refs));
       return;
     }
-    this.state.awaiting = { kind: "scry", player, cards, mode, then, source, x };
+    this.state.awaiting = { kind: "scry", player, cards, mode, then, source, x, ...(then !== null ? { refs } : {}) };
+  }
+
+  /** What the instructions after a scry, a surveil or a proliferate run in:
+   * the same resolution, still knowing what the ability referred to. */
+  private contextAfter(source: ObjectId, player: PlayerId, x: number, refs: LastKnownRefs | undefined): ResolutionContext {
+    return this.makeResolutionContext(source, player, [], x, 0, undefined, 1, 0, [], refs);
   }
 
   /** Answers a pending `scry` / `surveil` decision. */
@@ -57020,7 +57021,7 @@ controlledBy,
     if (awaiting === null || awaiting.kind !== "scry") {
       throw new Error("unreachable: whyCannotScry should have caught this");
     }
-    const { cards, mode, then, source, x } = awaiting;
+    const { cards, mode, then, source, x, refs } = awaiting;
     const awaySet = new Set(away);
     const stay = cards.filter((id) => !awaySet.has(id));
     const awayOrdered = cards.filter((id) => awaySet.has(id));
@@ -57066,7 +57067,7 @@ controlledBy,
     const ordering = groups.length > 0 && this.beginLibraryOrder(player, groups[0].cards, groups[0].position, groups[1]);
 
     if (then !== null) {
-      const ctx = this.makeResolutionContext(source, player, [], x);
+      const ctx = this.contextAfter(source, player, x, refs);
       // Preordain's "then draw a card" draws once the cards are in order.
       if (ordering) ctx.resumeAfterDecisions(then);
       else applyEffectSpec(then, ctx);
@@ -65590,19 +65591,27 @@ controlledBy,
     player: PlayerId,
     x: number,
     then: EffectSpec | null,
+    refs: LastKnownRefs | undefined,
     times = this.proliferateTimes(player),
   ): void {
     for (let left = times; left > 0; left -= 1) {
       const eligible = this.proliferateTargets();
       if (eligible.length > 0) {
-        this.state.awaiting = { kind: "proliferate", player, eligible, then, source, x, ...(left > 1 ? { more: left - 1 } : {}) };
+        this.state.awaiting = {
+          kind: "proliferate",
+          player,
+          eligible,
+          then,
+          source,
+          x,
+          ...(then !== null && refs !== undefined ? { refs } : {}),
+          ...(left > 1 ? { more: left - 1 } : {}),
+        };
         return;
       }
       this.emit({ type: "proliferated", player, count: 0 });
     }
-    if (then !== null) {
-      applyEffectSpec(then, this.makeResolutionContext(source, player, [], x));
-    }
+    if (then !== null) applyEffectSpec(then, this.contextAfter(source, player, x, refs));
   }
 
   /** How many times `player` proliferates when they would once: each of their
@@ -65704,7 +65713,7 @@ controlledBy,
     if (awaiting === null || awaiting.kind !== "proliferate") {
       throw new Error("unreachable: whyCannotProliferate should have caught this");
     }
-    const { then, source, x, more } = awaiting;
+    const { then, source, x, refs, more } = awaiting;
     this.state.awaiting = null;
 
     this.withCounterBatch(() => {
@@ -65727,9 +65736,9 @@ controlledBy,
     this.emit({ type: "proliferated", player, count: chosen.length });
 
     if (more !== undefined) {
-      this.beginProliferate(source, player, x, then, more);
+      this.beginProliferate(source, player, x, then, refs, more);
     } else if (then !== null) {
-      applyEffectSpec(then, this.makeResolutionContext(source, player, [], x));
+      applyEffectSpec(then, this.contextAfter(source, player, x, refs));
     }
     if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
   }

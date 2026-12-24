@@ -31,6 +31,7 @@ import {
   ref,
   settle,
   spawn,
+  subtypes,
   table,
   toGraveyard,
   toHand,
@@ -632,6 +633,8 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
     ["Bloodthirsty Adversary", (game, id) => counters(game, id), 1, 0],
     ["Puca's Eye", (game, id) => [...game.characteristics(id).colors].length, 1, 0],
     ["Conductive Machete", (game, id) => game.state.objects[id].attachedTo !== null, true, false],
+    // "Scry 1, then reveal the top card … This creature gets -X/-X".
+    ["Putrid Cyclops", (game, id) => pt(game, id).power, 1, 3],
   ];
   for (const [card, read, own, another] of chosen) {
     it(`${card}, after a choice made as its ability resolves`, () => {
@@ -639,6 +642,7 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
         const { game, a, b } = table();
         lands(game, "Mountain", 3);
         toGraveyard(game, "Shock");
+        toLibrary(game, "Grizzly Bears");
         a.chooseFromZoneFn = (_view, eligible) => eligible.slice(0, 1);
         pickModes(a, 0);
         pickModes(b, 1);
@@ -650,6 +654,19 @@ describe("an ability does nothing to the permanent that came back (rule 400.7)",
       }
     });
   }
+
+  it("Mistform Dreamer: the type chosen isn't for the one that came back", () => {
+    for (const again of [false, true]) {
+      const { game, a } = table();
+      lands(game, "Island", 1);
+      a.chooseCreatureTypeFn = () => "Goblin";
+      const dreamer = spawn(game, "Mistform Dreamer");
+      activate(game, dreamer, 0, { settle: false });
+      if (again) asNewObject(game, dreamer);
+      settle(game);
+      expect(subtypes(game, dreamer)).toEqual([again ? "Illusion" : "Goblin"]);
+    }
+  });
 
   it("Fog Elemental: the one that came back isn't sacrificed at end of combat (rule 603.7c)", () => {
     for (const again of [false, true]) {
