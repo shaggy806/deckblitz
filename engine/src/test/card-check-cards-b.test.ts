@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { ScriptedController } from "../controller.js";
+import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
   A,
@@ -10,6 +11,7 @@ import {
   activate,
   attack,
   cast,
+  controller,
   destroy,
   enter,
   lands,
@@ -18,6 +20,7 @@ import {
   nextTurn,
   pickFromZone,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -103,6 +106,54 @@ describe("a land token with a basic land type taps for its colour (rule 305.6)",
     expect([offers(everywhere), offers(horizon)]).toEqual(beside);
     activate(game, everywhere, 4);
     expect(game.state.players[A].manaPool.map((unit) => unit.type)).toEqual(["G"]);
+  });
+});
+
+describe("earthbend: 'when it dies or is exiled, return it to the battlefield tapped under your control' (rule 701.66a)", () => {
+  /** Bob's Forest, which alice controls for good (Agent of Treachery), and
+   * three Forests of her own to pay with. */
+  const stolen = (): Table & { land: ObjectId } => {
+    const t = table();
+    const land = spawn(t.game, "Forest", B);
+    lands(t.game, "Forest", 3);
+    pickTargets(t.a, land);
+    enter(t.game, "Agent of Treachery"); // "When this creature enters, gain control of target permanent."
+    expect(controller(t.game, land)).toBe(A);
+    return { ...t, land };
+  };
+  const expectHers = (game: Game, land: ObjectId): void => {
+    expect(zone(game, land)).toBe("battlefield");
+    expect([controller(game, land), game.state.objects[land].tapped]).toEqual([A, true]);
+  };
+
+  it("Badgermole Cub: another player's land comes back to the one who earthbent it as it dies", () => {
+    const { game, land } = stolen();
+    enter(game, "Badgermole Cub");
+    destroy(game, land);
+    expectHers(game, land);
+  });
+
+  it("Ba Sing Se: and as it's exiled", () => {
+    const { game, land } = stolen();
+    activate(game, spawn(game, "Ba Sing Se"), 1, { targets: [ref(land)] });
+    lands(game, "Plains", 1, B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Swords to Plowshares", B), { player: B, targets: [ref(land)] });
+    expectHers(game, land);
+  });
+
+  it("Toph, the First Metalbender: a stolen artifact she makes a land too", () => {
+    const t = table();
+    const { game, a } = t;
+    const mind = spawn(game, "Mind Stone", B);
+    pickTargets(a, mind);
+    enter(game, "Agent of Treachery");
+    spawn(game, "Toph, the First Metalbender");
+    toStep(game, "end");
+    settle(game);
+    expect(pt(game, mind)).toEqual({ power: 2, toughness: 2 });
+    destroy(game, mind);
+    expectHers(game, mind);
   });
 });
 

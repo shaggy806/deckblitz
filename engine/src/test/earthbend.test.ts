@@ -159,7 +159,7 @@ describe("earthbend", () => {
     expect(zone(game, land)).toBe("battlefield");
   });
 
-  it("returns it to its owner, whoever controlled it", () => {
+  it("returns it to the player who earthbent it, whoever controlled it", () => {
     const { game, bender } = setUp();
     const land = game.debugSpawn("Forest", A, "battlefield");
     earthbend(game, bender, land);

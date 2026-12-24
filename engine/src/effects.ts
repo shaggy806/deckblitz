@@ -6920,8 +6920,9 @@ export type EffectSpec =
        * control, `"source"` or `"trigger-object"`. Permanent, not until end of
        * turn: it stays a creature for as long as it stays on the battlefield.
        * The return is a delayed triggered ability (rule 603.7), so it
-       * survives the land losing its abilities; it returns the card under its
-       * owner's control, and only from the graveyard or exile it went to.
+       * survives the land losing its abilities; it returns the card under the
+       * control of the player who earthbent it, whoever owns it (rule
+       * 701.66a), and only from the graveyard or exile it went to.
        */
       readonly kind: "earthbend";
       readonly target: ObjectRef;
@@ -25194,7 +25195,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "earthbend": {
       // Earthbend N: "Target land you control becomes a 0/0 creature with
       // haste that's still a land. Put N +1/+1 counters on it. When it dies
-      // or is exiled, return it to the battlefield tapped." The steps are
+      // or is exiled, return it to the battlefield tapped", under your control
+      // (rule 701.66a; the reminder text leaves it out). The steps are
       // applied in that order within one resolution, so the 0/0 never faces
       // state-based actions before its counters arrive.
       const target = spec.target;
@@ -25215,8 +25217,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         {
           kind: "delayed-trigger",
           at: { leaves: target, to: ["graveyard", "exile"] },
-          effect: { kind: "put-onto-battlefield", target: "trigger-object", enterTapped: true },
-          text: "When it dies or is exiled, return it to the battlefield tapped.",
+          effect: { kind: "put-onto-battlefield", target: "trigger-object", underYourControl: true, enterTapped: true },
+          text: "When it dies or is exiled, return it to the battlefield tapped under your control.",
         },
         ctx,
       );
