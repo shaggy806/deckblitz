@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { LegalAction } from "../actions.js";
+import { echoedChoices, type LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { viewFor } from "../view.js";
@@ -8,12 +8,15 @@ import {
   A,
   B,
   cast,
+  graveyard,
   hand,
   lands,
   life,
+  ref,
   settle,
   spawn,
   table,
+  toExile,
   toHand,
   toLibrary,
   zone,
@@ -134,5 +137,43 @@ describe("a library's new top card isn't seen until the play that changed it is 
     expect(() => game.dispatch({ type: "cast-spell", player: A, card: top, targets: [], via: "library-top" })).toThrow();
     expect(game.state.libraryTopsBefore).toBeUndefined();
     expect(topSeenBy(game, B)).toBe(top);
+  });
+});
+
+describe("a cast made as something resolves is carried out with all that its offer names", () => {
+  it("a card spliced onto it is paid for and its text added (rule 702.47a)", () => {
+    const { game, a } = table();
+    // Reach Through Mists, "Draw a card", an Arcane instant; Glacial Ray, "splice onto Arcane {1}{R}", 2 damage.
+    const reach = toExile(game, "Reach Through Mists");
+    const ray = toHand(game, "Glacial Ray");
+    lands(game, "Mountain", 2);
+    a.chooseCastNowFn = (_view, offer) => {
+      const way = offer.casts.find((o) => o.splice !== undefined);
+      return way === undefined ? null : { type: "cast-spell", player: A, card: reach, targets: [ref(B)], ...echoedChoices(way) };
+    };
+    game.debugApplyEffect(A, { kind: "cast-now", target: 0, free: true }, [ref(reach)]);
+    settle(game);
+    expect([zone(game, reach), zone(game, ray), life(game, B)]).toEqual(["graveyard", "hand", 18]);
+    expect(game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].tapped)).toHaveLength(2);
+  });
+
+  it("the second of two alternative costs is the one paid when it's picked", () => {
+    // Force of Will exiled with Jodah out: a blue card and 1 life, or {W}{U}{B}{R}{G}.
+    const { game, a } = table();
+    const spell = toExile(game, "Force of Will");
+    spawn(game, "Jodah, Archmage Eternal");
+    for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) spawn(game, land);
+    const opt = toHand(game, "Opt");
+    const shock = toHand(game, "Shock", B);
+    spawn(game, "Mountain", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, shock, { player: B, targets: [ref(A)], settle: false });
+    a.chooseCastNowFn = (_view, offer) => {
+      expect(offer.casts.map((o) => o.altCostIndex)).toEqual([undefined, 1]);
+      return { type: "cast-spell", player: A, card: spell, targets: [ref(shock)], via: "effect", altCost: true, altCostIndex: 1 };
+    };
+    game.debugApplyEffect(A, { kind: "cast-now", target: 0, free: false }, [ref(spell)]);
+    settle(game);
+    expect([zone(game, spell), zone(game, shock), zone(game, opt), life(game)]).toEqual(["graveyard", "graveyard", "hand", 20]);
   });
 });

@@ -4284,6 +4284,117 @@ export class Game {
     }
   }
 
+  /** A `cast-spell` action carried out: from priority, or as the answer to a
+   * `cast-now`, once whatever it asks of anyone else first is answered, its
+   * offer then in `castNowProbe`. Each thing it names is set for all that
+   * follows, one at a time, and the cast carried out again with it. */
+  private carryOutCast(action: Extract<Action, { type: "cast-spell" }>): void {
+    // Paid with what's untapped, the mana floating left where it is
+    // (`sparePool`), for all that follows: where that pays for it.
+    if (action.sparePool === true && this.sparedMana === null) {
+      const spared = this.manaToSpare(action);
+      if (spared !== null) {
+        this.withSparedMana(spared, () => this.carryOutCast(action));
+        return;
+      }
+    }
+    // And with what it names kept untapped where the payment can
+    // (`keepUntapped`), for all that follows.
+    if (action.keepUntapped !== undefined && action.keepUntapped.length > 0 && this.keptUntapped === null) {
+      this.withKeptUntapped(action.keepUntapped, () => this.carryOutCast(action));
+      return;
+    }
+    // Under the permission it names, from anywhere but a graveyard
+    // (`playGrantChoices`), for all that follows.
+    if (
+      this.permissionVia(action.via, action.card, action.player) !== undefined &&
+      this.playGrantToScope(action.card, action.graveyardGrant)
+    ) {
+      this.withCastGrantScope(action.card, action.graveyardGrant, () => this.carryOutCast(action));
+      return;
+    }
+    // "Choose X": X is the number of modes chosen (`atModesX`).
+    if (this.atModesX(action) !== action) {
+      this.carryOutCast(this.atModesX(action));
+      return;
+    }
+    // Which alternative cost it pays (rule 601.2b), for all that follows.
+    if (action.altCostIndex !== undefined && this.altCostPick !== action.altCostIndex) {
+      this.withAltCostPick(action.altCostIndex, () => this.carryOutCast(action));
+      return;
+    }
+    // Which optional life costs it pays (the Defilers, rule 601.2b).
+    if (action.optionalLife !== undefined && this.optionalLifePick !== action.optionalLife) {
+      this.withOptionalLifePick(action.optionalLife, () => this.carryOutCast(action));
+      return;
+    }
+    // Which keyword costs it pays beyond kicker, and which emerge.
+    if (
+      (action.keywordCosts !== undefined && this.keywordCostsPick !== action.keywordCosts) ||
+      (action.emergeCost !== undefined && this.emergeCostPick !== action.emergeCost)
+    ) {
+      this.withCastPicks(action.keywordCosts, action.emergeCost, () => this.carryOutCast(action));
+      return;
+    }
+    // Sticker kicker (rule 702.33h): its caster chooses the stickers
+    // first; the cast comes back through here with them. Before the two
+    // below, which hold the cast with the answers it has by then.
+    if (action.keywordCosts?.stickerKicker !== undefined && action.keywordCosts.stickerKicker.stickers === undefined) {
+      this.requestKickerStickers(action);
+      return;
+    }
+    // "Of an opponent's choice" (rules 601.2c, 700.2e): the opponent
+    // named answers first; the cast comes back through here, its targets
+    // and modes whole, once they have.
+    if (action.otherChooser !== undefined) {
+      if (this.otherChoice?.for !== action.card) this.requestOtherChoice(action);
+      else this.carryOutCast(this.expandOtherChoice(action));
+      return;
+    }
+    // Assist (rule 702.132a): the chosen player answers first; the cast
+    // itself comes back through here with their amount in hand.
+    if (action.assist !== undefined && this.assistChoice?.for !== action.card) {
+      this.requestAssist(action);
+      return;
+    }
+    this.sneakReturnChoice = action.sneakReturn;
+    this.webSlingingReturnChoice = action.webSlingingReturn;
+    this.phyrexianLifeChoice = action.phyrexianLife;
+    try {
+      const spliceWhy = this.whyCannotSplice(action.player, action.card, action.face ?? 0, action.splice ?? []);
+      if (spliceWhy !== null) throw new Error(spliceWhy);
+      this.withSplice(action.card, action.face ?? 0, action.splice, () => this.withWaterbendChoice(action.card, action.waterbend, () =>
+        this.castSpell(
+          action.player,
+          action.card,
+          normalizeTargets(action.targets),
+          action.xValue ?? 0,
+          action.via,
+          action.face ?? 0,
+          action.modes,
+          action.kicked === true ? (action.kickCount ?? true) : false,
+          action.sacrifice,
+          action.overload === true,
+          action.free === true,
+          action.convoke,
+          action.altCost === true,
+          action.costOption,
+          action.tap,
+          action.graveyardGrant,
+          action.escapeExile,
+          action.prototype === true,
+          action.evoke === true ? (action.evokeCost ?? "") : null,
+          action.division,
+          action.delve,
+        ),
+      ));
+    } finally {
+      this.sneakReturnChoice = undefined;
+      this.webSlingingReturnChoice = undefined;
+      this.phyrexianLifeChoice = undefined;
+    }
+  }
+
   private applyAction(given: Action): void {
     // A decision applies through its module, which calls the same `apply*`
     // this switch used to call directly. What is left below is the seven
@@ -4375,110 +4486,7 @@ export class Game {
         this.withLifeChoice(action.phyrexianLife, () => this.cycleCard(action.player, action.card));
         break;
       case "cast-spell":
-        // Paid with what's untapped, the mana floating left where it is
-        // (`sparePool`), for all that follows: where that pays for it.
-        if (action.sparePool === true && this.sparedMana === null) {
-          const spared = this.manaToSpare(action);
-          if (spared !== null) {
-            this.withSparedMana(spared, () => this.dispatchOne(action));
-            break;
-          }
-        }
-        // And with what it names kept untapped where the payment can
-        // (`keepUntapped`), for all that follows.
-        if (action.keepUntapped !== undefined && action.keepUntapped.length > 0 && this.keptUntapped === null) {
-          this.withKeptUntapped(action.keepUntapped, () => this.dispatchOne(action));
-          break;
-        }
-        // Under the permission it names, from anywhere but a graveyard
-        // (`playGrantChoices`), for all that follows.
-        if (
-          this.permissionVia(action.via, action.card, action.player) !== undefined &&
-          this.playGrantToScope(action.card, action.graveyardGrant)
-        ) {
-          this.withCastGrantScope(action.card, action.graveyardGrant, () => this.dispatchOne(action));
-          break;
-        }
-        // "Choose X": X is the number of modes chosen (`atModesX`).
-        if (this.atModesX(action) !== action) {
-          this.dispatchOne(this.atModesX(action));
-          break;
-        }
-        // Which alternative cost it pays (rule 601.2b), for all that follows.
-        if (action.altCostIndex !== undefined && this.altCostPick !== action.altCostIndex) {
-          this.withAltCostPick(action.altCostIndex, () => this.dispatchOne(action));
-          break;
-        }
-        // Which optional life costs it pays (the Defilers, rule 601.2b).
-        if (action.optionalLife !== undefined && this.optionalLifePick !== action.optionalLife) {
-          this.withOptionalLifePick(action.optionalLife, () => this.dispatchOne(action));
-          break;
-        }
-        // Which keyword costs it pays beyond kicker, and which emerge.
-        if (
-          (action.keywordCosts !== undefined && this.keywordCostsPick !== action.keywordCosts) ||
-          (action.emergeCost !== undefined && this.emergeCostPick !== action.emergeCost)
-        ) {
-          this.withCastPicks(action.keywordCosts, action.emergeCost, () => this.dispatchOne(action));
-          break;
-        }
-        // Sticker kicker (rule 702.33h): its caster chooses the stickers
-        // first; the cast comes back through here with them. Before the two
-        // below, which hold the cast with the answers it has by then.
-        if (action.keywordCosts?.stickerKicker !== undefined && action.keywordCosts.stickerKicker.stickers === undefined) {
-          this.requestKickerStickers(action);
-          break;
-        }
-        // "Of an opponent's choice" (rules 601.2c, 700.2e): the opponent
-        // named answers first; the cast comes back through here, its targets
-        // and modes whole, once they have.
-        if (action.otherChooser !== undefined) {
-          if (this.otherChoice?.for !== action.card) this.requestOtherChoice(action);
-          else this.dispatchOne(this.expandOtherChoice(action));
-          break;
-        }
-        // Assist (rule 702.132a): the chosen player answers first; the cast
-        // itself comes back through here with their amount in hand.
-        if (action.assist !== undefined && this.assistChoice?.for !== action.card) {
-          this.requestAssist(action);
-          break;
-        }
-        this.sneakReturnChoice = action.sneakReturn;
-        this.webSlingingReturnChoice = action.webSlingingReturn;
-        this.phyrexianLifeChoice = action.phyrexianLife;
-        try {
-          const spliceWhy = this.whyCannotSplice(action.player, action.card, action.face ?? 0, action.splice ?? []);
-          if (spliceWhy !== null) throw new Error(spliceWhy);
-          this.withSplice(action.card, action.face ?? 0, action.splice, () => this.withWaterbendChoice(action.card, action.waterbend, () =>
-            this.castSpell(
-              action.player,
-              action.card,
-              normalizeTargets(action.targets),
-              action.xValue ?? 0,
-              action.via,
-              action.face ?? 0,
-              action.modes,
-              action.kicked === true ? (action.kickCount ?? true) : false,
-              action.sacrifice,
-              action.overload === true,
-              action.free === true,
-              action.convoke,
-              action.altCost === true,
-              action.costOption,
-              action.tap,
-              action.graveyardGrant,
-              action.escapeExile,
-              action.prototype === true,
-              action.evoke === true ? (action.evokeCost ?? "") : null,
-              action.division,
-              action.delve,
-            ),
-          ));
-        } finally {
-          this.sneakReturnChoice = undefined;
-          this.webSlingingReturnChoice = undefined;
-          this.phyrexianLifeChoice = undefined;
-        }
+        this.carryOutCast(action);
         break;
       case "activate-ability":
         // As a cast's `sparePool`.
@@ -27110,7 +27118,7 @@ export class Game {
         return;
       }
       this.withAssistChoice(choice, () => {
-        if (ask.castNow !== undefined) this.carryOutCastNow(cast);
+        if (ask.castNow !== undefined) this.carryOutCast(cast);
         else this.dispatchOne(cast);
       });
     } finally {
@@ -27256,7 +27264,7 @@ export class Game {
       if (castNow === undefined) this.dispatchOne(whole);
       else if (whole.otherChooser !== undefined) this.requestOtherChoice(whole, castNow);
       else if (whole.assist !== undefined) this.requestAssist(whole, castNow);
-      else this.carryOutCastNow(whole);
+      else this.carryOutCast(whole);
     } finally {
       this.castNowProbe = castNowBefore;
     }
@@ -27673,7 +27681,7 @@ export class Game {
           this.prepareForPriority(ask.castNow === undefined ? action.player : this.activePlayer);
           return;
         }
-        if (ask.castNow !== undefined && whole.type === "cast-spell") this.carryOutCastNow(whole);
+        if (ask.castNow !== undefined && whole.type === "cast-spell") this.carryOutCast(whole);
         else this.dispatchOne(whole);
       });
     } finally {
@@ -28769,57 +28777,10 @@ export class Game {
     this.state.awaiting = null;
     this.beginPlayerAction();
     try {
-      this.carryOutCastNow(cast);
+      this.carryOutCast(cast);
     } finally {
       this.castNowProbe = null;
     }
-  }
-
-  /** A `cast-now` cast carried out, its offer in `castNowProbe` — once
-   * answered, or once the opponent it named has chosen
-   * (`resumeOtherChoice`). */
-  private carryOutCastNow(cast: Extract<Action, { type: "cast-spell" }>): void {
-    // The keyword costs and the emerge it pays, as `dispatchOne` picks them
-    // for an ordinary cast: a creature cascaded into and cast with a granted
-    // offspring was offered it, then neither charged nor given it.
-    if (
-      (cast.keywordCosts !== undefined && this.keywordCostsPick !== cast.keywordCosts) ||
-      (cast.emergeCost !== undefined && this.emergeCostPick !== cast.emergeCost)
-    ) {
-      this.withCastPicks(cast.keywordCosts, cast.emergeCost, () => this.carryOutCastNow(cast));
-      return;
-    }
-    this.withOptionalLifePick(cast.optionalLife, () => {
-      this.withWaterbendChoice(cast.card, cast.waterbend, () =>
-        this.castSpell(
-          cast.player,
-          cast.card,
-          normalizeTargets(cast.targets),
-          cast.xValue ?? 0,
-          cast.via,
-          cast.face ?? 0,
-          cast.modes,
-          cast.kicked === true ? (cast.kickCount ?? true) : false,
-          cast.sacrifice,
-          cast.overload === true,
-          cast.free === true,
-          cast.convoke,
-          cast.altCost === true,
-          cast.costOption,
-          cast.tap,
-          cast.graveyardGrant,
-          cast.escapeExile,
-          cast.prototype === true,
-          // The rest as an ordinary cast passes them: without the division a
-          // spell cast this way ("X damage divided as you choose") was split
-          // evenly whatever the caster announced (rule 601.2d; a bug report,
-          // 2026-12-07).
-          cast.evoke === true ? (cast.evokeCost ?? "") : null,
-          cast.division,
-          cast.delve,
-        ),
-      );
-    });
   }
 
   private castSpell(
