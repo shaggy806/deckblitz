@@ -3853,10 +3853,9 @@ export class EvalBotController extends HeuristicBotController {
     const payoff = payoffFirst(view, this.cards, candidates, (offer) => this.onceResolved(view, offer));
     // A cost reducer before what it reduces (Urza's Incubator, then Miirym)
     // is the turn planner's to find: v1's `reducerFirst` is not asked here
-    // (the bot audit's Q1, retired 2026-11-10).
-    // Nor is `hideawayFirst` (Mosswort Bridge's free card before the spell
-    // that would tap the land): the capture it was written for (AN5SU t22)
-    // gates, and passes by the plan.
+    // (the bot audit's Q1, retired 2026-11-10). So is Mosswort Bridge's free
+    // card before the spell that would tap the land (capture AN5SU t22, which
+    // gates).
     const lands = candidates.filter((a) => a.type === "play-land" && a.face === undefined);
     const fetches = candidates.filter(
       (a) =>
