@@ -3588,7 +3588,7 @@ export class Game {
      * follow-up about that source or a triggered one (`thenPerSource`). */
     readonly shieldThens: Map<
       NonNullable<ActiveReplacement["then"]>,
-      { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
+      { prevented: number; readonly source: ObjectId; readonly sourceStint: number | undefined; readonly colorless: boolean }[]
     >;
     /** Each player's life before any of this event's damage was dealt, which
      * is what modifies the damage reads (`asDamageBegan`). */
@@ -79483,6 +79483,9 @@ controlledBy,
     facts: {
       readonly x?: number;
       readonly object?: ObjectId;
+      /** The battlefield stint `object` had left as it dealt the damage: read
+       * as it last existed there (rule 608.2h). */
+      readonly objectStint?: number;
       readonly player?: PlayerId;
       readonly recipient?: NonNullable<LastKnownRefs["recipient"]>;
       readonly record?: ActiveReplacement;
@@ -79519,6 +79522,7 @@ controlledBy,
       {
         ...(facts.player !== undefined ? { player: facts.player } : {}),
         ...(facts.recipient !== undefined ? { recipient: facts.recipient } : {}),
+        ...(facts.objectStint !== undefined ? { triggerObject: facts.objectStint } : {}),
         ...(record?.sourceStint !== undefined ? { source: record.sourceStint } : {}),
         // Its controller's doing, whatever else is resolving meanwhile.
         causedBy: controller,
@@ -79576,6 +79580,9 @@ controlledBy,
     /** The damage's source was a colorless source of damage as it was
      * prevented (Ghostly Flame): its `"trigger-object"` reads no colour. */
     colorless = false,
+    /** The battlefield stint of a source that had left as it dealt it: "that
+     * source's controller" is who last controlled it (rule 608.2h). */
+    sourceStint?: number,
   ): void {
     const resolved = targets.map((t) => t ?? undefined) as ResolvedTargets;
     const ctx = this.makeResolutionContext(
@@ -79588,7 +79595,10 @@ controlledBy,
       1,
       0,
       [],
-      colorless ? { triggerObjectColorless: true } : {},
+      {
+        ...(colorless ? { triggerObjectColorless: true as const } : {}),
+        ...(sourceStint !== undefined ? { triggerObject: sourceStint } : {}),
+      },
     );
     // A "you may" in it (Channel Harm) is asked here; one already asking —
     // an earlier follow-up of the same simultaneous event — goes first.
@@ -79715,6 +79725,10 @@ controlledBy,
       }
       const spent: ActiveReplacement[] = [];
       const redirected: { readonly to: TargetRef; readonly amount: number; readonly applied: DamageApplied }[] = [];
+      // One that has left deals it as it last existed: "that source's
+      // controller" is who had it then (rule 608.2h).
+      const sourceStint = sourceLastKnown?.zoneChangeCount;
+      const ofSource = { object: source, ...(sourceStint !== undefined ? { objectStint: sourceStint } : {}) };
       // Rock Hydra: the 1s prevented, and a counter for each — for each 1
       // that couldn't be prevented too (615.12) — before the next source's
       // damage reads what's left.
@@ -79790,7 +79804,7 @@ controlledBy,
           // (Ghostly Flame) is no red source to Honorable Passage.
           const colorless = isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown);
           if (owed === undefined) {
-            this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, thatMany, source, colorless);
+            this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, thatMany, source, colorless, sourceStint);
           } else {
             const entries = owed.get(t) ?? [];
             if (entries.length === 0) owed.set(t, entries);
@@ -79799,14 +79813,14 @@ controlledBy,
             // One for each token of a stack, each about itself (Comeuppance).
             this.perSource(thatMany, apart ? sources : 1, (each) => {
               const same = before.shift();
-              if (same === undefined) entries.push({ prevented: each, source, colorless });
+              if (same === undefined) entries.push({ prevented: each, source, sourceStint, colorless });
               else same.prevented += each;
             });
           }
         }
       }
       for (const also of outcome.alsos) {
-        this.runReplacedBy(also.effect, also.by, also.controller, { x: also.amount, object: source, inSweep: true, key: also.key });
+        this.runReplacedBy(also.effect, also.by, also.controller, { x: also.amount, ...ofSource, inSweep: true, key: also.key });
       }
       if (outcome.redirected !== undefined) return 0;
       if (outcome.replaced !== undefined) {
@@ -79818,7 +79832,7 @@ controlledBy,
         };
         this.runReplacedBy(step.effect, step.by, step.controller, {
           x: thatMuch,
-          object: source,
+          ...ofSource,
           recipient,
           ...(target.kind === "player" ? { player: target.player } : {}),
           ...(step.record !== undefined ? { record: step.record } : {}),
@@ -79854,6 +79868,7 @@ controlledBy,
             const ctx = this.makeResolutionContext(step.by, step.controller, [], each, 0, source, 1, 0, [], {
               recipient,
               ...(target.kind === "player" ? { player: target.player } : {}),
+              ...(sourceStint !== undefined ? { triggerObject: sourceStint } : {}),
             });
             // A sweep's earlier one still asking (Khârn the Betrayer): after it.
             if (this.decisionOutstanding()) ctx.resumeAfterDecisions(then);
@@ -80336,7 +80351,7 @@ controlledBy,
       nextTimeSpent: [] as ActiveReplacement[],
       shieldThens: new Map<
         NonNullable<ActiveReplacement["then"]>,
-        { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
+        { prevented: number; readonly source: ObjectId; readonly sourceStint: number | undefined; readonly colorless: boolean }[]
       >(),
       lifeBefore: new Map(this.state.turnOrder.map((player) => [player, this.state.players[player].life])),
       asThoughTo: new Map<string, boolean>(),
@@ -80373,8 +80388,8 @@ controlledBy,
       this.state.delayedTriggers = this.state.delayedTriggers.filter((t) => !batch.onceUsed.includes(t));
     }
     for (const [t, owed] of batch.shieldThens) {
-      for (const { prevented, source, colorless } of owed) {
-        this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, prevented, source, colorless);
+      for (const { prevented, source, colorless, sourceStint } of owed) {
+        this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, prevented, source, colorless, sourceStint);
       }
     }
     if (batch.nextTimeSpent.length > 0) {

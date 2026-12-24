@@ -9,7 +9,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, B, activate, cast, checkStateBased, controller, counters, destroy, enter, hand, keywords, lands, life, named,
+  A, B, C, activate, cast, checkStateBased, controller, counters, destroy, enter, hand, keywords, lands, life, named,
   nextTurn, pickModes, pickTargets, pt, ref, settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types,
   zone, toGraveyard,
 } from "./harness.js";
@@ -421,5 +421,53 @@ describe("Deflecting Palm: the source chosen has left (rule 609.7a)", () => {
     if (game.state.priority.holder === A) pass(game);
     activate(game, other, 0, { player: B, targets: [ref(A)] });
     expect(life(game, A)).toBe(19);
+  });
+});
+
+describe("Deflecting Palm: the controller of a source that has left (rule 608.2h)", () => {
+  it("\"to that source's controller\": who last controlled one that has left, not its owner (rule 608.2h)", () => {
+    const { game, a } = table({ players: 3 });
+    mana(game);
+    // Carol's, taken by bob, who sacrifices it.
+    const fanatic = spawn(game, "Mogg Fanatic", C);
+    takes(game, B, fanatic);
+    pass(game);
+    activate(game, fanatic, 0, { player: B, targets: [ref(A)], settle: false });
+    pass(game, B);
+    pass(game, C);
+    chooseSource(a, fanatic);
+    cast(game, toHand(game, "Deflecting Palm"));
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([20, 19, 20]);
+  });
+
+  it("so do Honorable Passage, New Way Forward, Eye for an Eye and Comeuppance", () => {
+    for (const [name, by, n] of [
+      ["Honorable Passage", "Mogg Fanatic", 1], ["New Way Forward", "Mogg Fanatic", 1], ["Eye for an Eye", "Mogg Fanatic", 1],
+      ["Comeuppance", "Aeolipile", 2],
+    ] as const) {
+      const { game, a } = table({ players: 3 });
+      mana(game, A, 6);
+      lands(game, "Wastes", 1, B);
+      const source = spawn(game, by, C);
+      takes(game, B, source);
+      pass(game);
+      activate(game, source, 0, { player: B, targets: [ref(A)], settle: false });
+      pass(game, B);
+      pass(game, C);
+      chooseSource(a, source);
+      cast(game, toHand(game, name), name === "Honorable Passage" ? { targets: [ref(A)] } : {});
+      expect([life(game, B), life(game, C)], name).toEqual([20 - n, 20]);
+    }
+  });
+
+  it("Swans of Bryn Argoll: \"the source's controller draws cards\" is who last controlled it", () => {
+    const { game } = table({ players: 3 });
+    const swans = spawn(game, "Swans of Bryn Argoll");
+    const fanatic = spawn(game, "Mogg Fanatic", C);
+    takes(game, B, fanatic);
+    pass(game);
+    const before = [hand(game, B).length, hand(game, C).length];
+    activate(game, fanatic, 0, { player: B, targets: [ref(swans)] });
+    expect([hand(game, B).length, hand(game, C).length]).toEqual([before[0] + 1, before[1]]);
   });
 });
