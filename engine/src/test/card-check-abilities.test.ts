@@ -903,3 +903,25 @@ describe("a copied spell's \"exiled with it\" is what the original's delve exile
     expect(exiled.map((id) => zone(game, id))).toEqual(["exile", "hand"]);
   });
 });
+
+describe("\"choose one that hasn't been chosen\" of an ability of a copy starts afresh with the next copy effect (rule 607.5)", () => {
+  it("Mirage Mirror as Three Bowls of Porridge, on two turns; the Bowls itself has had that mode", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Wastes", 4);
+    const mirror = spawn(game, "Mirage Mirror");
+    const bowls = spawn(game, "Three Bowls of Porridge");
+    const wall = spawn(game, "Wall of Stone", B);
+    const dealTwo = (id: ObjectId): string | null =>
+      game.canDispatch({ type: "activate-ability", player: A, source: id, abilityIndex: 0, targets: [ref(wall)], modes: [0] });
+    activate(game, bowls, 0, { targets: [ref(wall)], modes: [0] });
+    toStep(game, "precombat-main");
+    expect(dealTwo(bowls)).not.toBeNull();
+    for (const turn of [1, 2]) {
+      activate(game, mirror, 0, { targets: [ref(bowls)] });
+      expect(nameNow(game, mirror)).toBe("Three Bowls of Porridge");
+      expect(dealTwo(mirror), `turn ${turn}`).toBeNull();
+      activate(game, mirror, 0, { targets: [ref(wall)], modes: [0] });
+      toStep(game, "precombat-main");
+    }
+  });
+});

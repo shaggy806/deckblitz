@@ -32125,10 +32125,7 @@ export class Game {
     text: string = ownTextOf(object),
   ): number | string {
     const own = (place: number): number | string => (text === "" ? place : `${text}${place}`);
-    const doors = object.doors;
-    if (doors?.right === true && !doors.left && object.faces?.[1] !== undefined) {
-      return own(this.registry.get(object.faces[1])[list].length + index);
-    }
+    if (object.doors?.right === true && !object.doors.left) return own(this.doorDef(object.id, "left")[list].length + index);
     const components = object.merged?.components;
     if (components === undefined || components.length < 2 || object.textFrom !== undefined) return own(index);
     const first = components.findIndex((c) => "self" in c);
@@ -32678,13 +32675,8 @@ export class Game {
     const ever = modal.notChosenBefore === true;
     let key: string | undefined;
     if (modal.notChosenThisTurn === true || ever) {
-      // `abilityTurnKey`'s form, for the ability object this would make.
-      const granted = this.activatedRefFor(sourceId, abilityIndex);
-      const which =
-        granted?.kind === "static"
-          ? `static:${granted.cardName}:${granted.staticIndex}:${granted.list}:${granted.index}`
-          : `activated:${abilityIndex}`;
-      key = `${sourceId}@${source.zoneChangeCount ?? 0}#${which}`;
+      // The key the ability object this would make has (`abilityTurnKey`).
+      key = this.manaAbilityTurnKey(sourceId, abilityIndex, this.activatedRefFor(sourceId, abilityIndex));
     }
     const before = key === undefined ? [] : this.modesChosenFor(key, ever);
     const asker = this.permanentSource(sourceId);
@@ -42491,7 +42483,8 @@ export class Game {
   }
 
   /** {@link abilityTurnKey} for a mana ability, which never goes on the stack
-   * (rule 605.3b), so has no object of its own: the ability by its index
+   * (rule 605.3b), so has no object of its own, and for one that's only about to
+   * be activated ({@link activationModeOffer}): the ability by its index
    * among its source's (or by the static that grants it), on its source's
    * stint (rule 400.7) — "if this ability has been activated four or more
    * times this turn" (Initiates of the Ebon Hand). Undefined for one whose

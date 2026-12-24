@@ -111,6 +111,12 @@ Read a file's entry before changing that file; you don't need the rest.
   is another card's after an exchange of text boxes (layer 3, rule 612.5 — Deadpool). An
   ability read through `printedCardName` is a bug that only an exchanged permanent shows.
   `GameObject.cardName` is neither: a two-faced card keeps its front there, whichever face is up.
+- **What is remembered of an ability is kept by the text it's of and its place there**
+  (`Game.ownAbilityPlace`, `state.ts`'s `ownTextOf`): a use this turn or for good, the modes
+  chosen, how often it resolved. Never by its index alone: another copy effect's abilities are
+  others, even of the same card (rules 602.5c, 607.5; `GameObject.copyAt` is when it began), and
+  so are the other face's. What a copy effect's abilities have exiled "with it" is theirs alone
+  too (`exiledWithAs`).
 - **What a cast does is read through `cast-text.ts`**, never `def.effect` alone: a half, the modes
   chosen, overloaded or cleaved, kicked, fused, spliced (`castEffect` for the rules; `offerTexts`,
   `actionTexts` and `stackEffectOf` for the bots). A new way to cast that changes the text goes there.
