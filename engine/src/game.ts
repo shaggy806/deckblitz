@@ -36819,8 +36819,9 @@ export class Game {
         `|${(o.extras ?? []).map((e) => `${e.from}:${e.type ?? "*"}`).join(",")}` +
         `|${o.counterCost === undefined ? "" : `${o.counterCost.count}${o.counterCost.kind}`}` +
         // Two options that make the same mana are still different options if
-        // one of them is restricted.
-        `|${o.tag === undefined ? "" : JSON.stringify(o.tag)}`;
+        // one of them is restricted, or does something else as well: Grove of
+        // the Burnwillows' {G}, and the {G} it makes as a Forest.
+        `|${o.tag === undefined ? "" : JSON.stringify(o.tag)}|${o.rider === undefined ? "" : JSON.stringify(o.rider)}`;
       this.effectiveActivated(id, grantors).forEach((ability, abilityIndex) => {
         if (
           abilityIndex < printedLost ||

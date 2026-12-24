@@ -1531,9 +1531,42 @@ const gainful = (s: ManaSource): boolean => s.options.some(gainfulOption);
  * put on it (Wall of Roots). */
 const usesUp = (o: ManaOption): boolean => o.sacrifices === true || o.counterCost !== undefined;
 
+/** Whether what a mana ability does beside its mana is a price of using it: a
+ * life for each opponent (Grove of the Burnwillows), an untap step missed
+ * (Cinder Marsh), a depletion counter, poison. Not what its controller wants of
+ * it (Pristine Talisman's life, Chocobo Camp's Bird). */
+function hurtsToUse(rider: EffectSpec | undefined): boolean {
+  if (rider === undefined) return false;
+  switch (rider.kind) {
+    case "tap":
+      return rider.doesntUntapNext === true;
+    case "return-to-hand-during-next-untap":
+    case "sacrifice-source":
+    case "choose-opponent":
+      return true;
+    case "add-counter":
+      return rider.counter === "depletion";
+    case "add-player-counters":
+      return rider.counter === "poison" && rider.who === "you";
+    case "gain-life":
+    case "add-mana":
+      return rider.who === "each-opponent";
+    case "lose-life":
+    case "damage":
+      return rider.who === "you";
+    case "conditional":
+      return hurtsToUse(rider.then);
+    case "delayed-trigger":
+      return hurtsToUse(rider.effect);
+    default:
+      return false;
+  }
+}
+
 /** What `o` gives up beside mana and life: nothing; the mana of another
- * permanent it taps, Sol Ring's for Urza's {U}; or its own source. */
-const priceOf = (o: ManaOption): 0 | 1 | 2 => (usesUp(o) ? 2 : o.tapsSource === true ? 1 : 0);
+ * permanent it taps, Sol Ring's for Urza's {U}, or whatever else its ability
+ * does to its controller ({@link hurtsToUse}); or its own source. */
+const priceOf = (o: ManaOption): 0 | 1 | 2 => (usesUp(o) ? 2 : o.tapsSource === true || hurtsToUse(o.rider) ? 1 : 0);
 /** The least any of `options` gives up: a source all of whose options use it up
  * is a last resort, reached for when nothing else pays. A Treasure under Jaheira
  * isn't one, which taps for {G} and stays. */
@@ -2909,6 +2942,7 @@ export function searchPayment(
     (making.price.length > 0 ? RANK.converter : 0) +
     ((lendersFor(making.option)[0]?.worth ?? 0) > 0 ? RANK.tapsSource : 0) +
     (usesUp(making.option) && !kind.makings.every((m) => usesUp(m.option)) ? RANK.lastResort : 0) +
+    (hurtsToUse(making.option.rider) ? RANK.tapsSource : 0) +
     (making.toll === 0 ? 0 : view.lowLife === true ? RANK.lifeWhenLow : RANK.life);
   const uses = kinds
     .flatMap((kind) => kind.makings.map((making) => ({ kind, making, rank: rankOf(kind, making) })))
