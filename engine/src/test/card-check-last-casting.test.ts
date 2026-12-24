@@ -157,5 +157,36 @@ describe("what a cast asks for in two places is paid twice", () => {
     expect(() => cast(game, triumph, { targets: [ref(terror)], costOption: 1, settle: false })).toThrow();
   });
 
+  // Trinisphere applies last, once what the exiled cards take off is off (601.2f, its ruling); `reduceCostByDelve` takes it off after.
+  it("March of Swirling Mist under Trinisphere costs three mana however many cards were exiled for it (rule 601.2f)", () => {
+    const board = (islands: number, tapped: boolean) => {
+      const { game } = table();
+      spawn(game, "Trinisphere", B, { tapped });
+      lands(game, "Island", islands);
+      const giant = spawn(game, "Hill Giant", B);
+      const ponder = toHand(game, "Ponder");
+      const march = toHand(game, "March of Swirling Mist");
+      return { game, go: () => cast(game, march, { x: 1, targets: [ref(giant)], delve: [ponder] }), giant };
+    };
+    // {1}{U} less {2} is {U} with Trinisphere tapped, and three lands pay for it untapped.
+    const off = board(1, true);
+    off.go();
+    expect(off.game.state.objects[off.giant].zone).toBe("phased-out");
+    expect(() => board(3, false).go()).not.toThrow();
+    expect(() => board(1, false).go()).toThrow();
+  });
+
+  it("March of Reckless Joy under Trinisphere: what isn't payable isn't offered, and more cards buy no more than X", () => {
+    const { game } = table({ openingHandSize: 0 });
+    spawn(game, "Trinisphere", B);
+    lands(game, "Mountain", 3);
+    const march = toHand(game, "March of Reckless Joy");
+    toHand(game, "Shock");
+    // {X}{R} with X = 4 is five mana, less two for Shock.
+    expect(castOffer(game, march).xCost?.maxX).toBe(4);
+    cast(game, march, { x: 4, delve: hand(game).filter((id) => game.state.objects[id].cardName === "Shock"), settle: false });
+    expect(game.state.players[A].manaPool).toEqual([]);
+  });
+
   // `placeRevealed` moves the rest to exile one by one, where the graveyard's case beside it is one move.
 });

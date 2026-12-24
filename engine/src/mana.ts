@@ -566,6 +566,10 @@ export interface ManaCost {
    * (`withXSpendOnly`): still generic mana, so what pays a symbol of the colour
    * some other way doesn't pay one (the K'rrik ruling, `withLifeForPips`). */
   readonly coloredOnX?: Partial<Record<Color, number>>;
+  /** The least mana the total may come to (Trinisphere), and how much of
+   * `generic` makes it up, kept where a reduction is still to come off before
+   * it (a March's cards exiled from hand, rule 601.2f). */
+  readonly minimum?: { readonly mana: number; readonly added: number };
 }
 
 function isColor(value: string): value is Color {

@@ -23676,8 +23676,12 @@ export class Game {
     // "Each spell that would cost less than three mana to cast costs three
     // mana to cast" (Trinisphere): applied to the total once it's determined
     // (rule 601.2f), the difference as generic mana.
-    const short = mods.minimumMana - cheapestManaAmount(total);
-    return short > 0 ? { ...total, generic: total.generic + short } : total;
+    const added = Math.max(0, mods.minimumMana - cheapestManaAmount(total));
+    const floored = added > 0 ? { ...total, generic: total.generic + added } : total;
+    // What a March's cards from hand take off comes before that: `reduceCostByDelve`.
+    return mods.minimumMana > 0 && def.additionalCost?.exileFromHandReduces !== undefined
+      ? { ...floored, minimum: { mana: mods.minimumMana, added } }
+      : floored;
   }
 
   /** What `def`'s own `targetCostIncrease` adds with these targets: once,
@@ -61767,7 +61771,7 @@ controlledBy,
           : `${printedCardName(object)} can't be exiled for ${name}: it's not ${hasDelve ? `in ${player}'s graveyard` : "a card in hand it can exile"}`;
       }
     }
-    const room = Math.max(0, genericManaOf(cost) - handCards * (reduces?.each ?? 0));
+    const room = handCards === 0 ? genericManaOf(cost) : genericManaOf(this.reduceCostByDelve(cost, delve.filter((id) => fromHand.includes(id)), def));
     if (delve.length - handCards > room) {
       return `${name}'s delve can exile at most ${room} cards, one per generic mana`;
     }
@@ -61862,7 +61866,12 @@ controlledBy,
     if (delve === undefined || delve.length === 0) return cost;
     const each = def.additionalCost?.exileFromHandReduces?.each ?? 1;
     const fromHand = delve.filter((id) => this.state.objects[id]?.zone === "hand").length;
-    const reduced = fromHand === 0 ? cost : { ...cost, generic: Math.max(0, cost.generic - fromHand * each) };
+    let reduced = fromHand === 0 ? cost : { ...cost, generic: Math.max(0, cost.generic - (cost.minimum?.added ?? 0) - fromHand * each) };
+    // Trinisphere applies last (its ruling), to what they left.
+    if (fromHand > 0 && cost.minimum !== undefined) {
+      const added = Math.max(0, cost.minimum.mana - cheapestManaAmount(reduced));
+      reduced = { ...reduced, generic: reduced.generic + added, minimum: { ...cost.minimum, added } };
+    }
     return lessGenericMana(reduced, delve.length - fromHand);
   }
 
