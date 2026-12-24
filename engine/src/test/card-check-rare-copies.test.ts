@@ -9,8 +9,8 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, B, activate, cast, checkStateBased, counters, enter, hand, keywords, lands, named, pickModes, pickTargets, pt, ref,
-  settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types, zone, toGraveyard,
+  A, B, activate, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, pickModes,
+  pickTargets, pt, ref, settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types, zone, toGraveyard,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -270,6 +270,54 @@ describe("Renewed Solidarity: for each token you control of the chosen type that
       }
       expect(game.state.objects[source].chosenCreatureType, name).toBe("Elf");
       expect(zone(game, goblin), name).toBe(found);
+    }
+  });
+});
+
+const pass = (game: Game, player = A): void => game.dispatch({ type: "pass-priority", player });
+const refs = (ids: readonly any[]) => ids.map((id) => ref(id));
+
+describe("Run Away Together", () => {
+  // "If one of the two target creatures becomes an illegal target, Run Away Together can still determine its controller only to check whether
+  // the other creature is a legal target. If the illegal target has left the battlefield, use its last known information. If the other
+  // creature is still a legal target, it's returned to its owner's hand." (The rulings; rules 400.7, 608.2b.) `controllerNow` in
+  // `targetLegality` reads the new object the card is by then.
+
+  /** Alice's spell aimed at a Grizzly Bears she controls and at bob's Hill Giant; in response bob's Eldrazi Displacer exiles the Bears and
+   * returns it "under its owner's control". Where the Giant is once the spell is done. */
+  const giantAfter = (bearsOwner: typeof A | typeof B): string => {
+    const { game } = table();
+    lands(game, "Island", 2);
+    lands(game, "Wastes", 3, B);
+    const bears = spawn(game, "Grizzly Bears", bearsOwner);
+    const giant = spawn(game, "Hill Giant", B);
+    const displacer = spawn(game, "Eldrazi Displacer", B);
+    if (bearsOwner === B) game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(bears)]);
+    expect(controller(game, bears)).toBe(A);
+    cast(game, toHand(game, "Run Away Together"), { targets: refs([bears, giant]), settle: false });
+    pass(game, A);
+    activate(game, displacer, 0, { player: B, targets: [ref(bears)], settle: false });
+    settle(game);
+    expect([zone(game, bears), controller(game, bears)]).toEqual(["battlefield", bearsOwner]);
+    return zone(game, giant);
+  };
+
+  it("Run Away Together: a target back as a new object, its owner's, was the other player's as it last existed, so the other one returns", () => {
+    expect(giantAfter(A)).toBe("hand"); // the board is right: alice's own Bears, blinked
+    expect(giantAfter(B)).toBe("hand");
+  });
+
+  it("Incriminate: two creatures of bob's, one of them alice's own card that left in response: bob still sacrifices the other", () => {
+    for (const leaves of ["flicker", "destroy"]) {
+      const { game } = table();
+      lands(game, "Swamp", 2);
+      const bears = spawn(game, "Grizzly Bears");
+      const giant = spawn(game, "Hill Giant", B);
+      game.debugApplyEffect(B, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(bears)]);
+      cast(game, toHand(game, "Incriminate"), { targets: refs([bears, giant]), settle: false });
+      game.debugApplyEffect(A, { kind: leaves, target: 0 } as never, [ref(bears)]);
+      settle(game);
+      expect([zone(game, bears), zone(game, giant)]).toEqual([leaves === "flicker" ? "battlefield" : "graveyard", "graveyard"]);
     }
   });
 });

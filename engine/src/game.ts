@@ -40989,6 +40989,7 @@ export class Game {
       this.cardSource(def, id),
       [],
       object.targetZones ?? [],
+      object.targetStints ?? [],
     );
     if (legality.fizzles) return false;
     const spans = targetSpans(castSpecs, object.targets ?? []);
@@ -41216,6 +41217,7 @@ export class Game {
       this.cardSource(def, id),
       [],
       object.targetZones ?? [],
+      object.targetStints ?? [],
     );
     const targets = legality.targets;
     if (legality.fizzles) {
@@ -42507,6 +42509,7 @@ export class Game {
       targetSource !== undefined ? { ...targetSource, ...this.targetChooserOf(object) } : targetSource,
       object.autoTargetSlots,
       object.targetZones ?? [],
+      object.targetStints ?? [],
     );
     // "This ability still resolves if its target becomes illegal" (Gilded
     // Drake): its own text says otherwise, so 608.2b doesn't remove it.
@@ -49043,6 +49046,8 @@ export class Game {
     /** Where each target was as it was targeted (`GameObject.targetZones`),
      * for one already illegal read as it last existed. */
     targetZones: readonly (ZoneType | null)[] = [],
+    /** Which object each was (`GameObject.targetStints`), for the same. */
+    targetStints: readonly (number | null)[] = [],
   ): {
     readonly fizzles: boolean;
     readonly illegal: readonly number[];
@@ -49080,6 +49085,13 @@ export class Game {
       if (object === undefined) return undefined;
       return object.zone === "battlefield" ? object.controller : (object.lastKnown?.controller ?? object.controller);
     };
+    // The one already illegal, back as another object maybe (rule 400.7): who
+    // controlled the permanent that was the target.
+    const lastControllerOf = (i: number): PlayerId | undefined => {
+      const ref = now[i] === undefined ? chosen[i] : undefined;
+      const stint = targetStints[i];
+      return ref?.kind === "object" && stint != null ? this.lastKnownOfStint(ref.object, stint)?.controller : undefined;
+    };
     // "…their opponents control" (Portal Manipulator): a player target's is
     // that player, and only the creature goes illegal.
     specs.forEach((spec, i) => {
@@ -49087,8 +49099,9 @@ export class Game {
       for (const slot of differentControllerSlots(spec)) {
         const theirs = chosen[slot];
         if (theirs === undefined) continue;
-        const mine = controllerNow(now[i] ?? chosen[i]);
-        const other = theirs.kind === "player" ? theirs.player : controllerNow(now[slot] ?? theirs);
+        const mine = lastControllerOf(i) ?? controllerNow(now[i] ?? chosen[i]);
+        const other =
+          theirs.kind === "player" ? theirs.player : (lastControllerOf(slot) ?? controllerNow(now[slot] ?? theirs));
         if (mine !== undefined && mine === other) {
           drop(i);
           if (theirs.kind !== "player") drop(slot);
@@ -49111,8 +49124,8 @@ export class Game {
       const than = otherThan(spec);
       for (const slot of than === undefined ? [] : otherThanSlots(than)) {
         if (chosen[slot] === undefined) continue;
-        const mine = playerNow(now[i] ?? chosen[i]);
-        if (mine === undefined || mine !== playerNow(now[slot] ?? chosen[slot])) drop(i);
+        const mine = lastControllerOf(i) ?? playerNow(now[i] ?? chosen[i]);
+        if (mine === undefined || mine !== (lastControllerOf(slot) ?? playerNow(now[slot] ?? chosen[slot]))) drop(i);
       }
     });
     // "…that dealt combat damage to a player this combat and target creature
@@ -49148,7 +49161,10 @@ export class Game {
       const ref = chosen[i];
       if (ref?.kind !== "object") return undefined;
       if (now[i] === undefined) {
-        const lki = this.lastKnownOfTarget(ref.object, targetZones[i] ?? null);
+        const stint = targetStints[i];
+        const lki =
+          (stint != null ? this.lastKnownOfStint(ref.object, stint) : undefined) ??
+          this.lastKnownOfTarget(ref.object, targetZones[i] ?? null);
         if (lki !== undefined) return lki;
       }
       const object = this.state.objects[ref.object];
