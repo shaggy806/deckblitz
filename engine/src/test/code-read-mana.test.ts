@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import { matchesFilter } from "../filter.js";
 import type { Game } from "../game.js";
 import type { ManaSource } from "../mana-payment.js";
@@ -144,6 +145,35 @@ describe("what an action can be paid for is asked at the price it will have", ()
     expect(pool(game)).toEqual({});
     expect(game.canDispatch({ ...action, xValue: 1 })).toBeNull();
     expect(game.canDispatch(action)).toMatch(/cannot pay/);
+  });
+
+  /** The most X the offers to cast `card` name, `which` telling one from the rest. */
+  const mostX = (game: Game, card: ObjectId, which: (offer: Extract<LegalAction, { kind: "cast-spell" }>) => boolean): number | undefined =>
+    game.legalActions(A).flatMap((o) => (o.kind === "cast-spell" && o.card === card && which(o) ? [o.xCost?.maxX] : []))[0];
+
+  it("the most X offered is paid with what may pay for that way of casting: a bestowed Hydra is no creature spell", () => {
+    const { game } = table();
+    lands(game, "Forest", 3);
+    spawn(game, "Beastcaller Savant");
+    const bears = spawn(game, "Grizzly Bears");
+    const hydra = toHand(game, "Nyxborn Hydra");
+    expect(mostX(game, hydra, (o) => o.overload !== true)).toBe(3);
+    // {X}{G}{G} off the Forests alone.
+    expect(mostX(game, hydra, (o) => o.overload === true)).toBe(1);
+    const bestowed = (xValue: number) =>
+      ({ type: "cast-spell", player: A, card: hydra, targets: [ref(bears)], overload: true, xValue }) as const;
+    expect([game.canDispatch(bestowed(1)), game.canDispatch(bestowed(2))]).toEqual([null, expect.stringMatching(/cannot pay/)]);
+  });
+
+  it("and a kicked spell's X with the mana only a kicked spell may spend", () => {
+    const { game } = table();
+    lands(game, "Forest", 7);
+    spawn(game, "Elfhame Druid");
+    const verdeloth = toHand(game, "Verdeloth the Ancient");
+    // {4}{G}{G} and {X}, off seven Forests and the Druid's {G}{G}.
+    expect(mostX(game, verdeloth, (o) => o.kicked === true)).toBe(3);
+    const kicked = (xValue: number) => ({ type: "cast-spell", player: A, card: verdeloth, targets: [], kicked: true, xValue }) as const;
+    expect([game.canDispatch(kicked(3)), game.canDispatch(kicked(4))]).toEqual([null, expect.stringMatching(/cannot pay/)]);
   });
 
   it("a harmonized spell is priced by what it targets, the creature tapped for it counted", () => {

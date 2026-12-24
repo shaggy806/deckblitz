@@ -7698,6 +7698,18 @@ export class Game {
           evoke ?? null,
         ),
       );
+      // What `paid` is spent on, for mana that pays only for some spells (rule
+      // 106.6): this way of casting it, whose most X is what that mana reaches
+      // too. A bestowed Nyxborn Hydra is no creature spell; a kicked one may
+      // have mana the plain one hasn't.
+      const payingFor = (paid: string | null): ManaPurpose => ({
+        kind: "cast",
+        card,
+        face: face ?? 0,
+        ...bestowPurpose(def, overload),
+        ...castPaying(via, paid, this.castIsKicked(def, kicked)),
+        ...this.altCostSpendOnly(def, altCost === true),
+      });
       // Cast from the top of the library, a permission's filter can read X
       // (Glarb's "mana value 4 or greater" on an X spell needs an X that gets
       // it there — its ruling, rule 601.3e): the least X it allows is the
@@ -7815,7 +7827,7 @@ export class Game {
         if (variantCost !== null && parseManaCost(variantCost).x > 0) {
           this.targetCostReductionAssumed = this.spellPricedByTargets(def, player, card);
           try {
-            most = this.xPlanFor(player, card, def, variantCost, face ?? 0, 0).maxX;
+            most = this.xPlanFor(player, card, def, variantCost, face ?? 0, payingFor(variantCost)).maxX;
           } finally {
             this.targetCostReductionAssumed = false;
           }
@@ -7875,7 +7887,7 @@ export class Game {
           );
           if (withModes === null) continue;
           const total = priceAt(0, withModes, pricedAt);
-          const purpose: ManaPurpose = { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, withModes), ...this.altCostSpendOnly(def, altCost === true) };
+          const purpose = payingFor(withModes);
           if (modal.alsoPerExtraMode !== undefined) {
             const also = this.castAlsoCosts(card, def, kicked, altCost === true, costOption, via, graveyardGrant, modesK);
             if (this.whyCannotPayAlso(player, card, def, also, altCost === true) !== null) continue;
@@ -7982,7 +7994,7 @@ export class Game {
         this.castRouteSacrifice(player, card, face ?? 0, via, graveyardGrant),
       );
       const manaXPlan =
-        parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, pricedAt) : null;
+        parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
       // "{X}{B}, pay X life" (Bond of Agony): no more than the life there is to
       // pay, whatever the lands can make (the ruling; rule 119.4).
       const xPlan =
@@ -8016,7 +8028,7 @@ export class Game {
                 priceAt(0, cost, pricedAt),
                 undefined,
                 undefined,
-                { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, cost, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost === true) },
+                payingFor(cost),
                 { last: candidates },
               );
               if (plan === null) return 0;
@@ -8034,7 +8046,7 @@ export class Game {
           : Array.from({ length: targetCount.max - targetCount.min + 1 }, (_, i) =>
               targetCount.min + i === pricedAt
                 ? xPlan.maxX
-                : Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, targetCount.min + i).maxX),
+                : Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targetCount.min + i).maxX),
             );
       // "Up to X target …" / "X target …" (Pest Infestation, Curse of the
       // Swine): the number of targets and X bound each other.
@@ -8486,7 +8498,7 @@ export class Game {
                       rest,
                       undefined,
                       undefined,
-                      { kind: "cast", card, face: face ?? 0, ...castPaying(via, variantCost, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost === true) },
+                      payingFor(variantCost),
                       withheld.size > 0 ? { withheld } : undefined,
                     ) !== null,
                   xPlan === null ? undefined : xPlan.maxX,
@@ -8511,7 +8523,7 @@ export class Game {
                       // something off (Spellwild Ouphe): without one, X stops
                       // at the full price's (`maxXForTargets`).
                       ...(this.spellPricedByTargets(def, player, card)
-                        ? this.unreducedXOffer(player, card, def, cost, face ?? 0, pricedAt, options, xPlan.maxX)
+                        ? this.unreducedXOffer(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt, options, xPlan.maxX)
                         : {}),
                     }
                   : maxXByTargetCount === undefined
@@ -8519,7 +8531,7 @@ export class Game {
                       maxX: xPlan.maxX,
                       ...(xFloor > 0 ? { minX: xFloor } : {}),
                       ...(this.spellPricedByTargets(def, player, card)
-                        ? this.unreducedXOffer(player, card, def, cost, face ?? 0, pricedAt, options, xPlan.maxX)
+                        ? this.unreducedXOffer(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt, options, xPlan.maxX)
                         : {}),
                     }
                   : // Each count on offer was found castable at `xFloor`
@@ -22947,6 +22959,7 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
     options: readonly (readonly TargetRef[])[],
     maxX: number,
@@ -22958,7 +22971,7 @@ export class Game {
     this.targetCostReductionOff = true;
     let unreduced: number;
     try {
-      unreduced = Math.max(0, this.xPlanFor(player, cardId, def, costString, face, targetCount).maxX);
+      unreduced = Math.max(0, this.xPlanFor(player, cardId, def, costString, face, purpose, targetCount).maxX);
     } finally {
       this.targetCostReductionOff = false;
     }
@@ -24364,9 +24377,12 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    /** What the mana is spent on: the way of casting it asked about, as the
+     * cast itself will pay (mana that pays only for some spells). */
+    purpose: ManaPurpose,
     targetCount = 0,
   ): { maxX: number; convoke: PaidConvoke[] } {
-    const plan = this.xPlanUncapped(player, cardId, def, costString, face, targetCount);
+    const plan = this.xPlanUncapped(player, cardId, def, costString, face, purpose, targetCount);
     // "X can't be greater than …" (Open the Way), as the caster announces it
     // (rule 601.2b); and "as though it had flash if X is 3 or less" (Silver
     // Scrutiny) where only that lets it be cast now.
@@ -24403,13 +24419,14 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
   ): { maxX: number; convoke: PaidConvoke[] } {
-    const manaOnly = this.maxAffordableX(player, cardId, def, costString, face, targetCount);
-    const plan = this.xPlanByConvoke(player, cardId, def, costString, face, targetCount, manaOnly);
-    const byDelve = this.maxXByDelve(player, cardId, def, costString, face, targetCount, plan.maxX);
-    const byWaterbend = this.maxXByWaterbend(player, cardId, def, costString, face, targetCount, plan.maxX);
-    const byAssist = this.maxXByAssist(player, cardId, def, costString, face, targetCount, plan.maxX);
+    const manaOnly = this.maxAffordableX(player, cardId, def, costString, face, purpose, targetCount);
+    const plan = this.xPlanByConvoke(player, cardId, def, costString, face, purpose, targetCount, manaOnly);
+    const byDelve = this.maxXByDelve(player, cardId, def, costString, face, purpose, targetCount, plan.maxX);
+    const byWaterbend = this.maxXByWaterbend(player, cardId, def, costString, face, purpose, targetCount, plan.maxX);
+    const byAssist = this.maxXByAssist(player, cardId, def, costString, face, purpose, targetCount, plan.maxX);
     const most = Math.max(byDelve, byWaterbend, byAssist);
     const best = most > plan.maxX ? { maxX: most, convoke: [] } : plan;
     // "{X}{B}, exile X cards from your graveyard" (Skeletal Scrying): the one
@@ -24441,13 +24458,13 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
     floor: number,
   ): number {
     const choice = this.assistChoice;
     if (choice === undefined || choice.for !== cardId || !this.spellHasAssist(player, def)) return floor;
     return this.withFace(cardId, face, () => {
-      const purpose: ManaPurpose = { kind: "cast", card: cardId, ...castPaying(undefined, costString) };
       const payable = (k: number): boolean => {
         const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
         const helped =
@@ -24478,12 +24495,12 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
     floor: number,
   ): number {
     if (def.additionalCost?.waterbend === undefined) return floor;
     return this.withFace(cardId, face, () => {
-      const purpose: ManaPurpose = { kind: "cast", card: cardId, ...castPaying(undefined, costString) };
       const pays = (rest: ManaCost, withheld: ReadonlySet<ObjectId>): boolean =>
         this.payMana(player, rest, undefined, undefined, purpose, withheld.size > 0 ? { withheld } : undefined) !==
         null;
@@ -24519,13 +24536,13 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
     floor: number,
   ): number {
     const pool = this.delvePoolFor(player, def, cardId);
     if (pool.length === 0) return floor;
     return this.withFace(cardId, face, () => {
-      const purpose: ManaPurpose = { kind: "cast", card: cardId, ...castPaying(undefined, costString) };
       const payable = (k: number): boolean => {
         const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
         const rest = this.reduceCostByDelve(cost, pool.slice(0, this.delveReach(pool, cost.generic, def)), def);
@@ -24554,6 +24571,7 @@ export class Game {
     def: CardDefinition,
     costString: string | null,
     face: number,
+    purpose: ManaPurpose,
     targetCount: number,
     manaOnly: number,
   ): { maxX: number; convoke: PaidConvoke[] } {
@@ -24563,7 +24581,6 @@ export class Game {
     // generic is left (rules 702.51a, 702.66a).
     const delve = this.delvePoolFor(player, def, cardId);
     return this.withFace(cardId, face, () => {
-      const purpose: ManaPurpose = { kind: "cast", card: cardId, ...castPaying(undefined, costString) };
       const payable = (k: number, pool: readonly ObjectId[]): PaidConvoke[] | null => {
         const cost = this.castingCostOf(player, cardId, def, k, costString, targetCount);
         const proof = this.maxConvokeFor(pool, cost, def, cardId, player);
@@ -24621,9 +24638,10 @@ export class Game {
     player: PlayerId,
     cardId: ObjectId,
     def: CardDefinition,
-    costString: string | null = def.manaCost,
-    face = 0,
-    targetCount = 0,
+    costString: string | null,
+    face: number,
+    purpose: ManaPurpose,
+    targetCount: number,
   ): number {
     const parsed = parseManaCost(costString);
     if (parsed.x === 0) return 0;
@@ -24650,7 +24668,7 @@ export class Game {
             this.castingCostOf(player, cardId, def, k, costString, targetCount),
             undefined,
             undefined,
-            { kind: "cast", card: cardId, ...castPaying(undefined, costString) },
+            purpose,
             arrangement,
           ) !== null,
       );
