@@ -2999,18 +2999,19 @@ export const fetchLand = (
  *
  * Unlike {@link fetchLand} it is a *trigger*, not an activated ability — the
  * land never taps for mana itself and never sits on the battlefield, so it has
- * no mana abilities at all. The "when you do" reflexive trigger is the
- * `sacrifice-source` effect's `then`, which only runs if the sacrifice
- * actually happened.
+ * no mana abilities at all. The "when you do" is a reflexive trigger (rule
+ * 603.12), a second ability on the stack to answer and to order, under the
+ * `sacrifice-source` effect's `then`: only a sacrifice that happened triggers
+ * it, so a land that left in response fetches nothing.
  */
 export const sacrificeFetchLand = (
   name: string,
   landTypes: readonly [string, string, string],
 ): CardDefinition => {
-  const text =
-    `When ${name} enters, sacrifice it. When you do, search your library for a basic ` +
-    `${landTypes[0]}, ${landTypes[1]}, or ${landTypes[2]} card, put it onto the ` +
-    `battlefield tapped, then shuffle and you gain 1 life.`;
+  const search =
+    `search your library for a basic ${landTypes[0]}, ${landTypes[1]}, or ${landTypes[2]} card, ` +
+    `put it onto the battlefield tapped, then shuffle and you gain 1 life.`;
+  const text = `When this land enters, sacrifice it. When you do, ${search}`;
   return defineCard({
     name,
     types: ["land"],
@@ -3022,21 +3023,26 @@ export const sacrificeFetchLand = (
         effect: {
           kind: "sacrifice-source",
           then: {
-            kind: "sequence",
-            effects: [
-              {
-                kind: "search-library",
-                filter: { type: "land", supertype: "basic", subtypes: landTypes },
-                destination: "battlefield",
-                // "Search … for a basic land card" is mandatory on the printed
-                // card, but a whiff has to be legal, and `min: 0` is how the
-                // engine expresses "take one if there is one".
-                min: 0,
-                max: 1,
-                enterTapped: true,
-              },
-              { kind: "gain-life", amount: 1 },
-            ],
+            kind: "reflexive-trigger",
+            targets: [],
+            effect: {
+              kind: "sequence",
+              effects: [
+                {
+                  kind: "search-library",
+                  filter: { type: "land", supertype: "basic", subtypes: landTypes },
+                  destination: "battlefield",
+                  // "Search … for a basic land card" is mandatory on the printed
+                  // card, but a whiff has to be legal, and `min: 0` is how the
+                  // engine expresses "take one if there is one".
+                  min: 0,
+                  max: 1,
+                  enterTapped: true,
+                },
+                { kind: "gain-life", amount: 1 },
+              ],
+            },
+            text: `S${search.slice(1)}`,
           },
         },
         resolve: null,
