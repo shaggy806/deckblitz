@@ -335,9 +335,10 @@ export function shouldMulligan(
  * replaceable card in a small hand — then the most expensive spells, since a
  * hand that just shrank is a hand that will be casting cheap things. Ramp is
  * discounted so it survives that second cut. A spell with a land on its back is
- * one of the lands kept before any that is nothing else, the least use as a
- * spell first, and a spell once those are enough: with seven lands out Fell the
- * Profane was the first card discarded, a surplus land.
+ * one of the lands where the others leave the hand short, the least use as a
+ * spell first, or in the place of one that makes no more colours than it, which
+ * goes; and otherwise a spell: with seven lands out Fell the Profane was the
+ * first card discarded, a surplus land.
  */
 export function chooseBottomOfHand(
   hand: readonly GameObject[],
@@ -366,10 +367,15 @@ export function chooseBottomOfHand(
     const outOfReach = Math.max(0, card.manaValue - (landsInPlay + 1));
     return 60 + card.manaValue - outOfReach * 8 + (card.isRamp && landsInPlay < LANDS_WANTED ? 10 : 0);
   };
-  const both = cards.filter((card) => card.spellToo).sort((a, b) => asSpell(a) - asSpell(b));
-  const lands = new Set([...both, ...cards.filter((card) => card.isLand && !card.spellToo)].slice(0, keepLands));
+  // The lands kept, by what the comment above says.
+  const lands = cards.filter((card) => card.isLand && !card.spellToo).slice(0, keepLands);
+  for (const card of cards.filter((each) => each.spellToo).sort((a, b) => asSpell(a) - asSpell(b))) {
+    const less = lands.findLastIndex((land) => !land.spellToo && land.makes.size <= card.makes.size);
+    if (lands.length < keepLands) lands.push(card);
+    else if (less >= 0) lands[less] = card;
+  }
   const ranked = cards.map((card, index) => {
-    const score = lands.has(card) ? 90 : card.isLand && !card.spellToo ? -60 : asSpell(card);
+    const score = lands.includes(card) ? 90 : card.isLand && !card.spellToo ? -60 : asSpell(card);
     return { id: card.id, score, index };
   });
   // `index` as the tiebreak keeps this deterministic whatever the sort does

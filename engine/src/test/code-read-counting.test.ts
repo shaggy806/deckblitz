@@ -311,12 +311,26 @@ describe("a spell with a land on its back is the land drop a hand needs (rule 71
     const swamps = Array<string>(5).fill("Swamp");
     expect(thrown(2, "Malakir Rebirth", ...swamps, "Defile")).toEqual(["Swamp"]);
     expect(thrown(2, ...swamps, "Malakir Rebirth", "Defile")).toEqual(["Swamp"]);
-    // Nor put on the bottom of a hand kept for five: two lands, and one is it.
-    const game = emptyHanded();
-    const seven = ["Fell the Profane", "Sephiroth, Fabled SOLDIER", "Prismatic Vista", "Pawn of Ulamog", "Swamp", "Plumb the Forbidden", "Deep Gnome Terramancer"];
-    const hand = seven.map((name) => game.state.objects[toHand(game, name)]);
-    const bottom = chooseBottomOfHand(hand, game.registry, 2).map((id) => game.state.objects[id].cardName);
-    expect(bottom).toEqual(["Swamp", "Sephiroth, Fabled SOLDIER"]);
+  });
+
+  it("is kept from the bottom before a land that makes no more colours than it", () => {
+    const bottom = (count: number, ...seven: readonly string[]): string[] => {
+      const game = emptyHanded();
+      const hand = seven.map((name) => game.state.objects[toHand(game, name)]);
+      return chooseBottomOfHand(hand, game.registry, count).map((id) => game.state.objects[id].cardName);
+    };
+    // Five cards on two lands: one of them is it.
+    expect(
+      bottom(2, "Fell the Profane", "Sephiroth, Fabled SOLDIER", "Prismatic Vista", "Pawn of Ulamog", "Swamp", "Plumb the Forbidden", "Deep Gnome Terramancer"),
+    ).toEqual(["Swamp", "Sephiroth, Fabled SOLDIER"]);
+    // The one land of three colours, among four such spells in a deck of five.
+    expect(
+      bottom(1, "Heliod, God of the Sun", "Kazandu Mammoth", "Disciple of Freyalise", "Zagoth Triome", "Hydroelectric Specimen", "Cosima, God of the Voyage", "Glasswing Grace"),
+    ).not.toEqual(["Zagoth Triome"]);
+    // Three lands of more colours than it: a spell, seven mana away.
+    expect(
+      bottom(1, "Esper Sentinel", "Sheoldred, the Apocalypse", "Mana Confluence", "Misty Rainforest", "Command Tower", "Counterspell", "Sea Gate Restoration"),
+    ).toEqual(["Sea Gate Restoration"]);
   });
 
   it("is the land a commander waits for, unless it enters tapped", () => {
