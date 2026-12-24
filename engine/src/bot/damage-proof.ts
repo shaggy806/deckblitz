@@ -142,11 +142,12 @@ function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectI
     const rule = active.replacement as DamageRule | undefined;
     if (!preventsAll(rule, combat)) continue;
     // Not a shield with a limit or a condition of its own: the next N damage
-    // (`next`), one source's (`from`, `byFilter`), redirected rather than
+    // (`next`, `left`: read as proof, a Grizzly Bears shielded from the next 1
+    // went into a Craw Wurm, 2026-12-23), one source's (`from`, `byFilter`), redirected rather than
     // prevented, players only, a set of recipients.
     const limits = active as unknown as Record<string, unknown>;
     if (
-      ["next", "from", "byFilter", "redirect", "redirectToSource", "onlyPlayers", "recipients", "playersPermanents"].some(
+      ["next", "left", "from", "byFilter", "redirect", "redirectToSource", "onlyPlayers", "recipients", "playersPermanents"].some(
         (field) => limits[field] !== undefined,
       )
     ) {

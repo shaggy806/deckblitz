@@ -159,6 +159,15 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     expect(attack).toEqual([]);
   });
 
+  it("one shielded from the next 1 damage alone stays home (615.7)", () => {
+    const attack = sent((game) => {
+      const bears = spawn(game, "Grizzly Bears");
+      spawn(game, "Craw Wurm", B);
+      game.debugApplyEffect(A, { kind: "prevent-damage", target: 0, amount: 1 }, [ref(bears)]);
+    });
+    expect(attack).toEqual([]);
+  });
+
   it("two indestructible blockers kill a 6/6 for nothing, and are put in front of it", () => {
     const giants = (game: Game, player: PlayerId): void => {
       for (let i = 0; i < 2; i += 1) spawn(game, "Hill Giant", player);
