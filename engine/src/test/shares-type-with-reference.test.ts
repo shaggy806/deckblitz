@@ -220,7 +220,6 @@ describe("bindDynamicCompares binds the shares clauses", () => {
       slotStillMeant: (held: unknown) => held,
       noteNamedOffSlot: () => undefined,
       attachedHost: () => undefined,
-      attachedOwner: () => undefined,
       chosenPermanent: () => undefined,
       cardTypesOf: () => [],
       subtypesOf: () => [],

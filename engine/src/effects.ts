@@ -15080,14 +15080,6 @@ export interface EffectApi {
   cardTypesAmong(
     objects: readonly { readonly object: ObjectId; readonly departed: boolean }[],
   ): number;
-  /** The total power (or `of` toughness, or mana value) of `entries`,
-   * signed — each as it last existed on the battlefield if `departed`, else
-   * as it is now, a stack that went whole once per token. See the `thisWay`
-   * amount's `sumOf`. */
-  powerAmong(
-    entries: readonly ThisWayEntry[],
-    of?: "power" | "toughness" | "mana-value" | { readonly manaSymbols: Color },
-  ): number;
   /** See the `{ devoured }` {@link EffectAmount}. */
   devouredBySource(filter?: CardFilter): number;
   /** See the `{ manaSymbolsOf }` {@link EffectAmount}. */
@@ -15788,9 +15780,6 @@ export interface EffectApi {
    * source is attached to now, or — the source gone — what it was last
    * attached to, while that is still on the battlefield as the same object. */
   attachedHost(): ObjectId | undefined;
-  /** The owner of what the source is or was last attached to, as it last
-   * existed if it has left the battlefield (rule 608.2h). */
-  attachedOwner(): PlayerId | undefined;
   /** What the source is or was last attached to, to read from: the object as
    * it last existed if it has left (rule 608.2h), or a Curse's player. */
   attachedRead(): TargetRef | undefined;
@@ -15921,9 +15910,6 @@ export interface EffectApi {
   /** The stint of the source this resolution refers to, for a `linked`
    * permission (rule 607.2a); `undefined` if it has none. */
   stintOfSource(): number | undefined;
-  /** A new `GameState.permissionGroups` entry of `left` plays, for the
-   * permissions this effect is about to give: its id. */
-  newPermissionGroup(left: number): number;
   /** `a` and `b` (both creatures) fight; with `oneSided` only `a` deals,
    * to a creature or a planeswalker; `byToughness`, each deals its
    * toughness and it isn't a fight (Grim Contest). */
@@ -17739,10 +17725,6 @@ export interface ResolutionContext extends EffectApi {
    * proven safe to multiply), and an `add-counter` with `eachToken`. Pure
    * engine resource-safety optimization. */
   readonly stackMultiplier: number;
-  /** Which resolution of this ability this turn is in progress — `1` the
-   * first time — for `StaticCondition` `resolved-this-turn`. `0` for a spell,
-   * which is not an ability. */
-  readonly resolutionCount?: number;
   /** Set while a **mana ability** resolves (rule 605.3b — one activated by
    * hand): its colour choices were made as it was activated (the action's
    * `manaColors`), so an `add-mana` with a choice in it makes what was

@@ -48636,7 +48636,6 @@ export class Game {
       triggerValue,
       triggerObject,
       stackMultiplier,
-      resolutionCount,
       objectSet: (ref, each) => objectSet(ref, each),
       triggerCounters: () => refs.counters ?? [],
       triggerManaProduced: () => refs.manaProduced ?? [],
@@ -48701,10 +48700,6 @@ export class Game {
         return host !== null && host !== undefined && this.state.objects[host]?.zone === "battlefield" ? host : undefined;
       },
       attachedHost: attachedHostNow,
-      attachedOwner: () => {
-        const known = attachedKnown();
-        return known === undefined ? undefined : (known.lastKnown?.owner ?? this.state.objects[known.id]?.owner);
-      },
       attachedRead: () => {
         const known = attachedKnown();
         if (known !== undefined) return { kind: "object", object: known.id };
@@ -49018,36 +49013,6 @@ export class Game {
       // cast of one partner and two of the other is three).
       commanderCastsBy: (player) =>
         Object.values(this.state.players[player]?.commanderCastCounts ?? {}).reduce((n, c) => n + c, 0),
-      powerAmong: (entries, of = "power") =>
-        entries.reduce((n, { object: id, departed, count, revealed }) => {
-          const object = this.state.objects[id];
-          if (typeof of === "object") {
-            // "The mana symbols in those cards' mana costs": read as "mana-value"
-            // below reads each, hidden cards unknown unless they were shown.
-            const known = object === undefined ? this.state.ceasedTokens?.[id] : departed ? object.lastKnown : undefined;
-            if (known !== undefined) return n + colorSymbols(parseManaCost(known.manaCost ?? null), [of.manaSymbols]) * count;
-            if (object === undefined || (revealed !== true && (object.zone === "library" || object.zone === "hand"))) return n;
-            return n + colorSymbols(parseManaCost(printedManaCost(this.registry, object)), [of.manaSymbols]) * count;
-          }
-          if (of === "mana-value") {
-            // "The total mana value of those cards": each found where it
-            // went, if that's a public zone (rule 701.17c) or it was shown
-            // doing this, {X} as 0.
-            const known = object === undefined ? this.state.ceasedTokens?.[id] : departed ? object.lastKnown : undefined;
-            if (known !== undefined) return n + known.manaValue * count;
-            if (object === undefined || (revealed !== true && (object.zone === "library" || object.zone === "hand"))) return n;
-            return n + this.manaValueOfTarget({ kind: "object", object: id }) * count;
-          }
-          const value =
-            object === undefined
-              ? (this.state.ceasedTokens?.[id]?.[of] ?? 0)
-              : departed && object.lastKnown !== undefined
-                ? object.lastKnown[of]
-                : object.zone === "battlefield"
-                  ? computeCharacteristics(this.state, this.registry, id)[of]
-                  : 0;
-          return n + value * count;
-        }, 0),
       lifeTotalOf: (player) => this.state.players[player]?.life ?? 0,
       startingLifeTotal: () => this.state.rules.startingLife,
       turnStatOf: (player, stat) => turnStatOf(this.state, player, stat),
@@ -50845,7 +50810,6 @@ export class Game {
           }
         }
       },
-      newPermissionGroup: (left) => this.newPermissionGroup(left),
       putOnLibrary: (target, position) => {
         if (target.kind === "object") this.putOnLibrary(this.splitOneFromStack(target.object), position);
       },
