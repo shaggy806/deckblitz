@@ -653,6 +653,34 @@ describe("a stack of tokens deals damage as its tokens would one by one (Rakdos 
   });
 });
 
+describe("damage several sources deal at once is prevented as one event, in combat or not (the Phantoms' ruling)", () => {
+  it("Moonlight Hunt takes one counter from Phantom Nantuko, or one shield counter", () => {
+    for (const [name, counter] of [["Phantom Nantuko", "+1/+1"], ["Grizzly Bears", "shield"]]) {
+      for (const wolves of [3, 12]) {
+        const { game } = table();
+        lands(game, "Forest", 2);
+        const it = enter(game, name, B);
+        game.state.objects[it].counters[counter] = 2;
+        game.debugApplyEffect(A, { kind: "create-token", token: "Wolf Token", count: wolves });
+        cast(game, toHand(game, "Moonlight Hunt"), { targets: [ref(it)] });
+        expect([zone(game, it), counters(game, it, counter)]).toEqual(["battlefield", 1]);
+      }
+    }
+  });
+
+  it("Purity gains life for it once", () => {
+    for (const count of [3, 12]) {
+      const { game } = table();
+      lands(game, "Swamp", 1);
+      lands(game, "Mountain", 1);
+      spawn(game, "Purity", B);
+      game.debugApplyEffect(B, { kind: "create-token", token: "Goblin Token", count });
+      cast(game, toHand(game, "Rakdos Charm"), { modes: [2] });
+      expect(game.eventsOfType("life-changed").map((e) => [e.player, e.delta])).toEqual([[B, count + 1]]);
+    }
+  });
+});
+
 describe("a harmonized spell is exiled any time it would leave the stack (rule 702.180a)", () => {
   it("whatever would send it to a hand or a library (Remand, Unsubstantiate, Memory Lapse)", () => {
     for (const answer of ["Remand", "Unsubstantiate", "Memory Lapse"]) {

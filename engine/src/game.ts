@@ -3447,7 +3447,7 @@ export class Game {
    * permanent, for the span of its `moveObject` — `GraveyardExileReplacement.linked`. */
   private readonly exiledLinkedTo = new Map<ObjectId, ObjectId>();
   /** While one simultaneous damage event is dealt source by source (a combat
-   * damage step — rule 510.2), the permanents whose shield counter already
+   * damage step, rule 510.2, or an effect's), the permanents whose shield counter already
    * went: the counter's prevention is one replacement on the event (rules
    * 122.1c, 614.5), so the rest of that damage is prevented with no second
    * counter. Not game state: it only ever spans one synchronous call. */
@@ -18589,15 +18589,19 @@ export class Game {
     assigned: Readonly<Record<string, readonly number[]>> = {},
     chosenUnblocked: readonly ObjectId[] = [],
   ): void {
-    const assignments = this.combatDamageAssignments(pass, assigned, chosenUnblocked);
-    // All combat damage in a pass is dealt simultaneously: one event, so a
-    // shield counter goes once for all of it (`shieldCountersSpent`), and a
-    // "prevent that damage and …" follows it once (`preventedThisEvent`).
+    this.dealCombatAssignments(this.combatDamageAssignments(pass, assigned, chosenUnblocked));
+  }
+
+  /** Runs `deal`, one simultaneous event's damage (`withDamageBatch`): a
+   * shield counter goes once for all of it (`shieldCountersSpent`), and a
+   * "prevent that damage and …" follows it once (`preventedThisEvent`), in
+   * combat or out of it (the Phantom creatures' ruling). */
+  private preventedOnce(deal: () => void): void {
     this.shieldCountersSpent = new Set();
     const owed: OwedPreventFollowUp[] = [];
     this.preventedThisEvent = owed;
     try {
-      this.dealCombatAssignments(assignments);
+      deal();
     } finally {
       this.shieldCountersSpent = null;
       this.preventedThisEvent = null;
@@ -77027,7 +77031,7 @@ controlledBy,
       // damage under Undead Alchemist is one mill for the player they hit,
       // and its cards one arrival in the graveyard.
       this.withGraveyardEnterBatch(() => {
-        this.withMillBatch(() => this.withCounterBatch(() => this.withLifeLossBatch(fn)));
+        this.withMillBatch(() => this.withCounterBatch(() => this.withLifeLossBatch(() => this.preventedOnce(fn))));
       });
     } finally {
       this.damageBatch = null;
