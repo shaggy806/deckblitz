@@ -16,7 +16,7 @@ import { effectWorth, forcedLibraryLoss, pendingLibraryLoss } from "../effect-wo
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { damageOnStack, effectSlotDamage } from "../target-polarity.js";
-import { A, afterLands, B, C, cast, D, lands, ref, spawn, table, toHand } from "./harness.js";
+import { A, afterLands, attack, B, C, cast, D, lands, ref, spawn, table, toHand } from "./harness.js";
 
 /** What `bot` declares for Alice as attackers are asked for: `name→defender`,
  * a stack's tokens counted, sorted. */
@@ -295,8 +295,9 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
 
 describe("an attack called a kill is one however they block", () => {
   /** What each bot sends of `mine` at Bob, on 40 life with `theirs` untapped
-   * unless `bob` says otherwise; `taken` is what the first of them, Alice's
-   * commander, has dealt him, and `tapped` what else he has. */
+   * ("40 Soldier Token" is one stack) unless `bob` says otherwise; `taken` is
+   * what the first of them, Alice's commander, has dealt him, and `tapped`
+   * what else he has. */
   const sent = (
     mine: readonly string[],
     theirs: readonly string[],
@@ -304,15 +305,21 @@ describe("an attack called a kill is one however they block", () => {
   ): { readonly v1: string[]; readonly v2: string[] } => {
     const { game } = table({ life: 40 });
     game.state.turn.number += 20;
-    const [first] = mine.map((name) => spawn(game, name));
     const { players, objects } = game.state;
+    const put = (named: string, player: PlayerId): ObjectId => {
+      const [, tokens, name] = /^(?:(\d+) )?(.+)$/.exec(named)!;
+      const id = spawn(game, name, player);
+      if (tokens !== undefined) objects[id].stackCount = Number(tokens);
+      return id;
+    };
+    const [first] = mine.map((name) => put(name, A));
     players[B].life = bob.life ?? 40;
     players[B].counters.poison = bob.poison ?? 0;
     if (bob.taken !== undefined) {
       objects[first].isCommander = true;
       players[B].commanderDamageTaken[first] = bob.taken;
     }
-    for (const name of theirs) spawn(game, name, B);
+    for (const name of theirs) put(name, B);
     if (bob.tapped !== undefined) spawn(game, bob.tapped, B, { tapped: true });
     return {
       v1: attackOf(game, new HeuristicBotController(A, game.registry)),
@@ -379,6 +386,43 @@ describe("an attack called a kill is one however they block", () => {
     spawn(game, "Urza's Armor", B);
     for (let i = 0; i < 3; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
     expect(attackOf(game, new EvalBotController(A, game.registry))).toEqual([]);
+  });
+
+  it("over a first striker, who kills a trampler before its damage (510.4), and with a lifelinker's gain", () => {
+    expect(sent(["Ghalta, Primal Hunger", "Llanowar Elves"], ["Glissa Sunslayer"], { life: 5 })).toEqual({ v1: [], v2: [] });
+    // Doran has a Vampire Nighthawk, a 2/3, deal and gain three.
+    const giants = ["Hill Giant", "Hill Giant", "Hill Giant"];
+    expect(sent(giants, ["Vampire Nighthawk"], { life: 4, tapped: "Doran, the Siege Tower" }).v1).toEqual([]);
+    expect(sent(giants, ["Vampire Nighthawk"], { life: 3, tapped: "Doran, the Siege Tower" }).v1).toEqual(all(giants));
+  });
+
+  it("where one blocker holds two kinds of damage at once, and only in front of the right creature", () => {
+    // In front of the Rex, Glissa leaves nine poison counters and 4 life; against
+    // poison alone she goes in front of the Juggernaut, which gives the most.
+    const team = ["Skithiryx, the Blight Dragon", "Phyrexian Juggernaut", "Tyrranax Rex", "Llanowar Elves"];
+    expect(sent(team, ["Glissa Sunslayer"], { life: 5 }).v1).not.toContain("Llanowar Elves→bob");
+    expect(sent(team, ["Glissa Sunslayer"], { life: 5, poison: 1 }).v1).toEqual(all(team));
+  });
+
+  it("with every attacker a creature can block blocked by it (509.1a), and every token of a stack", () => {
+    expect(sent(["12 Soldier Token"], ["Hill Giant"], { life: 11 }).v1).toEqual(["Soldier Token→bob"]);
+    expect(sent(["12 Soldier Token"], ["Palace Guard"], { life: 11 }).v1).toEqual([]);
+    const army = ["40 Soldier Token", "40 Goblin Token"];
+    expect(sent(army, ["80 Soldier Token"], { life: 5 }).v1).toEqual([]);
+    expect(sent(army, ["75 Soldier Token"], { life: 5 }).v1).toEqual(["Goblin Token→bob", "Soldier Token→bob"]);
+  });
+
+  it("which Thorn Elemental, blocked, deals him and not the blocker (510.1c)", () => {
+    // Seven of the eight: by itself it isn't the kill, and it killed the Giant.
+    const { game, a, b } = table({ life: 8 });
+    const elemental = spawn(game, "Thorn Elemental");
+    const elves = spawn(game, "Llanowar Elves");
+    const giant = spawn(game, "Hill Giant", B);
+    const bot = new HeuristicBotController(A, game.registry);
+    a.assignCombatDamageFn = (view, asked) => bot.assignCombatDamage(view, asked);
+    b.declareBlockersFn = () => [{ blocker: giant, attacker: elemental }];
+    attack(game, a, [elemental, elves]);
+    expect(game.state.players[B].hasLost).toBe(true);
   });
 });
 

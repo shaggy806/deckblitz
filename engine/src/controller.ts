@@ -37,6 +37,7 @@ import type { VentureAnswer, VentureOffer } from "./decisions/venture.js";
 import type { RandomSource } from "./decisions/contract.js";
 import {
   assignedCombatDamage,
+  blockLimitOf,
   combatDamageOf,
   computeCharacteristics,
   computedCacheMemo,
@@ -8010,12 +8011,29 @@ export class HeuristicBotController extends AutomaticController {
 
   /** Dividing combat damage among blockers (rule 510.1c: any division): the
    * automatic answer, except where it can't kill every blocker — then
-   * {@link worthiestKills}. */
+   * {@link worthiestKills} — and where past them it kills their player
+   * ({@link finishesUnblocked}). */
   assignCombatDamage(view: ControllerView, a: DamageAssignmentAsk): DamageAnswer {
+    if (a.mayUnblocked === true && a.forOpponent !== true && this.finishesUnblocked(view.state, a.attacker)) return "unblocked";
     const automatic = super.assignCombatDamage(view, a);
     if (typeof automatic === "string" || a.forOpponent === true || a.dividing !== undefined) return automatic;
     if (a.overPlaneswalker !== undefined) return automatic;
     return worthiestKills(view.state, this.registry, a) ?? automatic;
+  }
+
+  /** Whether `attacker`, dealing its damage as though it weren't blocked,
+   * kills the player it attacks with what the others get past: on life, by
+   * the 21 of a commander or the tenth poison counter. The attack is sent for
+   * such a kill ({@link attackKills}), and Thorn Elemental, asked alone, killed
+   * its blocker instead (2026-12-23). */
+  private finishesUnblocked(state: GameState, attacker: ObjectId): boolean {
+    const defender = state.objects[attacker]?.attacking as PlayerId | null | undefined;
+    if (defender === null || defender === undefined || state.players[defender] === undefined) return false;
+    const past = this.combatants(state, this.playerId, "attacking").filter(({ id, assignsPastBlockers }) => {
+      const { attacking, blocked } = state.objects[id];
+      return attacking === defender && (!blocked || assignsPastBlockers === true);
+    });
+    return attackKills(state, this.registry, defender, past, []);
   }
 
   /** "You may cast [a card]": cast it — of several, the one of highest mana
@@ -10220,6 +10238,8 @@ export class HeuristicBotController extends AutomaticController {
       return it.types.includes("creature") && !it.restrictions.has("cant-block");
     });
     const blockerCount = blockers.reduce((n, id) => n + (state.objects[id].stackCount ?? 1), 0);
+    // As many attackers as they can block between them (Palace Guard, any number).
+    const stoppable = blockers.reduce((n, id) => n + (state.objects[id].stackCount ?? 1) * blockLimitOf(state, this.registry, id), 0);
     const skyBlockers = blockers.some((id) => {
       const it = computeCharacteristics(state, this.registry, id);
       return it.keywords.has("flying") || it.keywords.has("reach");
@@ -10227,10 +10247,13 @@ export class HeuristicBotController extends AutomaticController {
     // A blocker with lifelink gains its controller the damage it deals
     // (rule 702.15b), and first strike gains it before the rest lands: the
     // kill must cover that too. Baneslayer Angel blocking a Bear put a split
-    // attack 5 short (the Jarad scenario, 2026-12-08).
+    // attack 5 short (the Jarad scenario, 2026-12-08), and Dragonlord Dromoka,
+    // who deals her 7 toughness beside Felothar, 2 (kept game CD82Z-2, turn 37).
     const lifelinked = blockers.reduce((sum, id) => {
-      const it = computeCharacteristics(state, this.registry, id);
-      return it.keywords.has("lifelink") ? sum + Math.max(0, it.power) * (state.objects[id].stackCount ?? 1) : sum;
+      const { keywords } = computeCharacteristics(state, this.registry, id);
+      if (!keywords.has("lifelink")) return sum;
+      const gained = assignedCombatDamage(state, this.registry, id) * (keywords.has("double-strike") ? 2 : 1);
+      return sum + gained * (state.objects[id].stackCount ?? 1);
     }, 0);
     const life = state.players[player].life + lifelinked;
     // Nor is there any life to take from one who can't lose it, nor a commander's
@@ -10271,7 +10294,7 @@ export class HeuristicBotController extends AutomaticController {
       // Each blocker stops the biggest hit left: what gets through is the
       // rest, the smallest ones.
       let through = blockable.reduce((sum, b) => sum + b.damage * b.tokens, unblockable);
-      let blocks = blockerCount;
+      let blocks = stoppable;
       for (const b of [...blockable].sort((x, y) => y.damage - x.damage)) {
         if (blocks <= 0) break;
         const stopped = Math.min(blocks, b.tokens);
