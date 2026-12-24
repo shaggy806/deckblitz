@@ -5,9 +5,10 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, cast, counters, enter, grant, hand, keywords, lands, life, pickPermanents, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand,
-  types, zone,
+  A, B, C, D, cast, counters, enter, grant, hand, keywords, lands, life, pickPermanents, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand,
+  tokensNamed, toStep, types, zone,
 } from "./harness.js";
+import type { Table } from "./harness.js";
 
 /**
  * The last faults a table meets now and then or more often, of every kind,
@@ -250,5 +251,62 @@ describe("\"it deals X damage\" is the permanent that entered's damage", () => {
         .map(() => def.name),
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("one \"draw\" for each of several players is one instruction to draw that many cards (rule 121.2a, Alms Collector's ruling)", () => {
+  const PLAYERS = [A, B, C, D];
+  /** What each player draws as `what` is done, bob with Alms Collector: "If an opponent would draw two or more cards, instead you and that player each draw a card." */
+  const drew = (t: Table, what: () => void): number[] => {
+    spawn(t.game, "Alms Collector", B);
+    const before = PLAYERS.map((p) => t.game.eventsOfType("card-drawn").filter((e) => e.player === p).length);
+    what();
+    return PLAYERS.map((p, i) => t.game.eventsOfType("card-drawn").filter((e) => e.player === p).length - before[i]);
+  };
+  /** Every opponent's hand emptied, so that none of them can discard. */
+  const noHands = (game: Game): void => {
+    for (const p of [B, C, D]) for (const id of [...hand(game, p)]) game.debugMove(id, "library");
+  };
+
+  it("Seize the Spotlight: three fortunes are one draw of three cards and one creation of three Treasures", () => {
+    const fortunes = (t: Table): void => {
+      lands(t.game, "Mountain", 3);
+      for (const seat of [t.b, t.c, t.d]) seat.chooseModesFn = () => [1];
+      cast(t.game, toHand(t.game, "Seize the Spotlight"));
+    };
+    const t = table({ players: 4 });
+    expect(drew(t, () => fortunes(t))).toEqual([1, 1, 0, 0]);
+    expect(tokensNamed(t.game, "Treasure Token")).toBe(3);
+    // "If you would create one or more Treasure tokens, instead create those tokens plus an additional Treasure token."
+    const xorn = table({ players: 4 });
+    spawn(xorn.game, "Xorn");
+    fortunes(xorn);
+    expect(tokensNamed(xorn.game, "Treasure Token")).toBe(4);
+  });
+
+  it("Master of Ceremonies: three secrets are one draw of three for its controller, one for each of the others", () => {
+    const t = table({ players: 4 });
+    spawn(t.game, "Master of Ceremonies");
+    for (const seat of [t.b, t.c, t.d]) seat.chooseModesFn = () => [2];
+    // The turns of the other three come first, a card each.
+    expect(drew(t, () => {
+      toStep(t.game, "upkeep");
+      settle(t.game);
+    })).toEqual([1, 3, 2, 2]);
+  });
+
+  it("Cut a Deal, Refurbished Familiar, Hollow Marauder", () => {
+    const cut = table({ players: 4 });
+    lands(cut.game, "Plains", 3);
+    expect(drew(cut, () => cast(cut.game, toHand(cut.game, "Cut a Deal")))).toEqual([1, 2, 1, 1]);
+
+    const familiar = table({ players: 4 });
+    noHands(familiar.game);
+    expect(drew(familiar, () => enter(familiar.game, "Refurbished Familiar"))).toEqual([1, 1, 0, 0]);
+
+    const marauder = table({ players: 4 });
+    noHands(marauder.game);
+    pickTargets(marauder.a, B, C, D);
+    expect(drew(marauder, () => enter(marauder.game, "Hollow Marauder"))).toEqual([1, 1, 0, 0]);
   });
 });

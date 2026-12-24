@@ -43,11 +43,10 @@ export default defineCard({
               ],
             },
           },
-          {
-            kind: "for-each-vote",
-            option: 2,
-            effect: { kind: "draw", amount: 1, who: { youAnd: "that-player" } },
-          },
+          // One draw of yours for all of them (rule 121.2a, Alms Collector's
+          // ruling), first as the active player's (121.2c).
+          { kind: "draw", amount: { votesFor: 2 } },
+          { kind: "for-each-vote", option: 2, effect: { kind: "draw", amount: 1, who: "that-player" } },
         ],
       },
       resolve: null,

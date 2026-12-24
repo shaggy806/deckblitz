@@ -18444,6 +18444,29 @@ function actsOf(effect: EffectSpec): readonly EffectSpec["kind"][] | undefined {
   return acts?.some((of) => of === undefined) === true ? undefined : acts?.flatMap((of) => of ?? []);
 }
 
+/** How many cards `effect`, all that's done for each of several, has the
+ * effect's controller draw for one of them, or `undefined` where it does
+ * something else. */
+function ownDrawOf(effect: EffectSpec): ((ctx: ResolutionContext) => number) | undefined {
+  if (effect.kind === "conditional" && effect.else === undefined) {
+    const drawn = ownDrawOf(effect.then);
+    return drawn === undefined ? undefined : (ctx) => (ctx.conditionMet(effect.condition) ? drawn(ctx) : 0);
+  }
+  if (effect.kind !== "draw" || effect.target !== undefined || effect.atRelease === true) return undefined;
+  return effect.who === undefined || effect.who === "you" ? (ctx) => amountValue(effect.amount, ctx) : undefined;
+}
+
+/** "For each opponent who can't, you draw a card" is one instruction to draw
+ * that many cards, which what replaces drawing two or more hears (rule 121.2a;
+ * Alms Collector's ruling: it says "draw" once). True once `effect`, done for
+ * `each`, was such a draw. */
+function drewForEach(effect: EffectSpec, each: () => readonly ResolutionContext[], ctx: ResolutionContext): boolean {
+  const drawn = ownDrawOf(effect);
+  if (drawn === undefined) return false;
+  applyEffectSpec({ kind: "draw", amount: each().reduce((n, one) => n + drawn(one), 0) }, ctx);
+  return true;
+}
+
 /** Whether the rest of several wait where a replacement stops to ask about
  * `effect` done to one of them: a token of another's making, a counter. */
 function restWaits(effect: EffectSpec): boolean {
@@ -23434,6 +23457,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // something holds the rest until it's answered.
       const members = orderedForEachTargetMembers(spec, ctx);
       if (members.length === 0) return;
+      if (drewForEach(spec.effect, () => members.map((index) => ctx.withTargetAt(spec.from, index)), ctx)) return;
       const steps: EffectSpec[] = members.map((index) => ({
         kind: "for-target",
         from: spec.from,
@@ -27686,6 +27710,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         );
         return;
       }
+      if (drewForEach(spec.effect, () => players.map((player) => ctx.aboutPlayer(player)), ctx)) return;
       const pendingBefore = ctx.decisionPending();
       const atOnce = players.length > 1 && spec.choicesHeld !== true && actsAtOnce(spec.effect);
       if (spec.simultaneous === true || atOnce) {
