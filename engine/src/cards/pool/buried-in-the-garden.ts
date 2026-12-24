@@ -39,7 +39,7 @@ export default defineCard({
     {
       trigger: { on: "tapped-for-mana", who: "attached" },
       targets: [],
-      effect: { kind: "add-mana", mana: "any-color", amount: 1 },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "any-color", amount: 1 },
       resolve: null,
       text: MANA,
     },

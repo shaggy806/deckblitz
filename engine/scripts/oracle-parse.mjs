@@ -8168,8 +8168,9 @@ export function parseSentence(sentence, ctx) {
   // Mana Flare's "that player adds one mana of any type that land produced",
   // Extraplanar Lens's "its controller adds …" (a triggered mana ability, rule
   // 605.1b).
+  const itsController = /^its controller /i.test(s) ? { who: "trigger-controller" } : {};
   if (ctx.thatPlayer === "trigger-player" && re("(?:that player|its controller) adds one mana of any type that land produced").test(s)) {
-    return { kind: "add-mana", mana: "produced", amount: 1 };
+    return { kind: "add-mana", ...itsController, mana: "produced", amount: 1 };
   }
   // "Put a +1/+1 counter on ~ and add {R}" (Crime Novelist): on the stack, as
   // the trigger isn't from a mana ability (rule 605.5a).
@@ -8211,20 +8212,21 @@ export function parseSentence(sentence, ctx) {
     // "Add an additional one mana of any color" (Regal Behemoth), "its
     // controller adds an additional one mana of that color" (Gauntlet of Power).
     if (re("(?:add|its controller adds) an additional one mana of any color").test(s)) {
-      return { kind: "add-mana", mana: "any-color", amount: 1 };
+      return { kind: "add-mana", ...itsController, mana: "any-color", amount: 1 };
     }
     // Market Festival: each unit its own pick (`Game.tappedForManaExtras`).
     if ((m = re(`(?:add|its controller adds) an additional ${N} mana in any combination of colors`).exec(s))) {
       const n = amount(m[1]);
-      if (typeof n === "number") return { kind: "add-mana", mana: { oneOf: ["W", "U", "B", "R", "G"] }, amount: n };
+      if (typeof n === "number") return { kind: "add-mana", ...itsController, mana: { oneOf: ["W", "U", "B", "R", "G"] }, amount: n };
     }
     if (re("its controller adds an additional one mana of that color").test(s)) {
-      return { kind: "add-mana", mana: "chosen", amount: 1 };
+      return { kind: "add-mana", ...itsController, mana: "chosen", amount: 1 };
     }
     // "Add an additional {B}" (Crypt Ghast), "its controller adds an additional
     // {G}{G}" (Overgrowth).
     if ((m = re("(?:add|its controller adds) an additional ((?:\\{[WUBRGC]\\})+)").exec(s))) {
-      return parseSentence(`Add ${m[1]}.`, ctx);
+      const adds = parseSentence(`Add ${m[1]}.`, ctx);
+      return adds === null ? null : { ...adds, ...itsController };
     }
   }
   // "With the same name as" another named object (rule 201.2a). Remembrance's

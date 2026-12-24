@@ -4142,7 +4142,11 @@ export type EffectSpec =
        * choice in it only (a choice is its controller's to make). A mana
        * ability's own part for its controller stays unscoped — that is what
        * the auto-payer counts — and the rest rides on `also` with
-       * `who: "each-opponent"`. */
+       * `who: "each-opponent"`. On a `tapped-for-mana` triggered mana ability,
+       * left out it's whoever tapped ("that player adds", Mana Flare);
+       * `"trigger-controller"` is "its controller adds" (Wild Growth) and
+       * `"you"` a plain "add" of a permanent any player may have tapped
+       * (Sasaya's Essence). */
       readonly who?: PlayerScope;
       /** "**A player of your choice** adds {C}" (Victory Chimes): a mana
        * ability, so the player is named as it's activated (rule 605.3b) —

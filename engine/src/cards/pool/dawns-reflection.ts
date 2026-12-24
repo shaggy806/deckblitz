@@ -14,7 +14,7 @@ export default defineCard({
     {
       trigger: { on: "tapped-for-mana", who: "attached" },
       targets: [],
-      effect: { kind: "add-mana", mana: { oneOf: ["W", "U", "B", "R", "G"] }, amount: 2 },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: { oneOf: ["W", "U", "B", "R", "G"] }, amount: 2 },
       resolve: null,
       text: "Whenever enchanted land is tapped for mana, its controller adds an additional two mana in any combination of colors.",
     },

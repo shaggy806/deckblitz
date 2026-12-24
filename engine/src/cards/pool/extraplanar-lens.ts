@@ -30,7 +30,7 @@ export default defineCard({
         filter: { type: "land", sameNameWith: "exiled-with-source" },
       },
       targets: [],
-      effect: { kind: "add-mana", mana: "produced", amount: 1 },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "produced", amount: 1 },
       resolve: null,
       text: MANA_TEXT,
     },

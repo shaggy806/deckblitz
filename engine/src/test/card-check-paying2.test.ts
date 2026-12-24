@@ -428,3 +428,48 @@ describe("a cost another permanent gives, for the spell being cast and by the on
     expect(forNothing(alike, toHand(alike, "Shock")).map((o) => o.altCostText)).toEqual(["without paying its mana cost"]);
   });
 });
+
+describe('who adds a triggered mana ability\'s mana: "its controller adds" (Wild Growth), "that player adds" (Mana Flare)', () => {
+  /** Alice, with Piracy resolved, and Bob's `land`. */
+  const pirating = (land: string): { game: Game; land: ObjectId } => {
+    const game = bare();
+    lands(game, "Island", 2);
+    const theirs = spawn(game, land, B);
+    cast(game, toHand(game, "Piracy"));
+    return { game, land: theirs };
+  };
+  const tap = (game: Game, land: ObjectId): void => activate(game, land, 0);
+
+  it("Wild Growth: the {G} is the land's controller's, whoever taps it (Piracy)", () => {
+    const { game, land } = pirating("Swamp");
+    auraOn(game, "Wild Growth", land, B);
+    tap(game, land);
+    expect({ alice: pool(game, A), bob: pool(game, B) }).toEqual({ alice: "B", bob: "G" });
+  });
+
+  it("Fertile Ground: nor is its color a pick of whoever taps", () => {
+    const { game, land } = pirating("Swamp");
+    auraOn(game, "Fertile Ground", land, B);
+    expect(activationsOf(game, land, 0)).toHaveLength(1);
+    tap(game, land);
+    expect([pool(game, A), pool(game, B).length]).toEqual(["B", 1]);
+  });
+
+  it("Mana Flare: that player is whoever tapped it", () => {
+    const { game, land } = pirating("Swamp");
+    spawn(game, "Mana Flare", B);
+    tap(game, land);
+    expect({ alice: pool(game, A), bob: pool(game, B) }).toEqual({ alice: "BB", bob: "" });
+  });
+
+  it("Wild Growth on a land its controller doesn't own, sacrificed for its mana: still that controller's", () => {
+    const game = bare();
+    const vein = spawn(game, "Crystal Vein", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, duration: "permanent" } as never, [ref(vein)]);
+    expect(game.state.objects[vein].controller).toBe(A);
+    auraOn(game, "Wild Growth", vein, A);
+    activate(game, vein, 1);
+    expect(graveyard(game, B)).toContain(vein);
+    expect({ alice: pool(game, A), bob: pool(game, B) }).toEqual({ alice: "CCG", bob: "" });
+  });
+});

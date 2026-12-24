@@ -1544,6 +1544,8 @@ function sourcesAlike(
 type ManaExtraOutput = {
   readonly holder: ObjectId;
   readonly tag?: Omit<ManaUnit, "type">;
+  /** Who adds it, when that isn't the player tapping (`ManaExtra.to`). */
+  readonly to?: PlayerId;
 } & (
   | { readonly units: readonly ManaType[]; readonly may?: true }
   | { readonly amount: number; readonly choices: readonly ManaType[] }
@@ -3299,6 +3301,10 @@ type ManaExtra = {
   readonly tag?: Omit<ManaUnit, "type">;
   /** "May add" (`add-mana`'s `mayAdd`). */
   readonly may?: true;
+  /** Who adds it (`add-mana`'s `who`), when that isn't whoever tapped: "its
+   * controller adds an additional {G}" (Wild Growth) on a land another player
+   * taps under Piracy. */
+  readonly to?: PlayerId;
 };
 
 
@@ -35251,23 +35257,7 @@ export class Game {
       // the picks.
       const produced = poolUnitsSince(pool, poolBefore).map((unit) => unit.type);
       made = produced.length;
-      for (const out of this.extraManaOutputs(source, produced, player)) {
-        const origin = this.manaOriginOf(out.holder);
-        if ("units" in out) {
-          // "May add": a pick of another type declines it, and no pick takes it.
-          if (out.may === true) {
-            const pick = manaColors?.[picked];
-            picked += 1;
-            if (pick !== undefined && !out.units.includes(pick)) continue;
-          }
-          for (const type of out.units) this.addMana(player, type, 1, out.tag, origin);
-          continue;
-        }
-        const pick = manaColors?.[picked];
-        picked += 1;
-        const type = pick !== undefined && out.choices.includes(pick) ? pick : out.choices[0];
-        this.addMana(player, type, out.amount, out.tag, origin);
-      }
+      this.addManaExtras(source, produced, player, false, () => manaColors?.[picked++]);
       this.applyManaExtraRiders(this.manaExtraRiders(source, player, produced), sourceId, player);
       this.noteTappedForMana(source, player);
       // What triggers on the tap and uses the stack (rule 106.12a).
@@ -35277,12 +35267,7 @@ export class Game {
       // (Caged Sun, on a storage land's "{1}, Remove X storage counters").
       const produced = poolUnitsSince(pool, poolBefore).map((unit) => unit.type);
       made = produced.length;
-      for (const out of this.extraManaOutputs(source, produced, player, true)) {
-        const origin = this.manaOriginOf(out.holder);
-        if ("units" in out) {
-          for (const type of out.units) this.addMana(player, type, 1, out.tag, origin);
-        } else this.addMana(player, out.choices[0], out.amount, out.tag, origin);
-      }
+      this.addManaExtras(source, produced, player, true);
     }
     // The mana ability resolved (rule 605.3b), however much it made.
     if (source !== undefined) this.emit({ type: "mana-ability-resolved", object: sourceId, player, amount: made });
@@ -38393,6 +38378,7 @@ export class Game {
       // kind is among the picks.
       const alike = new Map<string, number>();
       for (const extra of this.extraManaOutputs(object, made, player, !ability.cost.tap)) {
+        if (extra.to !== undefined) continue;
         if ("units" in extra) {
           combos =
             extra.may === true
@@ -38480,7 +38466,7 @@ export class Game {
     if (produced.length === 0) return out;
     for (const extra of this.tappedForManaExtras(tapped, player, untapped)) {
       if (extra.producing !== undefined && !produced.includes(extra.producing)) continue;
-      const tag = extra.tag !== undefined ? { tag: extra.tag } : {};
+      const tag = { ...(extra.tag !== undefined ? { tag: extra.tag } : {}), ...(extra.to !== undefined ? { to: extra.to } : {}) };
       const fixed = (types: readonly ManaType[]): void => {
         const units = Array.from({ length: extra.amount }, () => types).flat();
         if (units.length > 0) out.push({ holder: extra.holder, units, ...tag, ...(extra.may === true ? { may: true as const } : {}) });
@@ -38509,6 +38495,31 @@ export class Game {
       else choose(this.manaOneOf(m, player, extra.holder));
     }
     return out;
+  }
+
+  /** Add {@link extraManaOutputs} to the pool of whoever adds each. `pick` is
+   * `player`'s next pick, for what is theirs to choose; a color that's another
+   * player's to choose is one of their deck's. */
+  private addManaExtras(
+    tapped: GameObject,
+    produced: readonly ManaType[],
+    player: PlayerId,
+    untapped: boolean,
+    pick: () => ManaType | undefined = () => undefined,
+  ): void {
+    for (const out of this.extraManaOutputs(tapped, produced, player, untapped)) {
+      const to = out.to ?? player;
+      const origin = this.manaOriginOf(out.holder);
+      if ("units" in out) {
+        // "May add": a pick of another type declines it, and no pick takes it.
+        const type = out.may === true && out.to === undefined ? pick() : undefined;
+        if (type !== undefined && !out.units.includes(type)) continue;
+        for (const unit of out.units) this.addMana(to, unit, 1, out.tag, origin);
+        continue;
+      }
+      const type = out.to === undefined ? pick() : this.deckColors(to).find((color) => out.choices.includes(color));
+      this.addMana(to, type !== undefined && out.choices.includes(type) ? type : out.choices[0], out.amount, out.tag, origin);
+    }
   }
 
   /**
@@ -38577,6 +38588,7 @@ export class Game {
           continue;
         }
         const tag = this.manaTagFor(holder, effect);
+        const to = this.manaExtraGoesTo(effect.who, holder, tapped, player);
         // "An additional two mana in any combination of colors" (Market
         // Festival): one unit at a time, each its own pick — of any colour
         // when the list is all five, as Fertile Ground's "one mana of any
@@ -38601,6 +38613,7 @@ export class Game {
               ...(producing !== undefined ? { producing } : {}),
               ...(unit === 0 && effect.also !== undefined ? { also: effect.also } : {}),
               ...(tag !== undefined ? { tag } : {}),
+              ...to,
             });
           }
           continue;
@@ -38626,6 +38639,7 @@ export class Game {
               ...(producing !== undefined ? { producing } : {}),
               ...(unit === 0 && effect.also !== undefined ? { also: effect.also } : {}),
               ...(tag !== undefined ? { tag } : {}),
+              ...to,
             });
           }
           continue;
@@ -38638,6 +38652,7 @@ export class Game {
           ...(effect.also !== undefined ? { also: effect.also } : {}),
           ...(tag !== undefined ? { tag } : {}),
           ...(effect.mayAdd === true ? { may: true as const } : {}),
+          ...to,
         });
       }
     }
@@ -38677,6 +38692,16 @@ export class Game {
       });
     }
     return out;
+  }
+
+  /** Who adds a triggered mana ability's mana, by its `add-mana`'s `who`:
+   * "that player adds" (Mana Flare) is whoever tapped, "its controller adds"
+   * (Wild Growth) the tapped permanent's controller, as it last was if its mana
+   * cost it, and "add" (Sasaya's Essence) the ability's. */
+  private manaExtraGoesTo(who: PlayerScope | undefined, holder: GameObject, tapped: GameObject, player: PlayerId): { readonly to?: PlayerId } {
+    const its = tapped.zone === "battlefield" ? tapped.controller : (tapped.lastKnown?.controller ?? tapped.controller);
+    const to = who === "trigger-controller" ? its : who === "you" ? holder.controller : player;
+    return to === player ? {} : { to };
   }
 
   /**
@@ -53612,13 +53637,7 @@ controlledBy,
         add();
         const land = this.state.objects[source];
         if (land === undefined) return;
-        const produced = poolUnitsSince(pool, before).map((unit) => unit.type);
-        for (const out of this.extraManaOutputs(land, produced, controller, true)) {
-          const origin = this.manaOriginOf(out.holder);
-          if ("units" in out) {
-            for (const type of out.units) this.addMana(controller, type, 1, out.tag, origin);
-          } else this.addMana(controller, out.choices[0], out.amount, out.tag, origin);
-        }
+        this.addManaExtras(land, poolUnitsSince(pool, before).map((unit) => unit.type), controller, true);
       },
       shuffleSearchers: () => {
         const owed = this.state.searchShufflesOwed ?? [];

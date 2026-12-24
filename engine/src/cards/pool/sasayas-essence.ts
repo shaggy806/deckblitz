@@ -24,6 +24,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "add-mana",
+        who: "you",
         mana: "produced",
         amount: {
           countOf: { type: "land", controlledBy: "you", sameNameWith: "trigger-object", notObject: "trigger-object" },

@@ -226,6 +226,25 @@ describe("triggered mana abilities", () => {
     expect(onTheStack).toEqual([]);
   });
 
+  // "Its controller adds" is the tapped permanent's, whoever taps it (Piracy),
+  // "that player adds" whoever taps it, which the engine takes one with no
+  // `who` to mean.
+  it("say who adds the mana as their text does", () => {
+    const wrong = POOL_CARDS.flatMap((def) =>
+      def.triggered
+        .filter((ability) => ability.trigger.on === "tapped-for-mana" && isTriggeredManaAbility(ability))
+        .filter((ability) => {
+          const who = ability.effect?.kind === "add-mana" ? ability.effect.who : undefined;
+          const told = /its controller (?:may )?adds?\b/.test(ability.text)
+            ? "trigger-controller"
+            : /a land you control is tapped for mana, add /.test(ability.text) ? "you" : undefined;
+          return who !== told;
+        })
+        .map(() => def.name),
+    );
+    expect(wrong).toEqual([]);
+  });
+
   // `add-mana`'s `first` is read for an activated mana ability only
   // (`tappedForManaExtras` doesn't apply one).
   it("put nothing before the mana (`first`)", () => {

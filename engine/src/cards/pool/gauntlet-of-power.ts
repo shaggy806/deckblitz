@@ -1,8 +1,7 @@
 import { defineCard } from "../define.js";
 
-// A triggered mana ability (rule 605.1b). "Its controller" is whoever tapped
-// the land; with no color chosen, nothing gets +1/+1 and it never triggers (the
-// ruling).
+// A triggered mana ability (rule 605.1b). With no color chosen, nothing gets
+// +1/+1 and it never triggers (the ruling).
 
 const TAPPED =
   "Whenever a basic land is tapped for mana of the chosen color, its controller adds an additional one mana of that color.";
@@ -31,7 +30,7 @@ export default defineCard({
         producing: "chosen",
       },
       targets: [],
-      effect: { kind: "add-mana", mana: "chosen", amount: 1 },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "chosen", amount: 1 },
       resolve: null,
       text: TAPPED,
     },

@@ -22,14 +22,14 @@ export default defineCard({
     {
       trigger: { on: "tapped-for-mana", who: "any", filter: { subtype: "Island", notSupertype: "snow" } },
       targets: [],
-      effect: { kind: "add-mana", mana: "U", amount: 1, mayAdd: true, spendOnly: SPEND },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "U", amount: 1, mayAdd: true, spendOnly: SPEND },
       resolve: null,
       text: TEXT,
     },
     {
       trigger: { on: "tapped-for-mana", who: "any", filter: { subtype: "Island", supertype: "snow" } },
       targets: [],
-      effect: { kind: "add-mana", mana: "U", amount: 2, mayAdd: true, spendOnly: SPEND },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "U", amount: 2, mayAdd: true, spendOnly: SPEND },
       resolve: null,
       text: TEXT,
     },

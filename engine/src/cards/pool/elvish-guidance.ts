@@ -20,7 +20,7 @@ export default defineCard({
     {
       trigger: { on: "tapped-for-mana", who: "attached" },
       targets: [],
-      effect: { kind: "add-mana", mana: "G", amount: { countOf: { subtype: "Elf" } } },
+      effect: { kind: "add-mana", who: "trigger-controller", mana: "G", amount: { countOf: { subtype: "Elf" } } },
       resolve: null,
       text: TEXT,
     },

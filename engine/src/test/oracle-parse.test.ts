@@ -2334,7 +2334,7 @@ describe("costs and triggers", () => {
         "Imprint — When this artifact enters, you may exile target land you control.\nWhenever a land with the same name as the exiled card is tapped for mana, its controller adds one mana of any type that land produced.",
     });
     expect(lens.complete).toBe(true);
-    expect(lens.triggered[1].effect).toEqual({ kind: "add-mana", mana: "produced", amount: 1 });
+    expect(lens.triggered[1].effect).toEqual({ kind: "add-mana", who: "trigger-controller", mana: "produced", amount: 1 });
 
     const scythe = parseFace({
       name: "Strata Scythe",
@@ -16830,7 +16830,7 @@ describe("a triggered mana ability that does more than add mana", () => {
     );
     expect(gauntlet.complete).toBe(true);
     expect(gauntlet.triggered[0].trigger).toMatchObject({ on: "tapped-for-mana", who: "any", producing: "chosen" });
-    expect(gauntlet.triggered[0].effect).toEqual({ kind: "add-mana", mana: "chosen", amount: 1 });
+    expect(gauntlet.triggered[0].effect).toEqual({ kind: "add-mana", who: "trigger-controller", mana: "chosen", amount: 1 });
     expect(gauntlet.static[0].affects).toEqual({ scope: "all-creatures", chosenColorOnly: true });
   });
 
@@ -17985,7 +17985,7 @@ describe("mana in any combination of colors", () => {
       "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional two mana in any combination of colors.",
     ).triggered[0];
     expect(ability.trigger).toEqual({ on: "tapped-for-mana", who: "attached" });
-    expect(ability.effect).toEqual({ kind: "add-mana", mana: { oneOf: WUBRG }, amount: 2 });
+    expect(ability.effect).toEqual({ kind: "add-mana", who: "trigger-controller", mana: { oneOf: WUBRG }, amount: 2 });
   });
 });
 
