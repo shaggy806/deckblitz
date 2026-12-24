@@ -10,7 +10,7 @@ import type { LegalAction } from "../actions.js";
 import { candidateActions } from "../bot/candidates.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, cast, enter, lands, life, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, activate, cast, enter, keywords, lands, life, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -329,5 +329,34 @@ describe("mana a player makes by hand", () => {
     expect(game.isDeadButForAbilities(A)).toBe(false);
     expect(JSON.stringify(game.snapshot())).toBe(before);
     expect(JSON.stringify(game.legalActions(A))).toBe(offers);
+  });
+});
+
+describe("which floating mana pays", () => {
+  const pool = (game: Game): string => game.state.players[A].manaPool.map((m) => m.type).sort().join("");
+
+  it("Arena of Glory: its {R} goes on the creature spell first, for the haste, and one of the two is enough", () => {
+    const { game } = table();
+    const [arena] = board(game, "Arena of Glory", "Mountain");
+    game.debugApplyEffect(A, { kind: "add-mana", mana: "R", amount: 6 });
+    activate(game, arena, 1);
+    expect(pool(game)).toBe("RRRRRRR");
+    const krenko = toHand(game, "Krenko, Mob Boss"); // {2}{R}{R}
+    const giant = toHand(game, "Goblin Piker"); // {1}{R}
+    cast(game, krenko);
+    expect(keywords(game, krenko).has("haste")).toBe(true);
+    // Its other {R} is still there for the next creature.
+    cast(game, giant);
+    expect(keywords(game, giant).has("haste")).toBe(true);
+  });
+
+  it("Pyromancer's Goggles: its {R} pays for the red instant, which is copied", () => {
+    const { game } = table();
+    const [goggles] = board(game, "Pyromancer's Goggles");
+    game.debugApplyEffect(A, { kind: "add-mana", mana: "R", amount: 2 });
+    activate(game, goggles);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    expect(life(game, B)).toBe(14);
+    expect(pool(game)).toBe("RR");
   });
 });

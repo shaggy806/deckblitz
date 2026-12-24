@@ -38077,11 +38077,28 @@ export class Game {
       unit.spellEntersWith !== undefined &&
       (unit.spellEntersWith.spell === undefined ||
         matchesFilter(this.state, this.registry, purpose.card, unit.spellEntersWith.spell, { you: player }));
+    /** Whether `unit`'s "it gains haste" (Arena of Glory) or "that spell can't
+     * be countered" reaches this spell, and no unit spent on it has given it
+     * the same: the next is as good on another spell. */
+    const givesNew = (unit: ManaUnit): boolean => {
+      const gains = unit.spellGains;
+      return (
+        gains !== undefined &&
+        purpose?.kind === "cast" &&
+        (gains.spell === undefined || matchesFilter(this.state, this.registry, purpose.card, gains.spell, { you: player })) &&
+        !spent.some((other) => JSON.stringify(other.spellGains) === JSON.stringify(gains))
+      );
+    };
     /** Spent before plain mana: restricted mana, which may have no other use,
-     * and mana that's about to add counters to this spell, which the player
-     * floated for exactly that. */
+     * and mana that does something for what it pays for (counters on this
+     * spell, a keyword, a copy of it off Pyromancer's Goggles), which the
+     * player floated for exactly that. */
     const spentFirst = (unit: ManaUnit): boolean =>
-      unit.restriction !== undefined || unit.notGeneric === true || entersWithReaches(unit);
+      unit.restriction !== undefined ||
+      unit.notGeneric === true ||
+      entersWithReaches(unit) ||
+      givesNew(unit) ||
+      this.manaRiderFires(player, unit, purpose);
     /** Mana that "can't be spent to pay generic mana costs" (Jegantha, the
      * Wellspring) pays only its own type's pips. */
     const forGeneric = (unit: ManaUnit): boolean => unit.notGeneric !== true;
@@ -38508,36 +38525,21 @@ export class Game {
    */
   private fireManaSpendRider(player: PlayerId, unit: ManaUnit, purpose: ManaPurpose): void {
     const rider = unit.onSpend;
-    if (rider === undefined || purpose === null) return;
-    // "Or activate an ability" (Sunken Palace): the ability isn't on the
-    // stack yet as its mana is paid, so "that ability" waits for it
-    // (`bindManaRidersToAbility`).
-    const forAbility = purpose.kind === "ability" && rider.orAbility === true;
-    if (purpose.kind !== "cast" && !forAbility) return;
+    if (rider === undefined || purpose === null || !this.manaRiderFires(player, unit, purpose)) return;
     // The permanent that made the mana may be gone by now — tapped for mana,
     // then sacrificed or bounced with the mana still floating — and the
     // rider triggers all the same: it belongs to the mana, not to anything on
     // the battlefield. Only the player whose pool the unit sat in can spend
     // it, and that is who controlled the ability that made it.
     const controller = player;
-    // "Your commander's creature types are checked immediately after you cast
-    // a creature spell spending" the mana (Path of Ancestry's ruling).
-    const spell =
-      rider.spell === "shares-type-with-commander"
-        ? { type: "creature" as const, subtypes: this.commanderCreatureTypes(controller) }
-        : rider.spell;
-    if (
-      purpose.kind === "cast" &&
-      spell !== undefined &&
-      !matchesFilter(this.state, this.registry, purpose.card, spell, { you: controller })
-    ) {
-      return;
-    }
     this.state.pendingTriggers.push({
       sourceObjectId: rider.source,
       cardName: rider.sourceName,
       abilityIndex: 0,
       controller,
+      // "Or activate an ability" (Sunken Palace): the ability isn't on the
+      // stack yet as its mana is paid, so "that ability" waits for it
+      // (`bindManaRidersToAbility`).
       // "That spell" — Primal Wellspring's "copy that spell" — as a
       // `"trigger-spell"`, which reads it as it last was on the stack once
       // it has gone (its ruling: it's copied even if countered first). Which
@@ -38569,6 +38571,21 @@ export class Game {
         text: rider.text,
       },
     });
+  }
+
+  /** Whether `unit`'s `onSpend` rider triggers when `player` spends it on
+   * `purpose`: a spell it names, or an ability where it says so. */
+  private manaRiderFires(player: PlayerId, unit: ManaUnit, purpose: ManaPurpose): boolean {
+    const rider = unit.onSpend;
+    if (rider === undefined || purpose === null) return false;
+    if (purpose.kind === "ability") return rider.orAbility === true;
+    // "Your commander's creature types are checked immediately after you cast
+    // a creature spell spending" the mana (Path of Ancestry's ruling).
+    const spell =
+      rider.spell === "shares-type-with-commander"
+        ? { type: "creature" as const, subtypes: this.commanderCreatureTypes(player) }
+        : rider.spell;
+    return purpose.kind === "cast" && (spell === undefined || matchesFilter(this.state, this.registry, purpose.card, spell, { you: player }));
   }
 
   /**
