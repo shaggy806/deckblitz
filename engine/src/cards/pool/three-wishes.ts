@@ -25,7 +25,7 @@ export default defineCard({
         kind: "delayed-trigger",
         at: { step: "upkeep", whose: "you" },
         about: "exiled",
-        effect: { kind: "for-each-target", from: 0, effect: { kind: "put-into-graveyard", target: 0 } },
+        effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-into-graveyard", target: 0 } },
         text: "At the beginning of your next upkeep, put any of those cards you didn't play into your graveyard.",
       },
     ],

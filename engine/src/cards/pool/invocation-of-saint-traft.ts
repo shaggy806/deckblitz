@@ -28,7 +28,7 @@ export default defineCard({
                 at: { step: "end-combat" },
                 about: "created",
                 // Every token made, two with Doubling Season (Geist of Saint Traft's ruling).
-                effect: { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 } },
+                effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "exile", target: 0 } },
                 text: "Exile that token.",
               },
             ],

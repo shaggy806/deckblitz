@@ -25,7 +25,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0, linked: true } },
+          { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "exile", target: 0, linked: true } },
           { kind: "draw", amount: { aggregate: "max", of: "mana-value", filter: {}, in: { thisWay: "exiled" } } },
           {
             kind: "lose-life",

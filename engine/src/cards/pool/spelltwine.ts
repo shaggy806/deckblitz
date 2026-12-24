@@ -20,8 +20,14 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "exile", target: 0 },
-      { kind: "exile", target: 1 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "exile", target: 0 },
+          { kind: "exile", target: 1 },
+        ],
+      },
       { kind: "cast-now", from: "exiled-this-way", copies: 1, free: true, mustCast: true },
     ],
   },

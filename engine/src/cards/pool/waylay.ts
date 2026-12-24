@@ -21,7 +21,7 @@ export default defineCard({
         kind: "delayed-trigger",
         at: { step: "cleanup" },
         about: "created",
-        effect: { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 } },
+        effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "exile", target: 0 } },
         text: "Exile those tokens.",
       },
     ],

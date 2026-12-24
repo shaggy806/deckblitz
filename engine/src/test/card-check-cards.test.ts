@@ -544,3 +544,50 @@ describe("\"Each player puts a vow counter on a creature they control\" is each 
     expect(vows(true)).toEqual([2, 0]);
   });
 });
+
+describe("several cards that one instruction moves go at once", () => {
+  it("Faith & Grief: two cards leave the graveyard as one event, for one Spirit of Quintorius's (his ruling)", () => {
+    const { game } = table();
+    spawn(game, "Quintorius, Field Historian");
+    lands(game, "Plains", 5);
+    const ring = toGraveyard(game, "Sol Ring");
+    const pacifism = toGraveyard(game, "Pacifism");
+    const ishgard = toHand(game, "Ishgard, the Holy See");
+    cast(game, ishgard, { face: 1, targets: [ref(ring), ref(pacifism)] });
+    expect([zone(game, ring), zone(game, pacifism)]).toEqual(["hand", "hand"]);
+    expect(tokensNamed(game, "Spirit Token (Red-White)")).toBe(1);
+  });
+
+  it("Force of Rage sacrifices every token it made, a doubled one too, at once", () => {
+    const { game } = table();
+    spawn(game, "Anointed Procession");
+    lands(game, "Mountain", 3);
+    cast(game, toHand(game, "Force of Rage"));
+    const elementals = (): number => game.battlefield.filter((id) => game.state.objects[id].isToken).reduce((n, id) => n + (game.state.objects[id].stackCount ?? 1), 0);
+    expect(elementals()).toBe(4);
+    game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "draw");
+    expect(elementals()).toBe(0);
+  });
+
+  it("Unfinished Business brings the creature first, then its Aura and Equipment together", () => {
+    const { game } = table();
+    lands(game, "Plains", 5);
+    const [bears, aura, sword] = ["Grizzly Bears", "Rancor", "Bonesplitter"].map((name) => toGraveyard(game, name));
+    cast(game, toHand(game, "Unfinished Business"), { targets: [ref(bears), ref(aura), ref(sword)] });
+    expect([aura, sword].map((id) => game.state.objects[id].attachedTo)).toEqual([bears, bears]);
+    expect(pt(game, bears)).toEqual({ power: 6, toughness: 2 });
+  });
+
+  it("no card moves the members of one group one after the other", () => {
+    const MOVES = ["return-to-hand", "exile", "destroy", "put-onto-battlefield", "put-on-library", "put-into-graveyard", "sacrifice-target", "shuffle-into-library"];
+    const wrong = BUILTIN_CARDS.filter((def) => {
+      let apart = false;
+      JSON.parse(JSON.stringify(def), (_key, node: { kind?: string; simultaneous?: boolean; effect?: { kind?: string } } | null) => {
+        if (node?.kind === "for-each-target" && node.simultaneous !== true && MOVES.includes(node.effect?.kind ?? "")) apart = true;
+        return node;
+      });
+      return apart;
+    }).map((def) => def.name);
+    expect(wrong).toEqual([]);
+  });
+});

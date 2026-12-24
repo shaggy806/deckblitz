@@ -16,7 +16,7 @@ export default defineCard({
         kind: "delayed-trigger",
         at: { step: "end" },
         about: "exiled",
-        effect: { kind: "for-each-target", from: 0, effect: { kind: "put-into-graveyard", target: 0 } },
+        effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-into-graveyard", target: 0 } },
         text: "At the beginning of the next end step, if any of those cards remain exiled, return them to their owners' graveyards.",
       },
     ],

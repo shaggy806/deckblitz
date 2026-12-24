@@ -33,7 +33,7 @@ export default defineCard({
             kind: "delayed-trigger",
             at: { step: "end-combat" },
             about: "created",
-            effect: { kind: "for-each-target", from: 0, effect: { kind: "sacrifice-target", target: 0 } },
+            effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "sacrifice-target", target: 0 } },
             text: "Sacrifice that token at end of combat.",
           },
         ],

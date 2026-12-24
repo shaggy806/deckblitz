@@ -46,7 +46,7 @@ export default defineCard({
             kind: "delayed-trigger",
             at: { step: "end" },
             about: "exiled",
-            effect: { kind: "for-each-target", from: 0, effect: { kind: "put-into-graveyard", target: 0 } },
+            effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-into-graveyard", target: 0 } },
             text: LATER,
           },
         ],

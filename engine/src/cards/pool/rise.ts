@@ -14,6 +14,7 @@ export default defineCard({
   targets: [{ kind: "card-in-graveyard", whose: "any", filter: { type: "creature" } }, "creature"],
   effect: {
     kind: "sequence",
+    simultaneous: true,
     effects: [
       { kind: "return-to-hand", target: 0, from: "graveyard" },
       { kind: "return-to-hand", target: 1 },

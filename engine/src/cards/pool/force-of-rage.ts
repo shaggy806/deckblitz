@@ -19,13 +19,7 @@ export default defineCard({
         kind: "delayed-trigger",
         at: { step: "upkeep", whose: "you" },
         about: "created",
-        effect: {
-          kind: "sequence",
-          effects: [
-            { kind: "sacrifice-target", target: 0 },
-            { kind: "sacrifice-target", target: 1 },
-          ],
-        },
+        effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "sacrifice-target", target: 0 } },
         text: "Sacrifice those tokens.",
       },
     ],

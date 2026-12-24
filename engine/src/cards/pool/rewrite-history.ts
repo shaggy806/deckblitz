@@ -43,7 +43,7 @@ export default defineCard({
               max: 2,
             },
           ],
-          effect: { kind: "for-each-target", from: 0, effect: { kind: "return-to-hand", target: 0, from: "graveyard" } },
+          effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "return-to-hand", target: 0, from: "graveyard" } },
           text: "When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
         },
       },

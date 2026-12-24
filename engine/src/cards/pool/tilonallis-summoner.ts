@@ -36,7 +36,7 @@ export default defineCard({
               effect: {
                 kind: "conditional",
                 condition: { kind: "not", of: { kind: "citys-blessing" } },
-                then: { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 } },
+                then: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "exile", target: 0 } },
               },
               text: "At the beginning of the next end step, exile those tokens unless you have the city's blessing.",
             },

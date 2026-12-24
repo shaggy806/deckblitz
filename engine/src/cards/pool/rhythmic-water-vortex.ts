@@ -26,8 +26,14 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "return-to-hand", target: 0 },
-      { kind: "return-to-hand", target: 1 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "return-to-hand", target: 0 },
+          { kind: "return-to-hand", target: 1 },
+        ],
+      },
       {
         kind: "modal",
         minModes: 1,

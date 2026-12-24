@@ -20,7 +20,7 @@ export default defineCard({
         effect: {
           kind: "sequence",
           effects: [
-            { kind: "for-each-target", from: 0, effect: { kind: "put-into-graveyard", target: 0 } },
+            { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-into-graveyard", target: 0 } },
             { kind: "create-token", token: "Eldrazi Spawn Token", count: { thisWay: "put-into-graveyard" } },
           ],
         },

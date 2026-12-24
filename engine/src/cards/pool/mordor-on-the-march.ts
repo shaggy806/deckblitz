@@ -41,7 +41,7 @@ export default defineCard({
           kind: "delayed-trigger",
           at: { step: "end" },
           about: "created",
-          effect: { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 } },
+          effect: { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "exile", target: 0 } },
           text: "Exile it at the beginning of the next end step.",
         },
       ],

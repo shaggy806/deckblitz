@@ -28,6 +28,7 @@ export default defineCard({
       ],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "destroy", target: 0 },
           { kind: "destroy", target: 1 },

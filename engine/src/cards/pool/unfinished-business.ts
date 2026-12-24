@@ -31,8 +31,14 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "put-onto-battlefield", target: 0 },
-      { kind: "put-onto-battlefield", target: 1, attachedTo: 0 },
-      { kind: "put-onto-battlefield", target: 2, attachedTo: 0 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "put-onto-battlefield", target: 1, attachedTo: 0 },
+          { kind: "put-onto-battlefield", target: 2, attachedTo: 0 },
+        ],
+      },
     ],
   },
 });

@@ -33,7 +33,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          ...TYPES.map((_, target) => ({ kind: "exile", target }) as const),
+          { kind: "sequence", simultaneous: true, effects: TYPES.map((_, target) => ({ kind: "exile", target }) as const) },
           { kind: "cast-now", from: "exiled-this-way", copies: 1, repeat: true, totalManaValue: 6, free: true },
         ],
       },
