@@ -10,6 +10,7 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { CastVia } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { viewFor } from "../view.js";
 import {
   A,
   activate,
@@ -698,6 +699,9 @@ describe("a copy of a Room has both its doors", () => {
     game.dispatch({ type: "unlock-door", player: A, permanent: copy, door: "left" });
     settle(game);
     expect(endStep(game)).toEqual([2, 4]);
+    // Its player is shown both doors, as the card's.
+    const seen = viewFor(game.state, game.registry, A).objects[copy];
+    expect([seen?.copyOf, seen?.doors?.map((d) => `${d.name} ${d.unlocked}`)]).toEqual([annex, ["Unholy Annex true", "Ritual Chamber false"]]);
     // Back in a hand it's Copy Enchantment, with no doors.
     game.debugApplyEffect(A, { kind: "return-to-hand", target: 0 }, [ref(copy)]);
     expect([zone(game, copy), game.state.objects[copy].copyOf, game.state.objects[copy].doors]).toEqual(["hand", null, undefined]);

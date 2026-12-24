@@ -64,7 +64,8 @@ export type ObjectRef =
 
 /**
  * One player. Naming nobody — an empty or illegal slot (rule 608.2b), a player
- * who has left the game — the effect does nothing.
+ * who has left the game — the effect does nothing. What an amount reads of a
+ * player who has left is as they last were (rule 800.4i).
  *
  * - `"you"`: the effect's controller.
  * - `"active-player"`: whoever's turn it is.

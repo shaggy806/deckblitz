@@ -1251,8 +1251,8 @@ export type EffectAmount =
    * A per-player running total for this turn ({@link TurnStat}), summed over
    * the players `who` names (default `"you"`) — Kydele's "{C} for each card
    * you've drawn this turn", or "the total life your opponents lost this
-   * turn" as `who: "each-opponent"`. A player who has left the game is no
-   * longer in any scope, so their total drops out. `target` reads the player
+   * turn" as `who: "each-opponent"`. A player who has left the game since
+   * still counts (rule 800.4i, Neheb, the Eternal's ruling). `target` reads the player
    * in that target slot instead — Astarion, the Decadent's "target opponent
    * loses life equal to the amount of life **they** lost this turn".
    */

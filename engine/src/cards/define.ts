@@ -1399,9 +1399,10 @@ export type StaticCondition =
       readonly counter: HeldPlayerCounter;
       readonly who: "you" | "opponent" | ConditionPlayer;
       readonly atLeast: number;
-      /** With `"that-player"`: still that player as they lose the game, where
-       * a player who has left is otherwise nobody — Miss Highwater's "for as
-       * long as they have a contract counter, when they lose the game". */
+      /** With `"that-player"`: still that player as they lose the game, for a
+       * read that takes one who has left for nobody (`conditionPlayerOf`) —
+       * Miss Highwater's "for as long as they have a contract counter, when
+       * they lose the game". */
       readonly asTheyLeave?: true;
     }
   /** Who is the monarch (rule 720): you, or any opponent (Queen Marchesa's
@@ -1513,13 +1514,16 @@ export type StaticCondition =
    * itself (`source`, `self-kicked`) has no business inside one.
    *
    * False when the player isn't there to ask about: no "that player" known
-   * (a static ability has none), an empty or non-player target slot, or a
-   * player who has left the game.
+   * (a static ability has none), an empty or non-player target slot, or, for a
+   * static ability or a target, a player who has left the game. A triggered
+   * ability or an effect reads that player as they last were (rule 800.4i).
    */
   | {
       readonly kind: "of-player";
       /** `"an-opponent"`: it holds for at least one opponent still in the game
-       * — Guul Draz Specter's "as long as an opponent has no cards in hand".
+       * — Guul Draz Specter's "as long as an opponent has no cards in hand" —
+       * or who has left it, where what's asked is what they did (`asksWhatWasDone`,
+       * Ravenous Trap).
        * `"a-player"`: for at least one player still in the game, you included
        * — Thoughtbound Primoc's "if a player controls more Wizards than each
        * other player". `"an-attacked-player"`: for at least one player a
