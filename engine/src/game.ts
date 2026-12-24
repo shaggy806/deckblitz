@@ -723,6 +723,7 @@ import type {
   AttachmentRecord,
   LastKnownInfo,
   LastKnownRefs,
+  DoubleFaces,
   MergedComponent,
   ResolutionResume,
   LeaveDestination,
@@ -2160,6 +2161,8 @@ interface EnterCopier {
  */
 interface PlannedTokenCopies extends Omit<EnteringTokenCopies, "tokens"> {
   readonly copyName: string;
+  /** Both faces, for a copy of something double-faced (rule 707.8a). */
+  readonly doubleFaced?: DoubleFaces;
   readonly total: number;
   readonly modifiers: PtModifier[];
 }
@@ -9657,6 +9660,13 @@ export class Game {
     const ids = [id];
     for (let i = 1; i < count; i += 1) ids.push(this.splitOneFromStack(id));
     return ids;
+  }
+
+  /** The tokens of stack `id`, each an object of its own (rule 700.3b); past
+   * the cap the rest of the stack stays together, one unit. */
+  private eachOfStack(id: ObjectId): readonly ObjectId[] {
+    const parts = this.materializeStack(id);
+    return parts.includes(id) ? parts : [...parts, id];
   }
 
   /**
@@ -50352,12 +50362,7 @@ export class Game {
         const sparedSource = exceptSource ? sparedItself() : undefined;
         return this.battlefieldMatching(scopeTo ?? controller, filter, x, source)
           .filter((id) => id !== sparedSource && !except.includes(id))
-          // Each token of a stack is an object of its own (rule 700.3b); past
-          // the cap the rest of a stack stays together, one unit.
-          .flatMap((id) => {
-            const parts = this.materializeStack(id);
-            return parts.includes(id) ? parts : [...parts, id];
-          })
+          .flatMap((id) => this.eachOfStack(id))
           .map((object) => ({ object, stint: this.state.objects[object].zoneChangeCount ?? 0 }));
       },
       tappedNow: (target) => {
@@ -52841,11 +52846,7 @@ controlledBy,
         }
         if ("permanents" in of) {
           return this.battlefieldMatching(controller, of.permanents, x, source)
-            // Each token of a stack is an object of its own (rule 700.3b).
-            .flatMap((id) => {
-              const parts = this.materializeStack(id);
-              return parts.includes(id) ? parts : [...parts, id];
-            })
+            .flatMap((id) => this.eachOfStack(id))
             .map((id) => facts(id, true));
         }
         if ("stack" in of) {
@@ -61175,9 +61176,11 @@ controlledBy,
       if (m.addSubtypes !== undefined) copiedSubtypes = [...copiedSubtypes, ...m.addSubtypes];
     }
     const plan = this.tokenEventPlan(controller, { types: copiedTypes, subtypes: copiedSubtypes }, count);
+    const doubleFaced = departed !== undefined ? departed.doubleFaced : this.doubleFacesOf(ofId);
     const planned: PlannedTokenCopies = {
       controller,
       copyName,
+      ...(doubleFaced !== undefined ? { doubleFaced } : {}),
       total: plan.find((t) => t.name === null)?.count ?? 0,
       replaced: plan.flatMap((t) => (t.name === null ? [] : [{ name: t.name, count: t.count }])),
       modifiers,
@@ -61265,6 +61268,10 @@ controlledBy,
         true,
         false,
         planned.sacrificeAtEndStep,
+        undefined,
+        1,
+        undefined,
+        planned.doubleFaced,
       ));
     } finally {
       this.mintingToEnter = false;
@@ -61365,6 +61372,7 @@ controlledBy,
         planned.exileAtEndStep || planned.sacrificeAtEndStep || planned.thenCounters !== undefined,
         undefined,
         planned.withCounters,
+        planned.doubleFaced,
       ),
       ...this.mintReplacedTokenCopies(planned),
     ]));
@@ -61397,6 +61405,15 @@ controlledBy,
   /** What an effect does with the token copies it made, once they're there. */
   private finishTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies, made: readonly ObjectId[]): void {
     const { controller, source, effectController, attacking, thenCounters } = group;
+    // A daybound permanent makes it day if it's neither (rule 702.145d), and
+    // one front face up at night turns over at once (702.145c): a card enters
+    // the other way up instead (702.145b), but no card represents a token.
+    for (const id of made) {
+      if (!this.isTransformingDfc(id) || !this.frontFaceDef(id).keywords.includes("daybound")) continue;
+      if (this.state.dayNight === null) this.setDayNight("day");
+      if (this.state.dayNight !== "night" || this.state.objects[id].face === 1) continue;
+      for (const token of this.eachOfStack(id)) this.transformPermanent(token);
+    }
     if (thenCounters !== undefined && thenCounters.amount > 0) {
       for (const id of made) {
         this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenCounters.amount, false, effectController ?? controller);
@@ -61638,13 +61655,15 @@ controlledBy,
     /** Counters each enters with, beside its own — a token copy's
      * `withCounters`. They're made one object each. */
     withCounters?: { readonly kind: string; readonly amount: number },
+    /** Both faces, for copies of something double-faced (rule 707.8a). */
+    doubleFaced?: DoubleFaces,
   ): readonly ObjectId[] {
     if (total <= 0) return [];
     // "The next time one or more creatures enter" (Mystic Reflection) is
     // spent by the whole event: all of this, the representative token too.
     if (this.enterBatch === null && this.enterAsCopyAround()) {
       return this.withEnterBatch(() =>
-        this.mintTokenBatch(controller, cardName, copyOf, total, modifiers, exileAtEndStep, copied, tapped, sacrificeAtEndStep, goadedForGameBy, separate, attachTo, withCounters),
+        this.mintTokenBatch(controller, cardName, copyOf, total, modifiers, exileAtEndStep, copied, tapped, sacrificeAtEndStep, goadedForGameBy, separate, attachTo, withCounters, doubleFaced),
       );
     }
     // Created only if one enters (rule 701.7a): one exiled instead never was
@@ -61673,6 +61692,7 @@ controlledBy,
           goadedForGameBy,
           1,
           withCounters,
+          doubleFaced,
         );
         // Exiled instead of entering (`mintFreshTokenObject`).
         if (this.state.objects[id]?.zone !== "battlefield") continue;
@@ -61734,6 +61754,9 @@ controlledBy,
       tapped,
       sacrificeAtEndStep,
       goadedForGameBy,
+      1,
+      undefined,
+      doubleFaced,
     );
     const alike = this.mintingApart ? null : this.findMergeableStack(repId, controller);
     // Nor into tokens that count what enters, each on itself: "whenever
@@ -61771,6 +61794,8 @@ controlledBy,
         sacrificeAtEndStep,
         goadedForGameBy,
         total,
+        undefined,
+        doubleFaced,
       );
     }
     if (copied) this.emit({ type: "permanent-copied", object: finalId, copyOf: printedName });
@@ -61801,11 +61826,14 @@ controlledBy,
     /** Counters the effect making it has it enter with, beside its own (a
      * token copy's `withCounters`): part of the one entry (rule 122.6). */
     withCounters?: { readonly kind: string; readonly amount: number },
+    /** It's a copy of something double-faced, so a double-faced token (rule
+     * 707.8a): its own two faces, no copy of the one that's up. */
+    doubleFaced?: DoubleFaces,
   ): ObjectId {
     const id = this.mintObjectId();
     this.state.objects[id] = gameObjectOf({
       id,
-      cardName,
+      cardName: doubleFaced?.faces[0] ?? cardName,
       owner: controller,
       controller,
       zone: "battlefield",
@@ -61839,15 +61867,17 @@ controlledBy,
       isCommander: false,
       xValue: null,
       controlEndsAtCleanup: false,
-      copyOf,
+      copyOf: doubleFaced !== undefined ? (doubleFaced.copyOf ?? null) : copyOf,
       ...(exileAtEndStep ? { exileAtEndStep: true } : {}),
       ...(goadedForGameBy !== undefined ? { goadedForGameBy: [goadedForGameBy] } : {}),
-      // A double-faced token (an Incubator, rule 111.10i) has its faces, front
-      // up — a copy of a permanent copies only the face it shows (rule
-      // 707.8a), so only a token made from its own definition.
-      ...(copyOf === null && tokenFaces(this.registry, cardName) !== null
-        ? { faces: tokenFaces(this.registry, cardName) as readonly string[], face: 0 }
-        : {}),
+      // A double-faced token has its faces: a copy those of what it copies,
+      // one made from its own definition (an Incubator, rule 111.10i) its own,
+      // front up.
+      ...(doubleFaced !== undefined
+        ? { faces: doubleFaced.faces, face: doubleFaced.face }
+        : copyOf === null && tokenFaces(this.registry, cardName) !== null
+          ? { faces: tokenFaces(this.registry, cardName) as readonly string[], face: 0 }
+          : {}),
     });
     // "If a creature would enter the battlefield under an opponent's control
     // this turn, it enters under your control instead" (Gather Specimens):
@@ -61877,8 +61907,6 @@ controlledBy,
           ...token.modifiers.filter((m) => m.copiable !== true),
           ...last.values.modifiers.map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false })),
         ];
-        unset(token, "faces");
-        unset(token, "face");
         becameCopyOf = last.values.copyOf;
         this.noteEnterShieldsSpent(copiers.flatMap((c) => (c.shield !== undefined ? [c.shield] : [])));
       }
@@ -62011,9 +62039,15 @@ controlledBy,
 
   /** See {@link SpellSnapshot}: `object`'s copiable state as it is now. */
   private spellSnapshot(object: GameObject): SpellSnapshot {
+    const cardName = printedCardName(object);
+    // Only a permanent spell's other face is ever seen: the token it becomes
+    // may turn over. One an effect made a copy of something is that alone.
+    const doubleFaced = object.copyOf === null ? this.doubleFacesOf(object.id) : undefined;
+    const permanent = doubleFaced !== undefined && this.registry.get(cardName).types.some((type) => PERMANENT_TYPES.has(type));
     return {
       zoneChangeCount: object.zoneChangeCount ?? 0,
-      cardName: printedCardName(object),
+      cardName,
+      ...(permanent ? { doubleFaced } : {}),
       controller: object.controller,
       ...(object.seatTargetWaiting !== undefined ? { seatTargetWaiting: object.seatTargetWaiting } : {}),
       targets: object.targets ? [...object.targets] : null,
@@ -62108,9 +62142,11 @@ controlledBy,
       event.instruction ??= { spell: unaimed, originalId, controller, ...(change !== undefined ? { change } : {}) };
       if (!newTargets) event.fixed.push(id);
     }
+    const { doubleFaced } = spell;
     this.state.objects[id] = gameObjectOf({
       id,
-      cardName: spell.cardName,
+      cardName: doubleFaced?.faces[0] ?? spell.cardName,
+      ...(doubleFaced !== undefined ? { faces: doubleFaced.faces, face: doubleFaced.face } : {}),
       owner: controller,
       controller,
       zone: "stack",
@@ -65262,6 +65298,18 @@ controlledBy,
     return !front.adventure && !front.omen && !front.split && !front.flip;
   }
 
+  /** The faces of the double-faced permanent, spell or card `id`, for a token
+   * that's a copy of it (rule 707.8a). `undefined` for anything else: what a
+   * copy effect made a copy of one is still its own card (its example's
+   * Clone), a merged permanent isn't double-faced (730.2i) and a melded one
+   * can't turn over (712.4c), and a face-down one shows neither face (712.15). */
+  private doubleFacesOf(id: ObjectId): DoubleFaces | undefined {
+    const object = this.state.objects[id];
+    if (object.faceDown !== undefined || object.merged !== undefined || object.melded !== undefined) return undefined;
+    if (object.faces === undefined || !this.isDoubleFacedCard(id)) return undefined;
+    return { faces: object.faces, face: object.face ?? 0, ...(object.copyOf !== null ? { copyOf: object.copyOf } : {}) };
+  }
+
   /** Is `id` a transforming double-faced permanent (rule 712.4)? — only these
    * can be turned over by a `transform` effect / a day-night change. */
   private isTransformingDfc(id: ObjectId): boolean {
@@ -65530,13 +65578,13 @@ controlledBy,
     const previous = this.state.dayNight;
     this.state.dayNight = value;
     this.emit({ type: "day-night-changed", value, previous });
-    for (const id of [...this.state.zones.shared.battlefield]) {
+    const owed = this.state.zones.shared.battlefield.filter((id) => {
+      const front = this.frontFaceDef(id);
+      return front.transform && front.keywords.includes("daybound") && (this.state.objects[id].face ?? 0) === (value === "night" ? 0 : 1);
+    });
+    for (const id of owed.flatMap((id) => this.eachOfStack(id))) {
       const object = this.state.objects[id];
       if (object === undefined || !this.inGame(object)) continue;
-      const front = this.frontFaceDef(id);
-      if (!front.transform || !front.keywords.includes("daybound")) continue;
-      const owed = (value === "night" && (object.face ?? 0) === 0) || (value === "day" && (object.face ?? 0) === 1);
-      if (!owed) continue;
       // "As this transforms into [it], choose a player" (rule 712.20 —
       // Curse of Leeches): among two or more, it waits for the answer,
       // asked before anything can see it (`raiseNextDayNightTransform`).
@@ -85294,6 +85342,7 @@ controlledBy,
       ...(object.modifiers.some((m) => m.copiable === true)
         ? { copiable: object.modifiers.filter((m) => m.copiable === true).map((m) => ({ ...m })) }
         : {}),
+      ...((doubleFaced) => (doubleFaced !== undefined ? { doubleFaced } : {}))(this.doubleFacesOf(id)),
       ...(granted.length > 0 ? { grantedTriggers: granted } : {}),
       ...(grantedDoublers.length > 0 ? { grantedDoublers: grantedDoublers.map((s) => ({ ...s })) } : {}),
     };

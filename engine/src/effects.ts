@@ -11573,8 +11573,8 @@ export type EffectSpec =
        * since (701.27f). */
       readonly then?: EffectSpec;
       /** "Then if this creature didn't transform this way, you lose the
-       * game" (Enduring Angel): applied only if it didn't — a token, a
-       * single-faced permanent, one that has left. */
+       * game" (Enduring Angel): applied only if it didn't — a single-faced
+       * permanent that's a copy of it, one that has left. */
       readonly otherwise?: EffectSpec;
     }
   | {

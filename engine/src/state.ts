@@ -2043,6 +2043,18 @@ export interface SpellSnapshot {
    * spell it was (Ertai's Meddling's flashback ruling: it's exiled again as
    * it leaves the stack). */
   readonly castVia?: CastVia;
+  /** The faces of a double-faced permanent spell: a copy of it, and the token
+   * that becomes, has both (rule 707.10g). */
+  readonly doubleFaced?: DoubleFaces;
+}
+
+/** What a token that's a copy of something double-faced is made with (rules
+ * 707.8a, 707.10g): its faces, front first, which of them is up, and what a
+ * copy effect on the copied object has made of both, if one has. */
+export interface DoubleFaces {
+  readonly faces: readonly string[];
+  readonly face: number;
+  readonly copyOf?: string;
 }
 
 /** A permanent's copiable values as a copy effect sets them (rule 707.2):
@@ -2750,6 +2762,9 @@ export interface LastKnownInfo {
    * left copies (rule 608.2h — Ratadrabik of Urborg's "a copy of that
    * creature"). Absent when it had none. */
   readonly copiable?: readonly PtModifier[];
+  /** Its two faces, if it was a double-faced permanent, with the one that was
+   * up: a token that's a copy of it has both (rules 707.8a, 608.2h). */
+  readonly doubleFaced?: DoubleFaces;
   /** The creature type chosen as it entered, if one was — what an ability
    * of it that resolves after it left reads for "of the chosen type" (rule
    * 608.2h: Herald's Horn's upkeep look). */
