@@ -47475,6 +47475,15 @@ export class Game {
       const departed = departedSource();
       return departed !== undefined ? departed.chosenOnEnter : this.state.objects[source]?.chosenOnEnter;
     };
+    // The creatures that convoked the resolving spell, or, for an ability of
+    // the permanent a spell became, that spell (`enteredConvokedBy`) - once
+    // the permanent has left, as it last existed.
+    const convokers = (): NonNullable<GameObject["convokedBy"]> => {
+      const departed = departedSource();
+      if (departed !== undefined) return departed.enteredConvokedBy ?? [];
+      const object = this.state.objects[source];
+      return object?.convokedBy ?? object?.enteredConvokedBy ?? [];
+    };
     // "For as long as [this] remains on the battlefield": the source in the
     // stint this refers to, or nothing if it has left (rule 611.2b).
     /** The source is still the object this refers to, on the battlefield or
@@ -47834,7 +47843,7 @@ export class Game {
         // The creatures that convoked the resolving spell (rule 702.51a), each
         // as it is while it's in the stint that tapped, else as it last
         // existed in it (608.2h).
-        return (this.convokersOf(source) ?? []).map((record): SetMember => {
+        return convokers().map((record): SetMember => {
           const live = this.state.objects[record.object];
           if (live?.zone === "battlefield" && (live.zoneChangeCount ?? 0) === record.stint) {
             return { object: record.object, stint: record.stint };
@@ -49461,13 +49470,13 @@ export class Game {
           },
         );
       },
-      convokerCount: () => this.convokersOf(source)?.length ?? 0,
+      convokerCount: () => convokers().length,
       phyrexianPaidWithLife: () => {
         const object = this.state.objects[source];
         return object?.phyrexianPaidWithLife ?? object?.enteredPhyrexianPaidWithLife ?? 0;
       },
       convokerLabel: (index) => {
-        const record = this.convokersOf(source)?.[index];
+        const record = convokers().at(index);
         if (record === undefined) return "?";
         const live = this.state.objects[record.object];
         const here = live?.zone === "battlefield" && (live.zoneChangeCount ?? 0) === record.stint;
@@ -49483,7 +49492,7 @@ export class Game {
         // still that object on the battlefield (rule 400.7), read as it last
         // existed otherwise — pinned as the context's "tapped" permanent, a
         // creature tapped to pay this spell's cost.
-        const record = this.convokersOf(source)?.[index];
+        const record = convokers().at(index);
         const ref: TargetRef | undefined = record === undefined ? undefined : { kind: "object", object: record.object };
         const live = record === undefined ? undefined : this.state.objects[record.object];
         const same =
@@ -53817,12 +53826,13 @@ controlledBy,
       },
       sourceAsCast: (fact) => this.state.objects[source]?.asCastFacts?.[fact] ?? 0,
       sourceTimesKicked: () => {
+        const departed = departedSource();
+        if (departed !== undefined) return departed.enteredTimesKicked ?? 0;
         const live = this.state.objects[source];
-        if (live?.zone === "battlefield") return live.enteredTimesKicked ?? 0;
         // A resolving multikicker spell (Spell Contortion's "for each time
         // Spell Contortion was kicked").
         if (live?.zone === "stack" && refs.source === undefined) return live.timesKicked ?? 0;
-        return departedSource()?.enteredTimesKicked ?? 0;
+        return live?.enteredTimesKicked ?? 0;
       },
       // Primitive Justice's "for each additional {1}{G} you paid", as it resolves.
       sourceTimesKickedSecond: () => {
@@ -54329,9 +54339,8 @@ controlledBy,
       basicLandTypes: (player) => basicLandTypesAmong(this.state, this.registry, player),
       partySize: () => partySizeOf(this.state, this.registry, controller),
       timesMutated: () => {
-        const object = this.state.objects[source];
-        if (object?.zone === "battlefield") return object.merged?.timesMutated ?? 0;
-        return object?.lastKnown?.timesMutated ?? 0;
+        const departed = departedSource();
+        return (departed !== undefined ? departed.timesMutated : this.state.objects[source]?.merged?.timesMutated) ?? 0;
       },
       creaturesBlocking: (object) => creaturesBlocking(this.state, object),
       opponentsControllingFewer: (filter) => {
@@ -57355,13 +57364,6 @@ controlledBy,
     return object !== undefined && effectiveTypes(this.state, this.registry, object).includes("battle")
       ? "battle"
       : "planeswalker";
-  }
-
-  /** The creatures that convoked `id`: a spell's own, or - for an ability of
-   * the permanent a spell became - its spell's (`enteredConvokedBy`). */
-  private convokersOf(id: ObjectId): readonly { readonly object: ObjectId; readonly stint: number }[] | undefined {
-    const object = this.state.objects[id];
-    return object?.convokedBy ?? object?.enteredConvokedBy;
   }
 
   private protectorValid(id: ObjectId): boolean {
@@ -84184,6 +84186,7 @@ controlledBy,
       ...(object.enteredTimesKicked !== undefined ? { enteredTimesKicked: object.enteredTimesKicked } : {}),
       ...(object.enteredDevoured !== undefined ? { enteredDevoured: object.enteredDevoured } : {}),
       ...(object.enteredPaid !== undefined ? { enteredPaid: object.enteredPaid } : {}),
+      ...(object.enteredConvokedBy !== undefined ? { enteredConvokedBy: object.enteredConvokedBy } : {}),
       ...(object.enteredKickedWith !== undefined ? { enteredKickedWith: object.enteredKickedWith } : {}),
       ...(object.enteredGiftTo !== undefined ? { enteredGiftTo: object.enteredGiftTo } : {}),
       ...(object.chosenCreatureType != null ? { chosenCreatureType: object.chosenCreatureType } : {}),

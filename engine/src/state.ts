@@ -2636,6 +2636,9 @@ export interface LastKnownInfo {
   /** `GameObject.enteredPaid`: "the sacrificed creature" of its spell's cost,
    * read by its own trigger once it has left. */
   readonly enteredPaid?: ObjectSets["paid"];
+  /** `GameObject.enteredConvokedBy`: "each creature that convoked it" read
+   * after it has left. */
+  readonly enteredConvokedBy?: GameObject["enteredConvokedBy"];
   /** `enteredKickedWith`, so "if it was kicked with its [A] kicker" still
    * answers once it has left. */
   readonly enteredKickedWith?: number;
