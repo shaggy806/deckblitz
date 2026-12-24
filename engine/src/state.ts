@@ -55,6 +55,7 @@ import type { GameEvent, GameEventInput, Vote } from "./events.js";
 import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import type { Step } from "./turn.js";
 import { gainedMutateKey, MERGED_PREFIX, MERGED_SEPARATOR } from "./cards/card-registry.js";
+import { EVERY_CREATURE_TYPE } from "./subtypes.js";
 import { textChangedKey, type TextChange } from "./text-change.js";
 import { nameWithStickers, type ChosenSticker, type StickerCount, type StickerKind, type StickerOption } from "./stickers.js";
 import type { ZoneChoiceTogether } from "./zone-choice-together.js";
@@ -9159,6 +9160,24 @@ export const ownComponentText = (object: GameObject): string => copiedTextName(o
 /** The combined text `object` has as a copy of a merged permanent. */
 const copiedTextName = (object: GameObject): string | undefined =>
   object.modifiers.find((m) => m.copiable === true && m.textBox !== undefined)?.textBox;
+
+/** What of `modifier`, copiable, a permanent keeps once a creature card has
+ * merged on top of it: the abilities it gives (rule 702.140e), and changeling's
+ * types with them. Its name, mana cost, colours, types, P/T and loyalty are the
+ * topmost component's alone (730.2a). */
+export function beneathMerged(modifier: PtModifier): PtModifier {
+  const {
+    setName: _name, setManaCost: _cost, noManaCost: _noCost, setColors: _colors, addColors: _addColors,
+    setTypes: _types, addTypes: _addTypes, removeTypes: _removeTypes,
+    setSubtypes: _subtypes, setAllSubtypes: _allSubtypes, addSubtypes, removeSubtypes: _removeSubtypes,
+    loseLandTypes: _landTypes, loseCreatureTypes: _creatureTypes,
+    addSupertypes: _supertypes, removeSupertypes: _removeSupertypes,
+    setPt: _pt, setPower: _power, setToughness: _toughness, startingLoyalty: _loyalty,
+    ...abilities
+  } = modifier;
+  const everyType = addSubtypes?.filter((s) => s === EVERY_CREATURE_TYPE) ?? [];
+  return everyType.length > 0 ? { ...abilities, addSubtypes: everyType } : abilities;
+}
 
 /** The copiable modifiers a copy of `object` has (rules 707.2, 707.9b): its
  * copy exceptions, and for a merged permanent the abilities of every card it's

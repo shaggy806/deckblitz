@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { nameOf } from "../state.js";
 import {
-  A, activate, cast, checkStateBased, keywords, lands, pt, ref, settle, spawn, subtypes, table, toHand, zone,
+  A, activate, cast, checkStateBased, keywords, lands, named, pickModes, pt, ref, settle, spawn, subtypes, table,
+  toHand, zone,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -101,5 +103,42 @@ describe("a copy effect's exceptions, once the permanent is a basic Forest (rule
     expect(copies()).toBeGreaterThan(0);
     spawn(game, "Blood Moon");
     expect(copies()).toBe(0);
+  });
+});
+
+describe("a copy effect's exceptions, once a creature has mutated on top (rule 730.2a)", () => {
+  it("Chameleon, Master of Disguise: with Gemrazer on top of it the permanent is named Gemrazer", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    lands(game, "Forest", 3);
+    const krenko = spawn(game, "Krenko, Mob Boss");
+    const chameleon = copyOf(game, a, "Chameleon, Master of Disguise", krenko);
+    cast(game, toHand(game, "Gemrazer"), { overload: true, targets: [ref(chameleon)] } as any);
+    expect(subtypes(game, chameleon)).toEqual(["Beast"]);
+    expect(nameOf(game.state.objects[chameleon])).toBe("Gemrazer");
+  });
+
+  it("Mockingbird: with Gemrazer on top of it the permanent is a Beast, not a Bird", () => {
+    const { game, a } = table();
+    lands(game, "Island", 3);
+    lands(game, "Forest", 3);
+    const bears = spawn(game, "Grizzly Bears");
+    const mock = copyOf(game, a, "Mockingbird", bears, { x: 2 });
+    cast(game, toHand(game, "Gemrazer"), { overload: true, targets: [ref(mock)] } as any);
+    expect(pt(game, mock)).toEqual({ power: 4, toughness: 4 });
+    expect(keywords(game, mock).has("flying")).toBe(true);
+    expect(subtypes(game, mock)).toEqual(["Beast"]);
+  });
+
+  it("Quicksilver Gargantuan: with Gemrazer on top of it the permanent is a 4/4; with Gemrazer under it still a 7/7", () => {
+    for (const [onTop, size] of [[true, 4], [false, 7]] as const) {
+      const { game, a } = table();
+      lands(game, "Island", 7);
+      lands(game, "Forest", 3);
+      const gargantuan = copyOf(game, a, "Quicksilver Gargantuan", spawn(game, "Grizzly Bears"));
+      pickModes(a, onTop ? 0 : 1);
+      cast(game, toHand(game, "Gemrazer"), { overload: true, targets: [ref(gargantuan)] } as any);
+      expect(pt(game, gargantuan)).toEqual({ power: size, toughness: size });
+    }
   });
 });

@@ -662,6 +662,7 @@ import {
   activePlayerOf,
   attackedBy,
   CHOICES,
+  beneathMerged,
   copiableModifiersOf,
   defenderAgainst,
   ownComponentText,
@@ -87843,6 +87844,9 @@ controlledBy,
       components: onTop ? [component, ...existing] : [...existing, component],
       timesMutated: (target.merged?.timesMutated ?? 0) + 1,
     };
+    // "Except his name is Chameleon", "except it's a Bird": what was the
+    // permanent's is no longer on top (rule 730.2a).
+    if (onTop) target.modifiers = target.modifiers.map((m) => (m.copiable === true ? beneathMerged(m) : m));
     // "If a player's commander is a component of a merged permanent, the
     // resulting merged permanent is that player's commander" (rule 903.3c).
     // The combat damage it has dealt is that commander's (903.10a), kept by
