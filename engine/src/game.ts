@@ -41693,9 +41693,10 @@ export class Game {
 
   /**
    * A numeric quantity the triggering event supplies, snapshotted as the
-   * ability triggers — for an `EffectAmount` `{ triggerValue: true }`: the
-   * entering / attacking creature's power (Terror of the Peaks), or the
-   * combat damage a creature just dealt a player (Old Gnawbone). ROADMAP P4b.
+   * ability triggers — for an `EffectAmount` `{ triggerValue: true }`: how many
+   * creatures entered or attacked together, or the combat damage a creature
+   * just dealt a player (Old Gnawbone). ROADMAP P4b. Not a creature's power,
+   * which is read as the ability resolves (`{ powerOf: "trigger-object" }`).
    * `object` is the ability's source, as the trigger is matched against it.
    */
   private triggerValueOf(trigger: TriggerSpec, event: GameEvent, object: GameObject): number | undefined {
@@ -41708,12 +41709,6 @@ export class Game {
       }
       return triggerEventRow(trigger.event).amount?.(event as never);
     }
-    const powerOfId =
-      event.type === "permanent-entered-battlefield"
-        ? event.object
-        : event.type === "attacker-declared"
-          ? event.attacker
-          : undefined;
     return (
       // "That much": how many permanents of the entry matched.
       trigger.on === "enters-battlefield" &&
@@ -41728,8 +41723,6 @@ export class Game {
         : // "If you won": 1 for a clash won, 0 for one lost.
           trigger.on === "clashes" && event.type === "clashed"
           ? event.won ? 1 : 0
-        : powerOfId !== undefined && this.state.objects[powerOfId] !== undefined
-        ? computeCharacteristics(this.state, this.registry, powerOfId).power
         : (trigger.on === "deals-combat-damage-to-player" || trigger.on === "deals-damage") &&
             event.type === "damage-dealt"
           ? // Each source's own: a counted stack's tokens share the event.

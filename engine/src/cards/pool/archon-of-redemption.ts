@@ -25,9 +25,8 @@ export default defineCard({
       effect: {
         kind: "may",
         prompt: "Gain life equal to that creature's power?",
-        // `triggerValue` on an enters-battlefield trigger is the entering
-        // creature's power, which is exactly what this asks for.
-        effect: { kind: "gain-life", amount: { triggerValue: true } },
+        // Its power as this resolves, or as it last existed (the ruling).
+        effect: { kind: "gain-life", amount: { powerOf: "trigger-object" } },
       },
       resolve: null,
       text:

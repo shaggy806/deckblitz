@@ -1237,9 +1237,9 @@ export interface GameObject {
    * ability resolves with (`ctx.x`). */
   xValue: number | null;
   /** For a triggered-ability object on the stack: a numeric quantity from the
-   * triggering event (the entering / attacking creature's power, or the combat
+   * triggering event (how many creatures entered or attacked, or the combat
    * damage a creature dealt), snapshotted at trigger time — read by
-   * `EffectAmount` `{ triggerValue: true }` (Terror of the Peaks, Old
+   * `EffectAmount` `{ triggerValue: true }` (Poetic Ingenuity, Old
    * Gnawbone). ROADMAP P4b. */
   triggerValue?: number;
   /** For a triggered-ability object on the stack: the object whose entering /
@@ -3089,10 +3089,10 @@ export interface PendingTrigger {
    * player a saboteur just dealt combat damage to. Fills the ability's target
    * slots in order, ahead of any `chooseTargets` prompt. */
   readonly autoTargets?: readonly TargetRef[];
-  /** A numeric quantity from the triggering event (the entering / attacking
-   * creature's power, or the combat damage a creature dealt a player),
+  /** A numeric quantity from the triggering event (how many creatures entered
+   * or attacked, or the combat damage a creature dealt a player),
    * snapshotted when the trigger was detected — for an `EffectAmount`
-   * `{ triggerValue: true }` (Terror of the Peaks, Old Gnawbone). ROADMAP P4b. */
+   * `{ triggerValue: true }` (Poetic Ingenuity, Old Gnawbone). ROADMAP P4b. */
   readonly triggerValue?: number;
   /** The object whose entering / attacking / etc. fired this trigger,
    * snapshotted when it was detected — for a `create-token-copy` effect with

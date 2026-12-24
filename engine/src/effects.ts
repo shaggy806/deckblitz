@@ -800,11 +800,12 @@ export type EffectAmount =
    * negative amount — unless it sets a power or toughness, which keeps the
    * sign (Arni Brokenbrow's ruling). See {@link AggregateSpec}. */
   | AggregateSpec
-  /** A numeric quantity the triggering event supplies (ROADMAP P4b): the power
-   * of the entering creature (Terror of the Peaks) or, for a "deals combat
-   * damage to a player" trigger, the damage dealt (Old Gnawbone — "create that
-   * many Treasure tokens"). Snapshotted when the trigger is detected; `0`
-   * outside a triggered-ability resolution. */
+  /** A numeric quantity the triggering event supplies (ROADMAP P4b): for a
+   * "deals combat damage to a player" trigger, the damage dealt (Old Gnawbone
+   * — "create that many Treasure tokens"). Snapshotted when the trigger is
+   * detected; `0` outside a triggered-ability resolution. Not the power of a
+   * creature that entered or attacked, which is read as the ability resolves
+   * (rule 608.2h): `{ powerOf: "trigger-object" }` (Terror of the Peaks). */
   | { readonly triggerValue: true }
   /** The number chosen as the source entered — Talion, the Kindly Lord's "the
    * chosen number" (a `chooseOnEnter` of "1"…"10"). `NaN` while none was

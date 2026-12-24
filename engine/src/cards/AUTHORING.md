@@ -962,9 +962,11 @@ the delayed ability keeps its creator's targets, and their stack stints).
 Anything else reads X as 0, so Reanimate on a Stonecoil Serpent costs no
 life; or
 `{ triggerValue: true }` — a number the firing event supplied to a **triggered
-ability**: the entering / attacking creature's power (Terror of the Peaks:
-`damage`), or the combat damage a creature dealt a player (Old Gnawbone:
-`create-token` `count`). `0` outside a triggered-ability resolution; or
+ability**: how many creatures a batched trigger counted (Poetic Ingenuity), or
+the combat damage a creature dealt a player (Old Gnawbone: `create-token`
+`count`). `0` outside a triggered-ability resolution. "That creature's power" of
+one that entered or attacked isn't it: that is read as the ability resolves (rule
+608.2h), `{ powerOf: "trigger-object" }` (Terror of the Peaks); or
 `{ chosenNumber: true }` — the number chosen as the source entered, from a
 `chooseOnEnter` of numbers (Talion, the Kindly Lord's "the chosen number",
 compared in its trigger's filter as `n: { amount: { chosenNumber: true } }`).

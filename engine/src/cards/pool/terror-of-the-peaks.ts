@@ -37,7 +37,8 @@ export default defineCard({
         filter: { type: "creature" },
       },
       targets: ["any-target"],
-      effect: { kind: "damage", amount: { triggerValue: true }, target: 0 },
+      // Read as this resolves, or as the creature last existed (the ruling).
+      effect: { kind: "damage", amount: { powerOf: "trigger-object" }, target: 0 },
       resolve: null,
       text: TRIGGER_TEXT,
     },

@@ -2593,23 +2593,25 @@ function askedOf(
 }
 
 /** A damage amount, where it can be told: a fixed number, X, a trigger's
- * snapshotted value (Terror of the Peaks: the entering creature's power), a
- * count of permanents (Scourge of Valkas: the Dragons you control, each
- * token of a stack one, counted now; it's counted again as it resolves), or
- * a sum of these (Stonesplitter Bolt's "twice X" once bargained). Not a count
- * that turns on what it is aimed at (Anathemancer's "nonbasic lands that
- * player controls"). */
+ * snapshotted value, the power of what set the trigger off (Terror of the
+ * Peaks: the entering creature's, as it is now), a count of permanents
+ * (Scourge of Valkas: the Dragons you control, each token of a stack one,
+ * counted now; both are read again as it resolves), or a sum of these
+ * (Stonesplitter Bolt's "twice X" once bargained). Not a count that turns on
+ * what it is aimed at (Anathemancer's "nonbasic lands that player controls"). */
 function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   if (typeof amount === "number") return amount;
   if (amount === "x") return ctx.x;
   if (amount === null || typeof amount !== "object") return undefined;
   const live = amount as {
     readonly triggerValue?: unknown;
+    readonly powerOf?: unknown;
     readonly sum?: readonly unknown[];
     readonly countOf?: CardFilter;
     readonly times?: number;
   };
   if (live.triggerValue === true) return ctx.triggerValue;
+  if (live.powerOf === "trigger-object") return triggerObjectPower(ctx.asked);
   if (live.sum !== undefined) {
     return live.sum.reduce<number | undefined>((total, part) => {
       const more = knownAmount(part, ctx);
@@ -2624,6 +2626,15 @@ function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
     return (live.times ?? 1) * found.reduce((n, { weight }) => n + weight, 0);
   }
   return undefined;
+}
+
+/** The power of the creature that set the trigger off: what it has now or, once
+ * it has left, what it last had (rule 608.2h). */
+function triggerObjectPower(asked: DamageContext["asked"]): number | undefined {
+  const id = asked?.triggerObject;
+  const object = id === undefined ? undefined : asked?.state.objects[id];
+  if (asked === undefined || object === undefined) return undefined;
+  return object.zone === "battlefield" ? computeCharacteristics(asked.state, asked.registry, object.id).power : object.lastKnown?.power;
 }
 
 /** Whether `condition` holds as the board stands: false where only a
