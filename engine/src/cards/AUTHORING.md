@@ -1717,11 +1717,14 @@ player first with a `for-each-player`). `"opponents-of-trigger-controller"` is
 "each of that player's opponents" / "each other player" (Standstill, Bounty
 Board). `"active-player"`
 is "that player" in a trigger that fires on someone else's step.
-`"trigger-controller"` is the controller of the triggering object (the player
-who drew the card, cast the spell). `"trigger-player"` is **the player the
-triggering event names** — the player dealt damage (or the controller of the
-permanent dealt damage), the defending player of an attack (a planeswalker's
-controller when the attack was at it); nobody outside such a trigger.
+`"trigger-controller"` is whoever controls the triggering object as the ability
+resolves ("its controller"), and the player who cast the spell. `"trigger-player"`
+is **the player the triggering event names** — the player dealt damage (or the
+controller of the permanent dealt damage), the defending player of an attack (a
+planeswalker's controller when the attack was at it), who drew or discarded the
+card, who the permanent entered under ("whenever a land an opponent controls enters,
+… that player"), whoever has the card or permanent by then; nobody outside such a
+trigger. A pool test (`card-check-whose.test.ts`) holds draws, discards and entries to it.
 `"each-other-opponent"` is each of your opponents **but** that one (Kediss:
 "it deals that much damage to each other opponent"). `"that-player"` is the
 player an `each-player-may`'s follow-up is about (and otherwise the same as
@@ -1764,7 +1767,7 @@ player" is `"active-player"` (Curse of the Bloody Tome, Cruel Reality, Torment
 of Scarabs' `unless` with `chooser: "active-player"`); the scaffolder reads the
 trigger clause. "Whenever **enchanted player** draws a card" is a `draws`
 trigger with `who: "attached"`, once per card, "they" being who drew,
-`"trigger-controller"` (Curse of Fool's Wisdom).
+`"trigger-player"` (Curse of Fool's Wisdom).
 
 **An `unless`'s options**, one kind per payment (rule 118.12a), each offered only to
 a player who can do all of it: `{ pay, times?, andLife?, ifPaid?, waterbend?, text }` ("{1} and 1

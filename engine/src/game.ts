@@ -43767,10 +43767,12 @@ export class Game {
       // Whoever put the counters there — "they" of Bold Plagiarist's "they
       // put the same number and kind of counters on this creature".
       player = event.by;
-    } else if (event.type === "cards-discarded" && event.cause !== undefined) {
-      // Whoever controls the spell or ability that caused the discard (Psychic
-      // Purge: "… causes you to discard this card, that player loses 5 life").
-      player = event.cause;
+    } else if (event.type === "cards-discarded") {
+      // Who discarded (Megrim: "whenever an opponent discards a card … that
+      // player"), or of a card's own discard whoever controls the spell or
+      // ability that caused it (Psychic Purge: "… causes you to discard this
+      // card, that player loses 5 life").
+      player = trigger?.on === "this-discarded" ? event.cause : event.player;
     }
     // What a generic trigger's row says was done to something — "that
     // creature" of "whenever equipped creature mentors a creature" (Aegis

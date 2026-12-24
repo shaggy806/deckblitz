@@ -22,7 +22,7 @@ export default defineCard({
       },
       targets: [],
       // "That player": the entering creature's controller.
-      effect: { kind: "damage", amount: 1, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 1, who: "trigger-player" },
       resolve: null,
       text: "Whenever a creature an opponent controls enters, Gideon deals 1 damage to that player.",
     },

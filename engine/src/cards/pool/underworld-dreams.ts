@@ -12,7 +12,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "opponent" },
       targets: [],
-      effect: { kind: "damage", amount: 1, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 1, who: "trigger-player" },
       resolve: null,
       text: DRAW_TEXT,
     },

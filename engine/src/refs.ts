@@ -68,12 +68,15 @@ export type ObjectRef =
  *
  * - `"you"`: the effect's controller.
  * - `"active-player"`: whoever's turn it is.
- * - `"trigger-controller"`: the player behind the event — who drew the card,
- *   who cast the spell (still them once it's been countered), who last
- *   controlled the permanent. An event with no object has one too, which is
- *   why this isn't `{ controllerOf: "trigger-object" }`. Not a target.
+ * - `"trigger-controller"`: whoever controls the trigger object as this
+ *   resolves ("its controller"), who last did once it has left, and who cast
+ *   the spell (still them once it's been countered). An event with no object
+ *   has one too, which is why this isn't `{ controllerOf: "trigger-object" }`.
+ *   Not a target.
  * - `"trigger-player"`: the player the triggering event names — the player
- *   dealt damage, the defending player of an attack. Not a target.
+ *   dealt damage, the defending player of an attack, who drew or discarded
+ *   the card, who the permanent entered under. "That player" of such a trigger
+ *   is this, whoever has the object by the time it resolves. Not a target.
  * - `"that-player"`: "that player" of an `each-player-may`'s follow-up, or a
  *   `for-each-player`'s body; elsewhere the same as `"trigger-player"`.
  * - `"chosen-player"`: the player chosen for the source (Black Vise), as the

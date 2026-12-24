@@ -31,7 +31,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "choose-permanents",
-        chooser: "trigger-controller",
+        chooser: "trigger-player",
         filter: { type: "land", controlledBy: "you" },
         min: 1,
         upTo: 1,

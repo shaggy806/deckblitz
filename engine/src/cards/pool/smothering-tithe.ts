@@ -1,10 +1,9 @@
 import { defineCard } from "../define.js";
 
 /**
- * "That player" is the drawer: the draw trigger's object is the card drawn,
- * whose controller is who drew it, so `chooser: "trigger-controller"` asks
- * them. The Treasure, if they don't pay, is still this card's controller's
- * (the `unless` effect's `otherwise` runs under its own controller).
+ * "That player" is the drawer, so `chooser: "trigger-player"` asks them. The
+ * Treasure, if they don't pay, is still this card's controller's (the `unless`
+ * effect's `otherwise` runs under its own controller).
  */
 export default defineCard({
   name: "Smothering Tithe",
@@ -20,7 +19,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "unless",
-        chooser: "trigger-controller",
+        chooser: "trigger-player",
         options: [{ pay: "{2}", text: "Pay {2}" }],
         otherwise: { kind: "create-token", token: "Treasure Token", count: 1 },
       },

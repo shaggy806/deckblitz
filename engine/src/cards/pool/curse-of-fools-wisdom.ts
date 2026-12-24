@@ -8,7 +8,7 @@ import { defineCard } from "../define.js";
 //     its triggered ability resolves.
 //
 // "Enchanted player" is a `draws` trigger's `who: "attached"` (the player this Aura is attached
-// to as the card was drawn), once per card drawn; "they" is who drew, `"trigger-controller"`.
+// to as the card was drawn), once per card drawn; "they" is who drew, `"trigger-player"`.
 
 const TEXT = "Whenever enchanted player draws a card, they lose 2 life and you gain 2 life.";
 
@@ -28,7 +28,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "lose-life", amount: 2, who: "trigger-controller" },
+          { kind: "lose-life", amount: 2, who: "trigger-player" },
           { kind: "gain-life", amount: 2 },
         ],
       },

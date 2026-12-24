@@ -1480,6 +1480,10 @@ function opponentShare(trigger: { readonly on: string; readonly event?: unknown 
 /** What each opponent does about once a round, whatever they hold. */
 const EVERY_ROUND: ReadonlySet<unknown> = new Set(["draws", "cast-spell", "step-begins"]);
 const THEM: ReadonlySet<unknown> = new Set(["trigger-controller", "trigger-player", "that-player"]);
+/** Whether `who` is the opponent whose doing set a trigger off; of a card put
+ * into an opponent's graveyard, its owner (Bloodchief Ascension). */
+const isThem = (who: unknown): boolean =>
+  THEM.has(who) || (typeof who === "object" && who !== null && (who as { readonly ownerOf?: unknown }).ownerOf === "trigger-object");
 
 /** Life a permanent takes each round from an opponent for what that opponent
  * does: Sheoldred, the Apocalypse's "whenever an opponent draws a card, they
@@ -1492,7 +1496,7 @@ function punishRate(def: CardDefinition): number {
     if (trigger.who !== "opponent" || trigger.attackingYou === true || isOneShot(t.trigger)) continue;
     const taken = mostPerFiring(t.effect, (node) => {
       if (node.kind !== "lose-life" && node.kind !== "damage") return null;
-      if (!THEM.has(node.who) && !THEM.has(node.target)) return 0;
+      if (!isThem(node.who) && !isThem(node.target)) return 0;
       return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
     });
     const often = EVERY_ROUND.has(trigger.on) && t.condition === undefined ? 1 : Math.min(0.5, opponentShare(trigger));
@@ -1508,7 +1512,7 @@ function drawPunished(def: CardDefinition): number {
     if (t.trigger.on !== "draws" || (t.trigger as { readonly who?: unknown }).who !== "opponent") continue;
     each += mostPerFiring(t.effect, (node) => {
       if (node.kind !== "lose-life" && node.kind !== "damage") return null;
-      if (!THEM.has(node.who) && !THEM.has(node.target)) return 0;
+      if (!isThem(node.who) && !isThem(node.target)) return 0;
       return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
     });
   }

@@ -38,7 +38,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "opponent", nthEachTurn: 2 },
       targets: [],
-      effect: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+      effect: { kind: "lose-life", amount: 2, who: "trigger-player" },
       resolve: null,
       text: "Whenever an opponent draws their second card each turn, they lose 2 life.",
     },

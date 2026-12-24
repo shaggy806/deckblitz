@@ -23,7 +23,7 @@ export default defineCard({
       trigger: { on: "enters-battlefield", who: "any", filter: { type: "land", controlledBy: "opponent" } },
       condition: { kind: "turn-history", what: "entered", of: "that-player", filter: { type: "land" }, atLeast: 2 },
       targets: [],
-      effect: { kind: "damage", amount: 3, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 3, who: "trigger-player" },
       resolve: null,
       text: TEXT,
     },

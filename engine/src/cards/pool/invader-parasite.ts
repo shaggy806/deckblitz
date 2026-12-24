@@ -30,7 +30,7 @@ export default defineCard({
         filter: { type: "land", controlledBy: "opponent", sameNameWith: "exiled-with-source" },
       },
       targets: [],
-      effect: { kind: "damage", amount: 2, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 2, who: "trigger-player" },
       resolve: null,
       text: WATCH_TEXT,
     },

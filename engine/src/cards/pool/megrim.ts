@@ -16,7 +16,7 @@ export default defineCard({
     {
       trigger: { on: "discards", who: "opponent", perCard: true },
       targets: [],
-      effect: { kind: "damage", amount: 2, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 2, who: "trigger-player" },
       resolve: null,
       text: TEXT,
     },

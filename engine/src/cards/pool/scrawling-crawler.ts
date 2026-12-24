@@ -23,7 +23,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "opponent" },
       targets: [],
-      effect: { kind: "lose-life", amount: 1, who: "trigger-controller" },
+      effect: { kind: "lose-life", amount: 1, who: "trigger-player" },
       resolve: null,
       text: "Whenever an opponent draws a card, that player loses 1 life.",
     },

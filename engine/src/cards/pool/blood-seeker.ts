@@ -26,7 +26,7 @@ export default defineCard({
       effect: {
         kind: "may",
         prompt: "Have that player lose 1 life?",
-        effect: { kind: "lose-life", amount: 1, who: "trigger-controller" },
+        effect: { kind: "lose-life", amount: 1, who: "trigger-player" },
       },
       resolve: null,
       text: TEXT,

@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 
 // Top-commanders rank 202. "They lose 2 life" is whoever drew: the
-// `"trigger-controller"` scope, which reaches them without targeting.
+// `"trigger-player"` scope, which reaches them without targeting.
 export default defineCard({
   name: "Sheoldred, the Apocalypse",
   manaCost: "{2}{B}{B}",
@@ -27,7 +27,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "opponent" },
       targets: [],
-      effect: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+      effect: { kind: "lose-life", amount: 2, who: "trigger-player" },
       resolve: null,
       text: "Whenever an opponent draws a card, they lose 2 life.",
     },

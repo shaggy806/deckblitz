@@ -11294,7 +11294,7 @@ describe("a card name chosen and used", () => {
     expect(trap.static[0]).toMatchObject({ revealsDraws: "chosen-player" });
     expect(trap.triggered[0]).toMatchObject({
       trigger: { on: "draws", who: "chosen-player", filter: { chosenName: true } },
-      effect: { kind: "sacrifice-source", then: { kind: "damage", amount: 10, who: "trigger-controller" } },
+      effect: { kind: "sacrifice-source", then: { kind: "damage", amount: 10, who: "trigger-player" } },
     });
   });
 });
@@ -13385,7 +13385,7 @@ describe("a static acting on a player", () => {
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "lose-life", amount: 2, who: "trigger-controller" },
+          { kind: "lose-life", amount: 2, who: "trigger-player" },
           { kind: "gain-life", amount: 2 },
         ],
       },

@@ -3,8 +3,8 @@ import { defineCard } from "../define.js";
 const STRIKE_TEXT = "This creature has first strike during your turn.";
 const DRAW_TEXT = "Whenever an opponent draws a card, this creature deals 1 damage to them.";
 
-// Once per card drawn; "them" is the player who drew it — the drawn card's
-// controller (`"trigger-controller"`), not a target.
+// Once per card drawn; "them" is the player who drew it (`"trigger-player"`),
+// whoever controls that card by then, not a target.
 export default defineCard({
   name: "Razorkin Needlehead",
   manaCost: "{R}{R}",
@@ -26,7 +26,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "opponent" },
       targets: [],
-      effect: { kind: "damage", amount: 1, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 1, who: "trigger-player" },
       resolve: null,
       text: DRAW_TEXT,
     },

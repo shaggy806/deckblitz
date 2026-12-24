@@ -28,7 +28,7 @@ export default defineCard({
       // Liliana's Caress: once per card, "that player" the discarding player.
       trigger: { on: "discards", who: "opponent", perCard: true },
       targets: [],
-      effect: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+      effect: { kind: "lose-life", amount: 2, who: "trigger-player" },
       resolve: null,
       text: LOSS_TEXT,
     },

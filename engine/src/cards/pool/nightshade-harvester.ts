@@ -2,8 +2,8 @@ import { defineCard } from "../define.js";
 
 // EDHREC rank 4560.
 
-// "That player" is the land's controller — the trigger object's
-// (`"trigger-controller"`, Polluted Bonds' shape).
+// "That player" is who the land entered under (`"trigger-player"`,
+// Polluted Bonds' shape).
 const TEXT =
   "Whenever a land an opponent controls enters, that player loses 1 life. Put a +1/+1 counter on this creature.";
 
@@ -27,7 +27,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "lose-life", amount: 1, who: "trigger-controller" },
+          { kind: "lose-life", amount: 1, who: "trigger-player" },
           { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },
         ],
       },

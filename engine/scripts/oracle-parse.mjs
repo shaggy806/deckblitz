@@ -8151,14 +8151,17 @@ export function parseSentence(sentence, ctx) {
     if (re("~ deals that much damage to that (?:spell|source)'s controller").test(s)) {
       return { kind: "damage", amount: { triggerValue: true }, who: "trigger-controller" };
     }
-    if ((m = re(`that player loses ${N} life`).exec(s))) {
-      return { kind: "lose-life", amount: amount(m[1]), who: "trigger-controller" };
-    }
+  }
+  if ((ctx.thatPlayer === "trigger-controller" || ctx.thatPlayer === "trigger-player") && (m = re(`that player loses ${N} life`).exec(s))) {
+    return { kind: "lose-life", amount: amount(m[1]), who: ctx.thatPlayer };
   }
   // "Whenever enchanted player draws a card, they lose 2 life and you gain 2
-  // life" (Curse of Fool's Wisdom): who drew, the drawn card's controller.
-  if (ctx.thatPlayer === "trigger-controller" && (m = re(`they lose ${N} life( and you gain ${N} life)?`).exec(s))) {
-    const loss = { kind: "lose-life", amount: amount(m[1]), who: "trigger-controller" };
+  // life" (Curse of Fool's Wisdom): who drew it.
+  if (
+    (ctx.thatPlayer === "trigger-controller" || ctx.thatPlayer === "trigger-player") &&
+    (m = re(`they lose ${N} life( and you gain ${N} life)?`).exec(s))
+  ) {
+    const loss = { kind: "lose-life", amount: amount(m[1]), who: ctx.thatPlayer };
     return m[2] === undefined ? loss : { kind: "sequence", effects: [loss, { kind: "gain-life", amount: amount(m[3]) }] };
   }
   // Mana Flare's "that player adds one mana of any type that land produced",
@@ -24616,16 +24619,16 @@ function thatPlayerOf(triggers) {
   // player discards a card" (Pain Magnification).
   if (triggers.every((t) => t.on === "deals-damage" && t.to === "opponent" && t.atLeast !== undefined)) return "trigger-player";
   // "Whenever a land an opponent controls … enters, … that player" (Invader
-  // Parasite), "whenever an opponent casts a … spell, … that player" (Dragonlord
-  // Kolaghan): who controls the trigger object.
-  if (triggers.every((t) => t.on === "enters-battlefield" && t.filter?.controlledBy === "opponent")) return "trigger-controller";
+  // Parasite): who it entered under, whoever controls it by the time this resolves.
+  if (triggers.every((t) => t.on === "enters-battlefield" && t.filter?.controlledBy === "opponent")) return "trigger-player";
+  // "Whenever an opponent casts a … spell, … that player" (Dragonlord Kolaghan).
   if (triggers.every((t) => t.on === "cast-spell" && (t.who === "opponent" || t.who === "any"))) return "trigger-controller";
   // "When the chosen player draws a card with the chosen name, … that
-  // player" (Booby Trap): who drew, the drawn card's controller.
-  if (triggers.every((t) => t.on === "draws" && t.who === "chosen-player")) return "trigger-controller";
+  // player" (Booby Trap): who drew it, whoever controls the card by then.
+  if (triggers.every((t) => t.on === "draws" && t.who === "chosen-player")) return "trigger-player";
   // "Whenever enchanted player draws a card, they …" (Curse of Fool's
   // Wisdom): the same.
-  if (triggers.every((t) => t.on === "draws" && t.who === "attached")) return "trigger-controller";
+  if (triggers.every((t) => t.on === "draws" && t.who === "attached")) return "trigger-player";
   // "Whenever a source deals damage to this creature, that source's
   // controller …" (Phyrexian Obliterator).
   if (triggers.every((t) => t.on === "deals-damage" && t.to === "self" && (t.who === "any" || t.who === "opponent"))) return "trigger-controller";

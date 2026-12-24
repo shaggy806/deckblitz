@@ -20,7 +20,7 @@ export default defineCard({
     {
       trigger: { on: "draws", who: "any" },
       targets: [],
-      effect: { kind: "damage", amount: 1, who: "trigger-controller" },
+      effect: { kind: "damage", amount: 1, who: "trigger-player" },
       resolve: null,
       text: PING_TEXT,
     },

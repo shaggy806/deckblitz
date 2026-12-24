@@ -25,7 +25,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sacrifice-source",
-        then: { kind: "damage", amount: 10, who: "trigger-controller" },
+        then: { kind: "damage", amount: 10, who: "trigger-player" },
       },
       resolve: null,
       text: DRAWS,

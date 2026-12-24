@@ -19,9 +19,9 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "unless",
-        chooser: "trigger-controller",
+        chooser: "trigger-player",
         options: [{ pay: "{2}", text: "Pay {2}" }],
-        otherwise: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+        otherwise: { kind: "lose-life", amount: 2, who: "trigger-player" },
       },
       resolve: null,
       text: TEXT,

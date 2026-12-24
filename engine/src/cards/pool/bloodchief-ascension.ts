@@ -36,7 +36,7 @@ export default defineCard({
       effect: {
         kind: "may",
         prompt: "Have that player lose 2 life? If you do, you gain 2 life.",
-        effect: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+        effect: { kind: "lose-life", amount: 2, who: { ownerOf: "trigger-object" } },
         then: { kind: "gain-life", amount: 2 },
       },
       resolve: null,

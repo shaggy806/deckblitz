@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
@@ -19,6 +20,7 @@ import {
   controller,
   counters,
   destroy,
+  enter,
   hand,
   keywords,
   lands,
@@ -407,6 +409,95 @@ describe("a card played from another player's hand isn't played from yours (rule
       cards = [toHand(g, "Ponder"), toHand(g, "Ponder", B)];
     });
     expect(cards.map((card) => playable(game, card))).toEqual([false, true]);
+  });
+});
+
+// "That player" is who the event named: who drew the card, discarded it, or had
+// the permanent enter, whoever has that card or permanent as it resolves.
+describe("“that player” of a trigger isn't whoever controls its card by then", () => {
+  it("who drew it: Razorkin Needlehead", () => {
+    const { game } = table();
+    spawn(game, "Razorkin Needlehead");
+    lands(game, "Island", 4);
+    lands(game, "Island", 3, B);
+    const ray = toHand(game, "Ray of Command");
+    const cutthroat = toLibrary(game, "Brineborn Cutthroat", B);
+    // Bob draws a creature with flash for his turn and casts it with the
+    // trigger on the stack; Alice takes it.
+    game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "draw" && s.zones.shared.stack.length === 1 && s.priority.holder === B);
+    cast(game, cutthroat, { player: B, settle: false });
+    game.advanceUntil((s) => s.objects[cutthroat].zone === "battlefield" && s.priority.holder === B && s.awaiting === null);
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, ray, { targets: [ref(cutthroat)] });
+    expect(controller(game, cutthroat)).toBe(A);
+    expect([life(game, A), life(game, B)]).toEqual([20, 19]);
+  });
+
+  /** Alice's `watcher`'s trigger on what `act` does to Bob's Bears waits as
+   * she reanimates them: their life once it has resolved. */
+  const reanimated = (watcher: string, set: (game: Game, watching: ObjectId) => void, act: (game: Game) => ObjectId): number[] => {
+    const { game, a } = table({ openingHandSize: 0 });
+    set(game, spawn(game, watcher));
+    pickModes(a, 0);
+    const bears = act(game);
+    expect([zone(game, bears), game.state.pendingTriggers.length + game.state.zones.shared.stack.length]).toEqual(["graveyard", 1]);
+    game.debugApplyEffect(A, { kind: "put-onto-battlefield", target: 0, underYourControl: true }, [ref(bears)]);
+    expect(controller(game, bears)).toBe(A);
+    settle(game);
+    return [life(game, A), life(game, B)];
+  };
+
+  it("who discarded it: Megrim", () => {
+    const lost = reanimated("Megrim", () => {}, (game) => {
+      const bears = toHand(game, "Grizzly Bears", B);
+      game.debugApplyEffect(A, { kind: "discard", target: 0, amount: 1 }, [ref(B)]);
+      return bears;
+    });
+    expect(lost).toEqual([20, 18]);
+  });
+
+  it("whose graveyard it went to: Bloodchief Ascension", () => {
+    const lost = reanimated(
+      "Bloodchief Ascension",
+      (game, ascension) => {
+        game.state.objects[ascension].counters.quest = 3;
+      },
+      (game) => {
+        const bears = spawn(game, "Grizzly Bears", B);
+        game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(bears)]);
+        return bears;
+      },
+    );
+    expect(lost).toEqual([22, 18]);
+  });
+
+  it("who it entered under: Suture Priest", () => {
+    const { game, a } = table();
+    spawn(game, "Suture Priest");
+    pickModes(a, 0);
+    const bear = enter(game, "Grizzly Bears", B, { settle: false });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A && s.awaiting === null);
+    taken(game, bear);
+    settle(game);
+    expect([life(game, A), life(game, B)]).toEqual([20, 19]);
+  });
+
+  it("which no trigger on a draw, a discard or an entry says otherwise", () => {
+    const wrong: string[] = [];
+    const look = (x: unknown, card: string): void => {
+      if (x === null || typeof x !== "object") return;
+      if (Array.isArray(x)) {
+        for (const each of x) look(each, card);
+        return;
+      }
+      const { trigger, effect, text } = x as { readonly trigger?: { readonly on?: string }; readonly effect?: unknown; readonly text?: string };
+      const on = trigger?.on;
+      const named = on === "draws" || on === "discards" || (on === "enters-battlefield" && /\bthat player\b/.test(text ?? ""));
+      if (named && JSON.stringify(effect ?? null).includes('"trigger-controller"')) wrong.push(`${card}: ${text ?? on}`);
+      for (const each of Object.values(x)) look(each, card);
+    };
+    for (const def of BUILTIN_CARDS) look([def.triggered, def.static, def.activated, def.effect, def.chapters], def.name);
+    expect(wrong).toEqual([]);
   });
 });
 
