@@ -22,7 +22,7 @@ function out(name: string, counters: Record<string, number>, player: PlayerId = 
   invalidateComputedCache();
   return {
     game,
-    left: turnsLeft(game.registry, game.state.objects[id]!),
+    left: turnsLeft(game.state, game.registry, game.state.objects[id]!),
     score: evaluateState(game.state, game.registry, A, DEFAULT_WEIGHTS),
   };
 }
@@ -35,6 +35,16 @@ describe("a permanent that runs out", () => {
     expect(out("Craw Wurm", {}).left).toBe(Infinity);
     // It comes back as Reflection of Kiki-Jiki.
     expect(out("Fable of the Mirror-Breaker", { lore: 2 }).left).toBe(Infinity);
+  });
+
+  it("counts none for one that has lost its abilities, which stays", () => {
+    for (const [name, counters] of [["Summon: Bahamut", { lore: 3 }], ["Blastoderm", { fade: 0 }]] as const) {
+      const { game, left } = out(name, counters);
+      const id = game.battlefield.find((o) => game.state.objects[o]!.cardName === name)!;
+      expect(left).toBe(0);
+      spawn(game, "Humility");
+      expect(turnsLeft(game.state, game.registry, game.state.objects[id]!)).toBe(Infinity);
+    }
   });
 
   it("agrees with the game about the last of them", () => {

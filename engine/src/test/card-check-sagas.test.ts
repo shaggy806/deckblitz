@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+
+import type { Game } from "../game.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import {
+  A,
+  B,
+  activate,
+  cast,
+  counters,
+  destroy,
+  hand,
+  keywords,
+  lands,
+  life,
+  nextTurn,
+  pickModes,
+  pickPermanents,
+  pickTargets,
+  ref,
+  settle,
+  spawn,
+  subtypes,
+  table,
+  toHand,
+  toLibrary,
+  tokensNamed,
+  toStep,
+  types,
+  zone,
+  type Table,
+} from "./harness.js";
+
+/**
+ * Sagas that have lost their abilities, permanents that leave the battlefield
+ * and come back, and copies of odd permanents: faults found when the most
+ * played cards were read against their official text and rulings (2026-12-23).
+ */
+
+const lore = (game: Game, id: ObjectId): number => counters(game, id, "lore");
+/** What `id` can be activated for now, by the text of each ability. */
+const abilitiesOf = (game: Game, id: ObjectId): string[] =>
+  game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === id ? [o.text] : []));
+/** Alice's precombat main phase of her next turn, everything settled. */
+const alicesNextMain = (game: Game): void => {
+  toStep(game, "precombat-main");
+  settle(game);
+};
+
+/** `player`'s Summon: Bahamut with `n` lore counters, the chapter it entered
+ * with not on the board; the seats point every chapter at nothing. */
+const bahamut = ({ game, a, b }: Table, n: number, player: PlayerId = A): ObjectId => {
+  for (const seat of [a, b]) seat.chooseTargetsFn = (_view, _source, specs) => specs.map(() => null);
+  const id = spawn(game, "Summon: Bahamut", player);
+  game.state.pendingTriggers.splice(0);
+  game.state.objects[id].counters.lore = n;
+  return id;
+};
+
+describe("a Saga that has lost its chapter abilities (rules 714.3c, 714.4, 305.7)", () => {
+  it("Urza's Saga played under Blood Moon: a Mountain with one lore counter, and no more", () => {
+    const { game } = table();
+    spawn(game, "Blood Moon", B);
+    const ring = toLibrary(game, "Sol Ring");
+    for (let i = 0; i < 4; i += 1) toLibrary(game, "Wastes");
+    const saga = toHand(game, "Urza's Saga");
+    game.dispatch({ type: "play-land", player: A, card: saga });
+    settle(game);
+    // "This Saga enters with a lore counter on it" is the Saga's own by its
+    // type (714.3a), not from its rules text: Blood Moon leaves it that one.
+    expect(lore(game, saga)).toBe(1);
+    expect([...subtypes(game, saga)].sort()).toEqual(["Mountain", "Saga"]);
+    expect(abilitiesOf(game, saga)).toEqual(["{T}: Add {R}."]);
+    for (let turn = 0; turn < 3; turn += 1) alicesNextMain(game);
+    expect([zone(game, saga), lore(game, saga), zone(game, ring)]).toEqual(["battlefield", 1, "library"]);
+    expect(abilitiesOf(game, saga)).toEqual(["{T}: Add {R}."]);
+  });
+
+  it("Urza's Saga on II when Blood Moon arrives: it stays, with both abilities it gained", () => {
+    const { game } = table();
+    const saga = toHand(game, "Urza's Saga");
+    game.dispatch({ type: "play-land", player: A, card: saga });
+    settle(game);
+    alicesNextMain(game);
+    expect(lore(game, saga)).toBe(2);
+    spawn(game, "Blood Moon", B);
+    lands(game, "Wastes", 2);
+    for (let turn = 0; turn < 2; turn += 1) alicesNextMain(game);
+    expect([zone(game, saga), lore(game, saga)]).toEqual(["battlefield", 2]);
+    expect(abilitiesOf(game, saga).map((text) => text.slice(0, 13))).toEqual(["{T}: Add {R}.", "{T}: Add {C}.", "{2}, {T}: Cre"]);
+  });
+
+  it("lore counters put on it trigger nothing, and it is sacrificed once it has its abilities back with enough of them", () => {
+    const { game } = table();
+    const moon = spawn(game, "Blood Moon", B);
+    const saga = toHand(game, "Urza's Saga");
+    game.dispatch({ type: "play-land", player: A, card: saga });
+    settle(game);
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 2 }, [ref(saga)]);
+    settle(game);
+    expect([lore(game, saga), zone(game, saga)]).toEqual([3, "battlefield"]);
+    expect(game.eventsOfType("chapter-triggered")).toHaveLength(0);
+    destroy(game, moon);
+    settle(game);
+    expect(zone(game, saga)).toBe("graveyard");
+  });
+
+  it("Summon: Bahamut made an Elk or an Insect counts no further, and stays", () => {
+    for (const aura of ["Kenrith's Transformation", "Darksteel Mutation"]) {
+      const t = table();
+      const { game } = t;
+      const summon = bahamut(t, 2);
+      lands(game, "Forest", 2);
+      lands(game, "Plains", 2);
+      cast(game, toHand(game, aura), { targets: [ref(summon)] });
+      const before = hand(game).length;
+      alicesNextMain(game);
+      expect([aura, zone(game, summon), lore(game, summon), hand(game).length]).toEqual([aura, "battlefield", 2, before + 1]);
+      alicesNextMain(game);
+      expect([aura, zone(game, summon), lore(game, summon), life(game, B)]).toEqual([aura, "battlefield", 2, 20]);
+    }
+  });
+
+  it("a Summon enters under Humility with no lore counter, and no chapter ability triggers", () => {
+    const { game } = table();
+    spawn(game, "Humility", B);
+    lands(game, "Wastes", 9);
+    const bears = spawn(game, "Grizzly Bears", B);
+    const summon = toHand(game, "Summon: Bahamut");
+    cast(game, summon);
+    expect([zone(game, summon), lore(game, summon), zone(game, bears)]).toEqual(["battlefield", 0, "battlefield"]);
+    alicesNextMain(game);
+    expect(lore(game, summon)).toBe(0);
+  });
+
+  it("a token copy of one enters the same way: under Humility with none", () => {
+    const t = table();
+    const { game } = t;
+    const summon = bahamut(t, 1);
+    const copy = (): ObjectId => {
+      const before = new Set(game.battlefield);
+      game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1 }, [ref(summon)]);
+      settle(game);
+      return game.battlefield.find((id) => !before.has(id))!;
+    };
+    expect(lore(game, copy())).toBe(1);
+    spawn(game, "Humility", B);
+    expect(lore(game, copy())).toBe(0);
+  });
+});
+
+describe("what has a Saga's chapter abilities and is no Saga (rules 714.2b, 714.3, 714.4)", () => {
+  it("Machine God's Effigy as a copy of a Summon: no lore counter of its own, but the chapters trigger on one it is given, and it isn't sacrificed", () => {
+    const t = table();
+    const { game, a } = t;
+    const summon = bahamut(t, 1, B);
+    lands(game, "Wastes", 4);
+    a.chooseCopyFn = () => summon;
+    const effigy = toHand(game, "Machine God's Effigy");
+    cast(game, effigy);
+    expect([types(game, effigy), subtypes(game, effigy)]).toEqual([["artifact"], []]);
+    expect(lore(game, effigy)).toBe(0);
+    alicesNextMain(game);
+    expect(lore(game, effigy)).toBe(0);
+    const before = hand(game).length;
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 3 }, [ref(effigy)]);
+    settle(game);
+    expect(hand(game).length).toBe(before + 2);
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 1 }, [ref(effigy)]);
+    settle(game);
+    expect([zone(game, effigy), lore(game, effigy)]).toEqual(["battlefield", 4]);
+  });
+
+  it("a creature mutated onto a Summon has its chapters (rule 702.140e), gets no more lore counters and stays", () => {
+    const t = table();
+    const { game, a } = t;
+    const summon = bahamut(t, 2);
+    lands(game, "Forest", 4);
+    pickModes(a, 0); // on top
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(summon)] });
+    expect(subtypes(game, summon)).toEqual(["Spider"]);
+    alicesNextMain(game);
+    expect([zone(game, summon), lore(game, summon)]).toEqual(["battlefield", 2]);
+    const before = hand(game).length;
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 1 }, [ref(summon)]);
+    settle(game);
+    expect([lore(game, summon), hand(game).length]).toEqual([3, before + 2]);
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 1 }, [ref(summon)]);
+    settle(game);
+    // Mega Flare: the total mana value of alice's other permanents is 0.
+    expect([zone(game, summon), lore(game, summon), life(game, B)]).toEqual(["battlefield", 4, 20]);
+  });
+
+  it("a Summon with a card mutated under it is a Saga still, and goes as one", () => {
+    const t = table();
+    const { game, a } = t;
+    const summon = bahamut(t, 3);
+    lands(game, "Forest", 4);
+    pickModes(a, 1); // underneath
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(summon)] });
+    expect(subtypes(game, summon)).toEqual(["Saga", "Dragon"]);
+    alicesNextMain(game);
+    expect(zone(game, summon)).toBe("graveyard");
+  });
+
+  it("Deadpool with a Summon's text box has its chapters and is no Saga; the Summon is one without chapters", () => {
+    const t = table();
+    const { game, a } = t;
+    const summon = bahamut(t, 2, B);
+    lands(game, "Swamp", 2);
+    lands(game, "Mountain", 2);
+    pickPermanents(a, summon);
+    const deadpool = toHand(game, "Deadpool, Trading Card");
+    cast(game, deadpool);
+    toStep(game, "precombat-main", B);
+    settle(game);
+    expect([zone(game, summon), lore(game, summon)]).toEqual(["battlefield", 2]);
+    alicesNextMain(game);
+    expect(lore(game, deadpool)).toBe(0);
+    const before = hand(game).length;
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 3 }, [ref(deadpool)]);
+    settle(game);
+    expect([zone(game, deadpool), hand(game).length]).toEqual(["battlefield", before + 2]);
+  });
+});
+
+it("a Saga is sacrificed once its chapter abilities have left the stack, another ability of its still there or not (rule 714.4)", () => {
+  const { game, a } = table();
+  const saga = toHand(game, "Urza's Saga");
+  game.dispatch({ type: "play-land", player: A, card: saga });
+  settle(game);
+  alicesNextMain(game);
+  lands(game, "Wastes", 2);
+  a.chooseFromZoneFn = () => [];
+  const construct = game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === saga && o.text.startsWith("{2}"));
+  if (construct?.kind !== "activate-ability") throw new Error("the board: no Construct ability");
+  activate(game, saga, construct.abilityIndex, { settle: false });
+  // The third lore counter in response: chapter III resolves first.
+  game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 1 }, [ref(saga)]);
+  game.advanceUntil((s) => s.pendingTriggers.length === 0 && s.awaiting === null && s.zones.shared.stack.length === 1);
+  expect(zone(game, saga)).toBe("graveyard");
+  settle(game);
+  expect(tokensNamed(game, "Construct Token")).toBe(1);
+});

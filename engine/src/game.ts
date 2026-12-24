@@ -159,6 +159,7 @@ import type {
   CombatRule,
   CombatWord,
   Keyword,
+  SagaChapter,
   StaticAbility,
   StaticCondition,
 } from "./cards.js";
@@ -196,12 +197,15 @@ import {
   effectiveTypes,
   enteringGrantedStatics,
   enteringKeywordInstances,
+  entersWithLore,
   entersWithoutAbilities,
   exemptFromLegendRule,
   survivesZeroLoyalty,
   damageLeavesOneLoyalty,
   cantBeRegeneratedByStatic,
   hasAnyAbility,
+  chapterAbilities,
+  sagaChapters,
   hasLostAbilities,
   hasKeywordOffBattlefield,
   emblemStatics,
@@ -22504,8 +22508,8 @@ export class Game {
     });
   }
 
-  /** Beginning of the active player's precombat main phase (rule 714.4): add a
-   * lore counter to each Saga they control. */
+  /** Beginning of the active player's precombat main phase (rule 714.3c): add a
+   * lore counter to each Saga they control that has a chapter ability. */
   private sagaChapterStep(): void {
     const active = this.activePlayer;
     // A player who has left the game mid-turn (rule 800.4a) gets no
@@ -22514,12 +22518,7 @@ export class Game {
     if (this.state.players[active]?.hasLost === true) return;
     for (const id of [...this.state.zones.shared.battlefield]) {
       const object = this.state.objects[id];
-      if (
-        object.controller !== active ||
-        this.registry.get(rulesTextName(object)).chapters === null
-      ) {
-        continue;
-      }
+      if (object.controller !== active || sagaChapters(this.state, this.registry, object).length === 0) continue;
       // "That player puts a lore counter on each Saga they control", which
       // "if you would put" and "if counters would be put" change (Vorinclex,
       // Pir). A turn-based action is no effect, so Doubling Season doesn't.
@@ -22535,7 +22534,6 @@ export class Game {
   private addLoreCounter(sagaId: ObjectId, amount = 1): void {
     const object = this.state.objects[sagaId];
     if (object === undefined || amount <= 0) return;
-    if (this.registry.get(rulesTextName(object)).chapters === null) return;
     // A Saga under Solemnity gets none, so no chapter triggers.
     if (this.countersPrevented({ object: sagaId }, "lore")) return;
     const before = object.counters.lore ?? 0;
@@ -22562,9 +22560,8 @@ export class Game {
    */
   private triggerChapters(sagaId: ObjectId, before: number, after: number): void {
     const object = this.state.objects[sagaId];
-    const def = this.registry.get(rulesTextName(object));
-    const chapters = def.chapters;
-    if (chapters === null) return;
+    const chapters = chapterAbilities(this.state, this.registry, object);
+    if (chapters.length === 0) return;
     // Read ahead (rule 702.155a): the turn the Saga entered, a chapter ability
     // triggers only if the Saga has exactly that chapter's number of lore
     // counters — the chapters a read-ahead Saga skipped by entering past them
@@ -22573,13 +22570,15 @@ export class Game {
     // ahead" — Barbara Wright).
     const exactOnly =
       object.enteredBattlefieldOnTurn === this.state.turn.number &&
-      (def.readAhead || computeCharacteristics(this.state, this.registry, sagaId).keywords.has("read-ahead"));
+      (this.registry.get(rulesTextName(object)).readAhead ||
+        computeCharacteristics(this.state, this.registry, sagaId).keywords.has("read-ahead"));
     const reached = chapters
       .flatMap((chapter, index) =>
         chapter.at.filter((n) => n > before && n <= after && (!exactOnly || n === after)).map((n) => ({ index, n })),
       )
       .sort((a, b) => b.n - a.n);
     const last = Math.max(0, ...chapters.flatMap((chapter) => chapter.at));
+    const textName = textNameOf(object);
     for (const { index, n } of reached) {
       const times = this.queueOwnTrigger({
         sourceObjectId: sagaId,
@@ -22587,6 +22586,9 @@ export class Game {
         abilityIndex: index,
         controller: object.controller,
         chapter: true,
+        // Found by the card its text is, where that isn't its own: a merged
+        // permanent's, another's text box.
+        ...(textName !== undefined ? { grantedAbility: { kind: "card-chapter" as const, cardName: textName, index } } : {}),
         // The Saga as it triggered (rule 607.2a): "the exiled card" is the
         // one linked to this stint, though the Saga leaves before it resolves.
         lastKnownRefs: { source: object.zoneChangeCount ?? 0 },
@@ -32578,7 +32580,7 @@ export class Game {
    * doesn't matter whether the grant still exists. */
   private abilityFromRef(
     ref: GrantedAbilityRef,
-  ): ActivatedAbility | TriggeredAbility | undefined {
+  ): ActivatedAbility | TriggeredAbility | SagaChapter | undefined {
     if (ref.kind === "modifier" || ref.kind === "modifier-activated") return ref.ability;
     if (ref.kind === "intrinsic") return intrinsicManaAbility(ref.color);
     if (ref.kind === "cycling") return this.cyclingAbilityOf(ref.cardName);
@@ -32587,6 +32589,9 @@ export class Game {
     }
     if (ref.kind === "card-triggered") {
       return this.registry.has(ref.cardName) ? this.registry.get(ref.cardName).triggered[ref.index] : undefined;
+    }
+    if (ref.kind === "card-chapter") {
+      return this.registry.has(ref.cardName) ? this.registry.get(ref.cardName).chapters?.[ref.index] : undefined;
     }
     if (!this.registry.has(ref.cardName)) return undefined;
     const granting = this.registry.get(ref.cardName).static[ref.staticIndex];
@@ -42016,7 +42021,8 @@ export class Game {
       this.resolvingAbilities.pop();
     }
     if (object.abilityKind === "chapter") {
-      const chapters = this.registry.get(rulesTextName(object)).chapters ?? [];
+      const text = object.grantedAbility?.kind === "card-chapter" ? object.grantedAbility.cardName : rulesTextName(object);
+      const chapters = this.registry.get(text).chapters ?? [];
       const last = Math.max(0, ...chapters.flatMap((chapter) => chapter.at));
       const final = chapters[object.abilityIndex ?? 0]?.at.includes(last) === true;
       this.emit({ type: "chapter-resolved", saga: source, final });
@@ -47122,13 +47128,13 @@ export class Game {
   private announcedModal(trigger: PendingTrigger): Extract<EffectSpec, { kind: "modal" }> | undefined {
     if (trigger.delayed !== undefined) return undefined;
     const ability =
-      trigger.chapter === true
-        ? this.registry.get(trigger.cardName).chapters?.[trigger.abilityIndex]
-        : (trigger.reflexive ??
-          (trigger.grantedAbility !== undefined
-            ? (this.abilityFromRef(trigger.grantedAbility) as TriggeredAbility | undefined)
-            : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source, trigger.cardName)?.[trigger.abilityIndex] ??
-              this.registry.get(trigger.cardName).triggered[trigger.abilityIndex])));
+      trigger.reflexive ??
+      (trigger.grantedAbility !== undefined
+        ? (this.abilityFromRef(trigger.grantedAbility) as TriggeredAbility | undefined)
+        : trigger.chapter === true
+          ? this.registry.get(trigger.cardName).chapters?.[trigger.abilityIndex]
+          : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source, trigger.cardName)?.[trigger.abilityIndex] ??
+            this.registry.get(trigger.cardName).triggered[trigger.abilityIndex]));
     const effect = ability?.effect;
     return effect !== undefined && effect !== null && effect.kind === "modal" && effect.announced === true
       ? effect
@@ -62210,7 +62216,7 @@ controlledBy,
         // A Saga token — a copy of a Saga — enters with a lore counter too
         // (rule 714.3a), as `moveObject` gives a Saga card: before this, a
         // token copy of one sat on no counters and never read chapter I.
-        if (this.registry.get(printedName).chapters !== null) {
+        if (entersWithLore(this.state, this.registry, this.state.objects[id])) {
           this.addLoreCounter(id, this.counterTotal(id, "lore", 1, true));
         }
       }
@@ -82363,18 +82369,20 @@ controlledBy,
       }
     }
 
-    // Saga sacrifice (rule 714.4 / SBA 704.5s): a Saga with lore counters at
-    // or past its final chapter, and no chapter ability of its still on the
-    // stack or waiting to be placed, is sacrificed.
+    // Saga sacrifice (rule 714.4 / SBA 704.5s): a Saga with a chapter ability,
+    // lore counters at or past its final chapter, and no chapter ability of its
+    // still on the stack or waiting to be placed, is sacrificed.
     for (const id of battlefield) {
       const object = this.state.objects[id];
-      const chapters = this.registry.get(rulesTextName(object)).chapters;
-      if (chapters === null) continue;
+      const chapters = sagaChapters(this.state, this.registry, object);
+      if (chapters.length === 0) continue;
       const finalChapter = Math.max(...chapters.flatMap((c) => c.at));
       if ((object.counters.lore ?? 0) < finalChapter) continue;
       const busy =
-        this.state.zones.shared.stack.some((sid) => this.state.objects[sid]?.sourceObjectId === id) ||
-        this.state.pendingTriggers.some((t) => t.sourceObjectId === id);
+        this.state.zones.shared.stack.some((sid) => {
+          const ability = this.state.objects[sid];
+          return ability?.sourceObjectId === id && ability.abilityKind === "chapter";
+        }) || this.state.pendingTriggers.some((t) => t.sourceObjectId === id && t.chapter === true);
       if (busy) continue;
       // "Its controller sacrifices it" — so one that can't be sacrificed
       // stays (rule 701.21a), and this finds nothing to do.
@@ -87768,11 +87776,11 @@ controlledBy,
         enterChoice?.rolledAsEnters,
         enterChoice?.basePtRolls,
         enterChoice?.paidLife,
-        () => [...(enter.counters?.() ?? []), ...(sagaDef.chapters !== null ? [{ kind: "lore", amount: lore }] : [])],
+        () => [...(enter.counters?.() ?? []), ...(entersWithLore(this.state, this.registry, object) ? [{ kind: "lore", amount: lore }] : [])],
       );
       object.tapped = entering.tapped;
       // A Saga's lore counters go on last, firing its chapters.
-      const loreCounters = sagaDef.chapters !== null ? entering.counters.find((c) => c.kind === "lore") : undefined;
+      const loreCounters = entersWithLore(this.state, this.registry, object) ? entering.counters.find((c) => c.kind === "lore") : undefined;
       const enteredWith = entering.counters.filter((c) => c !== loreCounters);
       for (const c of enteredWith) {
         object.counters[c.kind] = (object.counters[c.kind] ?? 0) + c.amount;

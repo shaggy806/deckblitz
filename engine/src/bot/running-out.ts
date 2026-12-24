@@ -11,6 +11,7 @@
  */
 
 import type { CardRegistry } from "../cards.js";
+import { hasLostAbilities, sagaChapters } from "../characteristics.js";
 import type { CardDefinition } from "../cards/define.js";
 import { activePlayerOf, rulesTextName } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
@@ -42,9 +43,10 @@ function readRunsOut(def: CardDefinition): RunsOut {
 /**
  * How many more of its controller's turns `object` will see begin and still
  * be here for the combat of: 0 for one gone before their next, `Infinity` for
- * one that stays.
+ * one that stays, a Saga or a vanishing creature without its abilities among
+ * them.
  */
-export function turnsLeft(registry: CardRegistry, object: GameObject): number {
+export function turnsLeft(state: GameState, registry: CardRegistry, object: GameObject): number {
   const name = rulesTextName(object);
   if (!registry.has(name)) return Infinity;
   const def = registry.get(name);
@@ -52,6 +54,7 @@ export function turnsLeft(registry: CardRegistry, object: GameObject): number {
   if (known === undefined) runsOutByDef.set(def, (known = { how: readRunsOut(def) }));
   const how = known.how;
   if (how === null) return Infinity;
+  if (how.by === "chapters" ? sagaChapters(state, registry, object).length === 0 : hasLostAbilities(state, registry, object)) return Infinity;
   // The last chapter comes, and the Saga goes, before that turn's combat.
   if (how.by === "chapters") return Math.max(0, how.last - (object.counters.lore ?? 0) - 1);
   if (how.by === "fading") return object.counters.fade ?? 0;
@@ -63,13 +66,13 @@ export function turnsLeft(registry: CardRegistry, object: GameObject): number {
 /** Whether `object` will be gone by the combat of its controller's next turn.
  * On that turn itself it can still attack. */
 export function goneByNextCombat(state: GameState, registry: CardRegistry, object: GameObject): boolean {
-  return activePlayerOf(state) !== object.controller && turnsLeft(registry, object) === 0;
+  return activePlayerOf(state) !== object.controller && turnsLeft(state, registry, object) === 0;
 }
 
 /** The share of a lasting permanent's worth that one with so few turns left
  * still has: a third with none past this one, a half with one, three fifths
  * with two. */
-export function lastingShare(registry: CardRegistry, object: GameObject): number {
-  const left = turnsLeft(registry, object);
+export function lastingShare(state: GameState, registry: CardRegistry, object: GameObject): number {
+  const left = turnsLeft(state, registry, object);
   return left === Infinity ? 1 : (left + 1) / (left + 3);
 }

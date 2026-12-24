@@ -3080,7 +3080,7 @@ function playerFeaturesUncached(
     const isLand = c.types.includes("land");
     // One about to leave by itself (a Saga's last chapters, vanishing) is a
     // part of one that stays, in everything it is counted for.
-    const n = (object.stackCount ?? 1) * (isLand ? 1 : lastingShare(registry, object));
+    const n = (object.stackCount ?? 1) * (isLand ? 1 : lastingShare(state, registry, object));
 
     if (isCreature) {
       creatures += n;

@@ -134,7 +134,7 @@ export class CardRegistry {
    * card and token that represents it", its other characteristics the
    * topmost's (730.2a). Read only through `rulesTextName`, so only the
    * ability fields matter: the topmost component's definition with every
-   * component's keywords, activated, triggered and static abilities, in
+   * component's keywords, activated, triggered, static and chapter abilities, in
    * component order (topmost first, so the topmost card's own indices are
    * unchanged), and their texts one after another. Fields that work only off
    * the battlefield — casting, cycling, a graveyard's — are the topmost's:
@@ -153,6 +153,7 @@ export class CardRegistry {
       activated: parts.flatMap((p) => p.activated),
       triggered: parts.flatMap((p) => p.triggered),
       static: parts.flatMap((p) => p.static),
+      chapters: parts.some((p) => p.chapters !== null) ? parts.flatMap((p) => p.chapters ?? []) : null,
       revealsOwnLibraryTop: parts.some((p) => p.revealsOwnLibraryTop),
       looksAtOwnLibraryTop: parts.some((p) => p.looksAtOwnLibraryTop),
       text: parts

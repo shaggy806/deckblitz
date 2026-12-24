@@ -2495,7 +2495,9 @@ export type GrantedAbilityRef =
   /** Another card's own printed triggered ability, at `index`: a permanent
    * whose text box came from that card (`GameObject.textFrom`, rule 612.5),
    * so the trigger resolves as that text however its source changes. */
-  | { readonly kind: "card-triggered"; readonly cardName: string; readonly index: number };
+  | { readonly kind: "card-triggered"; readonly cardName: string; readonly index: number }
+  /** The same of a chapter ability, `index` into that text's `chapters`. */
+  | { readonly kind: "card-chapter"; readonly cardName: string; readonly index: number };
 
 /**
  * A mana ability waiting on the colour of its mana from the player it goes

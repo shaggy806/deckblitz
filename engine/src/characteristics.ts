@@ -44,6 +44,7 @@ import type {
   Keyword,
   LosableKeyword,
   LifeFromStarting,
+  SagaChapter,
   StaticAbility,
   StaticCondition,
   Supertype,
@@ -3737,6 +3738,49 @@ export function landTextLost(state: GameState, registry: CardRegistry, object: G
   const four = layerFour(state, registry, object);
   if (!four.types.includes("land")) return false;
   return own || four.applied.some((grant) => setsBasicLandType(grant.ability));
+}
+
+/**
+ * The chapter abilities `object` has (rule 714.2): its rules text's — its own
+ * card's, those of a Saga it has become a copy of, every card's of a merged
+ * permanent (702.140e) — and none once it has lost its abilities (a Summon
+ * under Kenrith's Transformation, Urza's Saga under Blood Moon — 305.7). They
+ * trigger on lore counters whether it is a Saga or not ("it will have that
+ * Saga's chapter abilities … if you do find a way to put lore counters on it,
+ * the appropriate ability or abilities will trigger" — Machine God's Effigy's
+ * ruling); what the rules do for a Saga alone asks {@link sagaChapters}.
+ */
+export function chapterAbilities(state: GameState, registry: CardRegistry, object: GameObject): readonly SagaChapter[] {
+  const chapters = registry.get(rulesTextName(object)).chapters;
+  return chapters === null || hasLostAbilities(state, registry, object) ? [] : chapters;
+}
+
+/** The chapter abilities `object` has as a Saga, `[]` for one that has none or
+ * is no Saga (any more). Only "a Saga … with one or more chapter abilities"
+ * gets a lore counter as its controller's precombat main phase begins (rule
+ * 714.3c) and is sacrificed after its final chapter (714.4). */
+export function sagaChapters(state: GameState, registry: CardRegistry, object: GameObject): readonly SagaChapter[] {
+  const chapters = chapterAbilities(state, registry, object);
+  return chapters.length > 0 && isSaga(state, registry, object) ? chapters : [];
+}
+
+function isSaga(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return hasSubtype(effectiveSubtypes(state, registry, object), "Saga");
+}
+
+/**
+ * Whether `object`, entering the battlefield, has the ability a Saga has by its
+ * type, "This Saga enters with a lore counter on it" (rule 714.3a). A loss of
+ * all abilities takes it (a Summon under Humility); a land whose types are set
+ * loses what its rules text and its old *land* types gave it (305.7), so Urza's
+ * Saga under Blood Moon has it still, with no chapter ability to trigger.
+ */
+export function entersWithLore(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return (
+    registry.get(rulesTextName(object)).chapters !== null &&
+    layerSixLossAt(state, registry, object) === null &&
+    isSaga(state, registry, object)
+  );
 }
 
 /** The latest timestamp of a modifier on `object` that took its abilities
