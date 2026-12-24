@@ -443,6 +443,31 @@ describe("a table in a page's worker", () => {
       }
     }, PLAYS);
 
+    it("goes on with their stand-in bot in place of a host's copy that lost its place, until they are back", () => {
+      const { t, alice, gone, away } = dealtWithout("person", "person", "person");
+      const [, bob] = t.devices;
+      const old = t.roomOf(alice);
+      alice.host.tableMessage({
+        type: "table-input",
+        roomId: ROOM,
+        index: 9_999,
+        from: bob.player as PlayerId,
+        input: { kind: "concede", player: bob.player as PlayerId },
+      });
+      t.rest();
+      // Dealt again on the same connection, what was set in the old copy in it.
+      expect(t.roomOf(alice)).not.toBe(old);
+      playOn(t, 4);
+      for (const d of t.devices) expect(t.roomOf(d).hasStandIn(away)).toBe(true);
+
+      open(t, gone);
+      for (const d of t.devices) {
+        expect(t.roomOf(d).hasStandIn(away)).toBe(false);
+        expect(errors(d)).toEqual([]);
+      }
+      expect(new Set(t.digests()).size).toBe(1);
+    }, PLAYS);
+
     it("leaves the seat to a person who has been back since", () => {
       const { t, alice, gone, away } = dealtWithout("person", "person", "person");
       const [, bob] = t.devices;
