@@ -1215,7 +1215,8 @@ export function mustAttack(...args: Parameters<typeof mustAttackUncached>): bool
  * able" — its own (`"must-attack"`), a goad's (rule 701.15b, `goadersOf`), an
  * attack-requirement rule's — is obeyed by attacking anyone. Encore's
  * "attacks that opponent if able" (`GameObject.mustAttackPlayer`) only by
- * attacking that opponent, so it binds only while they can be attacked. Whether
+ * attacking that opponent, so it binds only while they can be attacked, and
+ * for nothing: no one has to pay a cost to obey it. Whether
  * it can attack at all is whether it has a legal defender; the
  * `declare-attackers` offer's `mustAttack` asks both.
  */
@@ -1237,7 +1238,8 @@ function mustAttackUncached(state: GameState, registry: CardRegistry, attacker: 
       defenders.some(
         (defender) =>
           aimNames(state, registry, rule.at as AttackAim, you, object, defender, source) &&
-          whyCannotAttack(state, registry, object.controller, attacker, defender) === null,
+          whyCannotAttack(state, registry, object.controller, attacker, defender) === null &&
+          attackIsFree(state, registry, attacker, defender),
       ),
   );
 }

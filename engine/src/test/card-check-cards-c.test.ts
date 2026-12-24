@@ -7,6 +7,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   B,
+  C,
   activate,
   attack,
   cast,
@@ -622,5 +623,40 @@ describe("\"Do this only once each turn\" asks whether its source's controller h
     expect([scry(A), scry(A)]).toEqual([1, 1]);
     bobTakes(game, planetarium);
     expect(scry(B)).toBe(1);
+  });
+});
+
+describe("\"attacks that opponent if able\" binds nobody to pay to attack them (rule 508.1d), nor to attack another instead", () => {
+  /** Whether alice may attack with `attackers` alone, as her attackers are declared. */
+  const mayAttackWith = (game: Game, attackers: readonly { attacker: ObjectId; defender: PlayerId }[]): string | null =>
+    game.canDispatch({ type: "declare-attackers", player: A, attackers });
+
+  it("encore: with Propaganda on bob's side, his token needn't attack at all (Impulsive Pilferer's rulings)", () => {
+    const { game } = table({ players: 3 });
+    spawn(game, "Propaganda", B);
+    const pilferer = toGraveyard(game, "Impulsive Pilferer");
+    lands(game, "Mountain", 4);
+    activate(game, pilferer, 0);
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    const offer = game.legalActions(A).find((o) => o.kind === "declare-attackers");
+    if (offer?.kind !== "declare-attackers") throw new Error("no attack offered");
+    const tokens = named(game, "Impulsive Pilferer", A);
+    const carols = tokens.filter((id) => offer.defendersFor[id].length === 1);
+    expect([tokens.length, carols.map((id) => offer.defendersFor[id])]).toEqual([2, [[C]]]);
+    expect(offer.mustAttack).toEqual(carols);
+    expect(mayAttackWith(game, [{ attacker: carols[0], defender: C }])).toBeNull();
+    // Carol's costs nothing, so it must.
+    expect(mayAttackWith(game, [])).not.toBeNull();
+  });
+
+  it.each([true, false])("Alluring Siren, her controller behind Propaganda: %s", (taxed) => {
+    const { game } = table({ players: 3 });
+    const bears = spawn(game, "Grizzly Bears");
+    const siren = spawn(game, "Alluring Siren", B);
+    if (taxed) spawn(game, "Propaganda", B);
+    game.advanceUntil((s) => s.priority.holder === B);
+    activate(game, siren, 0, { player: B, targets: [ref(bears)] });
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    expect(mayAttackWith(game, []) === null).toBe(taxed);
   });
 });
