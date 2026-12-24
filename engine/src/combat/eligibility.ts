@@ -299,7 +299,8 @@ export function legalDefenders(
  * non-eliminated opponent, every planeswalker those opponents control, and
  * every battle one of them protects (rule 508.1b; a battle can be attacked
  * by any player its protector defends against — 310.9b — so a Siege by its
- * own controller). A planeswalker or battle is identified by its `ObjectId`. */
+ * own controller), but not one that left the game with its controller
+ * (800.4a). A planeswalker or battle is identified by its `ObjectId`. */
 function legalDefendersUncached(
   state: GameState,
   registry: CardRegistry,
@@ -310,6 +311,7 @@ function legalDefendersUncached(
   );
   const planeswalkers = state.zones.shared.battlefield.filter((id) => {
     const object = state.objects[id];
+    if (state.players[object.controller]?.hasLost === true) return false;
     const types = computeCharacteristics(state, registry, id).types;
     if (types.includes("battle")) return object.protector !== undefined && opponents.includes(object.protector);
     return opponents.includes(object.controller) && types.includes("planeswalker");

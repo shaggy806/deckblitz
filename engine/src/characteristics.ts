@@ -858,7 +858,8 @@ function isFirstSpellThisGame(state: GameState, source: GameObject, you: PlayerI
 /**
  * A `most-common-color` condition (see its doc in `define.ts`). Colors are
  * read at layer 5 (`effectiveColors`), so a static in layer 7 asks without
- * folding anyone's power and toughness; the source counts itself.
+ * folding anyone's power and toughness; the source counts itself, and what a
+ * player who has left the game had there doesn't (rule 800.4a).
  */
 function mostCommonColorHolds(
   state: GameState,
@@ -872,6 +873,7 @@ function mostCommonColorHolds(
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || opts.notYetHere?.has(id) === true) continue;
+    if (state.players[object.controller]?.hasLost === true) continue;
     if (among?.nontoken === true && object.isToken === true) continue;
     if (among?.chosenPlayer === true && object.controller !== source.chosenPlayer) continue;
     const weight = object.stackCount ?? 1;
@@ -3473,9 +3475,11 @@ export function playerIgnoresStatic(state: GameState, player: PlayerId, source: 
 }
 
 /** What it costs to ignore `source`'s effect (rule 116.2d — a `search` prohibition's
- * `ignoreCost`), while it has one that's on: `null` otherwise. */
+ * `ignoreCost`), while it has one that's on: `null` otherwise, as once its
+ * controller has left the game (800.4a). */
 export function staticIgnoreCost(state: GameState, registry: CardRegistry, source: GameObject): string | null {
-  if (source.zone !== "battlefield" || hasLostAbilities(state, registry, source)) return null;
+  if (source.zone !== "battlefield" || state.players[source.controller]?.hasLost === true) return null;
+  if (hasLostAbilities(state, registry, source)) return null;
   for (const ability of registry.get(rulesTextName(source)).static) {
     const cost = ability.prohibits?.find((p) => p.act === "search" && p.ignoreCost !== undefined);
     const ignoreCost = cost?.act === "search" ? cost.ignoreCost : undefined;

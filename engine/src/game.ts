@@ -64709,16 +64709,18 @@ controlledBy,
 
   /** Every counter on a player or a permanent — energy, poison and the rest,
    * and a token stack's once per token. Phased-out permanents aren't on the
-   * battlefield's list (rule 702.26b). */
+   * battlefield's list (rule 702.26b). A player who has left the game is no
+   * player of it, nor are their permanents in it (800.4a). */
   private countersAmongPlayersAndPermanents(): number {
     let n = 0;
     for (const player of this.state.turnOrder) {
       const seat = this.state.players[player];
+      if (seat.hasLost) continue;
       n += seat.energy + Object.values(seat.counters).reduce((sum, count) => sum + (count ?? 0), 0);
     }
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
-      if (object === undefined) continue;
+      if (object === undefined || !this.inGame(object)) continue;
       const each = Object.values(object.counters).reduce((sum, count) => sum + (count ?? 0), 0);
       n += each * Math.max(1, object.stackCount ?? 1);
     }
@@ -65229,7 +65231,8 @@ controlledBy,
   /**
    * The game becomes day or night (rule 726). Idempotent. As it changes, every
    * daybound permanent transforms to its nightbound face (→ night) and every
-   * nightbound permanent transforms back (→ day) — rule 702.145e.
+   * nightbound permanent transforms back (→ day) — rule 702.145e. Those of a
+   * player who has left the game aren't in it (800.4a).
    */
   private setDayNight(value: "day" | "night"): void {
     if (this.state.dayNight === value) return;
@@ -65238,7 +65241,7 @@ controlledBy,
     this.emit({ type: "day-night-changed", value, previous });
     for (const id of [...this.state.zones.shared.battlefield]) {
       const object = this.state.objects[id];
-      if (object === undefined) continue;
+      if (object === undefined || !this.inGame(object)) continue;
       const front = this.frontFaceDef(id);
       if (!front.transform || !front.keywords.includes("daybound")) continue;
       const owed = (value === "night" && (object.face ?? 0) === 0) || (value === "day" && (object.face ?? 0) === 1);
@@ -65327,8 +65330,8 @@ controlledBy,
    * The next permanent in `pendingDayNightTransforms`: its controller asked
    * which player it's transforming with (a `choose-modes` of `about-player`
    * modes, `dayNightTransform`), or — the choice down to one or none, or no
-   * longer owed (it left, or the day/night change was undone) — turned over
-   * or dropped at once. `true` if one was waiting.
+   * longer owed (it left, its player left the game, or the day/night change
+   * was undone) — turned over or dropped at once. `true` if one was waiting.
    */
   private raiseNextDayNightTransform(): boolean {
     const [next, ...rest] = this.state.pendingDayNightTransforms ?? [];
@@ -65336,7 +65339,7 @@ controlledBy,
     if (rest.length > 0) this.state.pendingDayNightTransforms = rest;
     else unset(this.state, "pendingDayNightTransforms");
     const object = this.state.objects[next.object];
-    if (object?.zone !== "battlefield" || (object.zoneChangeCount ?? 0) !== next.stint) return true;
+    if (object?.zone !== "battlefield" || !this.inGame(object) || (object.zoneChangeCount ?? 0) !== next.stint) return true;
     const face = object.face ?? 0;
     if (!((this.state.dayNight === "night" && face === 0) || (this.state.dayNight === "day" && face === 1))) return true;
     const choice = this.transformPlayerChoice(next.object);
@@ -65549,13 +65552,14 @@ controlledBy,
    * battlefield permanent carrying at least one counter, in battlefield
    * order, then every player still in the game with a counter — energy,
    * poison or experience (rule 122: those are counters a player has, and
-   * proliferate reaches them as well as permanents).
+   * proliferate reaches them as well as permanents). A player who has left
+   * took their permanents along (800.4a).
    */
   private proliferateTargets(): TargetRef[] {
     const out: TargetRef[] = [];
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
-      if (Object.values(object.counters).some((n) => n > 0)) {
+      if (this.inGame(object) && Object.values(object.counters).some((n) => n > 0)) {
         out.push({ kind: "object", object: id });
       }
     }
