@@ -32603,7 +32603,9 @@ export class Game {
         return "a card exiled face down has no abilities (rule 406.3a)";
       }
     } else {
-      if (source.zone !== "battlefield") {
+      // Nor is one whose player has left the game (rule 800.4a), though any
+      // player might have activated it.
+      if (source.zone !== "battlefield" || !this.inGame(source)) {
         return "that permanent is not on the battlefield";
       }
       // "Any player may activate this ability" (rule 602.2), "only its

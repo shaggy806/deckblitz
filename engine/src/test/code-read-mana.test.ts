@@ -244,3 +244,16 @@ describe("lands that read what other lands could produce (rule 106.7)", () => {
     cast(game, toHand(game, "Bad Moon"));
   });
 });
+
+describe("a permanent whose player has left the game (rule 800.4a)", () => {
+  it("is nobody's to activate, though any player might have: Squallmonger", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Wastes", 2);
+    const monger = spawn(game, "Squallmonger", C);
+    const action = { type: "activate-ability", player: A, source: monger, abilityIndex: 0, targets: [] } as const;
+    const offered = (): boolean => game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === monger);
+    expect([offered(), game.canDispatch(action)]).toEqual([true, null]);
+    game.concede(C);
+    expect([offered(), game.canDispatch(action)]).toEqual([false, "that permanent is not on the battlefield"]);
+  });
+});
