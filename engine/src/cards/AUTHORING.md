@@ -3266,7 +3266,11 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
   permanents taken off the battlefield leave together (rule 603.10a), and
   damage its steps deal is one damage event — Chandra's Ignition's creature
   dealing it to each other creature and each opponent gains its lifelink
-  controller life once (rule 702.15e). Leave
+  controller life once (rule 702.15e). "Create a Clue token, a Food token, and a
+  Treasure token" is one creation, so it says it too (nested, where other steps
+  follow), and "put a +1/+1 counter on that creature and a plan counter on this
+  enchantment" says `together`; `test/card-check-together.test.ts` holds the pool
+  to both. Leave
   it off a sequence of separate sentences, which really are separate events
   (rule 608.2c). A step that stops to ask someone something — a discard, an
   edict, a search, a `may`, a mode — is answered, by everyone it asks, before
@@ -5166,7 +5170,11 @@ members two ways:
   is `{ kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 },
   simultaneous: true }`. A member found illegal is skipped. `simultaneous`
   makes them one instruction ("any number of target players **each** mill two
-  cards" mills them at once — Riverchurn Monument). A group of *players* goes
+  cards" mills them at once — Riverchurn Monument). It needn't be said, here or
+  on a `for-each-player`, `-permanent`, `-voted` or `-vote`, where `effect` is one
+  act that asks nothing (`effects.ts`' `actsAtOnce`: tokens, counters, damage,
+  life, a mill, a move between zones, with a `tap` or a keyword beside it): rule
+  608.2f does it to all of them at once. A group of *players* goes
   in APNAP order whatever order they were targeted in (rule 101.4), so "any
   number of target players each … sacrifice a creature" (Priest of Forgotten
   Gods) asks the active player first, then the rest in turn order. "For each
