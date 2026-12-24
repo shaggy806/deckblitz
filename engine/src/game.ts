@@ -41397,9 +41397,10 @@ export class Game {
     const omen = spellDef.omen && spellDef.faces !== null && spellDef.faces[0] !== spellDef.name;
     // A copy of a spell (rule 707.10a) ceases to exist instead of moving to
     // any zone other than the stack — a copy of an Omen too, though its
-    // owner still shuffles their library (the ruling).
+    // owner still shuffles their library (the ruling), and so does the owner
+    // of a copied "shuffle ~ into its owner's library" (rule 701.24c).
     if (object.isCopy) {
-      if (omen) this.shuffleLibraryOf(object.owner);
+      if (omen || spellDef.shuffleIntoLibraryOnResolve) this.shuffleLibraryOf(object.owner);
       this.ceaseSpellCopy(id);
       return;
     }

@@ -45,3 +45,18 @@ describe("N266: a spell that moves itself as it resolves has left before rebound
     expect(offered).toBe(0);
   });
 });
+
+describe("N267: the owner of a copied spell that shuffles itself into its library shuffles too (rule 701.24c)", () => {
+  it("Blue Sun's Zenith and its copy: two shuffles", () => {
+    const { game, b } = table();
+    lands(game, "Island", 6);
+    // "Whenever an opponent shuffles their library, you may put a +1/+1 counter on this creature."
+    const trickster = spawn(game, "Cosi's Trickster", B);
+    pickModes(b, 0);
+    const zenith = toHand(game, "Blue Sun's Zenith");
+    cast(game, zenith, { x: 1, targets: [ref(B)], settle: false });
+    cast(game, toHand(game, "Twincast"), { targets: [ref(zenith)] });
+    expect(zone(game, zenith)).toBe("library");
+    expect(counters(game, trickster)).toBe(2);
+  });
+});
