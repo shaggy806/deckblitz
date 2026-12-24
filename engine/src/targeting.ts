@@ -1498,9 +1498,8 @@ export function permanentSource(
 }
 
 /** The colour/type identity of a card that isn't on the battlefield — a spell
- * on the stack, or one being cast. Its printed characteristics are the whole
- * story, which is what makes this the two-line sibling of
- * {@link permanentSource}. */
+ * on the stack, or one being cast — by its printed characteristics:
+ * `Game.cardSource` gives an object's colours as they are now. */
 export function cardSource(def: CardDefinition, object?: ObjectId): TargetSource {
   return {
     colors: def.colors,

@@ -7233,7 +7233,7 @@ export class Game {
     return specs.map((spec) => legalTargets(this.state, this.registry, spec, forPlayer, source));
   }
 
-  /** The colour/type identity of a card (its printed values). */
+  /** The colour/type identity of a spell, or of a card being cast. */
   private cardSource(def: CardDefinition, object?: ObjectId, x?: number): TargetSource {
     const card = object !== undefined ? this.state.objects[object] : undefined;
     // A bestowed Aura spell is an enchantment, not a creature (rule 702.103b).
@@ -7255,11 +7255,15 @@ export class Game {
         : card.zone === "stack"
           ? card.otherChooser
           : undefined;
+    const asCast = castFace >= 0 && castFace !== (card.face ?? 0);
     return {
       ...base,
+      // The colors it has now (rules 105.3, 702.16b): Mycosynth Lattice's none,
+      // Painter's Servant's one more, a Fork's red copy.
+      colors: effectiveColors(this.state, this.registry, asCast ? { ...card, face: castFace } : card),
       ...(spellX !== undefined ? { x: spellX } : {}),
       ...(chooser !== undefined ? { chooser } : {}),
-      ...(castFace >= 0 && castFace !== (card.face ?? 0)
+      ...(asCast
         ? { asCastFace: <T>(read: () => T): T => this.withFace(object, castFace, read) }
         : {}),
       amount: this.filterAmounts({ source: object, controller: card.controller, x: spellX ?? card.xValue ?? 0 }),

@@ -3,7 +3,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import {
-  A, B, activate, cast, hand, lands, life, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone,
+  A, B, activate, cast, hand, lands, life, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, watchTargets, zone,
 } from "./harness.js";
 
 // The last of what the card check found in casting: each a failing test of the finder's, taken over.
@@ -233,5 +233,47 @@ describe("harmonize takes off the tapped creature's power as it is with the spel
     expect(refuses(game, whisper, djinn)).toBe(true);
     lands(game, "Island", 1);
     expect(refuses(game, whisper, djinn)).toBe(false);
+  });
+});
+
+describe("Murder", () => {
+  /** Whether alice may cast Murder on bob's `name`, with `other` out (its chosen color `color`). */
+  const mayMurder = (name: string, other?: string, color?: string): boolean => {
+    const { game } = table();
+    lands(game, "Swamp", 3);
+    const target = spawn(game, name, B);
+    if (other !== undefined) {
+      const id = spawn(game, other, B);
+      if (color !== undefined) game.state.objects[id].chosenOnEnter = color;
+      invalidateComputedCache();
+    }
+    return game.canDispatch({ type: "cast-spell", player: A, card: toHand(game, "Murder"), targets: [ref(target)] }) === null;
+  };
+
+  // "All cards that aren't on the battlefield, spells, and permanents are colorless" (rules 105.2c, 702.16b).
+  it("Murder: a colorless spell under Mycosynth Lattice, it can target a creature with protection from black", () => {
+    expect(mayMurder("White Knight")).toBe(false);
+    expect(mayMurder("White Knight", "Mycosynth Lattice")).toBe(true);
+  });
+
+  it("Murder: a red spell too under Painter's Servant naming red, it can't target a creature with protection from red", () => {
+    expect(mayMurder("Kor Firewalker")).toBe(true);
+    expect(mayMurder("Kor Firewalker", "Painter's Servant", "R")).toBe(false);
+  });
+
+  // "Copy target instant or sorcery spell, except that the copy is red."
+  it("Murder: the copy Fork makes is red and not black, and is offered targets as such", () => {
+    const { game, a } = table();
+    lands(game, "Swamp", 3);
+    lands(game, "Mountain", 2);
+    const [giant, knight, firewalker] = ["Hill Giant", "White Knight", "Kor Firewalker"].map((name) => spawn(game, name, B));
+    const murder = toHand(game, "Murder");
+    cast(game, murder, { targets: [ref(giant)], settle: false });
+    a.chooseModesFn = () => [0];
+    const seen = watchTargets(a, (offered) => [offered[0][0]]);
+    cast(game, toHand(game, "Fork"), { targets: [ref(murder)] });
+    expect(seen.asked).toBe(1);
+    // Protection from black doesn't stop it, protection from red does.
+    expect([giant, knight, firewalker].filter((id) => seen.offered[0].includes(id))).toEqual([giant, knight]);
   });
 });
