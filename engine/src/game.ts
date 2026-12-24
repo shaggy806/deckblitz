@@ -14441,7 +14441,9 @@ export class Game {
       // An added main phase with the turn's own still to come isn't the last.
       if ((!next.withMain || rest.length > 0) && !addedMainEnding) this.state.turn.endsAfterAddedCombat = true;
       if (next.withMain && rest.length === 0) {
-        // The main phase the turn reaches next anyway.
+        // The main phase the turn reaches next anyway, though a combat added
+        // ahead of this one was to have none after it.
+        unset(this.state.turn, "endsAfterAddedCombat");
         unset(this.state, "phasesAfterThisCombat");
         this.beginQueuedCombat(next);
         return;
@@ -55888,12 +55890,15 @@ controlledBy,
         // "After this main phase": there is none to come after when it resolves
         // outside one (Relentless Assault's and Seize the Day's rulings).
         if (afterThisPhase === undefined && how?.afterSecondMain !== true && !isMainPhase(this.state.turn.step)) return undefined;
-        // Made in a postcombat main phase that has a phase queued after it
-        // already (Sphinx of the Second Sun's beginning phase): directly after
-        // that main phase, ahead of it, as one made "after this phase" is.
+        // Made in a main phase that has a phase queued after it already
+        // (Sphinx of the Second Sun's beginning phase, Moraug's combat):
+        // directly after that main phase, ahead of it, as one made "after this
+        // phase" is.
         const directly: typeof afterThisPhase =
           afterThisPhase ??
-          (this.state.turn.step === "postcombat-main" && (this.state.phasesAfterThisCombat?.length ?? 0) > 0
+          (isMainPhase(this.state.turn.step) &&
+          (this.state.turn.step === "postcombat-main" || how?.afterSecondMain !== true) &&
+          (this.state.phasesAfterThisCombat?.length ?? 0) > 0
             ? { withMain: true }
             : undefined);
         if (directly === undefined) {

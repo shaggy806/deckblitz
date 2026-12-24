@@ -391,3 +391,44 @@ describe("Life from the Loam: \"if you would draw a card, you may mill three car
   });
 });
 
+describe("Aggravated Assault: after this main phase, an additional combat phase followed by an additional main phase", () => {
+  /** The main phases and combats from here to the end step, this main phase first. */
+  const phasesLeft = (game: Game): string[] => {
+    const phases = ["main"];
+    let step: string = game.state.turn.step;
+    game.advanceUntil((s) => {
+      if (s.turn.step !== step) {
+        step = s.turn.step;
+        if (step === "begin-combat") phases.push("combat");
+        if (step === "postcombat-main") phases.push("main");
+      }
+      return step === "end";
+    });
+    return phases;
+  };
+
+  // Rule 500.8: directly after this phase, the most recently created first.
+  it("activated in the first main phase after Moraug added a combat there, its combat and its main phase come first", () => {
+    const { game, a } = table();
+    const assault = spawn(game, "Aggravated Assault");
+    spawn(game, "Moraug, Fury of Akoum");
+    lands(game, "Mountain", 5);
+    a.declareAttackersFn = () => [];
+    game.dispatch({ type: "play-land", player: A, card: toHand(game, "Mountain") });
+    settle(game); // Moraug: "an additional combat phase after this phase".
+    activate(game, assault);
+    // The Assault's combat and main phase, Moraug's combat, then the turn's own.
+    expect(phasesLeft(game)).toEqual(["main", "combat", "main", "combat", "combat", "main"]);
+  });
+
+  it("activated in the second main phase after All-Out Assault entered there, each has its combat and its main phase", () => {
+    const { game, a } = table();
+    const assault = spawn(game, "Aggravated Assault");
+    lands(game, "Mountain", 5);
+    a.declareAttackersFn = () => [];
+    toStep(game, "postcombat-main");
+    enter(game, "All-Out Assault"); // "An additional combat phase after this phase followed by an additional main phase".
+    activate(game, assault);
+    expect(phasesLeft(game)).toEqual(["main", "combat", "main", "combat", "main"]);
+  });
+});
