@@ -3005,6 +3005,8 @@ export interface CastNowProgress {
   readonly castsLeft?: number;
   /** `totalManaValue`, less the mana values of the spells cast so far. */
   readonly manaValueLeft?: number;
+  /** With `repeat`: something was cast or played off an earlier offer. */
+  readonly castAny?: true;
 }
 
 /**
@@ -6679,8 +6681,15 @@ export type EffectSpec =
        * "you may cast any of those cards with the same name as this spell
        * without paying their mana costs, then put all revealed cards not
        * cast this way on the bottom of your library in any order", the rest
-       * placed once the player declines or nothing is left to cast. Not with
-       * `then` or `else`.
+       * placed once the player declines or nothing is left to cast.
+       *
+       * With `from: "exiled-with-source"` it's what "you may play **the**
+       * exiled card" says: each of them, when the ability that exiled one has
+       * done so more than once (rule 607.3 — a hideaway doubled by Ancient
+       * Greenwarden or copied). "A card exiled with it" is one, without this.
+       *
+       * `then` and `else` come once, after the last offer, by whether anything
+       * was cast at all (Smuggler's Buggy's "if you do, return this Vehicle").
        */
       readonly repeat?: boolean;
       /**
@@ -20209,25 +20218,23 @@ function applyCastNowSpec(spec: Extract<EffectSpec, { kind: "cast-now" }>, ctx: 
       ctx.discardChosen({ kind: "player", player: handOwner }, undefined, true, true, 0);
       return;
     }
-    if (spec.repeat === true) {
-      placeCastNowRest(spec, progress, ctx);
-      return;
-    }
   }
-  // "Any number of them": one cast or played, the rest offered again — the
-  // cards first offered, less what's on the stack or the battlefield now
-  // (`castNow` passes those over). Not whatever else this resolution has
-  // exiled since: a card a replacement exiled as a cost of casting one was
-  // paid (Rest in Peace and Thrill of Possibility's discard) wasn't exiled
-  // "this way".
-  if (spec.repeat === true) {
-    if (ctx.castSince(progress.cards, progress.since)) {
-      const { castsLeft, manaValueLeft } = progress;
+  if (progress.followed !== true) {
+    const { since, castsLeft, manaValueLeft } = progress;
+    const by = spec.by === undefined ? undefined : resolvePlayerRef(spec.by, ctx);
+    const castOne = ctx.castSince(progress.cards, since, by);
+    // "Any number of them": one cast or played, the rest offered again — the
+    // cards first offered, less what's on the stack or the battlefield now
+    // (`castNow` passes those over). Not whatever else this resolution has
+    // exiled since: a card a replacement exiled as a cost of casting one was
+    // paid (Rest in Peace and Thrill of Possibility's discard) wasn't exiled
+    // "this way".
+    if (castOne && spec.repeat === true) {
       // "From each opponent's graveyard": that graveyard's turn has gone.
       const graveyardsUsed =
         spec.onePerGraveyard === true
           ? progress.cards
-              .filter((card) => ctx.castSince([card], progress.since))
+              .filter((card) => ctx.castSince([card], since, by))
               .map((card) => ctx.ownerOf({ kind: "object", object: card }))
           : [];
       const next: CastNowProgress = {
@@ -20239,17 +20246,13 @@ function applyCastNowSpec(spec: Extract<EffectSpec, { kind: "cast-now" }>, ctx: 
         looked: progress.looked,
         ...(castsLeft !== undefined ? { castsLeft: castsLeft - 1 } : {}),
         ...(manaValueLeft !== undefined
-          ? { manaValueLeft: manaValueLeft - ctx.manaValueCastSince(progress.cards, progress.since) }
+          ? { manaValueLeft: manaValueLeft - ctx.manaValueCastSince(progress.cards, since) }
           : {}),
+        castAny: true,
       };
       if (offerCastNow(spec, next, ctx)) return;
     }
-    placeCastNowRest(spec, progress, ctx);
-    return;
-  }
-  if (progress.followed !== true) {
-    const by = spec.by === undefined ? undefined : resolvePlayerRef(spec.by, ctx);
-    const cast = ctx.castSince(progress.cards, progress.since, by);
+    const cast = castOne || progress.castAny === true;
     // "Do this only once each turn", spent only by casting (Planetarium).
     if (cast && spec.marksAbilityDone === true) ctx.markAbilityDone();
     const followUp = cast ? spec.then : spec.else;

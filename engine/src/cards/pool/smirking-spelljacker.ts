@@ -35,7 +35,8 @@ export default defineCard({
       resolve: null,
       text: ATTACK_TEXT,
       targets: [],
-      effect: { kind: "cast-now", from: "exiled-with-source", free: true },
+      // "The exiled card" is each of them, the enters trigger doubled (rule 607.3).
+      effect: { kind: "cast-now", from: "exiled-with-source", free: true, repeat: true },
     },
   ],
 });

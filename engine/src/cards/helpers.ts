@@ -2018,15 +2018,17 @@ export const hideaway = (n: number, permanent: string): TriggeredAbility => ({
  * Hideaway's payoff: "you may play the exiled card without paying its mana
  * cost" — the card {@link hideaway} exiled with this object (rule 607.2a),
  * cast for free (an alternative cost, rule 118.9) or, a land, played on its
- * controller's own turn with a land play left (rules 305.2a, 305.3). Wrap it
- * in a `conditional` for the card's "if …" — checked as the ability
- * resolves.
+ * controller's own turn with a land play left (rules 305.2a, 305.3). Each of
+ * them, where hideaway triggered twice or was copied (607.3; Traveling
+ * Chocobo's ruling). Wrap it in a `conditional` for the card's "if …" —
+ * checked as the ability resolves.
  */
 export const playHideawayCard = (): EffectSpec => ({
   kind: "cast-now",
   from: "exiled-with-source",
   play: true,
   free: true,
+  repeat: true,
 });
 
 /**

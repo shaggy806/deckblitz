@@ -17415,7 +17415,7 @@ describe("how one player's state compares with another's", () => {
       "Whenever this creature attacks, if a card is exiled with it, you may cast the exiled card without paying its mana cost.",
     );
     expect(jacker.triggered[0].condition).toEqual({ kind: "exiled-with-source", atLeast: 1, now: true });
-    expect(jacker.triggered[0].effect).toEqual({ kind: "cast-now", from: "exiled-with-source", free: true });
+    expect(jacker.triggered[0].effect).toEqual({ kind: "cast-now", from: "exiled-with-source", free: true, repeat: true });
     expect(
       read("Enchantment", "Whenever an opponent casts a Vampire spell with the same name as a card exiled with this enchantment, you gain 2 life.").triggered[0].trigger,
     ).toEqual({ on: "cast-spell", who: "opponent", filter: { subtype: "Vampire", sameNameWith: "exiled-with-source" } });

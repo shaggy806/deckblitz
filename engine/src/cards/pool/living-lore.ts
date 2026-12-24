@@ -38,7 +38,7 @@ export default defineCard({
         prompt: "Sacrifice Living Lore to cast the exiled card without paying its mana cost?",
         effect: {
           kind: "sacrifice-source",
-          then: { kind: "cast-now", from: "exiled-with-source", free: true },
+          then: { kind: "cast-now", from: "exiled-with-source", free: true, repeat: true },
         },
       },
       resolve: null,

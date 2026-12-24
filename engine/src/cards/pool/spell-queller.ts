@@ -8,7 +8,8 @@ import { defineCard } from "../define.js";
 // - The leaves trigger has that card's owner cast it as the trigger resolves
 //   or not at all, free (Severance Priest's `owners-of-exiled-with-source`).
 //   Left before the enters trigger resolves, the leaves trigger finds nothing
-//   and the spell stays exiled for good (the ruling).
+//   and the spell stays exiled for good (the ruling). Where the enters trigger
+//   exiled several, each is its own owner's to cast (607.3).
 
 const EXILE_TEXT = "When this creature enters, exile target spell with mana value 4 or less.";
 const LEAVE_TEXT =
@@ -38,7 +39,14 @@ export default defineCard({
       effect: {
         kind: "for-each-player",
         who: "owners-of-exiled-with-source",
-        effect: { kind: "cast-now", from: "exiled-with-source", by: "that-player", free: true },
+        effect: {
+          kind: "cast-now",
+          from: "exiled-with-source",
+          filter: { ownedByRef: "that-player" },
+          by: "that-player",
+          free: true,
+          repeat: true,
+        },
       },
       resolve: null,
       text: LEAVE_TEXT,

@@ -5957,11 +5957,11 @@ export function parseSentence(sentence, ctx) {
     return { kind: "counter", target: ctx.target({ kind: "spell", filter: { sameNameWith: "exiled-with-source" } }) };
   }
   // "You may cast the exiled card without paying its mana cost" (Smirking
-  // Spelljacker), alone.
+  // Spelljacker), alone: each of them, where it has exiled several (rule 607.3).
   // "You may cast a card exiled with ~ without paying its mana cost" (Krang &
   // Shredder's disappear): one of them, chosen as it resolves.
-  if (re(`you may cast (?:the exiled card|a card exiled with ~) without paying its mana cost`).test(s)) {
-    return { kind: "cast-now", from: "exiled-with-source", free: true };
+  if ((m = re(`you may cast (the exiled card|a card exiled with ~) without paying its mana cost`).exec(s))) {
+    return { kind: "cast-now", from: "exiled-with-source", free: true, ...(/^the/i.test(m[1]) ? { repeat: true } : {}) };
   }
   // "You may cast a spell (with mana value X) from among cards exiled with ~
   // without paying its mana cost" (Shell of the Last Kappa; Kaho, Minamo

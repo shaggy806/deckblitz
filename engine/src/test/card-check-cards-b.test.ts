@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILTIN_CARDS } from "../cards/generated.js";
-import type { Game } from "../game.js";
+import type { ScriptedController } from "../controller.js";
 import type { ObjectId } from "../primitives.js";
-import { A, enter, life, named, spawn, table, toLibrary, zone, type Table } from "./harness.js";
+import {
+  A,
+  B,
+  C,
+  activate,
+  attack,
+  cast,
+  destroy,
+  enter,
+  lands,
+  life,
+  named,
+  pickFromZone,
+  pickTargets,
+  ref,
+  settle,
+  spawn,
+  table,
+  toHand,
+  toLibrary,
+  toStep,
+  zone,
+  type Table,
+} from "./harness.js";
 
 /**
  * Faults in the shared helpers and words that write many cards, found when the
@@ -54,6 +77,167 @@ describe("the lands that say 'When this land enters, sacrifice it. When you do, 
         // triggered ability itself (rule 701.43d).
         if (!/[a-z.,] When (you|they) do,/.test(text) || /\bexert\b/.test(text)) return [];
         return JSON.stringify(ability).includes('"reflexive-trigger"') ? [] : [def.name];
+      }),
+    );
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("'the exiled card' is each of the cards exiled, when the ability that exiled it did so more than once (rule 607.3)", () => {
+  /** The seat casts, or plays, whatever a resolving ability offers it, and
+   * notes the names it was offered each time; `max` of them, then declines. */
+  const takeAll = (seat: ScriptedController, max = Infinity): string[][] => {
+    const offers: string[][] = [];
+    seat.chooseCastNowFn = (_view, offer) => {
+      offers.push([...offer.casts.map((c) => c.cardName), ...(offer.lands ?? []).map((l) => l.cardName)]);
+      if (offers.length > max) return null;
+      const land = offer.lands?.[0];
+      if (land !== undefined) return { type: "play-land", player: seat.playerId, card: land.card };
+      return { type: "cast-spell", player: seat.playerId, card: offer.casts[0].card, via: "effect", targets: [], free: true };
+    };
+    return offers;
+  };
+  /** Alice's library from the top. */
+  const stack = (t: Table, names: readonly string[]): void => {
+    for (const name of [...names].reverse()) toLibrary(t.game, name);
+  };
+
+  it("Mosswort Bridge, its hideaway triggered twice by Ancient Greenwarden: both cards may be played", () => {
+    const t = table();
+    const { game, a } = t;
+    spawn(game, "Ancient Greenwarden"); // "If a land entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+    spawn(game, "Colossal Dreadmaw");
+    lands(game, "Forest", 1);
+    stack(t, ["Hill Giant", "Wastes", "Wastes", "Wastes", "Grizzly Bears", "Wastes", "Wastes", "Wastes"]);
+    const hidden: ObjectId[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      const pick = eligible.find((id) => game.state.objects[id].cardName !== "Wastes")!;
+      hidden.push(pick);
+      return [pick];
+    };
+    const bridge = enter(game, "Mosswort Bridge");
+    expect(hidden.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    game.state.objects[bridge].tapped = false;
+    const offers = takeAll(a);
+    activate(game, bridge, 1);
+    expect(hidden.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+    expect(offers.map((o) => [...o].sort())).toEqual([["Grizzly Bears", "Hill Giant"], [expect.any(String)]]);
+  });
+
+  it("one card hidden is asked about once, as before", () => {
+    const { game, a } = table();
+    spawn(game, "Colossal Dreadmaw");
+    spawn(game, "Colossal Dreadmaw");
+    lands(game, "Forest", 1);
+    const bears = toLibrary(game, "Grizzly Bears");
+    pickFromZone(a, bears);
+    const bridge = enter(game, "Mosswort Bridge");
+    game.state.objects[bridge].tapped = false;
+    const offers = takeAll(a);
+    activate(game, bridge, 1);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(offers).toEqual([["Grizzly Bears"]]);
+  });
+
+  it("Clive's Hideaway beside Traveling Chocobo (its ruling): a land hidden is played, and the spell cast", () => {
+    const t = table();
+    const { game, a } = t;
+    spawn(game, "Traveling Chocobo"); // "If a land or Bird you control entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+    for (const legend of ["Isamaru, Hound of Konda", "Kari Zev, Skyship Raider", "Thalia, Guardian of Thraben", "Yargle, Glutton of Urborg"]) spawn(game, legend);
+    lands(game, "Wastes", 2);
+    stack(t, ["Forest", "Wastes", "Wastes", "Wastes", "Hill Giant", "Wastes", "Wastes", "Wastes"]);
+    a.chooseFromZoneFn = (_view, eligible) => [eligible.find((id) => game.state.objects[id].cardName !== "Wastes")!];
+    const hideaway = enter(game, "Clive's Hideaway");
+    const offers = takeAll(a);
+    activate(game, hideaway, 1);
+    expect(offers.map((o) => [...o].sort())).toEqual([["Forest", "Hill Giant"], ["Hill Giant"]]);
+    expect(named(game, "Forest", A)).toHaveLength(1);
+    expect(named(game, "Hill Giant", A)).toHaveLength(1);
+  });
+
+  it("Smuggler's Buggy: both cast, or either, the Vehicle goes back to hand once", () => {
+    const hits = (max: number) => {
+      const t = table();
+      const { game, a } = t;
+      spawn(game, "Yarok, the Desecrated"); // "If a permanent entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+      stack(t, ["Hill Giant", "Wastes", "Wastes", "Wastes", "Grizzly Bears", "Wastes", "Wastes", "Wastes"]);
+      a.chooseFromZoneFn = (_view, eligible) => [eligible.find((id) => game.state.objects[id].cardName !== "Wastes")!];
+      const buggy = enter(game, "Smuggler's Buggy");
+      game.debugApplyEffect(A, { kind: "become", target: 0, addTypes: ["artifact", "creature"], duration: "end-of-turn" }, [ref(buggy)]);
+      takeAll(a, max);
+      attack(game, a, [buggy]);
+      return { buggy: zone(game, buggy), cast: named(game, "Hill Giant", A).length + named(game, "Grizzly Bears", A).length };
+    };
+    expect(hits(Infinity)).toEqual({ buggy: "hand", cast: 2 });
+    expect(hits(1)).toEqual({ buggy: "hand", cast: 1 });
+    expect(hits(0)).toEqual({ buggy: "battlefield", cast: 0 });
+  });
+
+  it("Smirking Spelljacker: both spells it exiled may be cast as it attacks", () => {
+    const { game, a } = table();
+    spawn(game, "Yarok, the Desecrated");
+    lands(game, "Island", 5);
+    lands(game, "Mountain", 2, B);
+    const shocks = [toHand(game, "Shock", B), toHand(game, "Shock", B)];
+    game.dispatch({ type: "pass-priority", player: A });
+    for (const shock of shocks) cast(game, shock, { player: B, targets: [ref(A)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    let next = 0;
+    a.chooseTargetsFn = () => [ref(shocks[next++])];
+    const spelljacker = toHand(game, "Smirking Spelljacker");
+    cast(game, spelljacker);
+    expect(shocks.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    game.state.objects[spelljacker].summoningSick = false;
+    a.chooseCastNowFn = (_view, offer) => ({ type: "cast-spell", player: A, card: offer.casts[0].card, via: "effect", targets: [ref(B)], free: true });
+    attack(game, a, [spelljacker]);
+    expect(shocks.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+    expect(life(game, B)).toBe(20 - 2 - 2 - 3);
+  });
+
+  it("Spell Queller: each spell it exiled is its own owner's to cast", () => {
+    const t = table({ players: 3 });
+    const { game, a, b, c } = t;
+    spawn(game, "Yarok, the Desecrated");
+    lands(game, "Plains", 1);
+    lands(game, "Island", 2);
+    lands(game, "Mountain", 1, B);
+    lands(game, "Mountain", 2, C);
+    const shocks = [toHand(game, "Shock", B), toHand(game, "Lightning Bolt", C)];
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, shocks[0], { player: B, targets: [ref(A)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, shocks[1], { player: C, targets: [ref(A)], settle: false });
+    game.dispatch({ type: "pass-priority", player: C });
+    let next = 0;
+    a.chooseTargetsFn = () => [ref(shocks[next++])];
+    const queller = toHand(game, "Spell Queller");
+    cast(game, queller);
+    expect(shocks.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    const offered: Record<string, string[][]> = {};
+    for (const seat of [a, b, c]) {
+      seat.chooseCastNowFn = (_view, offer) => {
+        (offered[seat.playerId] ??= []).push(offer.casts.map((way) => way.cardName));
+        return { type: "cast-spell", player: seat.playerId, card: offer.casts[0].card, via: "effect", targets: [ref(A)], free: true };
+      };
+    }
+    destroy(game, queller);
+    settle(game);
+    expect(offered).toEqual({ [B]: [["Shock"]], [C]: [["Lightning Bolt"]] });
+    expect(life(game, A)).toBe(20 - 2 - 3);
+  });
+
+  it("no card asks about 'the exiled card' once, whatever it exiled", () => {
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      [...(def.triggered ?? []), ...(def.activated ?? [])].flatMap((ability) => {
+        if (!/\bthe exiled card\b(?!s)/.test(ability.text ?? "")) return [];
+        const asks: { from?: unknown; repeat?: unknown; copies?: unknown }[] = [];
+        const walk = (value: unknown): void => {
+          if (typeof value !== "object" || value === null) return;
+          if ((value as { kind?: unknown }).kind === "cast-now") asks.push(value);
+          for (const inner of Object.values(value)) walk(inner);
+        };
+        walk(ability.effect);
+        return asks.some((ask) => ask.from === "exiled-with-source" && ask.repeat !== true && ask.copies === undefined) ? [def.name] : [];
       }),
     );
     expect(wrong).toEqual([]);
