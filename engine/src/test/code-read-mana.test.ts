@@ -227,6 +227,17 @@ describe("pips paid with life by choice, under a discount past the generic mana"
     expect(life(game)).toBe(20);
     expect(tapped(game, swamps)).toBe(3);
   });
+
+  it("and life pays the {B} that mana is wanted for elsewhere, wherever it stands in the cost", () => {
+    const { game } = table();
+    spawn(game, "K'rrik, Son of Yawgmoth");
+    const held = ["Mountain", "Island", "Swamp"].map((name) => spawn(game, name));
+    // {2/B}{2/R}{2/G}: 2 life, the Mountain, and the other two for the {2/G}.
+    const reaper = toHand(game, "The Reaper, King No More");
+    cast(game, reaper, { settle: false });
+    expect(life(game)).toBe(18);
+    expect(tapped(game, held)).toBe(3);
+  });
 });
 
 describe("lands that read what other lands could produce (rule 106.7)", () => {

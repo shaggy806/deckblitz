@@ -802,12 +802,31 @@ export function manaCombinations(colors: readonly ManaType[], amount: number): M
  * best kept for the pips that have to be paid generically. Then any reduction
  * still spare pays a colour-paid pip's generic half outright, handing its land
  * back.
+ *
+ * The pips are settled in the cost's order, and where that finds no way, once
+ * more with those life can pay after the rest: first come, one of them may have
+ * taken the mana (or the reduction) a pip with no such way out needed.
  */
 export function resolveHybridCost(
   view: ManaPlanningView,
   cost: ManaCost,
   avoid?: ObjectId,
   exclude?: ObjectId,
+): ReturnType<typeof settleHybrids> {
+  const settled = settleHybrids(view, cost, avoid, exclude);
+  if (settled !== null) return settled;
+  const lifePays = (pip: HybridPip): boolean => pip.some((o) => o.kind === "phyrexian");
+  const hybrid = [...cost.hybrid.filter((pip) => !lifePays(pip)), ...cost.hybrid.filter(lifePays)];
+  if (hybrid.every((pip, i) => pip === cost.hybrid[i])) return null;
+  return settleHybrids(view, { ...cost, hybrid }, avoid, exclude);
+}
+
+/** {@link resolveHybridCost}, the pips in the order `cost` has them. */
+function settleHybrids(
+  view: ManaPlanningView,
+  cost: ManaCost,
+  avoid: ObjectId | undefined,
+  exclude: ObjectId | undefined,
 ): { concrete: ManaCost; life: number; lifeRather?: number } | null {
   if (cost.hybrid.length === 0) return { concrete: cost, life: 0 };
 
