@@ -22,7 +22,7 @@ export default defineCard({
       text: ENTERS,
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land" } },
       condition: { kind: "monarch", who: "you" },
       targets: [],
       effect: { kind: "add-mana", mana: "any-color", amount: 1 },

@@ -14,7 +14,7 @@ export default defineCard({
   text: "Trample\nThis creature enters with seven +1/+1 counters on it.\nWhenever you tap a land for mana, remove a +1/+1 counter from this creature.",
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land" } },
       targets: [],
       effect: { kind: "remove-counter", target: "source", counter: "+1/+1", amount: 1 },
       resolve: null,

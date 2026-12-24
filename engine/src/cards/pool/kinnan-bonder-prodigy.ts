@@ -24,7 +24,7 @@ export default defineCard({
   text: `${MANA_TEXT}\n${LOOK_TEXT}`,
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { notTypes: ["land"] } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { notTypes: ["land"] } },
       targets: [],
       effect: { kind: "add-mana", mana: "produced", amount: 1 },
       resolve: null,

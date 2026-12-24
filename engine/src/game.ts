@@ -34729,7 +34729,7 @@ export class Game {
         const type = pick !== undefined && out.choices.includes(pick) ? pick : out.choices[0];
         this.addMana(player, type, out.amount, out.tag, origin);
       }
-      this.applyManaExtraRiders(this.manaExtraRiders(source, produced), sourceId, player);
+      this.applyManaExtraRiders(this.manaExtraRiders(source, player, produced), sourceId, player);
       this.noteTappedForMana(source, player);
       // What triggers on the tap and uses the stack (rule 106.12a).
       if (produced.length > 0) this.emit({ type: "permanent-tapped-for-mana", object: sourceId, player, produced });
@@ -36233,7 +36233,7 @@ export class Game {
         // this permanent for mana makes — are part of what it's worth to a
         // payment, and `useManaSource` makes them along with the rest.
         let withExtras: readonly ManaOption[] = multiplied;
-        for (const extra of this.tappedForManaExtras(object, !ability.cost.tap)) {
+        for (const extra of this.tappedForManaExtras(object, player, !ability.cost.tap)) {
           withExtras = this.eachManaOnce(withExtras.flatMap((option) => this.withManaExtra(option, extra, player)));
         }
         if (plainTapOthers && tapOthers !== undefined) {
@@ -37306,7 +37306,7 @@ export class Game {
     // Read before the source moves: a land sacrificed for its mana was still
     // a land as it was tapped (rule 608.2h).
     const extraRiders =
-      step.untapped === undefined && own > 0 ? this.manaExtraRiders(object, step.mana.slice(0, own)) : [];
+      step.untapped === undefined && own > 0 ? this.manaExtraRiders(object, player, step.mana.slice(0, own)) : [];
     if (step.untapped === undefined) this.noteTappedForMana(object, player);
     if (step.oncePerTurn !== undefined) {
       this.markUsedThisTurn(object, step.oncePerTurn);
@@ -37613,7 +37613,7 @@ export class Game {
     const asIs = own === null ? null : own.map((v) => ({ manaColors: v.picks, makes: v.makes, ...withSplit(v.split) }));
     const object = this.state.objects[sourceId];
     if (object === undefined) return asIs;
-    const extras = this.tappedForManaExtras(object, !ability.cost.tap);
+    const extras = this.tappedForManaExtras(object, player, !ability.cost.tap);
     const multiplier = ability.cost.tap ? this.tapManaMultiplier(player, object) : 1;
     // A land whose mana is another type instead (Deep Water): as many units,
     // that type — a pick still names how many, where it decides that. Whether
@@ -37753,7 +37753,7 @@ export class Game {
     // Reflecting Pool with nothing to reflect, a Chrome Mox with nothing
     // imprinted — sets none of them off.
     if (produced.length === 0) return out;
-    for (const extra of this.tappedForManaExtras(tapped, untapped)) {
+    for (const extra of this.tappedForManaExtras(tapped, player, untapped)) {
       if (extra.producing !== undefined && !produced.includes(extra.producing)) continue;
       const tag = extra.tag !== undefined ? { tag: extra.tag } : {};
       const fixed = (types: readonly ManaType[]): void => {
@@ -37787,14 +37787,14 @@ export class Game {
   }
 
   /**
-   * The extra mana triggered mana abilities make as `tapped` is tapped for
+   * The extra mana triggered mana abilities make as `player` taps `tapped` for
    * mana (rule 605.1b — a `tapped-for-mana` trigger): each matching one's
    * `add-mana`, from the side of the permanent that has it. Read by the
    * auto-payer's option list and by a mana ability activated by hand.
    * `untapped`: its ability made mana with no {T}, which only a trigger of
    * `anyAbility` sees (Caged Sun).
    */
-  private tappedForManaExtras(tapped: GameObject, untapped = false): ManaExtra[] {
+  private tappedForManaExtras(tapped: GameObject, player: PlayerId, untapped = false): ManaExtra[] {
     const out: ManaExtra[] = [];
     // Only the permanents with such a trigger are worth a look, and the
     // face-up planes (rule 901.7 — The Fertile Lands of Saulvinia) — read once
@@ -37835,14 +37835,10 @@ export class Game {
         // 605.1b — `permanent-tapped-for-mana`).
         if (effect === null || effect.kind !== "add-mana" || !isTriggeredManaAbility(ability)) continue;
         // One that has left is asked as it last was: an ability on the stack
-        // whose land has gone, a land sacrificed for its mana (rule 608.2h).
-        if (!this.matchesWho(trigger.who, tapped.id, holder, tapped.zone !== "battlefield")) continue;
-        if (
-          trigger.filter !== undefined &&
-          !matchesFilter(this.state, this.registry, tapped.id, trigger.filter, { you: holder.controller, source: holder.id })
-        ) {
-          continue;
-        }
+        // whose land has gone, a land sacrificed for its mana, a Swamp by
+        // Urborg until then (rule 608.2h).
+        if (!this.tappedForManaBy(trigger.who, tapped.id, player, holder)) continue;
+        if (!this.triggerFilterOk(trigger.filter, tapped.id, holder, true)) continue;
         // "Of the chosen color" with none chosen never triggers (Gauntlet of
         // Power's ruling).
         const producing = trigger.producing === "chosen" ? chosenManaType(holder) : trigger.producing;
@@ -37851,7 +37847,7 @@ export class Game {
         // tapped" (Barbflare Gremlin): asked as it triggers, which for a mana
         // ability is as it resolves too (rules 603.4, 605.4a).
         if (
-          !this.interveningIfMet(ability.condition, holder, holder.controller, undefined, undefined, tapped.id, undefined, undefined, tapped.controller)
+          !this.interveningIfMet(ability.condition, holder, holder.controller, undefined, undefined, tapped.id, undefined, undefined, player)
         ) {
           continue;
         }
@@ -37936,13 +37932,8 @@ export class Game {
       const source = this.state.objects[delayed.source] ?? delayed.sourceCopy;
       if (source === undefined) continue;
       const holder = source.controller === delayed.controller ? source : { ...source, controller: delayed.controller };
-      if (!this.matchesWho(trigger.who, tapped.id, holder)) continue;
-      if (
-        trigger.filter !== undefined &&
-        !matchesFilter(this.state, this.registry, tapped.id, trigger.filter, { you: delayed.controller, source: delayed.source })
-      ) {
-        continue;
-      }
+      if (!this.tappedForManaBy(trigger.who, tapped.id, player, holder)) continue;
+      if (!this.triggerFilterOk(trigger.filter, tapped.id, holder, true)) continue;
       const producing = trigger.producing === "chosen" ? chosenManaType(holder) : trigger.producing;
       if (trigger.producing !== undefined && producing === undefined) continue;
       const tag = this.manaTagFor(holder, effect);
@@ -37963,6 +37954,19 @@ export class Game {
     return out;
   }
 
+  /**
+   * Whether `player` having tapped `tapped` for mana is what a
+   * `tapped-for-mana` trigger of `self` watches for. "Whenever **you tap**"
+   * (`"you"`, and `"self"`, "whenever you tap this land") and "whenever **an
+   * opponent taps**" are about who taps it, whoever's it is: Piracy has one
+   * player tap another's lands. The rest are about the permanent.
+   */
+  private tappedForManaBy(who: TriggerWho, tapped: ObjectId, player: PlayerId, self: GameObject): boolean {
+    if (who === "you" || who === "opponent") return (player === self.controller) === (who === "you");
+    if (who === "self" && player !== self.controller) return false;
+    return this.matchesWho(who, tapped, self, true);
+  }
+
   /** `player` tapped `tapped` for mana (rule 106.12): `TurnStat`
    * `"lands-tapped-for-mana"`, if it's a land. */
   private noteTappedForMana(tapped: GameObject | undefined, player: PlayerId): void {
@@ -37973,9 +37977,9 @@ export class Game {
   /** The triggered mana abilities with something more to do as `tapped`, having
    * just made `produced`, sets them off (rule 106.12a) — read while `tapped`
    * still stands where it was tapped. */
-  private manaExtraRiders(tapped: GameObject | undefined, produced: readonly ManaType[]): readonly ManaExtra[] {
+  private manaExtraRiders(tapped: GameObject | undefined, player: PlayerId, produced: readonly ManaType[]): readonly ManaExtra[] {
     if (tapped === undefined || produced.length === 0) return [];
-    return this.tappedForManaExtras(tapped).filter(
+    return this.tappedForManaExtras(tapped, player).filter(
       (extra) => extra.also !== undefined && (extra.producing === undefined || produced.includes(extra.producing)),
     );
   }
@@ -45300,7 +45304,7 @@ export class Game {
         // `tappedForManaExtras` — and `detectTriggersUncached` leaves it out.
         return (
           event.type === "permanent-tapped-for-mana" &&
-          this.matchesWho(spec.who, event.object, self, true) &&
+          this.tappedForManaBy(spec.who, event.object, event.player, self) &&
           this.triggerFilterOk(spec.filter, event.object, self, true) &&
           (spec.producing === undefined ||
             (spec.producing === "chosen"

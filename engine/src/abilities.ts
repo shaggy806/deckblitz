@@ -2218,8 +2218,12 @@ export type TriggerKind =
        * it never uses the stack, but is applied at once, as the mana is
        * made — and the auto-payer counts it, so the extra mana pays too. Its
        * effect is an `add-mana`, whose `mana: "produced"` is "one mana of any
-       * type that permanent produced". `who` is about the tapped permanent
-       * (`"you-control"`: "whenever you tap …").
+       * type that permanent produced". `who` is who taps it where the card
+       * says so — `"you"`, "whenever **you tap** …" (and `"self"`, "whenever
+       * you tap this land"), and `"opponent"`, "whenever an opponent taps …" —
+       * whoever's it is (Piracy); else about the permanent: `"attached"`, and
+       * `"you-control"` for Sasaya's Essence's "whenever a land you control is
+       * tapped for mana".
        *
        * All of the ability happens at once (rule 605.4a), so whatever else it
        * does is that `add-mana`'s `also`, with `"trigger-object"` the tapped

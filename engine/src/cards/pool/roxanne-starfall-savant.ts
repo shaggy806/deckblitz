@@ -37,7 +37,7 @@ export default defineCard({
       text: METEORITE_TEXT,
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "artifact", token: true } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "artifact", token: true } },
       targets: [],
       effect: { kind: "add-mana", mana: "produced", amount: 1 },
       resolve: null,

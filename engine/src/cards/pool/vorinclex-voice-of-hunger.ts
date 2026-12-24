@@ -21,7 +21,7 @@ export default defineCard({
   text: `Trample\n${MANA_TEXT}\n${FREEZE_TEXT}`,
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land" } },
       targets: [],
       effect: { kind: "add-mana", mana: "produced", amount: 1 },
       resolve: null,

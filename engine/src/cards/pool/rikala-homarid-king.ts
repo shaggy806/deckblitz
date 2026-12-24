@@ -42,7 +42,7 @@ export default defineCard({
       text: UPKEEP,
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { subtype: "Island" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { subtype: "Island" } },
       condition: { kind: "self-counters", counter: "tide", compare: { op: "gte", n: 3 } },
       targets: [],
       effect: { kind: "add-mana", mana: "U", amount: 1 },

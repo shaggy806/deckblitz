@@ -23,7 +23,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", producing: "C" },
+      trigger: { on: "tapped-for-mana", who: "you", producing: "C" },
       targets: [],
       effect: { kind: "add-mana", mana: "C", amount: 1 },
       resolve: null,

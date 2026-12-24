@@ -34,7 +34,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "delayed-trigger",
-        at: { whenever: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" } } },
+        at: { whenever: { on: "tapped-for-mana", who: "you", filter: { type: "land" } } },
         effect: { kind: "add-mana", mana: "produced", amount: 1 },
         text: "Whenever you tap a land for mana, add one mana of any type that land produced.",
       },

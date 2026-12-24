@@ -20,7 +20,7 @@ export default defineCard({
   triggered: [
     extort(),
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { subtype: "Swamp" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { subtype: "Swamp" } },
       targets: [],
       effect: { kind: "add-mana", mana: "B", amount: 1 },
       resolve: null,

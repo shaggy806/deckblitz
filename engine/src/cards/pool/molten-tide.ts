@@ -13,7 +13,7 @@ export default defineCard({
   targets: [],
   effect: {
     kind: "delayed-trigger",
-    at: { whenever: { on: "tapped-for-mana", who: "you-control", filter: { subtype: "Mountain" } } },
+    at: { whenever: { on: "tapped-for-mana", who: "you", filter: { subtype: "Mountain" } } },
     effect: { kind: "add-mana", mana: "R", amount: 1 },
     text: "Whenever you tap a Mountain for mana, add an additional {R}.",
   },

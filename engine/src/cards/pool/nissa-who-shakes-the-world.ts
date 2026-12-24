@@ -19,7 +19,7 @@ export default defineCard({
   text: `${MANA_TEXT}\n${PLUS_TEXT}\n${ULT_TEXT}`,
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { subtype: "Forest" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { subtype: "Forest" } },
       targets: [],
       effect: { kind: "add-mana", mana: "G", amount: 1 },
       resolve: null,

@@ -56,7 +56,7 @@ export default defineCard({
       text: ATTACK_TEXT,
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" }, producing: "C" },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land" }, producing: "C" },
       targets: [],
       effect: { kind: "add-mana", mana: "C", amount: 1 },
       resolve: null,

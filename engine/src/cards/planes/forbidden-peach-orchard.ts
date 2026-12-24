@@ -37,7 +37,7 @@ export default defineCard({
       text: HERE_TEXT,
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land", notSupertype: "basic" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land", notSupertype: "basic" } },
       targets: [],
       effect: { kind: "create-token", token: "Food Token", count: 1, who: "each-opponent" },
       resolve: null,

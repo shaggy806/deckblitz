@@ -13352,7 +13352,7 @@ describe("a tapped-for-mana trigger that uses the stack", () => {
     expect(sanctimony.complete).toBe(true);
     expect(sanctimony.triggered[0].trigger).toEqual({ on: "tapped-for-mana", who: "opponent", filter: { subtype: "Mountain" } });
     const you = face("Creature — Elemental Cat", "Whenever you tap a land for mana, remove a +1/+1 counter from this creature.");
-    expect(you.triggered[0].trigger).toEqual({ on: "tapped-for-mana", who: "you-control", filter: { type: "land" } });
+    expect(you.triggered[0].trigger).toEqual({ on: "tapped-for-mana", who: "you", filter: { type: "land" } });
   });
 
   it("reads itself tapped, 'it' as the source; a land tapped, 'it' as the trigger's object", () => {
@@ -16820,7 +16820,7 @@ describe("a triggered mana ability that does more than add mana", () => {
       "Whenever you tap a land for mana while you're the monarch, add an additional one mana of any color.",
     );
     expect(behemoth.complete).toBe(true);
-    expect(behemoth.triggered[0].trigger).toEqual({ on: "tapped-for-mana", who: "you-control", filter: { type: "land" } });
+    expect(behemoth.triggered[0].trigger).toEqual({ on: "tapped-for-mana", who: "you", filter: { type: "land" } });
     expect(behemoth.triggered[0].condition).toEqual({ kind: "monarch", who: "you" });
     expect(behemoth.triggered[0].effect).toEqual({ kind: "add-mana", mana: "any-color", amount: 1 });
     const gauntlet = card(
@@ -18531,7 +18531,7 @@ describe("a cast as this resolves, on its own terms", () => {
     });
     const molten = read("Instant", "Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.");
     expect(molten.effect).toMatchObject({
-      at: { whenever: { who: "you-control", filter: { subtype: "Mountain" } } },
+      at: { whenever: { who: "you", filter: { subtype: "Mountain" } } },
       effect: { mana: "R" },
     });
     // Half a sentence isn't read: "you tap ... that player adds".

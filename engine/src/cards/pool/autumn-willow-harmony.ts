@@ -27,7 +27,7 @@ export default defineCard({
       text: "When Autumn Willow enters, create a 1/1 green Forest Dryad land creature token.",
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { types: ["land", "creature"] } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { types: ["land", "creature"] } },
       targets: [],
       effect: { kind: "add-mana", mana: "G", amount: 1 },
       resolve: null,

@@ -61,14 +61,14 @@ const registry = createDefaultRegistry()
   .register(
     watcher(
       SAVANT,
-      { on: "tapped-for-mana", who: "you-control", filter: { type: "artifact", token: true } },
+      { on: "tapped-for-mana", who: "you", filter: { type: "artifact", token: true } },
       { kind: "add-mana", mana: "produced", amount: 1 },
     ),
   )
   .register(
     watcher(
       GHAST,
-      { on: "tapped-for-mana", who: "you-control", filter: { subtype: "Swamp" } },
+      { on: "tapped-for-mana", who: "you", filter: { subtype: "Swamp" } },
       { kind: "add-mana", mana: "B", amount: 1 },
     ),
   );

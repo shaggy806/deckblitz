@@ -56,7 +56,7 @@ const registry = createDefaultRegistry()
   .register(
     watcher(
       WELLSPRING,
-      { on: "tapped-for-mana", who: "you-control", filter: { type: "creature" } },
+      { on: "tapped-for-mana", who: "you", filter: { type: "creature" } },
       { kind: "add-mana", mana: "G", amount: 1 },
     ),
   );

@@ -21,7 +21,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "land" }, producing: "chosen", anyAbility: true },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "land" }, producing: "chosen", anyAbility: true },
       targets: [],
       effect: { kind: "add-mana", mana: "chosen", amount: 1 },
       resolve: null,

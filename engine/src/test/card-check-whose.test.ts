@@ -561,6 +561,58 @@ describe("Deadeye Navigator: the pair ends as another player gains control of ei
   });
 });
 
+// Rule 106.12: to tap a permanent for mana is to activate its mana ability with
+// {T}, so "you tap" is the player activating it, whoever's the land is.
+describe("“whenever you tap a Swamp for mana”: Crypt Ghast", () => {
+  /** The mana Alice has, in order: "BCC". */
+  const pool = (game: Game): string => [...game.state.players[A].manaPool].map((m) => m.type).sort().join("");
+
+  it("is about who taps it, not whose Swamp it is (Piracy)", () => {
+    const tapped = (ghast: PlayerId): string => {
+      const { game } = table();
+      lands(game, "Island", 2);
+      spawn(game, "Crypt Ghast", ghast);
+      const swamp = spawn(game, "Swamp", B);
+      cast(game, toHand(game, "Piracy"));
+      activate(game, swamp);
+      return pool(game);
+    };
+    expect([tapped(A), tapped(B)]).toEqual(["BB", "B"]);
+  });
+
+  it("so an opponent tapping your land sets off “whenever an opponent taps a land for mana”, not “whenever you tap this land”", () => {
+    const { game, b } = table();
+    lands(game, "Island", 2);
+    const [orchard, swamp] = [spawn(game, "Forbidden Orchard", B), spawn(game, "Swamp", B)];
+    spawn(game, "Vorinclex, Voice of Hunger", B);
+    pickTargets(b, A);
+    cast(game, toHand(game, "Piracy"));
+    activate(game, orchard);
+    expect(tokensNamed(game, "Spirit Token (Colorless)")).toBe(0);
+    activate(game, swamp);
+    nextTurn(game);
+    expect(game.state.objects[swamp].tapped).toBe(true);
+  });
+
+  it("of a land sacrificed for its mana, asks what it was (rule 608.2h)", () => {
+    // Crystal Vein under Urborg is a Swamp: "{T}, Sacrifice this land: Add
+    // {C}{C}", and an additional {B}, which the automatic payment knew.
+    const board = (): { game: Game; vein: ObjectId } => {
+      const { game } = table();
+      spawn(game, "Crypt Ghast");
+      spawn(game, "Urborg, Tomb of Yawgmoth", A, { tapped: true });
+      return { game, vein: spawn(game, "Crystal Vein") };
+    };
+    const paid = board();
+    const rot = toHand(paid.game, "Mind Rot");
+    cast(paid.game, rot, { targets: [ref(B)] });
+    expect([zone(paid.game, rot), zone(paid.game, paid.vein)]).toEqual(["graveyard", "graveyard"]);
+    const { game, vein } = board();
+    activate(game, vein, 1);
+    expect([zone(game, vein), pool(game)]).toEqual(["graveyard", "BCC"]);
+  });
+});
+
 it("no spell's or ability's condition in game.ts is asked without naming its player", () => {
   // `Game.conditionMetFor` names them; what's left reads a static ability, a
   // permanent entering, or a trigger's own event, each its controller's.

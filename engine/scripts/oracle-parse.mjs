@@ -2355,7 +2355,7 @@ export function parseTrigger(clause) {
           ? { type: "land", supertype: "snow" }
           : parseTypePhrase(m[2]);
     if (filter === null) return null;
-    const who = m[1] === "an opponent" ? "opponent" : m[1] === "you" ? "you-control" : "any";
+    const who = m[1] === "an opponent" ? "opponent" : m[1] === "you" ? "you" : "any";
     return [{ on: "tapped-for-mana", who, filter }];
   }
   // "Whenever Don & Raph attack": a plural name.
@@ -12586,7 +12586,7 @@ export function parseEffect(text, outer) {
     return {
       effect: {
         kind: "delayed-trigger",
-        at: { whenever: { on: "tapped-for-mana", who: tide[1].startsWith("a") ? "any" : "you-control", filter: { subtype: tide[2] } } },
+        at: { whenever: { on: "tapped-for-mana", who: tide[1].startsWith("a") ? "any" : "you", filter: { subtype: tide[2] } } },
         effect: { kind: "add-mana", mana: tide[3], amount: 1 },
         text: clause.charAt(0).toUpperCase() + clause.slice(1),
       },

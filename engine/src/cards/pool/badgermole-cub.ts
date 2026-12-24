@@ -26,7 +26,7 @@ export default defineCard({
       text: "When this creature enters, earthbend 1.",
     },
     {
-      trigger: { on: "tapped-for-mana", who: "you-control", filter: { type: "creature" } },
+      trigger: { on: "tapped-for-mana", who: "you", filter: { type: "creature" } },
       targets: [],
       effect: { kind: "add-mana", mana: "G", amount: 1 },
       resolve: null,
