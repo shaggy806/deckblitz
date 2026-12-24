@@ -5005,13 +5005,13 @@ describe("templates for features built since the parser began (2026-10-11)", () 
 
   it("what reads who created a token (rule 111.2), and a redirect of who does", () => {
     expect(parseTrigger("Whenever you create one or more tokens for the first time each turn")).toEqual([
-      { on: "enters-battlefield", who: "you-control", filter: { token: true }, batched: true, firstCreationEachTurn: true },
+      { on: "enters-battlefield", who: "you-control", filter: { token: true }, batched: true, created: true, firstCreationEachTurn: true },
     ]);
     expect(parseTrigger("Whenever you create a Blood token")).toEqual([
-      { on: "enters-battlefield", who: "you-control", filter: { subtype: "Blood", token: true } },
+      { on: "enters-battlefield", who: "you-control", filter: { subtype: "Blood", token: true }, created: true },
     ]);
     expect(parseTrigger("Whenever you create or sacrifice a token")).toEqual([
-      { on: "enters-battlefield", who: "you-control", filter: { token: true } },
+      { on: "enters-battlefield", who: "you-control", filter: { token: true }, created: true },
       { on: "sacrifice", who: "you", filter: { token: true } },
     ]);
     const cutpurse = face(
