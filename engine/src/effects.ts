@@ -17386,6 +17386,10 @@ export interface EffectApi {
        * controller ("its controller creates" — Beast Within): theirs are the
        * replacements that apply ("you would create"), and they're asked. */
       readonly creator?: PlayerId;
+      /** `spec` is done `times` times over by one instruction ("for each
+       * opponent, create …"), `count` tokens each: `all` makes the whole of it
+       * from what each comes to. */
+      readonly each?: { readonly times: number; readonly all: (one: EffectSpec) => EffectSpec };
     },
   ): boolean;
   /** Epic as the spell resolves — see the `epic` {@link EffectSpec}. */
@@ -18287,6 +18291,85 @@ const ASKS_NOTHING: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]
   // everyone decides first, then everyone who said yes does it (its ruling).
   "exile-graveyard",
 ]);
+
+/** What an instruction does to each of several players or objects at once (rule
+ * 608.2f), stopping for nobody unless a replacement asks something first. */
+const ACTS_AT_ONCE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
+  "create-token",
+  "create-token-copy",
+  "add-counter",
+  "add-counter-all",
+  "double-counters",
+  "damage",
+  "damage-all",
+  "gain-life",
+  "lose-life",
+  "mill",
+  "destroy",
+  "exile",
+  "sacrifice-target",
+  "return-to-hand",
+  "put-into-graveyard",
+]);
+
+/** What such an instruction may say of each besides: it asks nothing, and no
+ * "one or more" hears it. */
+const SAID_BESIDE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
+  "tap",
+  "untap",
+  "grant-keyword",
+  "modify-pt",
+  "become",
+  "restrict",
+  "goad",
+]);
+
+/**
+ * Whether a `for-each-…` does `effect` to all of its players or objects as one
+ * event, said (`simultaneous`) or not: "for each opponent, create a … token",
+ * "put a +1/+1 counter on each of up to two target creatures", "each opponent
+ * who can't loses 3 life". A draw isn't: the active player's come first (rule
+ * 121.2c). Nor is investigating several times, done one at a time (the ruling).
+ */
+function actsAtOnce(effect: EffectSpec): boolean {
+  /** Whether it acts, or `undefined` where it does something else. */
+  const acts = (e: EffectSpec): boolean | undefined => {
+    if (e.kind === "create-token" && e.investigate === true && (e.who === undefined || e.who === "you")) return undefined;
+    if (ACTS_AT_ONCE.has(e.kind)) return true;
+    if (SAID_BESIDE.has(e.kind)) return false;
+    const parts =
+      e.kind === "sequence"
+        ? e.effects.map(acts)
+        : e.kind === "conditional"
+          ? [acts(e.then), ...(e.else === undefined ? [] : [acts(e.else)])]
+          : [undefined];
+    return parts.includes(undefined) ? undefined : parts.includes(true);
+  };
+  return acts(effect) === true;
+}
+
+/** `effect` done to each of several, a step each: at once where it says so or
+ * is one act (`actsAtOnce`), the rest waiting where a replacement stops to ask
+ * about one of them; else one after another, as a `sequence`'s steps. */
+function applyToEach(steps: readonly EffectSpec[], effect: EffectSpec, simultaneous: boolean | undefined, ctx: ResolutionContext): void {
+  if (simultaneous === true || steps.length < 2 || !actsAtOnce(effect)) {
+    applyEffectSpec({ kind: "sequence", effects: steps, ...(simultaneous === true ? { simultaneous: true } : {}) }, ctx);
+    return;
+  }
+  const pendingBefore = ctx.decisionPending();
+  ctx.simultaneously(() =>
+    ctx.oneTokenEvent(() => {
+      for (let i = 0; i < steps.length; i += 1) {
+        const parked = ctx.parkedCount();
+        applyEffectSpec(steps[i], ctx);
+        if (i + 1 < steps.length && !pendingBefore && ctx.decisionPending()) {
+          ctx.resumeAfterDecisions({ kind: "sequence", effects: steps.slice(i + 1) }, parked);
+          return;
+        }
+      }
+    }),
+  );
+}
 
 /** What an effect says of its tokens besides what they are, as a
  * `create-token-copy`'s fields. */
@@ -19351,10 +19434,13 @@ function distributeCounters(spec: Extract<EffectSpec, { kind: "counters-distribu
     (name, left) => `How many ${kind}s on ${name}? (${left} left to distribute)`,
     (shares, picked) => ({ ...spec, progress: { ...progress, picked, shares } }),
     (picked, shares) => {
-      // Each pick is one permanent: a token stack's member singled out per pick.
-      picked.forEach((object, i) => {
-        const amount = shares[i] ?? 0;
-        if (amount > 0) ctx.addCounter(ctx.singleOut({ kind: "object", object }), spec.counter, amount);
+      // Each pick is one permanent: a token stack's member singled out per
+      // pick. They all go on at once (rule 608.2f).
+      ctx.simultaneously(() => {
+        picked.forEach((object, i) => {
+          const amount = shares[i] ?? 0;
+          if (amount > 0) ctx.addCounter(ctx.singleOut({ kind: "object", object }), spec.counter, amount);
+        });
       });
     },
   );
@@ -19816,7 +19902,7 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
         applyEffectSpec(spec.effect, ctx.aboutPlayer(voter).withTargets([{ kind: "object", object }]));
       }
     };
-    if (spec.simultaneous === true) ctx.simultaneously(each);
+    if (spec.simultaneous === true || actsAtOnce(spec.effect)) ctx.simultaneously(each);
     else each();
     return;
   }
@@ -19834,7 +19920,7 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
   const each = (): void => {
     for (const t of picked) applyEffectSpec(spec.effect, ctx.withTargets([{ kind: "object", object: t.object }]));
   };
-  if (spec.simultaneous === true) ctx.simultaneously(each);
+  if (spec.simultaneous === true || actsAtOnce(spec.effect)) ctx.simultaneously(each);
   else each();
 }
 
@@ -23192,10 +23278,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         index,
         effect: spec.effect,
       }));
-      applyEffectSpec(
-        { kind: "sequence", effects: steps, ...(spec.simultaneous === true ? { simultaneous: true } : {}) },
-        ctx,
-      );
+      applyToEach(steps, spec.effect, spec.simultaneous, ctx);
       return;
     }
     case "for-target": {
@@ -23221,10 +23304,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         .eachPermanentMatching(spec.filter, spec.exceptSource === true, except, scopeTo)
         .map(({ object, stint }) => ({ kind: "for-permanent", object, stint, as, effect: spec.effect }));
       if (steps.length === 0) return;
-      applyEffectSpec(
-        { kind: "sequence", effects: steps, ...(spec.simultaneous === true ? { simultaneous: true } : {}) },
-        ctx,
-      );
+      applyToEach(steps, spec.effect, spec.simultaneous, ctx);
       return;
     }
     case "for-permanent": {
@@ -27228,7 +27308,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           (spec.thenCounters !== undefined && readsEachPlayer(spec.thenCounters.amount)) ||
           (spec.withCounters !== undefined && readsEachPlayer(spec.withCounters.amount)))
       ) {
-        for (const player of ctx.playersInScope(spec.who)) {
+        const each = (player: PlayerId): void =>
           ctx
             .aboutPlayer(player)
             .createToken(
@@ -27257,7 +27337,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
               boundAttacksThisTurn(spec.attacksThisTurn, ctx.aboutPlayer(player)),
               spec.withTriggeredOf === undefined ? undefined : ctx.objectSet(spec.withTriggeredOf),
             );
-        }
+        // Every player's at once (rule 608.2f).
+        const creators = ctx.playersInScope(spec.who);
+        ctx.simultaneously(() => ctx.oneTokenEvent(() => creators.forEach(each)));
         return;
       }
       ctx.createToken(
@@ -27416,18 +27498,41 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         );
         return;
       }
-      if (spec.simultaneous === true) {
+      const pendingBefore = ctx.decisionPending();
+      const atOnce = players.length > 1 && spec.choicesHeld !== true && actsAtOnce(spec.effect);
+      if (spec.simultaneous === true || atOnce) {
+        // "For each opponent, create …" is one creation, which a replacement
+        // ("if you would create one or more tokens, …") takes whole, asked once.
+        const token = spec.effect;
+        if (
+          atOnce &&
+          (token.kind === "create-token" || (token.kind === "create-token-copy" && !isObjectSetRef(token.of))) &&
+          (token.who === undefined || token.who === "you") &&
+          token.replacementAsked !== true &&
+          ctx.tokenEventReplaced(token, amountValue(token.count, ctx) * ctx.stackMultiplier, {
+            each: { times: players.length, all: (one) => ({ ...spec, remaining: players, effect: one }) },
+          })
+        ) {
+          return;
+        }
         // One token event too: token copies made this way enter together, and
         // any choice one has as it enters is made before any of them does
         // (`carryOutTokenCopies`).
         ctx.simultaneously(() =>
           ctx.oneTokenEvent(() => {
-            for (const player of players) applyEffectSpec(spec.effect, ctx.aboutPlayer(player));
+            for (let i = 0; i < players.length; i += 1) {
+              const parked = ctx.parkedCount();
+              applyEffectSpec(spec.effect, ctx.aboutPlayer(players[i]));
+              // A replacement stopped to ask: the rest wait for the answer.
+              if (atOnce && i + 1 < players.length && !pendingBefore && ctx.decisionPending()) {
+                ctx.resumeAfterDecisions({ ...spec, remaining: players.slice(i + 1) }, parked);
+                return;
+              }
+            }
           }),
         );
         return;
       }
-      const pendingBefore = ctx.decisionPending();
       // "Each opponent chooses …": held until the last has (rule 101.4).
       const holds = spec.choicesHeld === true;
       if (holds && spec.remaining === undefined) ctx.holdChoices();

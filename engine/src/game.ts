@@ -50062,7 +50062,8 @@ export class Game {
             : this.discardCandidates(player, filter).length,
       librarySizeOf: (player) => this.state.zones.perPlayer[player]?.library.length ?? 0,
       graveyardSizeOf: (player) => this.state.zones.perPlayer[player]?.graveyard.length ?? 0,
-      doubleCounters: (target, counter) => {
+      // Every kind at once (rule 603.2c), as proliferating is.
+      doubleCounters: (target, counter) => this.withCounterBatch(() => {
         if (target.kind === "player") {
           // Each kind the player has, read before any is given.
           const ps = this.state.players[target.player];
@@ -50086,8 +50087,8 @@ export class Game {
           if (counter !== undefined && kind !== counter) continue;
           if ((current ?? 0) > 0) this.addCounter(target, kind, current ?? 0, false, controller);
         }
-      },
-      anotherCounterOfEachKind: (target) => this.anotherCounterOfEachKind(target, controller),
+      }),
+      anotherCounterOfEachKind: (target) => this.withCounterBatch(() => this.anotherCounterOfEachKind(target, controller)),
       colorsOf: (target) => {
         if (target.kind !== "object") return [];
         const lki = lastKnownOf(target);
@@ -55542,9 +55543,10 @@ controlledBy,
             this.announceChange(CHANGE.tap);
           }
         };
-        // "Each opponent creates a Treasure token": each of them, APNAP.
+        // "Each opponent creates a Treasure token": each of them, APNAP, and
+        // all at once (rule 608.2f).
         if (who !== undefined && who !== "you" && who !== "target-controller") {
-          for (const p of scoped(who)) make(p);
+          this.withEnterBatch(() => this.withTokenCopyEvent(() => scoped(who).forEach(make)));
           return;
         }
         let tokenController = controller;
@@ -61313,6 +61315,9 @@ controlledBy,
     refs: LastKnownRefs = {},
   ): boolean {
     if (count <= 0) return false;
+    // Once for each of several players is one event, of all of those tokens.
+    const whole = opts?.each?.all ?? ((one: EffectSpec): EffectSpec => one);
+    const total = count * (opts?.each?.times ?? 1);
     // Whose token event it is: the player creating them ("you would create"),
     // the effect's controller unless it names another (Beast Within).
     const creator = opts?.creator ?? controller;
@@ -61327,7 +61332,7 @@ controlledBy,
         // Jinnie Fay's "you may instead create that many Cats or Dogs": the
         // effect still makes its tokens, as one of these if one is taken.
         if (r.mayTokensInsteadOneOf !== undefined && this.staticActive(by, ability)) {
-          const keep: EffectSpec = { ...spec, replacementAsked: true };
+          const keep = whole({ ...spec, replacementAsked: true });
           this.state.awaiting = {
             kind: "choose-modes",
             player: creator,
@@ -61338,7 +61343,7 @@ controlledBy,
               { text: "Create the tokens", effect: keep },
               ...r.mayTokensInsteadOneOf.map((o) => ({ text: o.text, effect: keep })),
             ],
-            x: count,
+            x: total,
             targets: [],
             replacedFor: { source, controller, targets: [...targets], x, refs, ...other, tokensInstead: [null, ...r.mayTokensInsteadOneOf.map((o) => o.token)] },
           };
@@ -61351,7 +61356,7 @@ controlledBy,
         const after = opts?.after;
         const becomes: EffectSpec = after === undefined ? replaced : { kind: "sequence", effects: [replaced, after] };
         if (r.may !== true) {
-          this.runReplacedBy(becomes, by.id, creator, { x: count, player: creator });
+          this.runReplacedBy(becomes, by.id, creator, { x: total, player: creator });
           return true;
         }
         // Copies of what it's attached to: anything else the effect making the
@@ -61373,7 +61378,7 @@ controlledBy,
               count,
               replacementAsked: true,
             } as EffectSpec);
-          instead = after === undefined ? made : { kind: "sequence", effects: [made, after] };
+          instead = after === undefined ? whole(made) : { kind: "sequence", effects: [made, after] };
         }
         this.state.awaiting = {
           kind: "choose-modes",
@@ -61382,10 +61387,10 @@ controlledBy,
           minModes: 1,
           maxModes: 1,
           modes: [
-            { text: "Create the tokens", effect: { ...spec, replacementAsked: true } },
+            { text: "Create the tokens", effect: whole({ ...spec, replacementAsked: true }) },
             { text: r.becomes.text ?? `${printedCardName(by)}'s replacement`, effect: instead },
           ],
-          x: count,
+          x: total,
           targets: [],
           replacedFor: { source, controller, targets: [...targets], x, refs, ...other, ...(copyHost !== undefined ? { copyHost } : {}) },
         };

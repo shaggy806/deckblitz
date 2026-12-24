@@ -12,9 +12,14 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   activate,
+  attack,
   B,
+  C,
   cast,
+  controller,
   counters,
+  D,
+  destroy,
   enter,
   hand,
   keywords,
@@ -274,5 +279,202 @@ describe("damage one source deals to several at once is one event (rules 608.2f,
     expect(life(game, A)).toBe(23);
     expect(fired(game, priest)).toBe(1);
     expect(life(game, B)).toBe(19);
+  });
+});
+
+describe("counters one instruction puts on several permanents, or of several kinds, are put at once (rules 608.2f, 603.2c)", () => {
+  it("Deepglow Skate: two kinds of counters doubled on one permanent are one event for All Will Be One", () => {
+    const board = (put: (game: Game) => void): { plus: number; oil: number; triggers: number } => {
+      const { game, a } = table();
+      // "Whenever you put one or more counters on a permanent or player, this enchantment deals that much damage to target …".
+      spawn(game, "All Will Be One");
+      const bears = spawn(game, "Grizzly Bears");
+      const merchant = spawn(game, "Gray Merchant of Asphodel", B);
+      game.state.objects[bears].counters["+1/+1"] = 2;
+      game.state.objects[bears].counters.oil = 2;
+      let triggers = 0;
+      a.chooseTargetsFn = (_view, _source, _specs, legal) => {
+        if (legal[0].some((t) => t.kind === "object" && t.object === bears)) return [ref(bears)];
+        triggers += 1;
+        return [ref(zone(game, merchant) === "battlefield" ? merchant : B)];
+      };
+      a.chooseProliferateFn = () => [ref(bears)];
+      put(game);
+      settle(game);
+      return { plus: counters(game, bears), oil: counters(game, bears, "oil"), triggers };
+    };
+    expect(board((game) => game.debugApplyEffect(A, { kind: "proliferate" }, []))).toEqual({ plus: 3, oil: 3, triggers: 1 });
+    expect(board((game) => enter(game, "Deepglow Skate"))).toEqual({ plus: 4, oil: 4, triggers: 1 });
+  });
+
+  it("Deepglow Skate: doubled on two Heroes, one event for Invisible Woman, Sue Storm", () => {
+    const board = (put: (game: Game) => void): { counters: number[]; triggers: number } => {
+      const { game, a } = table();
+      // "Whenever you put one or more +1/+1 counters on one or more other Heroes you control, you may create …".
+      spawn(game, "Invisible Woman, Sue Storm");
+      const heroes = [spawn(game, "Spider-Man, Brooklyn Visionary"), spawn(game, "Captain America, First Avenger")];
+      for (const hero of heroes) game.state.objects[hero].counters["+1/+1"] = 2;
+      let triggers = 0;
+      a.chooseModesFn = () => {
+        triggers += 1;
+        return [0];
+      };
+      a.chooseProliferateFn = () => heroes.map(ref);
+      pickTargets(a, ...heroes);
+      put(game);
+      settle(game);
+      return { counters: heroes.map((hero) => counters(game, hero)), triggers };
+    };
+    expect(board((game) => game.debugApplyEffect(A, { kind: "proliferate" }, []))).toEqual({ counters: [3, 3], triggers: 1 });
+    expect(board((game) => enter(game, "Deepglow Skate"))).toEqual({ counters: [4, 4], triggers: 1 });
+  });
+
+  it("Vorel of the Hull Clade: two kinds doubled on one creature are one event (All Will Be One)", () => {
+    const { game, a } = table();
+    spawn(game, "All Will Be One");
+    const merchant = spawn(game, "Gray Merchant of Asphodel", B);
+    const vorel = spawn(game, "Vorel of the Hull Clade");
+    const bears = spawn(game, "Grizzly Bears");
+    game.state.objects[bears].counters["+1/+1"] = 1;
+    game.state.objects[bears].counters.oil = 1;
+    lands(game, "Forest", 1);
+    lands(game, "Island", 1);
+    let triggers = 0;
+    a.chooseTargetsFn = () => {
+      triggers += 1;
+      return [ref(merchant)];
+    };
+    activate(game, vorel, 0, { targets: [ref(bears)] });
+    expect([counters(game, bears), counters(game, bears, "oil")]).toEqual([2, 2]);
+    expect(triggers).toBe(1);
+  });
+
+  it("Thrive, and counters distributed among creatures as it resolves: one event for Invisible Woman, Sue Storm", () => {
+    const board = (put: (game: Game, a: ReturnType<typeof table>["a"], heroes: ObjectId[]) => void): { counters: number[]; triggers: number } => {
+      const { game, a } = table();
+      const woman = spawn(game, "Invisible Woman, Sue Storm");
+      const heroes = [spawn(game, "Spider-Man, Brooklyn Visionary"), spawn(game, "Captain America, First Avenger")];
+      put(game, a, heroes);
+      settle(game);
+      return { counters: heroes.map((hero) => counters(game, hero)), triggers: fired(game, woman) };
+    };
+    const thrive = board((game, _a, heroes) => {
+      lands(game, "Forest", 3);
+      cast(game, toHand(game, "Thrive"), { x: 2, targets: heroes.map(ref) });
+    });
+    expect(thrive).toEqual({ counters: [1, 1], triggers: 1 });
+    const distributed = board((game, a, heroes) => {
+      a.choosePermanentsFn = () => heroes;
+      a.chooseNumberFn = () => 1;
+      apply(game, A, { kind: "counters-distributed", counter: "+1/+1", total: 2, filter: { type: "creature", controlledBy: "you" } });
+    });
+    expect(distributed).toEqual({ counters: [1, 1], triggers: 1 });
+  });
+});
+
+describe("tokens several players create for one instruction enter together (rule 608.2f)", () => {
+  it("Skyclave Apparition: 'each of those players creates a token' (its ruling): Kambal, Profiteering Mayor copies both", () => {
+    const { game, a } = table({ players: 3 });
+    const doubler = spawn(game, "Panharmonicon");
+    const exiled = [spawn(game, "Hill Giant", B), spawn(game, "Grizzly Bears", C)];
+    let n = 0;
+    a.chooseTargetsFn = () => [ref(exiled[n++])];
+    const apparition = enter(game, "Skyclave Apparition");
+    expect(exiled.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    destroy(game, doubler);
+    // "Whenever one or more tokens your opponents control enter, for each of them, create a tapped token that's a copy of it. This ability
+    // triggers only once each turn."
+    spawn(game, "Kambal, Profiteering Mayor");
+    destroy(game, apparition);
+    const illusions = (player: typeof A): number => tokensNamed(game, "Illusion Token (Skyclave Apparition)", player);
+    expect([illusions(B), illusions(C)]).toEqual([1, 1]);
+    expect(illusions(A)).toBe(2);
+  });
+
+  it("Endless Foot Assault: 'for each opponent, create a token', all at once as Adeline's are", () => {
+    const gained = (attacker: string): string => {
+      const { game, a } = table({ players: 4 });
+      // "Whenever one or more tokens you control enter, each opponent loses 1 life and you gain 1 life."
+      spawn(game, "Kambal, Profiteering Mayor");
+      spawn(game, attacker);
+      attack(game, a, [spawn(game, "Grizzly Bears")]);
+      return `${attacker}: ${life(game, A) - 20}`;
+    };
+    expect(gained("Adeline, Resplendent Cathar")).toBe("Adeline, Resplendent Cathar: 1");
+    expect(gained("Endless Foot Assault")).toBe("Endless Foot Assault: 1");
+  });
+
+  // "For each permanent put into a graveyard this way, its controller creates …": one event over all the players,
+  // so Kambal's "whenever one or more tokens your opponents control enter, for each of them, create a tapped token
+  // that's a copy of it", once each turn, sees all three.
+  it("Terastodon: the Elephants of several players enter together", () => {
+    const { game, a } = table({ players: 4 });
+    spawn(game, "Kambal, Profiteering Mayor");
+    const rings = [B, C, D].map((player) => spawn(game, "Sol Ring", player));
+    pickModes(a, 0);
+    pickTargets(a, ...rings);
+    enter(game, "Terastodon");
+    expect([B, C, D].map((player) => tokensNamed(game, "Elephant Token", player))).toEqual([1, 1, 1]);
+    expect(tokensNamed(game, "Elephant Token", A)).toBe(3);
+  });
+
+  it("Adeline, Resplendent Cathar: 'for each opponent' is one creation, which Jinnie Fay or Moonlit Meditation is asked about once and takes whole", () => {
+    const made = (replacer: "Jinnie Fay, Jetmir's Second" | "Moonlit Meditation", answer: number): { asked: number; tokens: string[] } => {
+      const { game, a } = table({ players: 4 });
+      const bears = spawn(game, "Grizzly Bears");
+      const by = spawn(game, replacer);
+      if (replacer === "Moonlit Meditation") game.debugApplyEffect(A, { kind: "attach", target: 0 }, [ref(bears)], { source: by });
+      spawn(game, "Adeline, Resplendent Cathar");
+      let asked = 0;
+      a.chooseModesFn = () => {
+        asked += 1;
+        return [answer];
+      };
+      attack(game, a, [bears]);
+      const tokens = game.battlefield.filter((id) => game.state.objects[id].isToken).map((id) => game.state.objects[id].cardName);
+      return { asked, tokens };
+    };
+    const three = (name: string): string[] => [name, name, name];
+    expect(made("Jinnie Fay, Jetmir's Second", 0)).toEqual({ asked: 1, tokens: three("Human Token") });
+    expect(made("Jinnie Fay, Jetmir's Second", 1)).toEqual({ asked: 1, tokens: three("2/2 Green Cat Token (Haste)") });
+    expect(made("Moonlit Meditation", 1)).toEqual({ asked: 1, tokens: three("Grizzly Bears") });
+  });
+
+  it("Oversimplify: each player's Fractal enters 0/0, its counters put on it after (Garruk's Uprising)", () => {
+    const { game } = table({ players: 3 });
+    // "Whenever a creature you control with power 4 or greater enters, draw a card."
+    const uprising = spawn(game, "Garruk's Uprising");
+    for (const player of [A, B, C]) spawn(game, "Gigantosaurus", player);
+    lands(game, "Forest", 3);
+    lands(game, "Island", 2);
+    cast(game, toHand(game, "Oversimplify"));
+    expect([A, B, C].map((player) => named(game, "Fractal Token", player).map((id) => counters(game, id)))).toEqual([[10], [10], [10]]);
+    expect(fired(game, uprising)).toBe(0);
+  });
+});
+
+describe("what one instruction does to each of several is one event, whether or not its card says so (rule 608.2f)", () => {
+  it("Thornbow Archer: 'each opponent who doesn't control an Elf loses 1 life' is one loss for Ob Nixilis, Captive Kingpin", () => {
+    const { game, a } = table({ players: 4 });
+    // "Whenever one or more opponents each lose exactly 1 life, put a +1/+1 counter on Ob Nixilis."
+    const nixilis = spawn(game, "Ob Nixilis, Captive Kingpin");
+    const archer = spawn(game, "Thornbow Archer");
+    a.declareAttackersFn = () => [{ attacker: archer, defender: B }];
+    // Before the Archer's own damage.
+    game.advanceUntil((s) => s.turn.step === "declare-blockers");
+    expect([B, C, D].map((player) => life(game, player))).toEqual([19, 19, 19]);
+    expect(counters(game, nixilis)).toBe(1);
+  });
+
+  it("Waylay: 'exile them' takes the three Knights together (Dour Port-Mage)", () => {
+    const { game } = table();
+    spawn(game, "Dour Port-Mage");
+    lands(game, "Plains", 3);
+    cast(game, toHand(game, "Waylay"));
+    expect(tokensNamed(game, "2/2 White Knight Token", A)).toBe(3);
+    const before = hand(game).length;
+    nextTurn(game, "upkeep");
+    expect(tokensNamed(game, "2/2 White Knight Token", A)).toBe(0);
+    expect(hand(game).length).toBe(before + 1);
   });
 });
