@@ -7430,13 +7430,22 @@ export class Game {
     // (118.9d), a face-down spell's {3} too, one variant per amount the
     // caster's mana could reach. "You may pay {3}" (Jace's Bloomburrow) is
     // one more of each. A bestowed cast is judged as the Aura it would be.
+    // So is one prototyped, as that spell (718.3a), and each as its face.
     const bestows = def.overload?.keyword === "bestow";
-    const reachedBy = (reaches: (bestowed: boolean) => boolean) => {
-      const plain = reaches(false);
-      const aura = bestows ? reaches(true) : plain;
-      return plain || aura ? variants.filter((v) => (bestows && v.overload ? aura : plain)) : [];
+    /** What `read` says of the spell each variant would be ({@link asSpell}),
+     * asked once for each such spell. */
+    const bySpell = <T>(read: () => T): ((v: { readonly overload: boolean; readonly prototype?: boolean }) => T) => {
+      const answers = new Map<string, { readonly is: T }>();
+      return (v) => {
+        const as = { face, prototype: v.prototype === true, bestowed: bestows && v.overload };
+        const key = `${as.prototype}|${as.bestowed}`;
+        let answer = answers.get(key);
+        if (answer === undefined) answers.set(key, (answer = { is: this.asSpell(card, as, read) }));
+        return answer.is;
+      };
     };
-    const anyAmount = reachedBy((bestowed) => this.anyAmountOfManaGrant(player, card, def, bestowed) !== undefined);
+    const reachedBy = (reaches: () => boolean) => variants.filter(bySpell(reaches));
+    const anyAmount = reachedBy(() => this.anyAmountOfManaGrant(player, card, def, false) !== undefined);
     if (anyAmount.length > 0) {
       const most = Math.min(Game.MAX_ANY_AMOUNT_OFFERED, this.manaReach(player));
       const amounts = Array.from({ length: most }, (_unused, i) => i + 1);
@@ -7445,7 +7454,7 @@ export class Game {
       );
     }
     variants.push(
-      ...reachedBy((bestowed) => this.optionalCostGrant(player, card, def, bestowed) !== undefined).map((v) => ({
+      ...reachedBy(() => this.optionalCostGrant(player, card, def, false) !== undefined).map((v) => ({
         ...v,
         keywordCosts: { ...v.keywordCosts, optionalCost: true as const },
       })),
@@ -7456,7 +7465,7 @@ export class Game {
     if (kickersGiven > 0) {
       const times = Array.from({ length: kickersGiven }, (_unused, i) => i + 1);
       variants.push(
-        ...reachedBy((bestowed) => this.stickerKickersOf(player, card, def, bestowed).length > 0).flatMap((v) =>
+        ...reachedBy(() => this.stickerKickersOf(player, card, def, false).length > 0).flatMap((v) =>
           times.map((n) => ({ ...v, keywordCosts: { ...v.keywordCosts, stickerKicker: { times: n } } })),
         ),
       );
@@ -7501,15 +7510,20 @@ export class Game {
     // An optional additional cost of life a permanent gives (the Defilers'
     // "you may pay 2 life", rule 601.2b): every way to cast it may pay any set
     // of them, each its own variant — worthless to a free cast but still a cost
-    // the caster may pay.
-    const lifeSources = via === "face-down" ? [] : this.optionalLifeSources(player, card).slice(0, Game.MAX_OPTIONAL_LIFE_OFFERED);
-    if (lifeSources.length > 0) {
-      const sets: ObjectId[][] = [];
-      for (let mask = 1; mask < 1 << lifeSources.length; mask += 1) {
-        sets.push(lifeSources.filter((_s, i) => (mask & (1 << i)) !== 0).map((s) => s.source));
-      }
-      variants.push(...variants.flatMap((v) => sets.map((optionalLife) => ({ ...v, optionalLife }))));
-    }
+    // the caster may pay. "Green permanent spells" is what the variant would
+    // be: no Adventure's sorcery, a prototyped green one, a green back face.
+    const lifeSourcesOf = bySpell(() =>
+      via === "face-down" ? [] : this.optionalLifeSources(player, card).slice(0, Game.MAX_OPTIONAL_LIFE_OFFERED),
+    );
+    variants.push(
+      ...variants.flatMap((v) => {
+        const sources = lifeSourcesOf(v);
+        return Array.from({ length: (1 << sources.length) - 1 }, (_unused, i) => ({
+          ...v,
+          optionalLife: sources.filter((_s, bit) => ((i + 1) & (1 << bit)) !== 0).map((s) => s.source),
+        }));
+      }),
+    );
     // "Using its mutate ability" (Brokkos — `PlayTerms.using`): under that
     // permission, only the casts that pay that keyword's cost.
     const underVia = this.permissionVia(via, card, player);
@@ -8713,6 +8727,7 @@ export class Game {
         }
         // The optional life it pays, on every offer this variant made.
         if (optionalLife !== undefined) {
+          const lifeSources = lifeSourcesOf({ overload, prototype });
           const optionalLifeText = optionalLife
             .map((id) => `paying ${lifeSources.find((s) => s.source === id)?.life ?? 0} life for ${printedCardName(this.state.objects[id])}`)
             .join(", ");
@@ -19435,6 +19450,21 @@ export class Game {
     };
   }
 
+  /** `fn` with `cardId` read as the spell a cast of it would be (rule 601.3e):
+   * the face chosen (712.11c, 715.3a), prototyped (718.3a) or bestowed
+   * (702.103d) if it's cast so. Whatever says something of "a spell" is asked
+   * under this, never of the card as it lies in the hand. */
+  private asSpell<T>(
+    cardId: ObjectId,
+    as: { readonly face?: number; readonly prototype?: boolean; readonly bestowed?: boolean },
+    fn: () => T,
+  ): T {
+    const bestowed = (): T => this.withBestowed(cardId, as.bestowed === true, fn);
+    return this.withFace(cardId, as.face ?? 0, () =>
+      as.prototype === true && !this.prototypeApplied(cardId) ? this.withPrototype(cardId, bestowed) : bestowed(),
+    );
+  }
+
   /** Whether a cast of `cardId` for its overload-kind cost is a bestow cast
    * not yet judged as one ({@link withBestowed}). */
   private wouldBestow(cardId: ObjectId, face: number): boolean {
@@ -26512,7 +26542,7 @@ export class Game {
     // each from a permanent that gives one, and all of it — with any life the
     // spell's own additional cost asks — payable at once (rules 118.3, 119.4).
     {
-      const optionalLife = this.optionalLifeOwed(player, cardId);
+      const optionalLife = this.withFace(cardId, face, () => this.optionalLifeOwed(player, cardId));
       if (typeof optionalLife === "string") return optionalLife;
       if (optionalLife > 0 && !this.canPayLife(player, optionalLife + (def.additionalCost?.payLife ?? 0))) {
         return `${player} can't pay ${optionalLife} life to cast ${def.name}`;
@@ -28954,7 +28984,7 @@ export class Game {
     if (why !== null) throw new Error(why);
     // The optional life it pays (the Defilers), counted while the sources
     // that ask it are where they were as it was announced (rule 601.2b).
-    const optionalLifeOwed = this.optionalLifeOwed(player, cardId);
+    const optionalLifeOwed = this.withFace(cardId, face, () => this.optionalLifeOwed(player, cardId));
     // What the optional mana it pays is for (Chorus of the Conclave, Jace's
     // Bloomburrow), read the same way: before the card moves, and before a
     // permanent that gave it is sacrificed for the cost.
