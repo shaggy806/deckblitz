@@ -522,3 +522,15 @@ describe("\"discard a card\" as part of a cost never counts the spell being cast
     expect(costs(game, held[0])).toHaveLength(1);
   });
 });
+
+describe("Ghostway: \"exile each creature you control\"", () => {
+  it("every token of a stack, not one of them", () => {
+    const { game } = table();
+    game.debugApplyEffect(A, { kind: "create-token", token: "Goblin Token", count: 10 }, []);
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Plains", 3);
+    cast(game, toHand(game, "Ghostway"));
+    expect(zone(game, bears)).toBe("exile");
+    expect(tokensNamed(game, "Goblin Token", A)).toBe(0);
+  });
+});

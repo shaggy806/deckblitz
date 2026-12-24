@@ -698,6 +698,9 @@ export interface NotedCounters {
 /** How a `flicker` returns what it exiled — the non-target half of its
  * {@link EffectSpec}. */
 export interface FlickerOptions {
+  /** "Exile **each** creature you control" (Ghostway): every token of a stack,
+   * where a target is one of them. */
+  readonly wholeStacks?: true;
   readonly thenCounters?: FlickerCounters;
   readonly underYourControl?: boolean;
   /** It returns under this player's control — see `flicker`'s `under`. */
@@ -25157,6 +25160,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.returnAt !== undefined && returnAt === undefined && !neverReturns) return;
       const attacking = resolveEnterAttacking(spec.attacking, ctx);
       const returning = ctx.flicker(targets, {
+        ...(typeof target === "object" && "all" in target ? { wholeStacks: true as const } : {}),
         ...(spec.thenCounters !== undefined ? { thenCounters: spec.thenCounters } : {}),
         ...(spec.underYourControl === true ? { underYourControl: true } : {}),
         ...(returnUnder !== undefined ? { returnUnder } : {}),

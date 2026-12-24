@@ -73002,7 +73002,7 @@ controlledBy,
         ) {
           continue;
         }
-        const id = this.splitOneFromStack(target.object);
+        const id = options.wholeStacks === true ? target.object : this.splitOneFromStack(target.object);
         const linked = ((): boolean => {
           const object = this.state.objects[id];
           if (object === undefined || object.zone !== "battlefield") return false;
