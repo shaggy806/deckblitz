@@ -3763,6 +3763,10 @@ export class Game {
    * held back until all of its permanents are on the battlefield — see
    * {@link withEnterBatch}. `null` outside one. */
   private enterAnnouncements: GameEventInput[] | null = null;
+  /** What effects do next with the tokens of the entry under way ("put X +1/+1
+   * counters on it"), done once it has been announced: none of them had it as
+   * it entered (see `onceEntered`). `null` outside one. */
+  private afterEntry: (() => void)[] | null = null;
   /** The batched `becomes-tapped` abilities that have fired for the tapping
    * under way: permanents tapped at once are announced one event after another,
    * or held together across an attack declaration's own events (`tapBatchHeld`).
@@ -44748,6 +44752,8 @@ export class Game {
     if (this.enterBatch !== null) return fn();
     this.enterBatch = new Set();
     this.enterAnnouncements = [];
+    const after: (() => void)[] = [];
+    this.afterEntry = after;
     let entered: GameEventInput[];
     let result: T;
     try {
@@ -44756,6 +44762,7 @@ export class Game {
       entered = this.enterAnnouncements;
       this.enterBatch = null;
       this.enterAnnouncements = null;
+      this.afterEntry = null;
     }
     // "The next time one or more … enter": that event is over.
     this.spendEnterShields();
@@ -44801,7 +44808,16 @@ export class Game {
       [this.enterBatchFired, this.enterBatchEvents, this.enterBatchSnapshots, this.enterBatchOwnCounters] = outer;
       this.firstTokenCreators.clear();
     }
+    if (after.length > 0) this.withCounterBatch(() => after.forEach((next) => next()));
     return result;
+  }
+
+  /** `next` once the tokens just made have entered: now, or where they are
+   * part of a larger entry (each of several players creating theirs), once all
+   * of it has been announced. */
+  private onceEntered(next: () => void): void {
+    if (this.afterEntry === null) this.withCounterBatch(next);
+    else this.afterEntry.push(next);
   }
 
   /**
@@ -59847,36 +59863,27 @@ controlledBy,
     /** A replacement made them copies of this instead (Moonlit Meditation). */
     copying?: ObjectId,
   ): void {
-    const made: ObjectId[] = [];
-    for (const opponent of this.scopedPlayers(controller, "each-opponent")) {
-      const before = new Set(this.state.zones.shared.battlefield);
-      // "The tokens gain haste" (rule 702.141a): an effect on them, not a
-      // copy exception — a copy of one doesn't have it, and Divine
-      // Visitation's Angel still does.
-      this.createTokenCopy(copying ?? source, 1, {
-        gainsHaste: false,
-        gainKeywords: ["haste"],
-        exileAtEndStep: false,
-        under: controller,
-      });
-      for (const id of this.state.zones.shared.battlefield) {
-        if (before.has(id)) continue;
-        const token = this.state.objects[id];
-        if (token === undefined) continue;
-        // "…that attacks that opponent this turn if able".
-        token.modifiers.push({
-          power: 0,
-          toughness: 0,
-          keywords: [],
-          untilEndOfTurn: true,
-          restrictions: [{ kind: "must-attack", at: { player: opponent }, you: controller }],
+    // One for each opponent, all created at once (rule 608.2f).
+    this.withTokenCopyEvent(() => {
+      for (const opponent of this.scopedPlayers(controller, "each-opponent")) {
+        this.createTokenCopy(copying ?? source, 1, {
+          // "The tokens gain haste" (rule 702.141a): an effect on them, not a
+          // copy exception — a copy of one doesn't have it, and Divine
+          // Visitation's Angel still does.
+          gainsHaste: false,
+          gainKeywords: ["haste"],
+          // "…that attacks that opponent this turn if able".
+          attacksThisTurn: { at: opponent },
+          // "Sacrifice them at the beginning of the next end step" — sacrificed,
+          // not exiled (rule 702.141a): one delayed trigger over them all.
+          exileAtEndStep: false,
+          sacrificeAtEndStep: true,
+          under: controller,
+          source,
+          effectController: controller,
         });
-        made.push(id);
       }
-    }
-    // "Sacrifice them at the beginning of the next end step" — sacrificed,
-    // not exiled (rule 702.141a): one delayed trigger over them all.
-    this.endStepTokenRemoval(source, controller, made, "sacrifice");
+    });
   }
 
   /** Untapped permanents `player` controls that could pay an
@@ -61147,11 +61154,14 @@ controlledBy,
     // "…then put X counters on it": X read now the tokens are there (rules
     // 608.2c, 608.2h), once for all of them — Gimbal's count of differently
     // named artifact tokens counts its new Gremlin.
-    const thenAmount = followUp !== undefined && thenCounters !== undefined ? thenCounters.amount() : 0;
-    if (followUp !== undefined && thenCounters !== undefined && thenAmount > 0) {
-      for (const id of tokens) {
-        this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenAmount, false, followUp.effectController);
-      }
+    if (followUp !== undefined && thenCounters !== undefined) {
+      this.onceEntered(() => {
+        const amount = thenCounters.amount();
+        if (amount <= 0) return;
+        for (const id of tokens) {
+          this.addCounter({ kind: "object", object: id }, thenCounters.kind, amount, false, followUp.effectController);
+        }
+      });
     }
     return tokens;
   }
@@ -61640,7 +61650,9 @@ controlledBy,
     // One created attached to something enters as a card put there attached
     // does (`readyToEnterAttached`), so it takes the entering path.
     if (!plans.some((p) => (p.attachTo !== undefined && p.total > 0) || this.tokenCopySettlesAsItEnters(p))) {
-      for (const p of plans) this.mintTokenCopies(p);
+      // All at once, whatever each is a copy of (rule 608.2f; Clone Legion's
+      // ruling): "whenever one or more tokens enter" hears them once.
+      this.finishTokenCopies(plans, this.withEnterBatch(() => plans.map((p) => this.mintTokenCopies(p))));
       return;
     }
     const groups = plans.map((p): EnteringTokenCopies => {
@@ -61775,13 +61787,13 @@ controlledBy,
         return [...entered, ...this.withTokenLink(group.createdWith, () => this.mintReplacedTokenCopies(group))];
       }),
     );
-    entry.groups.forEach((group, i) => this.finishTokenCopies(group, made[i]));
+    this.finishTokenCopies(entry.groups, made);
   }
 
   /** Mint token copies with nothing to settle as they enter: at once, as a
-   * stack where they can be one. */
-  private mintTokenCopies(planned: PlannedTokenCopies): void {
-    const made = this.withTokenLink(planned.createdWith, () => this.withEnterBatch(() => [
+   * stack where they can be one. The tokens made. */
+  private mintTokenCopies(planned: PlannedTokenCopies): readonly ObjectId[] {
+    return this.withTokenLink(planned.createdWith, () => this.withEnterBatch(() => [
       ...this.mintTokenBatch(
         planned.controller,
         planned.copyName,
@@ -61800,7 +61812,6 @@ controlledBy,
       ),
       ...this.mintReplacedTokenCopies(planned),
     ]));
-    this.finishTokenCopies(planned, made);
   }
 
   /** Chatterfang's Squirrels and Divine Visitation's Angels: nothing of what
@@ -61826,49 +61837,75 @@ controlledBy,
     );
   }
 
-  /** What an effect does with the token copies it made, once they're there. */
-  private finishTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies, made: readonly ObjectId[]): void {
-    const { controller, source, effectController, attacking, thenCounters } = group;
-    // A daybound permanent makes it day if it's neither (rule 702.145d), and
-    // one front face up at night turns over at once (702.145c): a card enters
-    // the other way up instead (702.145b), but no card represents a token.
-    for (const id of made) {
-      if (!this.isTransformingDfc(id) || !this.frontFaceDef(id).keywords.includes("daybound")) continue;
-      if (this.state.dayNight === null) this.setDayNight("day");
-      if (this.state.dayNight !== "night" || this.state.objects[id].face === 1) continue;
-      for (const token of this.eachOfStack(id)) this.transformPermanent(token);
-    }
-    if (thenCounters !== undefined && thenCounters.amount > 0) {
-      for (const id of made) {
-        this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenCounters.amount, false, effectController ?? controller);
+  /** What an effect does with the token copies it made (`made`, a group each),
+   * once they're there. */
+  private finishTokenCopies(
+    groups: readonly (PlannedTokenCopies | EnteringTokenCopies)[],
+    made: readonly (readonly ObjectId[])[],
+  ): void {
+    this.onceEntered(() => {
+      // A daybound permanent makes it day if it's neither (rule 702.145d), and
+      // one front face up at night turns over at once (702.145c): a card enters
+      // the other way up instead (702.145b), but no card represents a token.
+      for (const id of made.flat()) {
+        if (!this.isTransformingDfc(id) || !this.frontFaceDef(id).keywords.includes("daybound")) continue;
+        if (this.state.dayNight === null) this.setDayNight("day");
+        if (this.state.dayNight !== "night" || this.state.objects[id].face === 1) continue;
+        for (const token of this.eachOfStack(id)) this.transformPermanent(token);
       }
-    }
+      groups.forEach(({ controller, effectController, thenCounters }, i) => {
+        if (thenCounters === undefined || thenCounters.amount <= 0) return;
+        for (const id of made[i]) {
+          this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenCounters.amount, false, effectController ?? controller);
+        }
+      });
+    });
+    // "Exile / sacrifice them at …" is one delayed triggered ability over every
+    // copy made (rule 603.7), whatever they are copies of.
+    const removed = new Map<string, { readonly group: PlannedTokenCopies | EnteringTokenCopies; readonly tokens: ObjectId[] }>();
+    groups.forEach((group, i) => {
+      if (group.source === undefined || made[i].length === 0) return;
+      const key = [
+        group.source,
+        group.effectController ?? group.controller,
+        group.exileAtEndStep,
+        group.sacrificeAtEndStep,
+        group.atYourNextEndStep,
+        group.exileAtEndOfCombat,
+        group.sacrificeAtEndOfCombat,
+      ].join();
+      const alike = removed.get(key);
+      if (alike === undefined) removed.set(key, { group, tokens: [...made[i]] });
+      else alike.tokens.push(...made[i]);
+    });
     // Tokens removed at the end step are each their own object, so the
     // delayed trigger over them reaches every one (`endStepTokenRemoval`).
-    // "Exile / sacrifice them at the beginning of the next end step": one
-    // delayed triggered ability over every copy made (rule 603.7).
-    if ((group.exileAtEndStep || group.sacrificeAtEndStep) && source !== undefined) {
+    for (const { group, tokens } of removed.values()) {
+      if (group.source === undefined || !(group.exileAtEndStep || group.sacrificeAtEndStep)) continue;
+      const by = group.effectController ?? group.controller;
       this.endStepTokenRemoval(
-        source,
-        effectController ?? controller,
-        made,
+        group.source,
+        by,
+        tokens,
         group.sacrificeAtEndStep ? "sacrifice" : "exile",
-        group.atYourNextEndStep ? delayedStep("end", effectController ?? controller) : delayedStep("end"),
+        group.atYourNextEndStep ? delayedStep("end", by) : delayedStep("end"),
       );
     }
-    // "…that's tapped and attacking" (rule 508.4).
-    if (attacking !== undefined) this.putIntoAttack(made, controller, attacking);
-    // "…and that's blocking that creature" (rule 509.4 — Mirror Match): each
-    // one made, a replacement's extra copies too (its ruling).
-    if (group.blocking !== undefined) for (const id of made) this.blockAttackerByEffect(id, group.blocking, true);
-    // "Exile the tokens at end of combat": one delayed triggered ability over
-    // every copy made (rule 603.7), which leaves alone any that has left the
+    groups.forEach((group, i) => {
+      // "…that's tapped and attacking" (rule 508.4).
+      if (group.attacking !== undefined) this.putIntoAttack(made[i], group.controller, group.attacking);
+      // "…and that's blocking that creature" (rule 509.4 — Mirror Match): each
+      // one made, a replacement's extra copies too (its ruling).
+      if (group.blocking !== undefined) for (const id of made[i]) this.blockAttackerByEffect(id, group.blocking, true);
+    });
+    // "Exile the tokens at end of combat" leaves alone any that has left the
     // battlefield by then (rule 400.7).
-    const atEndOfCombat = group.exileAtEndOfCombat ? "Exile" : group.sacrificeAtEndOfCombat ? "Sacrifice" : undefined;
-    if (atEndOfCombat !== undefined && made.length > 0 && source !== undefined) {
+    for (const { group, tokens } of removed.values()) {
+      const atEndOfCombat = group.exileAtEndOfCombat ? "Exile" : group.sacrificeAtEndOfCombat ? "Sacrifice" : undefined;
+      if (atEndOfCombat === undefined || group.source === undefined) continue;
       this.createDelayedTrigger(
-        source,
-        effectController ?? controller,
+        group.source,
+        group.effectController ?? group.controller,
         delayedStep("end-combat"),
         {
           kind: "for-each-target",
@@ -61877,7 +61914,7 @@ controlledBy,
           simultaneous: true,
         },
         `${atEndOfCombat} the tokens at end of combat.`,
-        made.map((id) => ({ kind: "object", object: id })),
+        tokens.map((id) => ({ kind: "object", object: id })),
       );
     }
   }
