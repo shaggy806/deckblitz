@@ -185,3 +185,19 @@ describe("words a definition had left out", () => {
     expect([pt(game, nexus), game.state.objects[other].tapped]).toEqual([{ power: 2, toughness: 2 }, true]);
   });
 });
+
+describe("Plaguecrafter: \"Each player who can't discards a card\"", () => {
+  it("one whose only creature can't be sacrificed can't (Alexios's and Assault Suit's rulings)", () => {
+    const bobWith = (creature: string, suit = false): string => {
+      const { game } = table();
+      const id = spawn(game, creature, B);
+      if (suit) game.state.objects[spawn(game, "Assault Suit", B)].attachedTo = id;
+      const before = hand(game, B).length;
+      enter(game, "Plaguecrafter");
+      return `${zone(game, id)}, ${before - hand(game, B).length} discarded`;
+    };
+    expect(bobWith("Grizzly Bears")).toBe("graveyard, 0 discarded");
+    expect(bobWith("Alexios, Deimos of Kosmos")).toBe("battlefield, 1 discarded");
+    expect(bobWith("Grizzly Bears", true)).toBe("battlefield, 1 discarded");
+  });
+});

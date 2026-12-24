@@ -11007,7 +11007,8 @@ export type EffectSpec =
        * 4 life" (Cruel Grimnarch), "each player sacrifices a creature or
        * planeswalker of their choice. Each player who can't discards a card"
        * (Plaguecrafter). `whoIf` says who can't as this begins, and so does
-       * what keeps this from making them (Sigarda, Host of Herons); then this
+       * what keeps this from making them (Sigarda, Host of Herons) or what
+       * they have from being sacrificed (Alexios, Deimos of Kosmos); then this
        * is done, then `effect` for each of them: a player who discards their
        * last card could, and isn't one. */
       readonly before?: EffectSpec;
@@ -27581,9 +27582,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           ? resolvePlayerRef(spec.except, ctx)
           : undefined;
       // Nor can a player do what `before` can't make them do (Tamiyo, Collector
-      // of Tales; Sigarda, Host of Herons).
+      // of Tales; Sigarda, Host of Herons), nor sacrifice where none of theirs
+      // can be sacrificed (Alexios, Deimos of Kosmos).
+      const { before: told } = spec;
       const barred = (p: PlayerId): boolean =>
-        (spec.before?.kind === "discard" && ctx.cantCauseDiscard(p)) || (spec.before?.kind === "sacrifice" && ctx.cantCauseSacrifice(p));
+        (told?.kind === "discard" && ctx.cantCauseDiscard(p)) ||
+        (told?.kind === "sacrifice" && (ctx.cantCauseSacrifice(p) || ctx.asPlayer(p).sacrificeCandidateCount(told.filter) === 0));
       const players = (
         spec.remaining !== undefined || spec.found !== undefined || whoIf === undefined
           ? scope
