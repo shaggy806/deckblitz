@@ -61,14 +61,16 @@ describe("the untap symbol {Q}", () => {
     expect(() => activate(game, signaler)).toThrow(/already untapped/);
   });
 
-  it("keeps summoning sickness and a stun counter in mind", () => {
+  it("keeps summoning sickness in mind, and a stunned creature pays with the counter, staying tapped (rule 118.11)", () => {
     const { game } = table();
     lands(game, "Plains", 2);
     const sick = spawn(game, "Patrol Signaler", A, { tapped: true, sick: true });
     expect(() => activate(game, sick)).toThrow(/summoning sickness/);
     const stunned = spawn(game, "Patrol Signaler", A, { tapped: true });
     game.state.objects[stunned].counters.stun = 1;
-    expect(() => activate(game, stunned)).toThrow(/stun counter/);
+    activate(game, stunned);
+    expect([game.state.objects[stunned].tapped, game.state.objects[stunned].counters.stun ?? 0]).toEqual([true, 0]);
+    expect(tokensNamed(game, "Kithkin Soldier Token")).toBe(1);
   });
 
   it("Hateflayer untaps to deal damage equal to its power", () => {
