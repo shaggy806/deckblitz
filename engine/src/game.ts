@@ -50978,6 +50978,7 @@ export class Game {
         const object = this.state.objects[target.object];
         return object?.zone === "battlefield" ? object.counters : undefined;
       },
+      canPutCounter: (target, kind) => target.kind === "object" && this.canPutCounter(target.object, kind),
       counterKindsOf: (target) => {
         const lki = lastKnownOf(target);
         if (lki !== undefined) return lki.counters;
@@ -72548,6 +72549,15 @@ controlledBy,
       if ("player" in on) return prohibition.who !== undefined && whoBinds(this.state, this.registry, source, prohibition.who, on.player);
       return reachesObject(this.state, this.registry, live, on.object);
     });
+  }
+
+  /** Whether {@link addCounter} could put a counter of `kind` on `id` now: a
+   * permanent nothing keeps them off, or a card where one can be (in exile, on
+   * the stack, a plane). */
+  private canPutCounter(id: ObjectId, kind: string): boolean {
+    const zone = this.state.objects[id]?.zone;
+    if (zone === "battlefield") return !this.countersPrevented({ object: id }, kind);
+    return zone === "exile" || zone === "stack" || zone === "command";
   }
 
   /** Whether a `lose-counters` prohibition (Fear of Sleep Paralysis) keeps

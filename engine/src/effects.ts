@@ -17547,6 +17547,10 @@ export interface EffectApi {
   /** The counters on a permanent still on the battlefield now, each kind
    * with at least one; `undefined` for anything else. */
   countersHere(target: TargetRef): Readonly<Record<string, number>> | undefined;
+  /** Whether a counter of `kind` could be put on `target` now, as
+   * `add-counter` would: not on a permanent that has gone, nor on one nothing
+   * can be put on ("counters can't be put on creatures" — Solemnity). */
+  canPutCounter(target: TargetRef, kind: string): boolean;
   /** Every kind of counter on what `target` names, with how many — read as
    * it last existed on the battlefield if it has left (rule 608.2h), as the
    * `{ countersOn }` amount reads it. */
@@ -22640,6 +22644,9 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost =
   // upkeep; a bug report, 2026-11-11).
   if (action.kind === "gain-control") return objectRefAct(action.target, ctx) !== undefined;
   if (action.kind === "move-exiled-this-way" && action.filter === undefined) return ctx.cardsExiledThisWay().length > 0;
+  // "You may put a +1/+1 counter on this creature": not once it has gone, nor
+  // where none can go on it (rule 608.2d; Solemnity's ruling).
+  if (action.kind === "add-counter") return !putsCountersInVain(action, ctx);
   // "You may blight 1": a player who controls no creature the counters can
   // go on can't choose to (rule 701.68b).
   if (action.kind === "blight") return blightingPlayers(action.who, ctx).every((player) => ctx.canBlight(player));
@@ -22691,6 +22698,19 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost =
     return kindsHere(ctx, from, action.counter).length > 0;
   }
   return true;
+}
+
+/**
+ * Whether what `effect` does first is put counters on something that has gone
+ * or that can't have them: an impossible option, so not one to choose (rule
+ * 608.2d) — fabricate then makes its Servos ("if you can't put +1/+1 counters
+ * on the creature for any reason", its ruling), endure its Spirit.
+ */
+function putsCountersInVain(effect: EffectSpec, ctx: ResolutionContext): boolean {
+  const action = effect.kind === "sequence" ? effect.effects[0] : effect;
+  if (action?.kind !== "add-counter") return false;
+  const target = objectRefAct(action.target, ctx);
+  return target === undefined || !ctx.canPutCounter(target, action.counter);
 }
 
 /**
@@ -28038,11 +28058,21 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // controls" (Vial Smasher the Fierce, Curse of the Pierced Heart) has no
       // planeswalker to choose while they control none, and the damage isn't
       // the controller's to withhold. Nor is one offered that another player's
-      // spell or ability can't cause whoever is choosing (`as-player`) to do.
+      // spell or ability can't cause whoever is choosing (`as-player`) to do,
+      // or that puts counters where none can go (`putsCountersInVain`).
+      const inVain = spec.modes.filter((mode) => putsCountersInVain(mode.effect, ctx));
       const open = spec.modes.filter(
-        (mode) => (mode.onlyIf === undefined || ctx.conditionMet(mode.onlyIf)) && !cantCause(mode.effect, ctx.controller, ctx),
+        (mode) =>
+          (mode.onlyIf === undefined || ctx.conditionMet(mode.onlyIf)) &&
+          !cantCause(mode.effect, ctx.controller, ctx) &&
+          !inVain.includes(mode),
       );
       if (open.length === 0) return;
+      // "You just create Servo tokens" (fabricate's ruling): nothing to ask.
+      if (inVain.length > 0 && open.length === 1 && spec.minModes === 1 && spec.notChosenThisTurn !== true && spec.notChosenBefore !== true) {
+        applyEffectSpec(open[0].effect, ctx);
+        return;
+      }
       const exactly = spec.exactlyIf !== undefined && ctx.conditionMet(spec.exactlyIf.condition) ? spec.exactlyIf.modes : undefined;
       ctx.chooseModes(
         Math.min(exactly ?? spec.minModes, open.length),

@@ -318,6 +318,56 @@ describe("'the same is true for … trample' shares trample over planeswalkers t
   });
 });
 
+describe("counters that can't be put on a permanent are no option to choose (rule 608.2d, Solemnity's ruling)", () => {
+  /** What `name`'s enters trigger asks alice as it resolves, taking the first option each time, and what comes of it. */
+  const entering = (name: string, opts: { solemnity?: boolean; gone?: boolean } = {}): { asked: number; counters: number; tokens: number } => {
+    const { game, a } = table();
+    if (opts.solemnity === true) spawn(game, "Solemnity"); // "Counters can't be put on artifacts, creatures, enchantments, or lands."
+    let asked = 0;
+    a.chooseModesFn = () => {
+      asked += 1;
+      return [0];
+    };
+    const creature = enter(game, name, A, { settle: false });
+    if (opts.gone === true) game.debugMove(creature, "hand");
+    settle(game);
+    return { asked, counters: counters(game, creature), tokens: game.battlefield.filter((id) => game.state.objects[id].isToken).length };
+  };
+
+  it("fabricate makes the Servos (its ruling; rule 702.123a)", () => {
+    for (const [name, n] of [["Marionette Master", 3], ["Marionette Apprentice", 1], ["Angel of Invention", 2], ["Weaponcraft Enthusiast", 2]] as const) {
+      expect(entering(name), name).toEqual({ asked: 1, counters: n, tokens: 0 });
+      expect(entering(name, { solemnity: true }), name).toEqual({ asked: 0, counters: 0, tokens: n });
+      expect(entering(name, { gone: true }), name).toEqual({ asked: 0, counters: 0, tokens: n });
+    }
+  });
+
+  it("endure makes the Spirit (rule 701.63a)", () => {
+    expect(entering("Dusyut Earthcarver")).toEqual({ asked: 1, counters: 3, tokens: 0 });
+    expect(entering("Dusyut Earthcarver", { solemnity: true })).toEqual({ asked: 0, counters: 0, tokens: 1 });
+  });
+
+  it("'you may put a +1/+1 counter on this creature. If you do, …' isn't offered", () => {
+    const asks = (solemnity: boolean): number => {
+      const { game, a } = table();
+      if (solemnity) spawn(game, "Solemnity");
+      spawn(game, "Grizzly Bears");
+      let asked = 0;
+      a.chooseModesFn = () => {
+        asked += 1;
+        return [];
+      };
+      game.debugApplyEffect(A, { kind: "may", prompt: "Put a +1/+1 counter on it?", effect: { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 } }, [
+        ref(named(game, "Grizzly Bears", A)[0]),
+      ]);
+      settle(game);
+      return asked;
+    };
+    expect(asks(false)).toBe(1);
+    expect(asks(true)).toBe(0);
+  });
+});
+
 describe("'the exiled card' is each of the cards exiled, when the ability that exiled it did so more than once (rule 607.3)", () => {
   /** The seat casts, or plays, whatever a resolving ability offers it, and
    * notes the names it was offered each time; `max` of them, then declines. */
