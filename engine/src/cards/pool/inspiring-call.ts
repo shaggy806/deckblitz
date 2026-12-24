@@ -19,13 +19,13 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "draw", amount: { countOf: withCounter } },
-      // "Those creatures" — the same set, read again straight after the draw.
-      // Nothing can resolve in between, so it can't have changed. The grant is
-      // a one-shot on the creatures matching now (the 2017-11-17 rulings: a
-      // counter put on later doesn't earn it, and losing the counters later
-      // doesn't take it away).
+      // "Those creatures" are the ones a card is drawn for, so they gain it before the draws: a draw
+      // replaced by a creature that enters with counters (Words of Wilding beside Master Biomancer)
+      // would be found among them after. Nothing that takes a draw's place can tell the order. The
+      // grant is a one-shot on the creatures matching now (the 2017-11-17 rulings: a counter put on
+      // later doesn't earn it, and losing the counters later doesn't take it away).
       { kind: "grant-keyword-all", filter: withCounter, keyword: "indestructible", duration: "end-of-turn" },
+      { kind: "draw", amount: { countOf: withCounter } },
     ],
   },
 });
