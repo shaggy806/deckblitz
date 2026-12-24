@@ -2512,6 +2512,24 @@ function dealsDamageOncePerEvent(trigger: TriggerSpec): boolean {
   );
 }
 
+/**
+ * How a token stack hears `entered` of its own `tokens` enter. Each token is a
+ * permanent with the ability (rule 603.2) and sees what enters with it as well
+ * (603.6a): "when this enters", each new one once; "whenever another …", each
+ * token for every new one but itself; anything wider, each for every new one,
+ * itself included. `tokens` is how many of them hear any of it, `times` how
+ * often they trigger between them.
+ */
+function ownEntryHeard(
+  trigger: Extract<TriggerSpec, { on: "enters-battlefield" }>,
+  entered: number,
+  tokens: number,
+): { readonly tokens: number; readonly times: number } {
+  if (trigger.who === "self") return { tokens: entered, times: entered };
+  if (trigger.otherOnly === true) return { tokens: entered > 1 ? tokens : tokens - 1, times: entered * (tokens - 1) };
+  return { tokens, times: entered * tokens };
+}
+
 /** Whether two granted abilities are the same static's same ability. */
 function sameGrantRef(a: GrantedAbilityRef | undefined, b: GrantedAbilityRef | undefined): boolean {
   return (
@@ -8866,12 +8884,14 @@ export class Game {
   /** An existing battlefield object `repId` (itself not yet on the
    * battlefield) could merge into — same name/copy/controller and every
    * field a "just entered, untouched" token has, so folding `repId`'s count
-   * into it is indistinguishable from minting `repId` separately. `null` if
-   * none. */
+   * into it is indistinguishable from minting `repId` separately. Not one
+   * that has used up an ability this turn that triggers only once each turn:
+   * the new token has yet to. `null` if none. */
   private findMergeableStack(repId: ObjectId, controller: PlayerId): ObjectId | null {
     const rep = this.state.objects[repId];
     const key = this.tokenFoldKey(rep);
     const pinned = this.pinnedTokenIds();
+    const usedUp = new Set(entriesThisTurn(this.state, "triggered").map((e) => e.object));
     for (const id of this.state.zones.shared.battlefield) {
       const o = this.state.objects[id];
       if (
@@ -8882,6 +8902,7 @@ export class Game {
         o.cardName === rep.cardName &&
         this.isRestingToken(o) &&
         !pinned.has(id) &&
+        !usedUp.has(id) &&
         this.tokenFoldKey(o) === key
       ) {
         return id;
@@ -42261,10 +42282,19 @@ export class Game {
             event.count !== undefined
               ? event.count
               : (object.stackCount ?? 1);
-          const multiplier =
-            watchers *
-            (ability.oncePerTurn === true || batchedEntry ? 1 : this.eventMultiplier(ability.trigger, event, id)) *
-            (1 + entryDoublers);
+          const onceEach = ability.oncePerTurn === true || batchedEntry;
+          // Its own tokens entering aren't heard alike by all of them.
+          const own =
+            ability.trigger.on === "enters-battlefield" &&
+            event.type === "permanent-entered-battlefield" &&
+            event.object === id
+              ? ownEntryHeard(ability.trigger, event.count ?? 1, object.stackCount ?? 1)
+              : null;
+          const times =
+            own !== null
+              ? onceEach ? own.tokens : own.times
+              : watchers * (onceEach ? 1 : this.eventMultiplier(ability.trigger, event, id));
+          const multiplier = times * (1 + entryDoublers);
           // Damage dealt all at once is dealt to a permanent once, however
           // many sources dealt it (rule 510.2 — the two creatures blocking an
           // enraged one): the trigger waits for the batch to finish and
@@ -43567,7 +43597,12 @@ export class Game {
       if (e.type !== "permanent-entered-battlefield") continue;
       if (!this.triggerMatches(spec, e as GameEvent, self)) continue;
       const zoneChangeCount = this.state.objects[e.object]?.zoneChangeCount ?? 0;
-      matching.push({ object: e.object, zoneChangeCount, count: e.count ?? 1 });
+      const count = e.count ?? 1;
+      // "One or more other …": one fewer to each token of a stack that is
+      // itself what entered.
+      const itself =
+        spec.on === "enters-battlefield" && spec.otherOnly === true && e.object === self.id && count === self.stackCount;
+      matching.push({ object: e.object, zoneChangeCount, count: itself ? count - 1 : count });
     }
     return matching;
   }
@@ -44009,7 +44044,9 @@ export class Game {
       case "enters-battlefield":
         return (
           event.type === "permanent-entered-battlefield" &&
-          !(spec.otherOnly === true && event.object === self.id) &&
+          // "Another": a token stack's new tokens are, to the rest of it
+          // (`ownEntryHeard`).
+          !(spec.otherOnly === true && event.object === self.id && (self.stackCount ?? 1) <= 1) &&
           this.matchesWho(spec.who, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
           (spec.firstCreationEachTurn !== true || this.firstTokenCreators.has(self.controller)) &&
