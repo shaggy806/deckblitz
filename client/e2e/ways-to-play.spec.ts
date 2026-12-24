@@ -125,6 +125,16 @@ test('LANDS: a click on a card that can be cast or plotted still casts it', asyn
   await expect.poll(() => zoneOf(request, 'LANDS', outcaster), paced).toMatch(/stack|battlefield/)
 })
 
+test("LANDS: an ability's cost is drawn in symbols where its target is asked for", async ({ page, request }) => {
+  await open(page, request, 'LANDS', { battlefield: ['Prodigal Sorcerer', 'Forest'], hand: 'Llanowar Elves' })
+  await page.locator('.quadrant-cell.self button.mini-tile', { hasText: 'Prodigal Sorcerer' }).click()
+  await page.getByRole('menuitem').click()
+  const banner = page.locator('.decision-banner')
+  await expect(banner).toContainText('Prodigal Sorcerer deals 1 damage to any target: choose any target')
+  await expect(banner).not.toContainText('{T}')
+  await expect(banner.locator('img[alt="{T}"]')).toHaveCount(1)
+})
+
 for (const room of ['LANDS', 'LAND4']) {
   test(`${room}: the buttons beside a library's top card say which cast is kicked`, async ({ page, request }) => {
     await open(page, request, room, {

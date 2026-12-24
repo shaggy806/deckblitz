@@ -5970,7 +5970,7 @@ function Table({
       <div className="controls">
         <span>
           {askerName(copyChoiceAction.source)}
-          {copyChoiceAction.as === undefined ? '' : `, as ${copyChoiceAction.as},`} — click the permanent to copy
+          {copyChoiceAction.as === undefined ? '' : `, as ${copyChoiceAction.as}`} — click the permanent to copy
         </span>
         <button
           type="button"
@@ -7397,7 +7397,9 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {activeTargeting.label}: choose {slotSpec === undefined ? 'a target' : targetPhrase(describeSlot(slotSpec))}
+          {/* An ability's own text, for one activated: its costs are symbols. */}
+          <Symbols text={activeTargeting.label.replace(/\.$/, '')} />: choose{' '}
+          {slotSpec === undefined ? 'a target' : targetPhrase(describeSlot(slotSpec))}
           {grouped
             ? ` — ${groupPicked} chosen`
             : // Which of several targets this is; a lone one needs no count.
