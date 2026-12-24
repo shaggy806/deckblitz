@@ -22,7 +22,7 @@ export default defineCard({
         on: "enters-battlefield",
         who: "you-control",
         otherOnly: true,
-        filter: { type: "creature", anyOf: [{ subtype: "Angel" }, { subtype: "Cleric" }] },
+        filter: { anyOf: [{ subtype: "Angel" }, { subtype: "Cleric" }] },
       },
       targets: [],
       effect: { kind: "gain-life", amount: { toughnessOf: "trigger-object" } },

@@ -36,7 +36,7 @@ export default defineCard({
       trigger: {
         on: "deals-combat-damage-to-player",
         who: "you-control",
-        filter: { type: "creature", anyOf: [{ subtype: "Goblin" }, { subtype: "Rogue" }] },
+        filter: { anyOf: [{ subtype: "Goblin" }, { subtype: "Rogue" }] },
       },
       targets: [],
       effect: {

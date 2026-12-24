@@ -37,7 +37,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { type: "creature", token: false, anyOf: [{ subtype: "Zombie" }, { subtype: "Mutant" }] },
+        filter: { token: false, anyOf: [{ subtype: "Zombie" }, { subtype: "Mutant" }] },
         otherOnly: true,
       },
       targets: ["player"],
