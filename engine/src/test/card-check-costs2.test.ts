@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, activate, cast, checkStateBased, enter, hand, lands, life, named, pickTargets, ref, registryOf, settle, spawn, table, toGraveyard, toHand, toStep,
-  tokensNamed, zone,
+  A, B, activate, cast, checkStateBased, counters, enter, hand, lands, life, named, pickTargets, ref, registryOf, settle, spawn, table, toExile, toGraveyard,
+  toHand, toStep, tokensNamed, zone,
 } from "./harness.js";
 
 /**
@@ -508,5 +508,19 @@ describe("the mana another land has or could make", () => {
     const exotic = spawn(orchard, "Exotic Orchard", A);
     spawn(orchard, "Crumbling Vestige", B);
     expect(manaOf(orchard, exotic)).toEqual(["B", "G", "R", "U", "W"]);
+  });
+});
+
+describe("a card exiled face down has no mana value (rule 406.3a)", () => {
+  it("Ulamog, the Defiler: \"the greatest mana value among cards in exile\"", () => {
+    const enters = (hidden: "face down" | "foretold" | null): number => {
+      const game = bare();
+      toExile(game, "Grizzly Bears", B);
+      const other = toExile(game, "Ghalta, Stampede Tyrant", A);
+      if (hidden === "face down") game.state.objects[other].exiledFaceDown = { by: A } as never;
+      if (hidden === "foretold") game.state.objects[other].foretold = true;
+      return counters(game, enter(game, "Ulamog, the Defiler", A));
+    };
+    expect([enters(null), enters("face down"), enters("foretold")]).toEqual([8, 2, 2]);
   });
 });

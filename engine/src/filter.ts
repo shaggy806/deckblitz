@@ -5234,6 +5234,14 @@ export function aggregateMatches(
     seen.add(m.id);
     out.push(m);
   };
+  // Face down in exile, foretold cards among them, a card has no
+  // characteristics (rule 406.3a): it answers to a filter that asks for none,
+  // and is one to count or to count the counters on, but has no mana value,
+  // power or name to add (Ulamog, the Defiler beside a Necropotence).
+  const countsOnly =
+    spec.aggregate === "count" || spec.of === "counters" || (typeof spec.of === "object" && "counters" in spec.of);
+  const hidden = (object: GameObject, filter: CardFilter): boolean =>
+    (object.exiledFaceDown !== undefined || object.foretold === true) && !(countsOnly && ownerOnly(filter));
   const zonesOf = (zone: AggregateSource["in"]): readonly AggregateIn[] =>
     zone === undefined ? ["battlefield"] : Array.isArray(zone) ? zone : [zone as AggregateIn];
   const collect = (filter: CardFilter, zones: readonly AggregateIn[], except: readonly ObjectId[]): void => {
@@ -5242,10 +5250,8 @@ export function aggregateMatches(
         const members = reads.members?.(zone) ?? staticSetMatches(state, zone, reads.source);
         for (const m of members) {
           if (m.lastKnown === undefined && except.includes(m.id)) continue;
-          // Face down in exile, foretold cards among them, it has no
-          // characteristics (rule 406.3a).
           const live = m.lastKnown === undefined ? state.objects[m.id] : undefined;
-          if (live?.zone === "exile" && (live.exiledFaceDown !== undefined || live.foretold === true) && !ownerOnly(filter)) continue;
+          if (live?.zone === "exile" && hidden(live, filter)) continue;
           const ok =
             m.lastKnown !== undefined
               ? matchesFilter(state, registry, m.id, filter, { you, snapshot: m.lastKnown })
@@ -5269,8 +5275,7 @@ export function aggregateMatches(
         for (const id of state.zones.shared.exile) {
           const object = state.objects[id];
           if (object === undefined || object.isToken) continue;
-          // Face down, foretold cards among them, it has no characteristics (rule 406.3a).
-          if ((object.exiledFaceDown !== undefined || object.foretold === true) && !ownerOnly(filter)) continue;
+          if (hidden(object, filter)) continue;
           if (matchesFilter(state, registry, id, filter, { you })) push({ id, weight: 1 });
         }
         for (const id of reads.stillInExile ?? []) {
