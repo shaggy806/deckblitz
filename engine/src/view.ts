@@ -926,7 +926,7 @@ function visible(
       }
     }
   }
-  const alike = object.kind === "ability" ? abilitiesStoodFor(object) : (object.stackCount ?? 1);
+  const alike = object.kind === "ability" ? abilitiesStoodFor(state, object) : (object.stackCount ?? 1);
   return {
     id: object.id,
     // The permanent's true identity ("Clone"); `copyOf` carries the copied

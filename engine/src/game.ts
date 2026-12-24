@@ -356,6 +356,7 @@ import {
   signedAmountValue,
   applyEffectSpec,
   isCountScalableEffect,
+  isCounterOnItself,
   linksToSource,
   opponentsVoting,
   optionOpen,
@@ -515,7 +516,7 @@ import type { Expiry, PermanentDuration, PermissionDuration, UntilPoint, WhileSo
 import { endsThisTurn, untilPointOf } from "./duration.js";
 import type { JournalEntry, SeatAsTurnBegan, TurnBegan } from "./journal.js";
 import { maxHandSize, staticSourceIds } from "./max-hand-size.js";
-import { TRIGGER_EVENTS, eventsHeard, eventsHeardFrom, timingCountable, triggerEventBatch, triggerEventObject, triggerEventPlayer, triggerEventRecipient, triggerEventRow, triggerEventSubjects } from "./trigger-events.js";
+import { TRIGGER_EVENTS, eventsHeard, eventsHeardFrom, timingCountable, triggerEventBatch, triggerEventObject, triggerEventPlayer, triggerEventRecipient, triggerEventRow, triggerEventSubjects, triggerEventTypes } from "./trigger-events.js";
 import {
   abilityCountThisTurn,
   appendJournal,
@@ -2513,6 +2514,33 @@ function dealsDamageOncePerEvent(trigger: TriggerSpec): boolean {
   );
 }
 
+/** What {@link countsEntriesOnItself} knows how to read of an ability and of
+ * its trigger. Anything more said (an "if" asked again as it resolves, "only
+ * once each turn", "one or more") is asked of each firing on its own. */
+const PLAIN_ABILITY_FIELDS: ReadonlySet<string> = new Set(["trigger", "targets", "effect", "resolve", "text"]);
+const PLAIN_ENTRY_FIELDS: ReadonlySet<string> = new Set(["on", "who", "filter", "otherOnly"]);
+
+/**
+ * "Whenever a creature token you control enters, put a +1/+1 counter on this
+ * creature" (Nesting Dovehawk): an ability that only puts +1/+1 counters on
+ * its own source, for each permanent that enters. The many times one entry
+ * fires it go on the stack as one object (`GameObject.eachToken`), and tokens
+ * with it may share one (`Game.isStackableTokenName`).
+ */
+function countsEntriesOnItself(ability: TriggeredAbility): boolean {
+  const saysOnly = (record: object, fields: ReadonlySet<string>): boolean =>
+    Object.entries(record).every(([field, value]) => value === undefined || fields.has(field));
+  return (
+    ability.trigger.on === "enters-battlefield" &&
+    ability.effect !== null &&
+    isCounterOnItself(ability.effect) &&
+    ability.targets.length === 0 &&
+    ability.resolve === null &&
+    saysOnly(ability, PLAIN_ABILITY_FIELDS) &&
+    saysOnly(ability.trigger, PLAIN_ENTRY_FIELDS)
+  );
+}
+
 /**
  * How a token stack hears `entered` of its own `tokens` enter. Each token is a
  * permanent with the ability (rule 603.2) and sees what enters with it as well
@@ -3564,6 +3592,14 @@ export class Game {
   private enterBatchFired: Set<string> | null = null;
   /** …and that entry's announcements, which a batched trigger counts. */
   private enterBatchEvents: readonly GameEventInput[] | null = null;
+  /** …and, where it brings {@link STACK_ORIGIN_THRESHOLD} permanents or more,
+   * the one waiting trigger that stands for all an ability counts of it on its
+   * own source, keyed as those are (`queueOwnCounters`). */
+  private enterBatchOwnCounters: Map<string, { multiplier: number }> | null = null;
+  /** The triggers `placePendingTriggers` is putting on the stack, in order, and
+   * which is the first still to go: they're in no list of the state's
+   * meanwhile. Not game state: it spans one synchronous call. */
+  private placing: { readonly triggers: PendingTrigger[]; next: number } | null = null;
   /** …and the permanents of it not announced yet, which an intervening if
    * asked as one of them triggers still counts as having entered
    * (`ConditionOptions.enteringTogether` — Tunnel Ignus's ruling). */
@@ -8861,9 +8897,12 @@ export class Game {
   /** Whether a named token definition is ever eligible to be compacted into a
    * `stackCount` (see `GameObject.stackCount`) — only one with no activated
    * ability and, for every triggered ability, no targets and a proven
-   * count-scalable effect. Anything else (Food/Treasure's activated
-   * abilities; a targeted or otherwise unproven trigger) is always minted as
-   * separate ordinary objects, exactly as before this optimization existed. */
+   * count-scalable effect, a counter on itself for what enters
+   * (`GameObject.eachToken`), or "populate", which says nothing of its source,
+   * so a stack's go on the stack as so many copies, each asking for itself.
+   * Anything else (Food/Treasure's activated abilities; a targeted or
+   * otherwise unproven trigger) is always minted as separate ordinary
+   * objects, exactly as before this optimization existed. */
   private isStackableTokenName(name: string, many: number): boolean {
     const def = this.registry.get(name);
     if (def.activated.length > 0) return false;
@@ -8878,7 +8917,10 @@ export class Game {
       return false;
     }
     return def.triggered.every(
-      (t) => t.targets.length === 0 && t.effect !== null && isCountScalableEffect(t.effect),
+      (t) =>
+        t.targets.length === 0 &&
+        t.effect !== null &&
+        (isCountScalableEffect(t.effect) || t.effect.kind === "populate" || countsEntriesOnItself(t)),
     );
   }
 
@@ -9006,12 +9048,17 @@ export class Game {
     // A spell or ability on the stack whose target was locked in to one token
     // (`lockInTargets`): a new batch folded into that token would make the
     // target a whole stack again, and each step of its effect would peel off
-    // a different token.
+    // a different token. Nor may one be folded into the source of an ability
+    // that stands for every token of it (`GameObject.eachToken`): the ability
+    // would be the new token's too.
     for (const id of this.state.zones.shared.stack) {
-      for (const t of this.state.objects[id]?.targets ?? []) {
+      const object = this.state.objects[id];
+      for (const t of object?.targets ?? []) {
         if (t?.kind === "object") pinned.add(t.object);
       }
+      if (object?.eachToken === true && object.sourceObjectId !== null) pinned.add(object.sourceObjectId);
     }
+    for (const trigger of this.state.pendingTriggers) if (trigger.eachToken === true) pinned.add(trigger.sourceObjectId);
     return pinned;
   }
 
@@ -9074,6 +9121,7 @@ export class Game {
       this.state.combatDamage = { ...this.state.combatDamage, firstStepStrikers: { ...strikers, [newId]: strikers[id] } };
     }
     this.state.zones.shared.battlefield.push(newId);
+    this.splitOwnCounters(id, newId);
     // A new permanent on the battlefield: anything memoized about the board
     // (a count, a static's reach) is stale.
     invalidateComputedCache();
@@ -9081,43 +9129,83 @@ export class Game {
   }
 
   /**
+   * `token`, just split off the stack `from`, has each ability that one object
+   * stands for on every token of it (`GameObject.eachToken`), waiting to go on
+   * the stack or there already: an object of its own now, directly above the
+   * rest's. What happens to the token from here on (it dies, it's stolen, it
+   * grows) is then its own abilities' business, as if it had never been stacked.
+   */
+  private splitOwnCounters(from: ObjectId, token: ObjectId): void {
+    const alongside = (waiting: PendingTrigger[], first: number): void => {
+      for (let i = waiting.length - 1; i >= first; i -= 1) {
+        if (waiting[i].eachToken !== true || waiting[i].sourceObjectId !== from) continue;
+        waiting.splice(i + 1, 0, { ...waiting[i], sourceObjectId: token });
+      }
+    };
+    alongside(this.state.pendingTriggers, 0);
+    if (this.placing !== null) alongside(this.placing.triggers, this.placing.next);
+    const stack = this.state.zones.shared.stack;
+    for (let i = stack.length - 1; i >= 0; i -= 1) {
+      const ability = this.state.objects[stack[i]];
+      if (ability?.eachToken !== true || ability.sourceObjectId !== from) continue;
+      const own = this.mintObjectId();
+      this.state.objects[own] = { ...clonePlain(ability), id: own, sourceObjectId: token };
+      stack.splice(i + 1, 0, own);
+    }
+  }
+
+  /**
    * One of the abilities that the object `id` on the stack stands for
    * (`abilitiesStoodFor`) singled out as an object of its own, a Stifle's
-   * target: one of several that each resolve (`GameObject.stackCount`), or of
+   * target: one of several that each resolve (`GameObject.stackCount`), of
    * those that resolve at once (`GameObject.stackMultiplier`, twenty Scute
-   * Swarms'). It's put directly above the rest, which, identical as they are,
-   * is as good as anywhere among them. `id` itself when it stands for no other.
+   * Swarms'), or of one token's own (`GameObject.eachToken`), which that token
+   * takes away from the rest's with it. It's put directly above the rest,
+   * which, identical as they are, is as good as anywhere among them. `id`
+   * itself when it stands for no other.
    */
   private splitOneAbility(id: ObjectId): ObjectId {
-    const ability = this.state.objects[id];
+    const stack = this.state.zones.shared.stack;
+    let ability = this.state.objects[id];
+    if (ability.eachToken === true && ability.sourceObjectId !== null) {
+      const source = ability.sourceObjectId;
+      if (this.state.objects[source]?.zone !== "battlefield") {
+        // Its tokens are gone, and all that's left to tell is how many they are.
+        ability.stackMultiplier = abilitiesStoodFor(this.state, ability);
+        unset(ability, "eachToken");
+      } else if (this.splitOneFromStack(source) !== source) {
+        ability = this.state.objects[stack[stack.indexOf(id) + 1]];
+      }
+    }
     const several = (ability.stackCount ?? 1) > 1 ? "stackCount" : "stackMultiplier";
     const left = (ability[several] ?? 1) - 1;
-    if (left < 1) return id;
+    if (left < 1) return ability.id;
     const one = this.mintObjectId();
     this.state.objects[one] = { ...clonePlain(ability), id: one };
     unset(this.state.objects[one], several);
     if (left > 1) ability[several] = left;
     else unset(ability, several);
-    const stack = this.state.zones.shared.stack;
-    stack.splice(stack.indexOf(id) + 1, 0, one);
+    stack.splice(stack.indexOf(ability.id) + 1, 0, one);
     invalidateComputedCache();
     return one;
   }
 
   /**
-   * Every ability the object `id` on the stack stands for, each an object of
-   * its own now, for an effect that asks something for each (Whirlwind
-   * Denial's "unless its controller pays {4}"): at most
-   * {@link MAX_EFFECT_INSTANCES}, some of them still standing for the rest.
+   * The objects on the stack that `wanted` picks, bottom to top, each ability
+   * one of them stood for an object of its own now, for an effect that asks
+   * something for each (Whirlwind Denial's "unless its controller pays {4}").
+   * At most {@link MAX_EFFECT_INSTANCES} are split off, for resource safety:
+   * past that some still stand for the rest.
    */
-  private abilitiesApart(id: ObjectId): ObjectId[] {
+  private onTheStackApart(wanted: (object: GameObject) => boolean): ObjectId[] {
     const stack = this.state.zones.shared.stack;
-    const from = stack.indexOf(id);
-    const above = stack.length - from - 1;
-    for (let at = from; at < stack.length - above && stack.length - above - from < Game.MAX_EFFECT_INSTANCES; ) {
-      if (this.splitOneFromStack(stack[at]) === stack[at]) at += 1;
+    const picked = (id: ObjectId): boolean => this.state.objects[id] !== undefined && wanted(this.state.objects[id]);
+    let room = Game.MAX_EFFECT_INSTANCES;
+    for (let at = 0; at < stack.length; ) {
+      if (room > 0 && picked(stack[at]) && this.splitOneFromStack(stack[at]) !== stack[at]) room -= 1;
+      else at += 1;
     }
-    return stack.slice(from, stack.length - above);
+    return stack.filter(picked);
   }
 
   /**
@@ -38420,6 +38508,7 @@ export class Game {
   }
 
   private resolveTopOfStack(): void {
+    this.wakeOwnCounters();
     this.noteMandatoryResolution();
     if (this.state.result.over) return;
     const parked = this.state.suspendedResolutions.length;
@@ -38462,6 +38551,88 @@ export class Game {
     this.resolveTopObject();
     this.holdResolutionOpen(parked);
     this.endResolutionIfDone();
+  }
+
+  /**
+   * About to resolve an ability that stands for several on each token of its
+   * source (`GameObject.eachToken`): all of them at once, unless something
+   * would happen between one counter and the next. Then they resolve as they
+   * are, one after another with priority between, a token's at a time: that
+   * token leaves the stack it was in, with its own. Not while more than
+   * {@link MAX_EFFECT_INSTANCES} such abilities wait, for resource safety: then
+   * the counters go on at once all the same, and whatever hears them hears each
+   * token given its own once.
+   */
+  private wakeOwnCounters(): void {
+    const stack = this.state.zones.shared.stack;
+    const top = this.state.objects[stack[stack.length - 1]];
+    if (top?.eachToken !== true || top.sourceObjectId === null) return;
+    const source = this.state.objects[top.sourceObjectId];
+    if (source === undefined || source.zone !== "battlefield" || !this.countersInterrupted(source)) return;
+    const wait = stack.reduce((n, id) => {
+      const ability = this.state.objects[id];
+      return ability?.eachToken === true ? n + abilitiesStoodFor(this.state, ability) : n;
+    }, 0);
+    if (wait > Game.MAX_EFFECT_INSTANCES) return;
+    this.splitOneFromStack(source.id);
+    const own = this.state.objects[stack[stack.length - 1]];
+    const copies = own.stackMultiplier ?? 1;
+    unset(own, "eachToken");
+    unset(own, "stackMultiplier");
+    if (copies > 1) own.stackCount = copies;
+    invalidateComputedCache();
+  }
+
+  /**
+   * Whether anything hears one more +1/+1 counter put on `on`, a permanent or
+   * each token of a stack, so that several can't be put there as one: an
+   * ability that triggers on it, or on the -1/-1 counters that go with it
+   * (rule 704.5q), and a state trigger that could come true on the way (603.8,
+   * "when this has seven or more power"). One that a static would only give
+   * somebody once it has grown is one too. Told by what the ability listens
+   * for alone, not by what else it asks, so a "yes" may be needless; that only
+   * costs time.
+   */
+  private countersInterrupted(on: GameObject): boolean {
+    const events: readonly GameEvent["type"][] =
+      (on.counters["-1/-1"] ?? 0) > 0 ? ["counter-added", "counter-removed"] : ["counter-added"];
+    const heardBy = (ability: TriggeredAbility, self: GameObject | null): boolean => {
+      const trigger = ability.trigger;
+      if (trigger.on === "state") {
+        const { state, each } = trigger;
+        if (state?.kind === "self-counters" && each === undefined && (self?.id !== on.id || state.counter !== "+1/+1")) return false;
+        return /counter|power|toughness|modified/i.test(JSON.stringify([trigger, ability.condition ?? null]));
+      }
+      if (!triggerEventTypes(trigger).some((type) => events.includes(type))) return false;
+      // A counter training or evolving puts, which these aren't.
+      if (trigger.on === "trains" || trigger.on === "evolves") return false;
+      if (trigger.on === "counters-put" && trigger.counter !== undefined && trigger.counter !== "+1/+1") return false;
+      return self === null || !("who" in trigger) || trigger.who === undefined || this.matchesWho(trigger.who, on.id, self);
+    };
+    if (this.triggeredGrantSources().some(({ abilities }) => abilities.some((ability) => heardBy(ability, null)))) return true;
+    // Emblems' and planes' work from the command zone, as any that says so does
+    // (rules 113.6b, 114.4, 901.7).
+    const inCommand = [
+      ...this.state.emblems.flatMap((emblem) => (emblem.object === undefined ? [] : [emblem.object])),
+      ...(this.state.planechase?.faceUp ?? []).map(({ object }) => object),
+    ];
+    for (const id of [...this.state.zones.shared.battlefield, ...inCommand, ...this.state.zones.shared.command]) {
+      const self = this.state.objects[id];
+      if (self === undefined) continue;
+      const works = (ability: TriggeredAbility): boolean =>
+        self.zone === "battlefield" || ability.fromCommandZone === true || inCommand.includes(id);
+      if (this.registry.get(rulesTextName(self)).triggered.some((ability) => works(ability) && heardBy(ability, self))) return true;
+      if (self.modifiers.some((m) => m.grantsTriggered?.some((ability) => heardBy(ability, self)) === true)) return true;
+    }
+    for (const player of this.state.turnOrder) {
+      for (const id of this.state.zones.perPlayer[player]?.graveyard ?? []) {
+        if (events.some((type) => this.hearsFromGraveyard(id, type))) return true;
+      }
+    }
+    if (this.state.zones.shared.exile.some((id) => events.some((type) => this.hearsFromExile(id, type)))) return true;
+    return this.state.delayedTriggers.some(
+      ({ at }) => "whenever" in at && triggerEventTypes(at.whenever).some((type) => events.includes(type)),
+    );
   }
 
   /**
@@ -40653,7 +40824,9 @@ export class Game {
           // The player it named as it was activated is its "that player"
           // (`ActivatedAbility.namesPlayer`).
           const named = object.namedPlayer;
-          applyEffectSpec(ability.effect, named !== undefined ? context.aboutPlayer(named) : context);
+          const effect: EffectSpec =
+            object.eachToken === true && ability.effect.kind === "add-counter" ? { ...ability.effect, eachToken: true } : ability.effect;
+          applyEffectSpec(effect, named !== undefined ? context.aboutPlayer(named) : context);
         }
       }, object.controller);
     } finally {
@@ -42650,6 +42823,14 @@ export class Game {
             damageBatch.excessChecks.push({ ability, trigger: base, multiplier, recipient: event.target.object, excess: excessAsked });
             return;
           }
+          // What entered, counted on the source itself, as many for each token
+          // of it: never a fraction, since none joins a stack that counts them
+          // (`mintTokenBatch`) but the odd one given the ability since.
+          const each = multiplier / (object.stackCount ?? 1);
+          if (countsEntriesOnItself(ability) && live.zone === "battlefield" && Number.isInteger(each)) {
+            this.queueOwnCounters(ability, base, each);
+            return;
+          }
           this.queueTrigger(ability, base, multiplier);
         }
       });
@@ -42767,6 +42948,35 @@ export class Game {
       const copies = Math.min(multiplier, Game.MAX_EFFECT_INSTANCES);
       for (let i = 0; i < copies; i += 1) this.state.pendingTriggers.push(trigger);
     }
+  }
+
+  /**
+   * Queue `trigger`, an ability that counts what enters on its own source
+   * ({@link countsEntriesOnItself}), which fired `times` for each token the
+   * source stands for: as one that stands for them all, and for all that the
+   * rest of a big entry fires of it (`GameObject.eachToken`). A thousand tokens
+   * made one by one are a thousand events and one trigger. For an ordinary
+   * permanent that hears fewer than {@link STACK_ORIGIN_THRESHOLD}, or while
+   * something watches triggered abilities (`abilityTriggersWatched`), each
+   * waits as any other trigger does.
+   */
+  private queueOwnCounters(ability: TriggeredAbility, trigger: PendingTrigger, times: number): void {
+    const batch = this.enterBatchOwnCounters;
+    const key = `${trigger.sourceObjectId}#${trigger.abilityIndex}`;
+    const waiting = batch?.get(key);
+    if (waiting !== undefined) {
+      waiting.multiplier += times;
+      return;
+    }
+    const stacked = (this.state.objects[trigger.sourceObjectId]?.stackCount ?? 1) > 1;
+    const few = batch === null && times < Game.STACK_ORIGIN_THRESHOLD;
+    if (!stacked && (few || this.abilityTriggersWatched())) {
+      this.queueTrigger(ability, trigger, times);
+      return;
+    }
+    const all = { ...trigger, eachToken: true as const, multiplier: times };
+    batch?.set(key, all);
+    this.state.pendingTriggers.push(all);
   }
 
   /** Whether a permanent has an ability that triggers on a triggered ability
@@ -43371,9 +43581,11 @@ export class Game {
     // the others enter (rule 603.6a): "whenever another creature enters"
     // among them triggers for all the rest, whichever the engine moved
     // first (the Elas il-Kor ruling).
-    const outer = [this.enterBatchFired, this.enterBatchEvents, this.enterBatchSnapshots] as const;
+    const outer = [this.enterBatchFired, this.enterBatchEvents, this.enterBatchSnapshots, this.enterBatchOwnCounters] as const;
     this.enterBatchFired = new Set();
     this.enterBatchEvents = entered;
+    const size = entered.reduce((n, e) => n + (e.type === "permanent-entered-battlefield" ? (e.count ?? 1) : 0), 0);
+    this.enterBatchOwnCounters = size >= Game.STACK_ORIGIN_THRESHOLD ? new Map() : null;
     // The journal keeps each as it entered (`recordJournal`). They entered
     // together, so they are read together, before the first is announced:
     // one pass of the cache for the batch, where a snapshot taken inside each
@@ -43404,7 +43616,7 @@ export class Game {
       });
     } finally {
       this.enteringUnannounced = outerUnannounced;
-      [this.enterBatchFired, this.enterBatchEvents, this.enterBatchSnapshots] = outer;
+      [this.enterBatchFired, this.enterBatchEvents, this.enterBatchSnapshots, this.enterBatchOwnCounters] = outer;
       this.firstTokenCreators.clear();
     }
     return result;
@@ -45675,6 +45887,7 @@ export class Game {
     if (this.state.pendingTriggers.length === 0) return false;
     if (this.askMiracleReveal()) return true;
     if (this.state.pendingTriggers.length === 0) return false;
+    this.placeOwnCountersApart();
     const pending = this.state.pendingTriggers;
     this.state.pendingTriggers = [];
 
@@ -45712,16 +45925,62 @@ export class Game {
           ? Array.from({ length: t.copies ?? 1 }, () => ({ ...t, copies: 1 }))
           : [t],
       );
-    for (let i = 0; i < ordered.length; i += 1) {
-      if (this.placeTriggerOnStack(ordered[i]) === "paused") {
-        // A trigger raised a `choose-targets` decision — put the not-yet-placed
-        // triggers back (in front of any newly-detected ones); `applyChooseTargets`
-        // resumes the fixpoint.
-        this.state.pendingTriggers = [...ordered.slice(i + 1), ...this.state.pendingTriggers];
-        return true;
+    // A target in a token stack is split off it, with its own of what is still
+    // to be placed (`splitOwnCounters`).
+    const placing = { triggers: ordered, next: 0 };
+    this.placing = placing;
+    try {
+      while (placing.next < ordered.length) {
+        placing.next += 1;
+        if (this.placeTriggerOnStack(ordered[placing.next - 1]) === "paused") {
+          // A trigger raised a `choose-targets` decision — put the not-yet-placed
+          // triggers back (in front of any newly-detected ones); `applyChooseTargets`
+          // resumes the fixpoint.
+          this.state.pendingTriggers = [...ordered.slice(placing.next), ...this.state.pendingTriggers];
+          return true;
+        }
       }
+    } finally {
+      this.placing = null;
     }
     return true;
+  }
+
+  /**
+   * While something triggers on a triggered ability going on the stack
+   * (`abilityTriggersWatched` — Strict Proctor counters each unless its
+   * controller pays), the abilities that one waiting trigger stands for on its
+   * source (`GameObject.eachToken`) go there as themselves, as `queueTrigger`
+   * has the others do: its source's tokens wake, each with its own. Not more
+   * than {@link MAX_EFFECT_INSTANCES} of them, for resource safety.
+   */
+  private placeOwnCountersApart(): void {
+    const waiting = new Map<ObjectId, number>();
+    for (const t of this.state.pendingTriggers) {
+      if (t.eachToken === true) waiting.set(t.sourceObjectId, (waiting.get(t.sourceObjectId) ?? 0) + this.triggersStoodFor(t));
+    }
+    if (waiting.size === 0 || !this.abilityTriggersWatched()) return;
+    let room = Game.MAX_EFFECT_INSTANCES;
+    const apart = new Set<ObjectId>();
+    for (const [source, times] of waiting) {
+      if (times > room) continue;
+      room -= times;
+      apart.add(source);
+      // Its tokens gone, there are none to wake.
+      if (this.state.objects[source]?.zone !== "battlefield") continue;
+      for (const token of this.materializeStack(source, undefined, Game.MAX_EFFECT_INSTANCES)) apart.add(token);
+    }
+    this.state.pendingTriggers = this.state.pendingTriggers.flatMap((t) => {
+      if (t.eachToken !== true || !apart.has(t.sourceObjectId)) return [t];
+      const { eachToken: _each, multiplier: _times, ...one } = t;
+      return Array<PendingTrigger>(this.triggersStoodFor(t)).fill(one);
+    });
+  }
+
+  /** How many abilities a waiting trigger stands for (`abilitiesStoodFor`). */
+  private triggersStoodFor(t: PendingTrigger): number {
+    const { copies: stackCount, multiplier: stackMultiplier, eachToken, sourceObjectId } = t;
+    return abilitiesStoodFor(this.state, { stackCount, stackMultiplier, eachToken, sourceObjectId });
   }
 
   /**
@@ -45900,7 +46159,7 @@ export class Game {
       source: t.sourceObjectId,
       cardName: t.cardName,
       text: ability?.text ?? "",
-      copies: (t.copies ?? 1) * (t.multiplier ?? 1),
+      copies: this.triggersStoodFor(t),
       ability: this.triggerAbilityKey(t),
     };
   }
@@ -46033,6 +46292,8 @@ export class Game {
     readonly triggerValue?: number;
     readonly triggerObject?: ObjectId;
     readonly multiplier?: number;
+    /** See `PendingTrigger.eachToken`. */
+    readonly eachToken?: true;
     /** See `PendingTrigger.copies`. */
     readonly copies?: number;
     readonly chapter?: boolean;
@@ -46354,6 +46615,7 @@ export class Game {
         trigger.targetedBy,
         reflexive,
         trigger.copies ?? 1,
+        trigger.eachToken === true,
       );
       if (trigger.modes !== undefined) this.state.objects[abilityId].chosenModes = [...trigger.modes];
       if (targetChooser !== undefined && targetChooser !== trigger.controller) this.state.objects[abilityId].otherChooser = targetChooser;
@@ -46773,6 +47035,8 @@ export class Game {
      * (`PendingTrigger.copies` — Delney's "triggers an additional time"),
      * each resolved on its own; set before it's announced, so the event says. */
     copies = 1,
+    /** `multiplier` of them for each token of its source — `GameObject.eachToken`. */
+    eachToken = false,
   ): ObjectId {
     const abilityId = this.mintAbilityObject(
       sourceId,
@@ -46805,7 +47069,8 @@ export class Game {
     if (targetedBy !== undefined) this.state.objects[abilityId].targetedBy = targetedBy;
     if (reflexive !== undefined) this.state.objects[abilityId].reflexiveTrigger = reflexive;
     if (copies > 1) this.state.objects[abilityId].stackCount = copies;
-    const alike = abilitiesStoodFor(this.state.objects[abilityId]);
+    if (eachToken) this.state.objects[abilityId].eachToken = true;
+    const alike = abilitiesStoodFor(this.state, this.state.objects[abilityId]);
     this.emit({
       type: "ability-triggered",
       source: sourceId,
@@ -50814,7 +51079,7 @@ controlledBy,
       connived: (object, player, nonland) => this.emit({ type: "connived", object, player, nonland }),
       conniveDrawsFirst: (player) => this.activeStaticsOf(player, "conniveDrawsFirst", (a) => a.conniveDrawsFirst === true).length,
       earthbent: () => this.emit({ type: "bent", player: controller, how: "earth" }),
-      addCounter: (target, counter, amount, by, keywordAct, upToTotal) => {
+      addCounter: (target, counter, amount, by, keywordAct, upToTotal, timesOnEach) => {
         // A counter on a player — "give that … player another counter of
         // that kind" (Animation Module): theirs, energy among them.
         if (target.kind === "player") {
@@ -50825,7 +51090,7 @@ controlledBy,
           else this.changePlayerCounters(target.player, counter as PlayerCounterKind, amount, by ?? controller);
           return;
         }
-        this.addCounter(target, counter, amount, true, by ?? controller, keywordAct, upToTotal);
+        this.addCounter(target, counter, amount, timesOnEach === undefined, by ?? controller, keywordAct, upToTotal, timesOnEach);
       },
       amass: (amount, creatureType, onto, player, noToken, token) =>
         this.amass(player ?? controller, amount, creatureType, source, x, onto, noToken, token),
@@ -51745,17 +52010,13 @@ controlledBy,
           // identical abilities is that many abilities (rule 113.7), each split
           // off into its own object to be paid for, or countered, alone.
           const resolving = this.state.objects[source]?.zone === "stack" ? source : undefined;
-          return [...this.state.zones.shared.stack]
-            .filter((id) => {
-              const object = this.state.objects[id];
-              if (object === undefined || id === resolving) return false;
-              if (object.kind === "ability" ? of.stack.abilities !== true : of.stack.spells !== true) return false;
-              if (of.stack.whose === "you") return object.controller === controller;
-              if (of.stack.whose === "opponent") return object.controller !== controller;
-              return true;
-            })
-            .flatMap((id) => this.abilitiesApart(id))
-            .map((id) => facts(id, false));
+          return this.onTheStackApart((object) => {
+            if (object.id === resolving) return false;
+            if (object.kind === "ability" ? of.stack.abilities !== true : of.stack.spells !== true) return false;
+            if (of.stack.whose === "you") return object.controller === controller;
+            if (of.stack.whose === "opponent") return object.controller !== controller;
+            return true;
+          }).map((id) => facts(id, false));
         }
         if ("libraryTop" in of) {
           const cards = this.state.zones.perPlayer[controller].library.slice(0, of.libraryTop);
@@ -60586,6 +60847,12 @@ controlledBy,
       withCounters !== undefined ||
       this.mintingLink !== null ||
       !this.isStackableTokenName(printedName, total) ||
+      // Nor what counts itself entering while something watches its abilities
+      // trigger, up to a number of them that can go on the stack one by one
+      // (`placeOwnCountersApart`): which entry caused each matters then.
+      (total * total <= Game.MAX_EFFECT_INSTANCES &&
+        this.registry.get(printedName).triggered.some(countsEntriesOnItself) &&
+        this.abilityTriggersWatched()) ||
       this.state.activeReplacements.some((a) => a.replacement.event === "others-enter-battlefield" && a.replacement.underYou === true) ||
       this.underYouStaticSources().length > 0
     ) {
@@ -60602,7 +60869,10 @@ controlledBy,
       sacrificeAtEndStep,
       goadedForGameBy,
     );
-    const existing = this.mintingApart ? null : this.findMergeableStack(repId, controller);
+    const alike = this.mintingApart ? null : this.findMergeableStack(repId, controller);
+    // Nor into tokens that count what enters, each on itself: "whenever
+    // another" is one fewer for a new token than for one already there.
+    const existing = alike !== null && this.effectiveTriggered(alike).some(countsEntriesOnItself) ? null : alike;
     // The counters each new token enters with (Dragonstorm Globe's +1/+1).
     const entering = Object.entries(this.state.objects[repId].counters).filter(([, n]) => n > 0);
     // One exiled instead (Hallowed Moonlight) is each of them: minted one by
@@ -64560,6 +64830,9 @@ controlledBy,
     /** No more than would bring the kind on it to this many (Clockwork
      * Avian's "can't cause the total … to be greater than four"). */
     upToTotal?: number,
+    /** That many times over, by as many abilities that each put `amount`: a
+     * replacement changes what each puts (Hardened Scales adds one to each). */
+    times = 1,
   ): void {
     // Zero counters is no counters (a "for each" that came to none): nothing
     // is put, nothing is announced, and no token is split off a stack for it.
@@ -64608,7 +64881,7 @@ controlledBy,
     // the total … to be greater than N", after Doubling Season has had its
     // say; none on one at or past it.
     const cap = Math.min(upToTotal ?? Infinity, this.counterCapOf(object, counter));
-    const replaced = this.counterTotal(id, counter, amount, false, false, by);
+    const replaced = this.counterTotal(id, counter, amount, false, false, by) * times;
     const total = Math.min(replaced, Math.max(0, cap - before));
     if (total < replaced && total <= 0) return;
     object.counters[counter] = before + total;
@@ -73426,7 +73699,7 @@ controlledBy,
     if (object.kind === "ability") {
       const controller = object.controller;
       const source = object.sourceObjectId ?? undefined;
-      const count = (object.stackCount ?? 1) > 1 ? 1 : abilitiesStoodFor(object);
+      const count = (object.stackCount ?? 1) > 1 ? 1 : abilitiesStoodFor(this.state, object);
       this.removeOneAbilityCopy(id);
       this.emit({
         type: "spell-countered",
@@ -83847,6 +84120,7 @@ controlledBy,
     const countsAsItLeft = this.countsAsItLeft(id);
     return {
       zoneChangeCount: object.zoneChangeCount ?? 0,
+      ...(object.stackCount !== undefined ? { stackCount: object.stackCount } : {}),
       ...(greatest.length > 0 ? { greatestAmongItsController: greatest } : {}),
       ...(countsAsItLeft !== undefined ? { countsAsItLeft } : {}),
       ...(object.classLevel !== undefined ? { classLevel: object.classLevel } : {}),

@@ -7680,6 +7680,12 @@ export type EffectSpec =
        * resolves, after a replacement has changed how many (Doubling
        * Season), and none on one with that many already (the rulings). */
       readonly upToTotal?: EffectAmount;
+      /** Never written on a card: `Game` sets it as an ability object that
+       * stands for several on each token of its source (`GameObject.eachToken`)
+       * resolves. The counters go on every token of the stack the target is,
+       * as many times over as the object stands for on each
+       * (`ResolutionContext.stackMultiplier`). */
+      readonly eachToken?: true;
     }
   | {
       /**
@@ -16647,8 +16653,17 @@ export interface EffectApi {
    * creature is then said to have done: training's (702.149c), evolve's
    * (702.100b). */
   /** `upToTotal`: no more than would bring that kind on it to this many
-   * (the `add-counter` field). */
-  addCounter(target: TargetRef, counter: string, amount: number, by?: PlayerId, keywordAct?: "training" | "evolve", upToTotal?: number): void;
+   * (the `add-counter` field). `timesOnEach`: put on every token of the stack
+   * `target` is, this many times over (its `eachToken`). */
+  addCounter(
+    target: TargetRef,
+    counter: string,
+    amount: number,
+    by?: PlayerId,
+    keywordAct?: "training" | "evolve",
+    upToTotal?: number,
+    timesOnEach?: number,
+  ): void;
   /** `object` connived (rule 701.50a) under `player`, `nonland` nonland
    * cards discarded: announces it ("whenever a creature you control
    * connives"). */
@@ -17730,7 +17745,8 @@ export interface ResolutionContext extends EffectApi {
   /** How many real, independent firings this resolution stands for — see
    * `GameObject.stackMultiplier`. `1` outside a scaled resolution. Only
    * `create-token` / `create-token-copy` read it (the only effect kinds
-   * proven safe to multiply). Pure engine resource-safety optimization. */
+   * proven safe to multiply), and an `add-counter` with `eachToken`. Pure
+   * engine resource-safety optimization. */
   readonly stackMultiplier: number;
   /** Which resolution of this ability this turn is in progress — `1` the
    * first time — for `StaticCondition` `resolved-this-turn`. `0` for a spell,
@@ -17798,6 +17814,24 @@ export function isCountScalableEffect(effect: EffectSpec): boolean {
     default:
       return false;
   }
+}
+
+/** "Put a +1/+1 counter on this creature": a number of them written on the
+ * card, on the source, and nothing else. Each is put the same way whatever was
+ * put before it, so one object on the stack can stand for many abilities that
+ * do only this (`GameObject.eachToken`). Not evolve's or training's, which
+ * say something of the creature besides, nor one that stops at a total. */
+export function isCounterOnItself(effect: EffectSpec): boolean {
+  return (
+    effect.kind === "add-counter" &&
+    effect.target === "source" &&
+    effect.counter === "+1/+1" &&
+    typeof effect.amount === "number" &&
+    effect.by === undefined &&
+    effect.training === undefined &&
+    effect.evolve === undefined &&
+    effect.upToTotal === undefined
+  );
 }
 
 /** How many steps from `from` in a `together` sequence are its one instruction
@@ -26061,7 +26095,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.by !== undefined && by === undefined) return;
       const keywordAct = spec.training === true ? "training" : spec.evolve === true ? "evolve" : undefined;
       const cap = spec.upToTotal === undefined ? undefined : Math.max(0, Math.floor(amountValue(spec.upToTotal, ctx)));
-      ctx.addCounter(target, spec.counter, amountValue(spec.amount, ctx), by, keywordAct, cap);
+      const timesOnEach = spec.eachToken === true ? ctx.stackMultiplier : undefined;
+      ctx.addCounter(target, spec.counter, amountValue(spec.amount, ctx), by, keywordAct, cap, timesOnEach);
       return;
     }
     case "time-travel":

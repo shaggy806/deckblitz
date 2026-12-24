@@ -1270,6 +1270,18 @@ export interface GameObject {
    * this never changes another card's observable behaviour. Pure engine
    * resource-safety optimization, not derived from any rule. */
   stackMultiplier?: number;
+  /** For a triggered-ability object on the stack that only puts +1/+1 counters
+   * on its own source for what entered (Nesting Dovehawk): it stands for
+   * `stackMultiplier` such abilities of **every token** its source stands for
+   * (one, for an ordinary permanent). They resolve together, that many times
+   * over on each token, while nothing would happen between two of them
+   * (`Game.countersInterrupted`), and otherwise a token at a time, one after
+   * another. A token split off the source takes its own along, an object of
+   * their own (`Game.splitOwnCounters`), so what happens to it in response is
+   * its own abilities' business and no other's, and no new token joins the
+   * source meanwhile. Not derived from any rule, like `stackMultiplier`: a
+   * thousand Dovehawks entering together are a million triggers. */
+  eachToken?: true;
   /** The modes chosen for a targeted modal spell as it was cast (rule 700.2 —
    * ROADMAP Phase 11 EG-2), sorted ascending — indices into
    * `CardDefinition.castModal.modes`. `resolveTopOfStack` applies each with its
@@ -2534,6 +2546,8 @@ export interface LastKnownInfo {
    * that has since come back and left again isn't read through the wrong
    * snapshot. */
   readonly zoneChangeCount: number;
+  /** How many tokens it stood for (`GameObject.stackCount`), if several. */
+  readonly stackCount?: number;
   /** Its Class level (`GameObject.classLevel`), if it had one. */
   readonly classLevel?: number;
   /** The card name noted on it (`GameObject.notedName` — Magar of the Magic
@@ -3100,6 +3114,9 @@ export interface PendingTrigger {
   /** See {@link GameObject.stackMultiplier} — how many real firings this one
    * queued trigger represents. `undefined`/`1` outside a scaled resolution. */
   readonly multiplier?: number;
+  /** See {@link GameObject.eachToken}: `multiplier` of them for each token its
+   * source stands for. */
+  readonly eachToken?: true;
   /** How many identical copies of this trigger — one that chooses no targets,
    * fired once per token of a token stack (Authority of the Consuls seeing
    * an opponent's Scute Swarms enter) — go on the stack as one object
@@ -9062,11 +9079,21 @@ const copiableNameOf = (object: GameObject): string | null => {
 export const permanentCount = (state: GameState, ids: readonly ObjectId[]): number =>
   ids.reduce((n, id) => n + (state.objects[id]?.stackCount ?? 1), 0);
 
+/** How many tokens `id` stands for, or did as it left the battlefield. */
+const tokensIn = (state: GameState, id: ObjectId): number =>
+  (state.objects[id] ?? state.ceasedTokens?.[id])?.stackCount ?? 1;
+
 /** How many abilities an ability object on the stack stands for: identical
  * ones that each resolve (`GameObject.stackCount`), and firings that resolve
- * at once ({@link GameObject.stackMultiplier}). */
-export const abilitiesStoodFor = (ability: GameObject): number =>
-  (ability.stackCount ?? 1) * (ability.stackMultiplier ?? 1);
+ * at once ({@link GameObject.stackMultiplier}), of each token of its source
+ * where it says so ({@link GameObject.eachToken}). */
+export const abilitiesStoodFor = (
+  state: GameState,
+  ability: Pick<GameObject, "stackCount" | "stackMultiplier" | "eachToken" | "sourceObjectId">,
+): number =>
+  (ability.stackCount ?? 1) *
+  (ability.stackMultiplier ?? 1) *
+  (ability.eachToken === true && ability.sourceObjectId !== null ? tokensIn(state, ability.sourceObjectId) : 1);
 
 /** The phased-out permanents (rule 702.26) — see `GameState.phasedOut`. Read
  * only by what the rules say sees them: the untap step's phasing, cleanup's

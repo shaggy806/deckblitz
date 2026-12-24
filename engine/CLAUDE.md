@@ -53,6 +53,11 @@ Read a file's entry before changing that file; you don't need the rest.
   read that wherever one source's damage is asked.
   A token whose static adds up isn't stacked (`static-adds-up.ts`): a stack's statics are read once.
   Loops that mint one real thing per unit stop at `Game.MAX_EFFECT_INSTANCES`.
+  **One ability object on the stack can stand for many too** (`abilitiesStoodFor`): copies that each
+  resolve (`stackCount`), firings that resolve at once (`stackMultiplier`), and a +1/+1 counter that
+  every token of its source puts on itself (`eachToken`, Nesting Dovehawk: a thousand tokens that each
+  hear a thousand). What is done to one of them splits it off (`splitOneAbility`), and a token split
+  off its stack takes its own abilities along (`splitOwnCounters`).
 - **What happened this turn, last turn or this game lives in the journal** (`journal.ts`,
   `GameState.journal`), never a new `*ThisTurn` field: a new question is a `JOURNAL_VIEWS` word, a
   `TURN_STAT_READS` row or a `journaled` filter clause over the kinds already recorded, and a new
