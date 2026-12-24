@@ -33,14 +33,14 @@ export default defineCard({
             {
               kind: "all",
               of: [
-                { kind: "this-way", what: "died" },
+                { kind: "this-way", what: "died", filter: { type: "creature" } },
                 { kind: "turn-history", what: "died", who: "any-player", atLeast: 2 },
               ],
             },
             {
               kind: "all",
               of: [
-                { kind: "not", of: { kind: "this-way", what: "died" } },
+                { kind: "not", of: { kind: "this-way", what: "died", filter: { type: "creature" } } },
                 { kind: "turn-history", what: "died", who: "any-player", atLeast: 1 },
               ],
             },

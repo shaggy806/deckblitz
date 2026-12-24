@@ -27,6 +27,7 @@ import {
   pickTargets,
   pt,
   ref,
+  registryOf,
   settle,
   spawn,
   table,
@@ -468,5 +469,60 @@ describe("\"target opponent may have you draw\": not where you can't (rules 121.
       if (!json.includes('"mayHave":true') && !/"prompt":"[^"]*","effect":\{"kind":"sequence","effects":\[\]\},"ifDid"/.test(json)) wrong.push(def.name);
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"a creature destroyed this way\" isn't the Aura umbra armor had destroyed instead (rule 702.89a)", () => {
+  /** Bob's Craw Wurm, wearing Hyena Umbra or not, and what alice has gained, drawn and bob has made once `spell` or its ability resolves. */
+  const against = (spell: string, umbra: boolean): { wurm: string; umbra?: string; life: number; drawn: number; tokens: number } => {
+    const { game, a } = table();
+    for (const land of ["Plains", "Swamp"]) lands(game, land, 8);
+    const wurm = spawn(game, "Craw Wurm", B);
+    const aura = umbra ? spawn(game, "Hyena Umbra", B) : undefined;
+    if (aura !== undefined) game.state.objects[aura].attachedTo = wurm;
+    pickModes(a, 0);
+    pickTargets(a, wurm);
+    const card = toHand(game, spell);
+    const before = hand(game).length - 1;
+    const targeted = registryOf(game).get(spell).targets.length > 0;
+    cast(game, card, targeted ? { targets: [ref(wurm)] } : {});
+    return {
+      wurm: zone(game, wurm),
+      ...(aura !== undefined ? { umbra: zone(game, aura) } : {}),
+      life: life(game) - 20,
+      drawn: hand(game).length - before,
+      tokens: game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].isToken).length,
+    };
+  };
+
+  it.each([
+    ["Noxious Gearhulk", { life: 4, drawn: 0, tokens: 0 }],
+    ["Fumigate", { life: 1, drawn: 0, tokens: 0 }],
+    ["Decree of Pain", { life: 0, drawn: 1, tokens: 0 }],
+    ["Saw in Half", { life: 0, drawn: 0, tokens: 2 }],
+  ])("%s", (spell, gives) => {
+    expect(against(spell, false)).toEqual({ wurm: "graveyard", ...gives });
+    expect(against(spell, true)).toEqual({ wurm: "battlefield", umbra: "graveyard", life: 0, drawn: 0, tokens: 0 });
+  });
+
+  it("every card that says what kind was destroyed this way asks for it", () => {
+    const wrong = new Set<string>();
+    for (const def of BUILTIN_CARDS) {
+      /** `words`: the text nearest above; `above`: what holds the reference, whose filter may be the one. */
+      const look = (value: unknown, words: string, above: { readonly kind?: unknown; readonly filter?: unknown; readonly ofMatching?: unknown }): void => {
+        if (value === null || typeof value !== "object") return;
+        const node = value as { readonly kind?: unknown; readonly what?: unknown; readonly thisWay?: unknown; readonly text?: unknown; readonly byBlockedBy?: unknown };
+        const text = typeof node.text === "string" ? node.text.replace(/\([^)]*\)/g, "") : words;
+        const what = node.kind === "this-way" ? node.what : node.thisWay;
+        // Only among the targets, or among what a Wall blocked: no Aura is either.
+        if ((what === "destroyed" || what === "died") && node.byBlockedBy === undefined && above.kind !== "for-each-target") {
+          const names = /\b(?:creature|artifact|planeswalker|land|Mountain)s?\b(?:(?!permanent)[^.])*\b(?:destroyed|dies|died|put into a graveyard) this way/i.test(text);
+          if (names && !/"(?:type|types|typesAnyOf|subtype)":/.test(JSON.stringify([node, above.filter, above.ofMatching]))) wrong.add(def.name);
+        }
+        for (const child of Object.values(node)) look(child, text, Array.isArray(node) ? above : node);
+      };
+      look(def, def.text, {});
+    }
+    expect([...wrong]).toEqual([]);
   });
 });

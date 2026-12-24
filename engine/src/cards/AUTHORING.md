@@ -1501,7 +1501,8 @@ resolving spell or ability has done **so far** — `thisWay` is one of
 effect — never a creature dying of damage or to the legend rule), `"died"`
 (destroyed *and* put into a graveyard — Saw in Half's "if that creature dies
 this way", which indestructible, a regeneration shield or a Rest in Peace
-all say no to),
+all say no to; for both, `filter` says the kind the card names, `{ type:
+"creature" }`, since umbra armor has an Aura destroyed instead, 702.89a),
 `"exiled"` (permanents and cards from any zone), `"returned-to-hand"`
 (Temur Sabertooth's "you may return another creature you control to its
 owner's hand. If you do, …": a `choose-permanents` with `min: 0` whose `then`
@@ -1567,7 +1568,7 @@ battlefield's controller there. `who: "each"` is the player a scoped effect is
 applied to, read once for each — "destroy all creatures; for each creature
 destroyed this way, its controller creates a 3/3 Beast" is `{ kind:
 "create-token", token: "3/3 Beast Token", who: "each-player", count: {
-thisWay: "destroyed", who: "each" } }`; `who: "each-other"` is everyone's but
+thisWay: "destroyed", who: "each", filter: { type: "creature" } } }`; `who: "each-other"` is everyone's but
 that player's (Keen Duelist's "you each lose life equal to the mana value of
 the card revealed by the other player": a `lose-life` to `{ youAnd: { target:
 0 } }` of `{ aggregate: "sum", of: "mana-value", filter: {}, in: { thisWay:

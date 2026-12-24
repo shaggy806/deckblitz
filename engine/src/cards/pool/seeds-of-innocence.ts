@@ -17,7 +17,7 @@ export default defineCard({
       {
         kind: "gain-life",
         who: "each-player",
-        amount: { aggregate: "sum", of: "mana-value", filter: {}, in: { thisWay: "destroyed", who: "each" } },
+        amount: { aggregate: "sum", of: "mana-value", filter: { type: "artifact" }, in: { thisWay: "destroyed", who: "each" } },
       },
     ],
   },

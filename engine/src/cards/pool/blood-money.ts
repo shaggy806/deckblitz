@@ -16,7 +16,7 @@ export default defineCard({
       {
         kind: "create-token",
         token: "Treasure Token",
-        count: { thisWay: "destroyed", filter: { token: false } },
+        count: { thisWay: "destroyed", filter: { type: "creature", token: false } },
         tapped: true,
       },
     ],

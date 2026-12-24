@@ -18,7 +18,7 @@ export default defineCard({
       {
         kind: "create-token",
         token: "Goblin Token",
-        count: { product: [{ thisWay: "died" }, 2] },
+        count: { product: [{ thisWay: "died", filter: { type: "creature" } }, 2] },
         who: "target-controller",
       },
     ],

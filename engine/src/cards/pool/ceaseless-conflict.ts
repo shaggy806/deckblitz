@@ -19,7 +19,7 @@ export default defineCard({
       {
         kind: "create-token",
         token: "Spirit Token (Red-White)",
-        count: { thisWay: "destroyed", who: "you", filter: { token: false } },
+        count: { thisWay: "destroyed", who: "you", filter: { type: "creature", token: false } },
       },
     ],
   },

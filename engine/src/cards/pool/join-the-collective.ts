@@ -21,7 +21,7 @@ export default defineCard({
       {
         kind: "create-token",
         token: "Borg Token",
-        count: { thisWay: "destroyed", filter: { notTypes: ["artifact"] } },
+        count: { thisWay: "destroyed", filter: { type: "creature", notTypes: ["artifact"] } },
       },
     ],
   },

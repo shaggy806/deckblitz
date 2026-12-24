@@ -7,7 +7,7 @@ import { defineCard } from "../define.js";
 // "died"` — destroyed *and* put into a graveyard, so a regenerated or
 // indestructible one, or one exiled instead, isn't counted), dealt to every
 // creature and player at once.
-const DAMAGE = { thisWay: "died" } as const;
+const DAMAGE = { thisWay: "died", filter: { subtype: "Mountain" } } as const;
 
 export default defineCard({
   name: "Volcanic Eruption",

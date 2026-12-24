@@ -22,7 +22,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "destroy-all", filter: { type: "creature", notColors: ["B"] } },
-      { kind: "damage", amount: { sum: [{ thisWay: "died", who: "each-player" }, 3] }, who: "you" },
+      { kind: "damage", amount: { sum: [{ thisWay: "died", who: "each-player", filter: { type: "creature" } }, 3] }, who: "you" },
     ],
   },
 });

@@ -19,7 +19,7 @@ export default defineCard({
       { kind: "destroy-all", filter: { type: "creature" } },
       // "Destroyed" counts a creature a replacement sent elsewhere (the ruling);
       // whose it was is its controller as it left (Deadly Tempest's shape).
-      { kind: "gain-life", amount: { thisWay: "destroyed", who: "you" } },
+      { kind: "gain-life", amount: { thisWay: "destroyed", who: "you", filter: { type: "creature" } } },
     ],
   },
 });

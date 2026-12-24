@@ -28,7 +28,7 @@ const DESTROY = {
       { kind: "destroy", target: "trigger-object" },
       {
         kind: "conditional",
-        condition: { kind: "this-way", what: "destroyed" },
+        condition: { kind: "this-way", what: "destroyed", filter: { type: "creature" } },
         then: {
           kind: "delayed-trigger",
           at: { step: "end" },

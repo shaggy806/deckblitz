@@ -19,7 +19,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "for-each-target", from: 0, effect: { kind: "destroy", target: 0 }, simultaneous: true },
-      { kind: "damage", amount: { thisWay: "died", who: "each" }, who: "each-player" },
+      { kind: "damage", amount: { thisWay: "died", who: "each", filter: { type: "artifact" } }, who: "each-player" },
     ],
   },
 });

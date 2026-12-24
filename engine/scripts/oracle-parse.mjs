@@ -13211,7 +13211,8 @@ export function parseEffect(text, outer) {
   // "Destroy up to X target artifacts. If X is 5 or more, for each artifact
   // destroyed this way, create a token that's a copy of it. Those tokens gain
   // haste. Exile them at the beginning of the next end step." (Red Sun's
-  // Twilight): a copy of each `{ thisWay: "destroyed" }` as it last existed.
+  // Twilight): a copy of each `{ thisWay: "destroyed" }` as it last existed,
+  // of that type — umbra armor has an Aura destroyed instead (rule 702.89a).
   const destroysThenCopies =
     /^Destroy up to X target (artifact|creature)s\. If X is (\d+) or more, for each (artifact|creature) destroyed this way, create a token that's a copy of it\. Those tokens gain haste\. Exile them at the beginning of the next end step\.$/.exec(
       text,
@@ -13226,7 +13227,7 @@ export function parseEffect(text, outer) {
           {
             kind: "conditional",
             condition: { kind: "x", compare: { op: "gte", n: Number(destroysThenCopies[2]) } },
-            then: { kind: "create-token-copy", of: { thisWay: "destroyed" }, count: 1, who: "you", gains: { keywords: ["haste"] }, exileAtEndStep: true },
+            then: { kind: "create-token-copy", of: { thisWay: "destroyed" }, ofMatching: { type: destroysThenCopies[1] }, count: 1, who: "you", gains: { keywords: ["haste"] }, exileAtEndStep: true },
           },
         ],
       },

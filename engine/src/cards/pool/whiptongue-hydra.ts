@@ -22,7 +22,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "destroy-all", filter: { type: "creature", keyword: "flying" } },
-          { kind: "add-counter", target: "source", counter: "+1/+1", amount: { thisWay: "destroyed" } },
+          { kind: "add-counter", target: "source", counter: "+1/+1", amount: { thisWay: "destroyed", filter: { type: "creature" } } },
         ],
       },
       resolve: null,

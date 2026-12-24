@@ -12,7 +12,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "destroy-all", filter: { type: "creature", tapped: true } },
-      { kind: "gain-life", amount: { product: [{ thisWay: "destroyed" }, 2] } },
+      { kind: "gain-life", amount: { product: [{ thisWay: "destroyed", filter: { type: "creature" } }, 2] } },
     ],
   },
 });

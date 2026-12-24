@@ -18,7 +18,7 @@ export default defineCard({
       {
         kind: "lose-life",
         who: "each-player",
-        amount: { thisWay: "destroyed", who: "each" },
+        amount: { thisWay: "destroyed", who: "each", filter: { type: "creature" } },
       },
     ],
   },

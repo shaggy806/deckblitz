@@ -31,7 +31,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "destroy", target: 0 },
-          { kind: "draw", who: "each-player", amount: { thisWay: "destroyed", who: "each" } },
+          { kind: "draw", who: "each-player", amount: { thisWay: "destroyed", who: "each", filter: { type: "artifact" } } },
         ],
       },
       resolve: null,

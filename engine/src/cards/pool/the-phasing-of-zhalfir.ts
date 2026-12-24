@@ -51,7 +51,7 @@ export default defineCard({
             kind: "create-token",
             token: "Phyrexian Token (The Phasing of Zhalfir)",
             who: "each-player",
-            count: { thisWay: "destroyed", who: "each" },
+            count: { thisWay: "destroyed", who: "each", filter: { type: "creature" } },
           },
         ],
       },

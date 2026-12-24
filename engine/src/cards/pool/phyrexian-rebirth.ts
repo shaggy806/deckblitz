@@ -9,6 +9,8 @@ import { defineCard } from "../define.js";
 //   [2013-07-01] If a creature regenerates or has indestructible, it won't be counted when
 //     determining the value of X.
 
+const DESTROYED = { thisWay: "destroyed", filter: { type: "creature" } } as const;
+
 export default defineCard({
   name: "Phyrexian Rebirth",
   manaCost: "{4}{W}{W}",
@@ -23,7 +25,7 @@ export default defineCard({
         kind: "create-token",
         token: "Phyrexian Horror Token (Phyrexian Rebirth)",
         count: 1,
-        basePt: { power: { thisWay: "destroyed" }, toughness: { thisWay: "destroyed" } },
+        basePt: { power: DESTROYED, toughness: DESTROYED },
       },
     ],
   },

@@ -13,7 +13,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "destroy-all", filter: { type: "creature", controlledBy: "you" }, controlledByTarget: 0 },
-      { kind: "draw", amount: { thisWay: "destroyed" } },
+      { kind: "draw", amount: { thisWay: "destroyed", filter: { type: "creature" } } },
     ],
   },
 });

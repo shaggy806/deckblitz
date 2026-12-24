@@ -21,7 +21,7 @@ export default defineCard({
         kind: "create-token",
         token: "Spirit Token",
         who: "each-player",
-        count: { thisWay: "destroyed", who: "each" },
+        count: { thisWay: "destroyed", who: "each", filter: { type: "creature" } },
       },
     ],
   },

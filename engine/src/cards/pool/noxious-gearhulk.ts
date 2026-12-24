@@ -29,7 +29,7 @@ export default defineCard({
             { kind: "destroy", target: 0 },
             {
               kind: "conditional",
-              condition: { kind: "this-way", what: "destroyed", atLeast: 1 },
+              condition: { kind: "this-way", what: "destroyed", filter: { type: "creature" } },
               then: { kind: "gain-life", amount: { toughnessOf: 0 } },
             },
           ],

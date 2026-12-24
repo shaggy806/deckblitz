@@ -34,7 +34,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "destroy-all", filter: { type: "creature", tapped: true, controlledBy: "opponent" } },
-          { kind: "gain-life", amount: { thisWay: "destroyed" } },
+          { kind: "gain-life", amount: { thisWay: "destroyed", filter: { type: "creature" } } },
         ],
       },
       resolve: null,

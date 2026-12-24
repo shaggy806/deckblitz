@@ -31,7 +31,7 @@ export default defineCard({
           },
         ],
       },
-      { kind: "lose-life", amount: { product: [2, { thisWay: "died", who: "each-player" }] } },
+      { kind: "lose-life", amount: { product: [2, { thisWay: "died", who: "each-player", filter: { type: "creature" } }] } },
     ],
   },
 });

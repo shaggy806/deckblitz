@@ -19,7 +19,7 @@ export default defineCard({
       { kind: "destroy", target: 0 },
       {
         kind: "conditional",
-        condition: { kind: "this-way", what: "died", filter: { colors: ["W"] } },
+        condition: { kind: "this-way", what: "died", filter: { type: "creature", colors: ["W"] } },
         then: { kind: "damage", amount: { powerOf: 0 }, toControllerOfTarget: 0 },
       },
     ],

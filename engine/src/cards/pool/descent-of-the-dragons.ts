@@ -19,7 +19,7 @@ export default defineCard({
         kind: "create-token",
         token: "Dragon Token (Dragonback Assault)",
         who: "each-player",
-        count: { thisWay: "destroyed", who: "each" },
+        count: { thisWay: "destroyed", who: "each", filter: { type: "creature" } },
       },
     ],
   },

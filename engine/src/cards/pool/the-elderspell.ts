@@ -21,7 +21,7 @@ export default defineCard({
         filter: { type: "planeswalker", controlledBy: "you" },
         min: 1,
         upTo: 1,
-        then: { kind: "add-counter", target: 0, counter: "loyalty", amount: { product: [2, { thisWay: "destroyed" }] } },
+        then: { kind: "add-counter", target: 0, counter: "loyalty", amount: { product: [2, { thisWay: "destroyed", filter: { type: "planeswalker" } }] } },
         prompt: "Choose a planeswalker you control to put two loyalty counters on for each planeswalker destroyed",
       },
     ],

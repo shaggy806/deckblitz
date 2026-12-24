@@ -37,7 +37,7 @@ export default defineCard({
             { kind: "destroy", target: "source" },
             {
               kind: "conditional",
-              condition: { kind: "this-way", what: "destroyed", atLeast: 1 },
+              condition: { kind: "this-way", what: "destroyed", filter: { type: "creature" } },
               then: { kind: "damage", amount: 7, who: "you" },
             },
           ],

@@ -29,7 +29,7 @@ export default defineCard({
           { kind: "destroy", target: 0 },
           {
             kind: "conditional",
-            condition: { kind: "this-way", what: "died" },
+            condition: { kind: "this-way", what: "died", filter: { type: "creature" } },
             then: {
               kind: "create-token",
               token: "X/X Vampire Token (Black)",

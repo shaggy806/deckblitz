@@ -29,7 +29,7 @@ export default defineCard({
             { kind: "destroy", target: 0 },
             {
               kind: "conditional",
-              condition: { kind: "this-way", what: "died" },
+              condition: { kind: "this-way", what: "died", filter: { type: "artifact" } },
               then: {
                 kind: "damage",
                 amount: { countOf: { subtype: "Ally", controlledBy: "you" } },

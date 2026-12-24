@@ -105,7 +105,7 @@ describe("a token copy of each permanent destroyed this way", () => {
         {
           kind: "conditional",
           condition: { kind: "x", compare: { op: "gte", n: 5 } },
-          then: { kind: "create-token-copy", of: { thisWay: "destroyed" }, count: 1, who: "you", gains: { keywords: ["haste"] }, exileAtEndStep: true },
+          then: { kind: "create-token-copy", of: { thisWay: "destroyed" }, ofMatching: { type: "artifact" }, count: 1, who: "you", gains: { keywords: ["haste"] }, exileAtEndStep: true },
         },
       ],
     });

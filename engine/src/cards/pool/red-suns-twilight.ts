@@ -21,6 +21,7 @@ export default defineCard({
         then: {
           kind: "create-token-copy",
           of: { thisWay: "destroyed" },
+          ofMatching: { type: "artifact" },
           count: 1,
           who: "you",
           gains: { keywords: ["haste"] },
