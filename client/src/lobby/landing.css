@@ -177,17 +177,27 @@
   background-size: 640px auto;
   background-position: right -180px top -10px;
   opacity: 0.85;
-  -webkit-mask-image: linear-gradient(90deg, transparent 50%, #000 72%);
-  mask-image: linear-gradient(90deg, transparent 50%, #000 72%);
+  /* The mask lies on the image, not the panel: it fades out by the image's
+     own left edge whatever the panel's width. */
+  -webkit-mask: linear-gradient(90deg, transparent, #000 32%) right -180px top 0 / 640px 100% no-repeat;
+  mask: linear-gradient(90deg, transparent, #000 32%) right -180px top 0 / 640px 100% no-repeat;
 }
-/* No room beside the title: smaller, and dim enough to read the words over. */
+/* Less room beside the title: smaller. */
 @media (max-width: 900px) {
   .landing-hero-art {
     background-size: 400px auto;
     background-position: right -130px top 0;
+    opacity: 0.7;
+    -webkit-mask-position: right -130px top 0;
+    mask-position: right -130px top 0;
+    -webkit-mask-size: 400px 100%;
+    mask-size: 400px 100%;
+  }
+}
+/* None: dim enough to read the words over him. */
+@media (max-width: 700px) {
+  .landing-hero-art {
     opacity: 0.45;
-    -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 75%);
-    mask-image: linear-gradient(90deg, transparent 35%, #000 75%);
   }
 }
 .landing-hero-text {
