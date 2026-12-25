@@ -20,7 +20,8 @@ const ROOM_CODE_LENGTH = 5
 const ROOM_CODE_CHARS = /[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g
 
 /**
- * One card's art, blurred and dimmed behind the title. Purely decorative —
+ * One card's art, beside the title (`.landing-hero-art` frames this one's
+ * face, so another card wants its own framing). Purely decorative —
  * `.landing-hero` paints its own colour underneath, so a failed load costs
  * nothing.
  *
@@ -29,7 +30,7 @@ const ROOM_CODE_CHARS = /[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g
  * (`PINNED_ART`), which is why this can name any real card rather than only
  * an implemented one.
  */
-const HERO_CARD = 'The Ur-Dragon'
+const HERO_CARD = 'Henzie "Toolbox" Torre'
 
 /**
  * What a friend actually pastes: a bare code, or the whole room URL out of
