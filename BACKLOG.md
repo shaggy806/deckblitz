@@ -88,6 +88,10 @@ Holding and timing
 
 Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
+- **A certain kill let go to attack the leader**: 40 of 1,287 saved attacks with two opponents left (`docs/bot-misplays.md`, 2026-12-24, evening).
+- **A player on their last life who must block or die counts for nothing in an attack's score** (same place).
+- **A cheap haste or pump creature that opens a kill isn't seen to** (same place).
+- **A bounce land is laid before the land it takes back is tapped** (same place).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
