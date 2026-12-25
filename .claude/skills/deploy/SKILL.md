@@ -19,19 +19,21 @@ notice links to. They go out with the build, so they are written **before** it i
 - **What is going out**: `ssh -o BatchMode=yes deckblitz 'cd /opt/mtg-engine && git rev-parse HEAD'`
   is what's live; `git log --oneline <that>..origin/main` is the deploy.
 - **Write the notes**: a new entry at the top of the list,
-  `{ "date": "<today, YYYY-MM-DD>", "notes": ["…", "…"] }`; a second deploy the same day adds its
-  notes to the top of that day's entry instead. One sentence a change a player would notice, the
-  most noticeable first, in plain words: what now happens, not what was wrong in the code. No
-  commit hashes, file names, engine terms or rule numbers; a card's name where it helps. Leave
-  out what no player sees (tooling, tests, docs, a refactor, a bot's internals unless its play
-  changed). If nothing in the deploy is visible to a player, add no entry.
-- `npx vitest run updates` from `client/` (the file's own test: every entry kept, sentences, no
-  hashes), commit it alone (`Site: update notes for <date>`) and push. Step 1 then waits for CI
+  `{ "date": "<today, YYYY-MM-DD>", "notes": ["…", "…"] }`. **A few short lines sum up the whole
+  day** (the user, 2026-12-24, of a page grown to 486 sentences): three or four, never over six,
+  each under 80 characters with no full stop. What changed on the site and in play comes first
+  ("Bracket 1 decks can be blitzed now"), then new cards or decks in one line. Everything the bots
+  do better is the one line "Bot improvements", every card or rules fix the one line "Bug fixes".
+  A later deploy the same day **rewrites that day's lines** rather than adding to them. Leave
+  out what no player sees (tooling, tests, docs, a refactor). If nothing in the deploy is visible
+  to a player, add no entry.
+- `npx vitest run updates` from `client/` (the file's own test: every entry kept, few and short
+  lines, no hashes), commit it alone (`Site: update notes for <date>`) and push. Step 1 then waits for CI
   on that commit.
 - **Usually they're already written** (the user, 2026-11-28): every push that changes something a
   player would notice carries its notes, at the top of the push day's entry (a new one if the
   newest is older), so a deploy needs no push of its own and no second wait for CI. So first read the newest entry against what is going out:
-  if every player-visible change has its sentence, go straight to step 1. Write, commit and push
+  if the day's lines cover every player-visible change, go straight to step 1. Write, commit and push
   only what's missing — a push made without notes, or another session's.
 
 ## 1. Something to deploy

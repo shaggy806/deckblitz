@@ -80,6 +80,6 @@ snapshot in it; commit what it rewrites). Commit as
 listing in the body the alternate names the user reported. A new alternate name
 changes what a player can import, so add an update note to
 `client/public/updates.json` (the deploy skill's step 0 says how), for example
-"Decklists using the Star Trek and Dune Secret Lair card names now import." Push.
+"Decklists using the Star Trek Secret Lair names import". Push.
 The live site reads the importer's table, so it changes there only at the next
 deploy: say so, and offer it.

@@ -44,12 +44,15 @@ describe('public/updates.json', () => {
     expect(parsed.length).toBeGreaterThan(0)
   })
 
-  it('has notes a player can read: a sentence each, no commit hashes', () => {
+  // The page had grown to 486 sentences, 110 of them one day's (the user, 2026-12-24).
+  it('sums each day up in a few short lines, no commit hashes', () => {
     for (const entry of parseUpdates(written)) {
+      expect(entry.notes.length, entry.date).toBeLessThanOrEqual(6)
+      expect(new Set(entry.notes).size, entry.date).toBe(entry.notes.length)
       for (const note of entry.notes) {
-        expect(note).toMatch(/[.!?)]$/)
+        expect(note).not.toMatch(/\.$/)
         expect(note).not.toMatch(/\b[0-9a-f]{7,40}\b/)
-        expect(note.length).toBeLessThan(260)
+        expect(note.length).toBeLessThanOrEqual(80)
       }
     }
   })
