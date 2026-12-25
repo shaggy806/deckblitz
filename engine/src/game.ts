@@ -2614,6 +2614,14 @@ function modeTextsOf(
   return texts.length > 0 && texts.every((t) => t !== "") ? { texts } : {};
 }
 
+/** A permanent that left the battlefield with statics that double triggered
+ * abilities (`Game.departedDoublers`): how it last was, and those statics. */
+interface DepartedDoubler {
+  readonly id: ObjectId;
+  readonly last: LastKnownInfo;
+  readonly statics: readonly StaticAbility[];
+}
+
 function isLeaveEvent(event: GameEvent): event is LeaveEvent {
   return (
     event.type === "permanent-left-battlefield" ||
@@ -24751,11 +24759,13 @@ export class Game {
    * causes (rule 603.2): each makes a trigger it causes fire once more.
    * `sourceId` is whose ability it is, for a static's `source`. `entered` is
    * every permanent whose entering caused it, for a "one or more … enter";
-   * none, for one that something else about the event did (`hearsCreation`). */
+   * none, for one that something else about the event did (`hearsCreation`).
+   * `gone`: the doublers that left in the event ({@link departedDoublers}). */
   private causeTriggerDoublers(
     controller: PlayerId,
     event: GameEvent,
     sourceId: ObjectId,
+    gone: readonly DepartedDoubler[],
     entered?: readonly ObjectId[],
   ): number {
     type Doubler = NonNullable<StaticAbility["doubleTriggers"]>;
@@ -24859,20 +24869,38 @@ export class Game {
     // condition can't be asked of a permanent that has gone. "Put into a
     // graveyard from anywhere" doesn't look back: a doubler gone with the
     // creature is gone for it (as Hushbringer's ruling has it for barring).
-    if (isLeaveEvent(event) || event.type === "permanents-died" || event.type === "permanents-left") {
-      const lookingBack = this.lookBackSources(event);
-      for (const id of isLeaveEvent(event) ? new Set([event.object, ...lookingBack]) : lookingBack) {
-        const was = this.state.objects[id];
-        const last = was?.lastKnown;
-        if (was === undefined || was.zone === "battlefield" || last === undefined) continue;
-        if (last.controller !== controller || last.lostAbilities) continue;
-        for (const ability of [...this.registry.get(last.textName ?? last.name).static, ...(last.grantedDoublers ?? [])]) {
-          const d = ability.doubleTriggers;
-          if (d !== undefined && ability.condition === undefined && doubles(d, id)) count += 1;
-        }
+    for (const { id, last, statics } of gone) {
+      if (last.controller !== controller) continue;
+      for (const ability of statics) {
+        const d = ability.doubleTriggers;
+        if (d !== undefined && ability.condition === undefined && doubles(d, id)) count += 1;
       }
     }
     return count;
+  }
+
+  /**
+   * The doublers of triggered abilities that left the battlefield in `event`,
+   * which a leaves-the-battlefield ability still sees (rule 603.10a), each as
+   * it last existed there: its printed statics and those it had been granted
+   * (Lwaxana Troi's creature, for as long as she remained tapped). `lookBack`
+   * is the event's {@link lookBackSources}. The same for every trigger the
+   * event fires, so a scan reads them once.
+   */
+  private departedDoublers(event: GameEvent, lookBack: ReadonlySet<ObjectId>): readonly DepartedDoubler[] {
+    const lone = isLeaveEvent(event);
+    if (!lone && event.type !== "permanents-died" && event.type !== "permanents-left") return [];
+    const out: DepartedDoubler[] = [];
+    for (const id of lone ? new Set([event.object, ...lookBack]) : lookBack) {
+      const was = this.state.objects[id];
+      const last = was?.lastKnown;
+      if (was === undefined || was.zone === "battlefield" || last === undefined || last.lostAbilities) continue;
+      const statics = [...this.registry.get(last.textName ?? last.name).static, ...(last.grantedDoublers ?? [])].filter(
+        (ability) => ability.doubleTriggers !== undefined || ability.doubleTriggersOf !== undefined,
+      );
+      if (statics.length > 0) out.push({ id, last, statics });
+    }
+    return out;
   }
 
   /** How many statics make `player`'s dungeon room abilities trigger an
@@ -24953,9 +24981,15 @@ export class Game {
    * one on the battlefield, or — `departed` — one looking back at its own
    * departure, matched as it last existed there. ({@link
    * triggerDoublersAnywhere} has those that aren't about a permanent of
-   * `controller`'s.)
+   * `controller`'s.) `gone`: the doublers that left in the event it triggers
+   * on ({@link departedDoublers}).
    */
-  private sourceTriggerDoublers(controller: PlayerId, sourceId: ObjectId, departed: boolean, event?: GameEvent): number {
+  private sourceTriggerDoublers(
+    controller: PlayerId,
+    sourceId: ObjectId,
+    departed: boolean,
+    gone: readonly DepartedDoubler[] = [],
+  ): number {
     const source = this.state.objects[sourceId];
     if (source === undefined || (!departed && source.zone !== "battlefield" && source.zone !== "stack")) return 0;
     const ofSpell = !departed && source.zone === "stack";
@@ -25018,20 +25052,14 @@ export class Game {
     // "including Teysa itself dying"). Each is read as it last existed.
     // Delney dying in a wrath beside a small creature; Cloud dying under
     // Skullclamp, which is still on it until the state-based check.
-    if (!ofSpell && event !== undefined && (isLeaveEvent(event) || event.type === "permanents-died" || event.type === "permanents-left")) {
-      const lookingBack = this.lookBackSources(event);
+    if (!ofSpell && gone.length > 0) {
       const attachedAsItLeft = (attachment: ObjectId, host: ObjectId): boolean => {
         const on = this.state.objects[attachment];
         if (on !== undefined && on.zone === "battlefield") return on.attachedTo === host;
         return this.state.objects[host]?.lastKnown?.attachments?.some((a) => a.object === attachment) === true;
       };
-      for (const id of isLeaveEvent(event) ? new Set([event.object, ...lookingBack]) : lookingBack) {
-        const was = this.state.objects[id];
-        const last = was?.lastKnown;
-        if (was === undefined || was.zone === "battlefield" || last === undefined || last.lostAbilities) continue;
-        // Its printed statics and those it had been granted (Lwaxana Troi's
-        // creature, for as long as she remained tapped).
-        for (const ability of [...this.registry.get(last.textName ?? last.name).static, ...(last.grantedDoublers ?? [])]) {
+      for (const { id, last, statics } of gone) {
+        for (const ability of statics) {
           const d = ability.doubleTriggersOf;
           if (d === undefined || d.anywhere === true) continue;
           // Only a condition a departed permanent can still answer.
@@ -25104,6 +25132,7 @@ export class Game {
    */
   private deathSuppressors(
     event: GameEvent,
+    lookBack: ReadonlySet<ObjectId>,
   ): { readonly live: readonly DeathSuppressor[]; readonly departed: readonly DeathSuppressor[] } | null {
     const live: DeathSuppressor[] = [];
     for (const id of this.bearing("suppressEntryTriggers")) {
@@ -25119,7 +25148,7 @@ export class Game {
     const gone: ObjectId[] =
       event.type === "cards-put-into-graveyard"
         ? event.arrivals.filter((a) => a.from === "battlefield").map((a) => a.object)
-        : [...(isLeaveEvent(event) ? [event.object] : []), ...this.lookBackSources(event)];
+        : [...(isLeaveEvent(event) ? [event.object] : []), ...lookBack];
     for (const id of gone) {
       const was = this.state.objects[id];
       const last = was?.lastKnown;
@@ -43747,6 +43776,8 @@ export class Game {
     // though the engine has already moved them. They contribute only their
     // leaves-the-battlefield abilities: nothing else of theirs is watching.
     const lookBack = this.lookBackSources(event);
+    // Read once, for the first trigger that fires.
+    let gone: readonly DepartedDoubler[] | undefined;
     // Hushbringer's "creatures dying don't cause abilities to trigger", read
     // once for the event and only for a death's events.
     const deathBars =
@@ -43754,7 +43785,7 @@ export class Game {
       event.type === "permanents-died" ||
       event.type === "permanents-left" ||
       event.type === "cards-put-into-graveyard"
-        ? this.deathSuppressors(event)
+        ? this.deathSuppressors(event, lookBack)
         : null;
     for (const id of lookBack) {
       candidates.add(id);
@@ -44238,6 +44269,7 @@ export class Game {
           const enteredCausing = enteredTogether?.flatMap((e) =>
             this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object],
           );
+          const left = (gone ??= this.departedDoublers(event, lookBack));
           const doublersFor = (caused: GameEvent): number => anywhereDoublers + (!permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
@@ -44248,16 +44280,17 @@ export class Game {
               : // An emblem's: only a doubler that names emblems (The
                 // Masamune's "or an emblem you own").
                 live.kind === "emblem"
-                ? this.causeTriggerDoublers(object.controller, caused, id)
+                ? this.causeTriggerDoublers(object.controller, caused, id, left)
                 : 0
             : this.causeTriggerDoublers(
                 object.controller,
                 caused,
                 id,
+                left,
                 // None where it was the token's creation.
                 hearsCreation(ability.trigger) ? [] : enteredCausing,
               ) +
-              this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
+              this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, left));
           const entryDoublers = doublersFor(this.causeOf(ability.trigger, event, object));
           // "Triggers only once each turn": this firing is the one, whatever
           // the stack size or batch count would otherwise multiply it to.

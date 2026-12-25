@@ -8,12 +8,6 @@ already made.** The first thing the scan does on every event is `triggeredGrantS
 `sourcesOfEither` (30509, 71715) builds `staticsBearing`'s index of static field -> permanents
 (`characteristics.ts:7145`). The doublers then walk the battlefield again for each fired trigger. Finding 3.
 
-## 3. Cost: each fired trigger walks the battlefield two to five times
-
-**Mostly done 2026-12-23**: the four walks a fired trigger made are index lookups now (`staticsBearing`). Left:
-`abilityTriggersWatched` works out every permanent's `effectiveTriggered` without the `grantors` argument made for that
-loop, whenever a trigger is multiplied; and the "doubler that left in the same event" loop is written out twice.
-
 ## Looked at and left
 
 - The auto-payer's and the by-hand mana paths repeat each other a good deal, but every difference I followed is

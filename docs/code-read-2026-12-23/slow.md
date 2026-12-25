@@ -9,11 +9,6 @@ function. Nothing was run. "Measured" is a share read out of a profile already i
 
 Every other figure is my estimate and says so. N is the permanents on the battlefield. No `POSSIBLE BUG` in this area.
 
-## 1. Each trigger made walks the board four times, five when it is doubled
-
-**Mostly done 2026-12-23**, see `game-2.md` 3. Left: `abilityTriggersWatched` (it rebuilds `triggeredGrantSources()` for every
-permanent), and `lookBackSources(event)` worked out again for each trigger of a leave event.
-
 ## 7. The order triggers are placed in is by kind only for printed abilities
 
 **Where:** `trigger-order.ts`: `triggerPlacementOrder` 287 (`kinds`, 311) and `triggerOrderConflict` 380 (388 and 399);
