@@ -18,11 +18,11 @@
 // --options JSON (`EvalBotOptions` for every seat: a setting's census, to
 // set beside the defaults' on the same pools and seeds).
 // It plays `dist/`: build first, and don't rebuild while it runs.
-import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seatBot } from "./combo-table.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -48,28 +48,20 @@ if (args.includes("--report")) {
   const total = queue.length;
   let finished = 0;
   const started = Date.now();
-  const next = () => {
-    const job = queue.shift();
-    if (job === undefined) return;
-    const child = spawn(process.execPath, ["--max-old-space-size=3072", fileURLToPath(import.meta.url), "--game", "--pool", job.pool, "--seed", String(job.seed), "--options", flag("options", "{}")], { stdio: ["ignore", "pipe", "pipe"] });
-    let text = "";
-    let err = "";
-    const timer = setTimeout(() => child.kill(), 20 * 60_000);
-    child.stdout.on("data", (d) => (text += d));
-    child.stderr.on("data", (d) => (err += d));
-    child.on("exit", (code) => {
-      clearTimeout(timer);
+  await runEach({
+    argv: (job) => ["--max-old-space-size=3072", fileURLToPath(import.meta.url), "--game", "--pool", job.pool, "--seed", String(job.seed), "--options", flag("options", "{}")],
+    mark: MARK,
+    jobs: queue,
+    atOnce: parallel,
+    timeoutMs: 20 * 60_000,
+    onEnd: (job, { result: g, lost, err }) => {
       finished += 1;
-      const line = text.split("\n").find((l) => l.startsWith(MARK));
-      if (line !== undefined) {
-        appendFileSync(out, `${line.slice(MARK.length)}\n`);
-        const g = JSON.parse(line.slice(MARK.length));
+      if (g !== undefined) {
+        appendFileSync(out, `${JSON.stringify(g)}\n`);
         console.log(`${finished}/${total} ${job.pool} seed ${job.seed}: turn ${g.endedTurn}, ${g.removals.length} removals, ${Math.round((Date.now() - started) / 1000)} s`);
-      } else console.log(`${finished}/${total} ${job.pool} seed ${job.seed}: no result (exit ${code}) ${err.split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 200)}`);
-      next();
-    });
-  };
-  for (let i = 0; i < parallel; i += 1) next();
+      } else console.log(`${finished}/${total} ${job.pool} seed ${job.seed}: no result (${lost}) ${err.split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 200)}`);
+    },
+  });
 } else {
   // --- One game. ---
   const E = await import("../dist/index.js");

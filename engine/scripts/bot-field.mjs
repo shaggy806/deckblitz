@@ -24,7 +24,6 @@
 // and --from-round N, --tables N, --from-pod N, --parallel N, --max-turns N
 // (100), --minutes N (15 a game), --play-out (go on once the tested seat is
 // out), --no-usage, --out FILE (a run begun again goes on from it).
-import { fork } from "node:child_process";
 import os from "node:os";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { clockOf } from "./bot-clock.mjs";
 import { askedAfresh } from "./baseline-build.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { runForks } from "./process-pool.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(ENGINE, "..");
@@ -42,7 +42,7 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 
-if (process.env.FIELD_WORKER === "1") await worker();
+if (process.send !== undefined) await worker();
 else if (flag("report", null) !== null) report(readRows(resolve(flag("report"))));
 else await main();
 
@@ -57,11 +57,7 @@ async function worker() {
     if (!builds.has(path)) builds.set(path, await load(path));
     return builds.get(path);
   };
-  process.on("message", async (job) => {
-    const row = await playOne(job, buildAt);
-    process.send(row);
-  });
-  process.send({ ready: true });
+  process.on("message", async (job) => process.send(await playOne(job, buildAt)));
 }
 
 async function playOne(job, buildAt) {
@@ -332,7 +328,6 @@ async function main() {
   const parallel = Math.max(1, Number(flag("parallel", "12")));
   console.log(`${decks.length} decks, ${jobs.length} games (${jobs.length - queue.length} already played), ${parallel} at a time`);
   const t0 = Date.now();
-  const self = fileURLToPath(import.meta.url);
   const say = (row) => {
     rows.push(row);
     appendFileSync(out, `${JSON.stringify(row)}\n`);
@@ -340,47 +335,15 @@ async function main() {
     const share = rotate ? ` | ${shareOf(rows)}` : "";
     console.log(`${n}/${jobs.length} s${row.seed}${row.tested === null ? "" : ` seat ${row.tested}`} ${row.decks.map((d) => d.slice(0, 16)).join("/")}: ${row.error ? `ERROR ${row.error.split("\n")[0]}` : row.stopped ? "STOPPED" : row.winner === null ? (row.over ? "draw" : `turn ${row.turns}, tested out`) : `won by ${row.decks[row.winner].slice(0, 16)}`}, t${row.turns}, ${row.seconds} s${share}`);
   };
-  const runWorker = () =>
-    new Promise((done) => {
-      let child = null;
-      let current = null;
-      let timer = null;
-      const start = () => {
-        child = fork(self, args, { env: { ...process.env, FIELD_WORKER: "1" }, stdio: ["ignore", "ignore", "pipe", "ipc"], execArgv: ["--max-old-space-size=1536"], windowsHide: true });
-        let err = "";
-        child.stderr.on("data", (c) => (err = (err + c).slice(-600)));
-        child.on("message", (m) => {
-          if (m.ready) return next();
-          clearTimeout(timer);
-          current = null;
-          say(m);
-          next();
-        });
-        child.on("exit", () => {
-          clearTimeout(timer);
-          if (current !== null) {
-            const job = current;
-            current = null;
-            say({ seed: job.seed, tested: job.tested, decks: job.decks.map((d) => d.name), winner: null, over: false, turns: 0, error: `worker died: ${err}` });
-            if (queue.length > 0) return start();
-          }
-          done();
-        });
-      };
-      const next = () => {
-        const job = queue.shift();
-        if (job === undefined) {
-          child.removeAllListeners("exit");
-          child.kill();
-          return done();
-        }
-        current = job;
-        timer = setTimeout(() => child.kill(), (common.minutes + 3) * 60_000);
-        child.send({ ...job, ...common });
-      };
-      start();
-    });
-  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, runWorker));
+  await runForks({
+    url: import.meta.url,
+    heapMb: 1536,
+    jobs: queue.map((job) => ({ ...job, ...common })),
+    atOnce: parallel,
+    timeoutMs: (common.minutes + 3) * 60_000,
+    onEnd: (job, { result, lost, err }) =>
+      say(result ?? { seed: job.seed, tested: job.tested, decks: job.decks.map((d) => d.name), winner: null, over: false, turns: 0, error: `worker died (${lost}): ${err}` }),
+  });
   console.log(`\n${rows.length} games in ${((Date.now() - t0) / 60_000).toFixed(1)} min, in ${out}`);
   report(rows);
 }

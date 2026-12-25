@@ -182,6 +182,7 @@ if (isMainThread) {
       const finish = (row) => {
         if (finished) return;
         finished = true;
+        clearTimeout(stuck);
         appendFileSync(join(OUT, "games.ndjson"), JSON.stringify(row) + "\n");
         console.error(
           `  seed ${seed}: ${row.error ? `ERROR ${row.error}` : `${row.turns} turns, ${row.wallS} s, ${row.searched} searched, max ${row.maxMs} ms, board ${row.maxBoard}`}`,
@@ -189,6 +190,11 @@ if (isMainThread) {
         live -= 1;
         spawn();
       };
+      // The game stops itself at its cap between two steps; one stuck inside a step is stopped from here.
+      const stuck = setTimeout(() => {
+        finish({ seed, error: "timeout" });
+        void w.terminate();
+      }, data.gameCapMs + 180_000);
       w.on("message", finish);
       w.on("error", (e) => finish({ seed, error: String(e?.message ?? e) }));
       w.on("exit", () => finish({ seed, error: "the worker exited without a result" }));

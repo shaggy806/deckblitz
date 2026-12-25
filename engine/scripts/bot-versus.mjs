@@ -23,13 +23,13 @@
 // (`versus-page.mjs`).
 // On counts and the work clock a game is the same however busy the machine, so
 // it may run beside other work; a wall-clock budget would not be.
-import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { keyOf, serveProgress, thinking, winShare } from "./versus-page.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MARK = "@@versus ";
@@ -164,38 +164,25 @@ async function playAll() {
     }));
     console.log(page === null ? "  (no page to watch: the port is taken, --watch-port N for another)" : `  watch it at ${page}`);
   }
-  const run = async () => {
-    while (queue.length > 0) {
-      const { names, ...job } = queue.shift();
-      const key = keyOf(job.seed, job.tested, names);
-      running.set(key, Date.now());
-      const row = await new Promise((done) => {
-        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--one"], {
-          stdio: ["pipe", "pipe", "pipe"],
-          windowsHide: true,
-        });
-        child.stdin.end(JSON.stringify({ ...passed, ...job }));
-        let text = "";
-        let err = "";
-        child.stdout.on("data", (c) => (text += c));
-        child.stderr.on("data", (c) => (err += c));
-        child.on("close", (code) => {
-          const line = text.split("\n").find((l) => l.startsWith(MARK));
-          done(
-            line === undefined
-              ? { seed: job.seed, tested: job.tested, decks: job.decks.map((d) => d.name), winner: null, over: false, error: `no result (exit ${code}): ${err.slice(-300)}` }
-              : JSON.parse(line.slice(MARK.length)),
-          );
-        });
-      });
+  await runEach({
+    argv: (job) => {
+      running.set(keyOf(job.seed, job.tested, job.names), Date.now());
+      return [fileURLToPath(import.meta.url), "--one"];
+    },
+    input: ({ names: _names, ...job }) => JSON.stringify({ ...passed, ...job }),
+    mark: MARK,
+    jobs: queue,
+    atOnce: parallel,
+    timeoutMs: (passed.minutes + 3) * 60_000,
+    onEnd: (job, { result, lost, err }) => {
+      const row = result ?? { seed: job.seed, tested: job.tested, decks: job.names, winner: null, over: false, error: `no result (${lost}): ${err.slice(-300)}` };
       rows.push(row);
-      running.delete(key);
+      running.delete(keyOf(job.seed, job.tested, job.names));
       if (out !== null) appendFileSync(resolve(out), `${JSON.stringify(row)}\n`);
       const how = row.error ? `ERROR ${row.error.split("\n")[0]}` : row.over ? (row.winner === row.tested ? "new won" : `lost to ${short(row.decks[row.winner] ?? "nobody")}`) : row.stopped ? "STOPPED" : "turn cap";
       console.log(`  s${row.seed} ${short(row.decks[row.tested])} of ${row.decks.map(short).join("/")}: ${how}, t${row.turns}, ${row.seconds} s | ${summary(rows)}`);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, run));
+    },
+  });
   console.log(`\n${rows.length} games in ${((Date.now() - started) / 60_000).toFixed(0)} min: ${summary(rows)}`);
   const failed = rows.filter((r) => r.error || !r.over);
   if (failed.length > 0) console.log(`${failed.length} not played out, each an even share: ${failed.map((r) => `s${r.seed} seat ${r.tested} ${r.decks.map(short).join("/")}`).join("; ")}`);

@@ -41,7 +41,6 @@
 // 18 to 44 minutes each, 5 of 24 still going at 45 (2026-11-24). `live`, the
 // rooms' own second a decision, doesn't replay.
 
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -65,10 +64,10 @@ import {
 } from "../dist/index.js";
 import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
-import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -111,65 +110,41 @@ if (jobs.length > 1) {
   console.log(`bot:losses — ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
-  // The job-progress mod's bar (progress.mjs): a game a unit.
-  const bar = progress("bot:losses", jobs.length);
   const gameMinutes = Math.max(1, Number(flag("game-minutes", "15")));
-  let next = 0;
   let failed = 0;
   let stopped = 0;
-  const play = () =>
-    new Promise((done) => {
-      const job = jobs[next];
-      next += 1;
-      if (job === undefined) return done();
-      const child = spawn(
-        process.execPath,
-        [
-          fileURLToPath(import.meta.url),
-          ...["--decks", job.decks, "--seed", String(job.seed), "--max-turns", String(maxTurns), "--tally"],
-          "--budget",
-          budget ?? "count",
-          ...(quiet ? ["--quiet"] : []),
-          ...(all ? ["--all"] : []),
-        ],
-        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-      );
-      let out = "";
-      child.stdout.on("data", (chunk) => (out += chunk));
-      child.stderr.on("data", (chunk) => {
-        out += chunk;
-        forwardHeartbeats(chunk);
-      });
-      // A game past its time is stopped and said so, not waited for: one
-      // Krenko pod ran half an hour at 1.6 GB while nineteen games sat done.
-      let overTime = false;
-      const timer = setTimeout(() => {
-        overTime = true;
-        child.kill();
-      }, gameMinutes * 60_000);
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        const lines = out.split("\n");
-        const tallyLine = lines.find((l) => l.startsWith(TALLY_MARK));
-        console.log(lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
-        if (overTime) {
-          stopped += 1;
-          console.log(`bot:losses — seed ${job.seed}: ${job.decks}\n  (stopped: over ${gameMinutes} minutes; --game-minutes N gives it longer${budget === null ? ", --budget work stops a decision by the work it takes" : ""})`);
-        } else if (code !== 0 || tallyLine === undefined) {
-          failed += 1;
-          console.log(`  (this game failed: exit ${code})`);
-        } else {
-          const t = JSON.parse(tallyLine.slice(TALLY_MARK.length));
-          total.losses += t.losses;
-          total.flagged += t.flagged;
-          for (const f of FLAGS) total.flags[f] += t.flags[f];
-        }
-        bar.tick({ failed: !overTime && (code !== 0 || tallyLine === undefined) });
-        play().then(done);
-      });
-    });
-  await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, play));
-  bar.finish();
+  await runEach({
+    label: "bot:losses",
+    argv: (job) => [
+      fileURLToPath(import.meta.url),
+      ...["--decks", job.decks, "--seed", String(job.seed), "--max-turns", String(maxTurns), "--tally"],
+      "--budget",
+      budget ?? "count",
+      ...(quiet ? ["--quiet"] : []),
+      ...(all ? ["--all"] : []),
+    ],
+    mark: TALLY_MARK,
+    jobs,
+    atOnce: parallel,
+    // A game past its time is stopped and said so, not waited for: one
+    // Krenko pod ran half an hour at 1.6 GB while nineteen games sat done.
+    timeoutMs: gameMinutes * 60_000,
+    onOutput: (_job, chunk) => forwardHeartbeats(chunk),
+    onEnd: (job, { result, lost, text }) => {
+      console.log(text.split("\n").filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
+      if (result !== undefined) {
+        total.losses += result.losses;
+        total.flagged += result.flagged;
+        for (const f of FLAGS) total.flags[f] += result.flags[f];
+      } else if (lost === "timeout") {
+        stopped += 1;
+        console.log(`bot:losses — seed ${job.seed}: ${job.decks}\n  (stopped: over ${gameMinutes} minutes; --game-minutes N gives it longer${budget === null ? ", --budget work stops a decision by the work it takes" : ""})`);
+      } else {
+        failed += 1;
+        console.log(`  (this game failed: ${lost})`);
+      }
+    },
+  });
   console.log(
     `\n== ${jobs.length - failed - stopped} games in ${Math.round((Date.now() - started) / 1000)} s` +
       `${failed > 0 ? ` (${failed} failed)` : ""}${stopped > 0 ? ` (${stopped} stopped at ${gameMinutes} minutes)` : ""}\n${summary(total)}`,

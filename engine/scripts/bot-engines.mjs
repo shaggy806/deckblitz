@@ -24,7 +24,6 @@
 // --report FILE, --min N (a card's turns in play before it is ranked, 20).
 // It plays `dist/`: build first.
 
-import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,8 +43,8 @@ import {
   textsOf,
 } from "../dist/index.js";
 import { report } from "./bot-engines-report.mjs";
-import { progress } from "./progress.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -100,40 +99,25 @@ if (!args.includes("--one")) {
   const queue = [];
   for (let seed = first; seed < first + games; seed += 1) if (!done.has(seed)) queue.push(seed);
   console.log(`bot:engines — ${games} games on the ${poolName} pool, ${parallel} at a time; ${done.size} already in ${out}`);
-  const bar = progress("bot:engines", queue.length);
   const started = Date.now();
   let stopped = 0;
   let failed = 0;
-  const play = () =>
-    new Promise((resolve) => {
-      const seed = queue.shift();
-      if (seed === undefined) return resolve();
-      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--one", "--seed", String(seed), "--pool", poolName], {
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      });
-      let text = "";
-      child.stdout.on("data", (chunk) => (text += chunk));
-      child.stderr.on("data", (chunk) => (text += chunk));
-      let overTime = false;
-      const timer = setTimeout(() => {
-        overTime = true;
-        child.kill();
-      }, gameMinutes * 60_000);
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        const line = text.split("\n").find((l) => l.startsWith(GAME_MARK));
-        if (overTime) stopped += 1;
-        else if (code !== 0 || line === undefined) {
-          failed += 1;
-          console.log(`  seed ${seed} failed (exit ${code}): ${text.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`);
-        } else appendFileSync(out, `${line.slice(GAME_MARK.length)}\n`);
-        bar.tick({ failed: !overTime && (code !== 0 || line === undefined) });
-        play().then(resolve);
-      });
-    });
-  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, play));
-  bar.finish();
+  await runEach({
+    label: "bot:engines",
+    argv: (seed) => [fileURLToPath(import.meta.url), "--one", "--seed", String(seed), "--pool", poolName],
+    mark: GAME_MARK,
+    jobs: queue,
+    atOnce: parallel,
+    timeoutMs: gameMinutes * 60_000,
+    onEnd: (seed, { result, lost, text }) => {
+      if (result !== undefined) appendFileSync(out, `${JSON.stringify(result)}\n`);
+      else if (lost === "timeout") stopped += 1;
+      else {
+        failed += 1;
+        console.log(`  seed ${seed} failed (${lost}): ${text.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`);
+      }
+    },
+  });
   console.log(`played in ${Math.round((Date.now() - started) / 1000)} s${stopped > 0 ? `, ${stopped} stopped at ${gameMinutes} minutes` : ""}${failed > 0 ? `, ${failed} failed` : ""}`);
   report(out, { min });
   process.exit(0);

@@ -24,7 +24,6 @@
 // --seeds "1-8", --parallel N (default 6, a process a game), --max-turns N
 // (default 80), --quiet (totals only). It plays `dist/`: build first.
 
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -38,10 +37,10 @@ import {
   damageThrough,
   isLethal,
 } from "../dist/index.js";
-import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -109,37 +108,21 @@ if (jobs.length > 1) {
     }
   };
   const started = Date.now();
-  // The job-progress mod's bar (progress.mjs): a game a unit.
-  const bar = progress("bot:outs", jobs.length);
-  let next = 0;
   let failed = 0;
-  const play = () =>
-    new Promise((done) => {
-      const job = jobs[next];
-      next += 1;
-      if (job === undefined) return done();
-      const child = spawn(
-        process.execPath,
-        [fileURLToPath(import.meta.url), "--decks", job.decks, "--seed", String(job.seed), "--max-turns", String(maxTurns), "--tally", ...(quiet ? ["--quiet"] : [])],
-        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-      );
-      let out = "";
-      child.stdout.on("data", (chunk) => (out += chunk));
-      child.stderr.on("data", (chunk) => (out += chunk));
-      child.on("close", (code) => {
-        const lines = out.split("\n");
-        const tallyLine = lines.find((l) => l.startsWith(TALLY_MARK));
-        console.log(lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
-        if (code !== 0 || tallyLine === undefined) {
-          failed += 1;
-          console.log(`  (this game failed: exit ${code})`);
-        } else add(total, JSON.parse(tallyLine.slice(TALLY_MARK.length)));
-        bar.tick({ failed: code !== 0 || tallyLine === undefined });
-        play().then(done);
-      });
-    });
-  await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, play));
-  bar.finish();
+  await runEach({
+    label: "bot:outs",
+    argv: (job) => [fileURLToPath(import.meta.url), "--decks", job.decks, "--seed", String(job.seed), "--max-turns", String(maxTurns), "--tally", ...(quiet ? ["--quiet"] : [])],
+    mark: TALLY_MARK,
+    jobs,
+    atOnce: parallel,
+    timeoutMs: 90 * 60_000,
+    onEnd: (_job, { result, lost, text }) => {
+      console.log(text.split("\n").filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
+      if (result !== undefined) return add(total, result);
+      failed += 1;
+      console.log(`  (this game failed: ${lost})`);
+    },
+  });
   console.log(`\n== ${jobs.length - failed} games in ${Math.round((Date.now() - started) / 1000)} s${failed > 0 ? ` (${failed} failed)` : ""}\n${summary(total)}`);
   process.exit(failed > 0 ? 1 : 0);
 }

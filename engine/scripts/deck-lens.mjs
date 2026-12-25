@@ -27,10 +27,10 @@
 // the turn's mana isn't checked. `--log` prints each order decision to read.
 // It plays `dist/`: build first.
 
-import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -215,28 +215,20 @@ async function survey() {
   const jobs = one !== null ? one.split(";") : Array.from({ length: pods }, (_, p) => [0, 1, 2, 3].map((k) => `random:${from + p * 4 + k}`).join(","));
   const pass = ["seed", "max-turns", "budget", "game-minutes"].flatMap((n) => (flag(n, null) === null ? [] : [`--${n}`, flag(n, null)]));
   const results = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < jobs.length) {
-      const decks = jobs[next++];
-      const started = Date.now();
-      const out = await new Promise((resolve) => {
-        const child = fork(fileURLToPath(import.meta.url), ["--one", "--decks", decks, ...pass], { stdio: ["ignore", "pipe", "inherit", "ipc"] });
-        let text = "";
-        child.stdout.on("data", (d) => (text += d));
-        child.on("exit", () => resolve(text));
-      });
-      const line = out.split("\n").find((l) => l.startsWith(MARK));
-      if (line === undefined) {
-        console.log(`${decks}: no result`);
-        continue;
-      }
-      const t = JSON.parse(line.slice(MARK.length));
+  await runEach({
+    argv: (decks) => [fileURLToPath(import.meta.url), "--one", "--decks", decks, ...pass],
+    mark: MARK,
+    jobs,
+    atOnce: parallel,
+    timeoutMs: (Number(flag("game-minutes", "30")) + 3) * 60_000,
+    onEnd: (decks, { result: t, lost, err, seconds }) => {
+      process.stderr.write(err);
+      if (t === undefined) return console.log(`${decks}: no result (${lost})`);
       results.push(t);
       const n = t.narrow;
       const b = t.broad;
       console.log(
-        `${decks} (${Math.round((Date.now() - started) / 1000)} s, ${t.turns} seat-turns, ${t.casts} casts${t.error ? `, stopped: ${t.error}` : ""}): narrow ${n.enablerCasts} enabler casts, ${n.live} live, order ${n.right}/${n.wrongBoth}/${n.wrongHeld}; broad ${b.enablerCasts}, ${b.live} live, order ${b.right}/${b.wrongBoth}/${b.wrongHeld}`,
+        `${decks} (${seconds} s, ${t.turns} seat-turns, ${t.casts} casts${t.error ? `, stopped: ${t.error}` : ""}): narrow ${n.enablerCasts} enabler casts, ${n.live} live, order ${n.right}/${n.wrongBoth}/${n.wrongHeld}; broad ${b.enablerCasts}, ${b.live} live, order ${b.right}/${b.wrongBoth}/${b.wrongHeld}`,
       );
       if (args.includes("--log")) {
         for (const d of t.orderDecisions) {
@@ -244,9 +236,8 @@ async function survey() {
           console.log(`  [${d.broad ? "broad" : "narrow"}; ${d.verdict}] ${d.deck} t${d.turn} ${d.step}: cast ${d.chose}; ${d.first} goes first (${d.enabler} feeds ${d.payoff}, ${d.rate}; ${d.theme})`);
         }
       }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, worker));
+    },
+  });
   const total = (k) => results.reduce((a, t) => a + t[k], 0);
   console.log(`\ndeck:lens — ${results.length} games, ${total("turns")} seat-turns, ${total("casts")} casts on a seat's own turn`);
   for (const kind of ["narrow", "broad"]) {

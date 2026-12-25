@@ -25,12 +25,12 @@
 // --dist PATH (another build's index.js); --prof DIR (a CPU profile a game);
 // --only N[,M] (those lines of the list, from 1). It plays `dist/`: build
 // first, and nothing else heavy running.
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { clockOf } from "./bot-clock.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -187,39 +187,25 @@ async function playAll() {
   const against = againstFile === null ? null : JSON.parse(readFileSync(againstFile, "utf8")).games;
   const nameOf = (g, row) => g.label ?? `${(row?.decks ?? g.decks).map((d) => d.split(" by ")[0].split(",")[0]).join("/")} s${g.seed}`;
   console.log(`bot:speed — ${games.length} games, ${parallel} at a time, stopped at ${passed.minutes} min${Object.keys(passed.options).length > 0 ? `, options ${JSON.stringify(passed.options)}` : ""}`);
-  const rows = [];
-  const queue = [...games];
-  const run = async () => {
-    while (queue.length > 0) {
-      const g = queue.shift();
-      const row = await new Promise((done) => {
-        const child = spawn(
-          process.execPath,
-          [
-            ...(prof === null ? [] : ["--cpu-prof", `--cpu-prof-dir=${resolve(prof)}`, `--cpu-prof-name=game-${g.index + 1}.cpuprofile`]),
-            fileURLToPath(import.meta.url),
-            "--one",
-          ],
-          { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-        );
-        child.stdin.end(JSON.stringify({ ...passed, decks: g.decks.map(findDeck), seed: g.seed }));
-        let out = "";
-        let err = "";
-        child.stdout.on("data", (c) => (out += c));
-        child.stderr.on("data", (c) => (err += c));
-        child.on("close", (code) => {
-          const line = out.split("\n").find((l) => l.startsWith(MARK));
-          done(line === undefined ? { seed: g.seed, error: `no result (exit ${code}): ${err.slice(-400)}` } : JSON.parse(line.slice(MARK.length)));
-        });
-      });
-      const full = { ...row, label: nameOf(g, row), index: g.index };
-      rows.push(full);
-      printGame(full, against?.find((b) => b.label === full.label) ?? null);
-    }
-  };
   const started = Date.now();
-  await Promise.all(Array.from({ length: Math.min(parallel, games.length) }, run));
-  rows.sort((a, b) => a.index - b.index);
+  const rows = await runEach({
+    argv: (g) => [
+      ...(prof === null ? [] : ["--cpu-prof", `--cpu-prof-dir=${resolve(prof)}`, `--cpu-prof-name=game-${g.index + 1}.cpuprofile`]),
+      fileURLToPath(import.meta.url),
+      "--one",
+    ],
+    input: (g) => JSON.stringify({ ...passed, decks: g.decks.map(findDeck), seed: g.seed }),
+    mark: MARK,
+    jobs: games,
+    atOnce: parallel,
+    timeoutMs: (passed.minutes + 3) * 60_000,
+    onEnd: (g, { result, lost, err }) => {
+      const row = result ?? { seed: g.seed, error: `no result (${lost}): ${err.slice(-400)}` };
+      const full = { ...row, label: nameOf(g, row), index: g.index };
+      printGame(full, against?.find((b) => b.label === full.label) ?? null);
+      return full;
+    },
+  });
   printTotals(rows, against, (Date.now() - started) / 1000);
   const out = flag("out", null);
   if (out !== null) writeFileSync(resolve(out), JSON.stringify({ at: new Date().toISOString(), ...passed, parallel, games: rows }));

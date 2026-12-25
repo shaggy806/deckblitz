@@ -69,6 +69,7 @@ runPool({
   workerData: { working: working.dist, baseline: baseline.dist, bot, players, decks: named },
   jobs: queue,
   workers: parallel,
+  timeoutMs: 90 * 60_000,
   resourceLimits: TWO_BUILD_LIMITS,
   isFinal: (m) => m.type === "done" || m.type === "error",
   onMessage: (m, seed) => {

@@ -111,7 +111,6 @@
 // their boards. It plays `dist/` as it stands: build first, and don't rebuild
 // while it runs.
 
-import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,11 +132,11 @@ import {
 } from "../dist/index.js";
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
 import { serveJudgePage } from "./judge-page.mjs";
-import { progress } from "./progress.mjs";
 import { chanceOf, redeal, rng } from "./redeal.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -283,8 +282,6 @@ if (jobs.length > 1) {
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
-  // The job-progress mod's bar (progress.mjs): a game a unit.
-  const bar = progress("bot:judge", jobs.length);
   // Each game's output as it comes, one file a game, so a game still
   // playing can be read, or stopped without losing what it found (the
   // summary below prints a game only once it ends).
@@ -311,58 +308,39 @@ if (jobs.length > 1) {
     }));
     console.log(page === null ? "  (no page to follow it on: the port is taken, --watch-port N for another)" : `follow it at ${page}`);
   }
-  let next = 0;
   let failed = 0;
-  const play = () =>
-    new Promise((done) => {
-      const job = jobs[next];
-      next += 1;
-      if (job === undefined) return done();
-      const begun = Date.now();
-      running.set(gameName(job), begun);
-      const child = spawn(
-        process.execPath,
-        [fileURLToPath(import.meta.url), ...passed, "--decks", job.decks, "--seed", String(job.seed), "--tally"],
-        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-      );
-      let out = "";
-      const log = createWriteStream(join(logDir, `${job.decks.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 80)}-seed${job.seed}.log`));
-      const take = (chunk) => {
-        out += chunk;
-        log.write(chunk);
-      };
-      child.stdout.on("data", take);
-      child.stderr.on("data", take);
-      child.on("close", (code) => {
-        log.end();
-        const lines = out.split("\n");
-        const tallyLine = lines.find((l) => l.startsWith(TALLY_MARK));
-        console.log(lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
-        if (code !== 0 || tallyLine === undefined) {
-          failed += 1;
-          console.log(`  (this game failed: exit ${code})`);
-        } else {
-          const t = JSON.parse(tallyLine.slice(TALLY_MARK.length));
-          for (const key of Object.keys(total)) {
-            if (key === "best") total.best = Math.max(total.best, t.best);
-            else if (key === "worst") total.worst = Math.min(total.worst, t.worst);
-            else if (Array.isArray(total[key])) t[key].forEach((v, i) => (total[key][i] = (total[key][i] ?? 0) + v));
-            else total[key] += t[key];
-          }
+  const logs = new Map();
+  await runEach({
+    label: "bot:judge",
+    argv: (job) => {
+      running.set(gameName(job), Date.now());
+      logs.set(job, createWriteStream(join(logDir, `${job.decks.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 80)}-seed${job.seed}.log`)));
+      return [fileURLToPath(import.meta.url), ...passed, "--decks", job.decks, "--seed", String(job.seed), "--tally"];
+    },
+    mark: TALLY_MARK,
+    jobs,
+    atOnce: parallel,
+    timeoutMs: 3 * 60 * 60_000,
+    onOutput: (job, chunk) => logs.get(job).write(chunk),
+    onEnd: (job, { result: t, lost, text, seconds }) => {
+      logs.get(job).end();
+      const said = [text.split("\n").filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd()];
+      if (lost !== undefined) {
+        failed += 1;
+        said.push(`  (this game failed: ${lost})`);
+      } else {
+        for (const key of Object.keys(total)) {
+          if (key === "best") total.best = Math.max(total.best, t.best);
+          else if (key === "worst") total.worst = Math.min(total.worst, t.worst);
+          else if (Array.isArray(total[key])) t[key].forEach((v, i) => (total[key][i] = (total[key][i] ?? 0) + v));
+          else total[key] += t[key];
         }
-        running.delete(gameName(job));
-        finished.push({
-          name: gameName(job),
-          seconds: Math.round((Date.now() - begun) / 1000),
-          text: lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd() + (code !== 0 || tallyLine === undefined ? `\n  (this game failed: exit ${code})` : ""),
-        });
-        console.log("");
-        bar.tick({ failed: code !== 0 || tallyLine === undefined });
-        play().then(done);
-      });
-    });
-  await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, play));
-  bar.finish();
+      }
+      console.log(`${said.join("\n")}\n`);
+      running.delete(gameName(job));
+      finished.push({ name: gameName(job), seconds, text: said.join("\n") });
+    },
+  });
   console.log(
     `== ${jobs.length - failed} games in ${Math.round((Date.now() - started) / 1000)} s${failed > 0 ? ` (${failed} failed)` : ""}: ${summary(total)}`,
   );

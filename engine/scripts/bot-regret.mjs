@@ -16,7 +16,6 @@
 // them, and plays its answer beside the usual one: a setting judged by win chance over many deals. With it every
 // decision is confirmed, and the totals are printed.
 // Positions are kept in `--out` (.scratch/regret), for `--only` to judge again on another build.
-import { fork } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { availableParallelism, freemem } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -26,6 +25,7 @@ import { clockOf } from "./bot-clock.mjs";
 import { chanceOf, redeal, rng } from "./redeal.mjs";
 import { seatBot } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
+import { runForks } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -174,9 +174,8 @@ async function worker() {
   process.on("message", (job) => {
     let answer;
     try { answer = job.kind === "play" ? play(job) : follow(job); } catch (e) { answer = { error: String(e.stack ?? e).slice(0, 300) }; }
-    process.send({ id: job.id, answer });
+    process.send(answer);
   });
-  process.send({ ready: true });
 }
 
 async function lead() {
@@ -186,34 +185,11 @@ async function lead() {
   }
   mkdirSync(OUT, { recursive: true });
   const workers = Math.max(1, Number(flag("parallel", String(Math.min(8, availableParallelism() - 2, Math.floor(freemem() / 2 ** 30 / 2))))));
-  const hire = () => fork(fileURLToPath(import.meta.url), args, { execArgv: ["--max-old-space-size=3000"], windowsHide: true });
-  const children = Array.from({ length: workers }, hire);
-  /** Jobs to the workers in order, each answered into its slot. */
-  const run = async (jobs, done) => {
-    let next = 0;
-    await Promise.all(children.map((_, slot) => new Promise((finish) => {
-      let id = -1;
-      const give = () => {
-        const child = children[slot];
-        if (next >= jobs.length) { child.removeAllListeners("message"); child.removeAllListeners("exit"); finish(); return; }
-        id = next;
-        next += 1;
-        child.send({ ...jobs[id], id });
-      };
-      const watch = () => {
-        children[slot].on("message", (m) => { if (m.ready) return; done(jobs[m.id], m.answer); give(); });
-        // One that dies (out of memory) loses its job, not the hours before it.
-        children[slot].on("exit", (code) => {
-          console.log(`a worker stopped (${code}): ${JSON.stringify(jobs[id]).slice(0, 120)} is left out`);
-          children[slot] = hire();
-          watch();
-          give();
-        });
-      };
-      watch();
-      give();
-    })));
-  };
+  /** Jobs to the workers in order; one lost (out of memory, stuck) is said and left out, not the hours before it. */
+  const run = (jobs, done) => runForks({
+    url: import.meta.url, heapMb: 3000, jobs, atOnce: workers, timeoutMs: (job) => (job.kind === "play" ? 90 : 10) * 60_000,
+    onEnd: (job, { result, lost, err }) => (lost === undefined ? done(job, result) : console.log(`a worker stopped (${lost}): ${JSON.stringify(job).slice(0, 120)} is left out${err === "" ? "" : `; ${err}`}`)),
+  });
   const started = Date.now(), since = () => `${Math.round((Date.now() - started) / 1000)} s`;
   let files = [];
   if (args.includes("--only")) files = flag("only", "").split(",").map((f) => path.resolve(OUT, f)).map((file) => ({ file, ways: JSON.parse(readFileSync(file, "utf8")).answers.length }));
@@ -269,5 +245,4 @@ async function lead() {
     console.log(`${rows.length} decisions, ${rows.filter((r) => r.mean > 0).length} better, ${rows.filter((r) => r.mean < 0).length} worse: ${(sum / rows.length).toFixed(1)}% each`);
   }
   console.log(`done, ${since()}`);
-  for (const child of children) child.kill();
 }

@@ -43,7 +43,6 @@
 // discover by a scripted seat: it must be flagged). It plays `dist/`: build
 // first.
 
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -70,6 +69,7 @@ import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
+import { runEach } from "./process-pool.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -457,27 +457,16 @@ if (flag("decks") !== null) {
     const queue = pods.flatMap((pod, at) => seeds.map((seed) => ({ pod, seed, table: at + 1 })));
     const own = ["--seed", "--seeds", "--parallel", "--decks"];
     const rest = args.filter((a, i) => !own.includes(a) && !own.includes(args[i - 1]));
-    let running = 0;
-    await new Promise((done) => {
-      const next = () => {
-        if (queue.length === 0 && running === 0) return done();
-        while (running < parallel && queue.length > 0) {
-          const { pod, seed, table } = queue.shift();
-          running += 1;
-          const named = pods.length > 1 ? ["--table", String(table)] : [];
-          const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...rest, "--decks", pod, "--seed", String(seed), ...named, "--child"], {
-            stdio: ["ignore", "pipe", "inherit"],
-          });
-          let out = "";
-          child.stdout.on("data", (d) => (out += d));
-          child.on("close", () => {
-            process.stdout.write(out);
-            running -= 1;
-            next();
-          });
-        }
-      };
-      next();
+    await runEach({
+      argv: ({ pod, seed, table }) => [fileURLToPath(import.meta.url), ...rest, "--decks", pod, "--seed", String(seed), ...(pods.length > 1 ? ["--table", String(table)] : []), "--child"],
+      jobs: queue,
+      atOnce: parallel,
+      timeoutMs: 90 * 60_000,
+      onEnd: ({ seed, table }, { lost, out, err }) => {
+        process.stdout.write(out);
+        process.stderr.write(err);
+        if (lost !== undefined) console.log(`table ${table}, seed ${seed}: left out (${lost})`);
+      },
     });
   }
 } else {

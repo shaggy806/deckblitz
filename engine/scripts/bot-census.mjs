@@ -17,13 +17,13 @@
 // moves searched) and the card's text. Rows go to `.scratch/bot-census/` as
 // they come, and a run begun again goes on from there. It plays `dist/`: build
 // first. --dist PATH takes another build, --options JSON the bot's options.
-import { fork } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { clockOf } from "./bot-clock.mjs";
 import { describeAnswer } from "./describe-answer.mjs";
+import { runForks } from "./process-pool.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(ENGINE, "..");
@@ -379,9 +379,8 @@ function report(file) {
   }
 }
 
-if (process.env.CENSUS_WORKER === "1") {
-  process.on("message", (job) => process.send(census(job.name, job.mode)));
-  process.send({ ready: true });
+if (process.send !== undefined) {
+  process.on("message", (name) => process.send(census(name, MODE)));
 } else if (flag("report", null) !== null) {
   report(resolve(flag("report")));
 } else if (flag("cards", null) !== null && LOG) {
@@ -412,42 +411,19 @@ if (process.env.CENSUS_WORKER === "1") {
   console.log(`${names.length} cards (${names.length - queue.length} done), mode ${MODE}; ranks known: ${names.filter((n) => rankOf(n) !== Infinity).length}`);
   const t0 = Date.now();
   let n = 0;
-  const runWorker = () =>
-    new Promise((done) => {
-      let current = null;
-      let child;
-      let timer;
-      const start = () => {
-        child = fork(fileURLToPath(import.meta.url), args, { env: { ...process.env, CENSUS_WORKER: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], execArgv: ["--max-old-space-size=1536"], windowsHide: true });
-        child.on("message", (m) => {
-          clearTimeout(timer);
-          if (!m.ready) {
-            current = null;
-            appendFileSync(out, `${JSON.stringify({ ...m, rank: rankOf(m.name) })}\n`);
-            n += 1;
-            if (n % 100 === 0) console.log(`${n}/${queue.length + n} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-          }
-          const name = queue.shift();
-          if (name === undefined) {
-            child.removeAllListeners("exit");
-            child.kill();
-            return done();
-          }
-          current = name;
-          timer = setTimeout(() => child.kill(), 240_000);
-          child.send({ name, mode: MODE });
-        });
-        child.on("exit", () => {
-          clearTimeout(timer);
-          if (current !== null) appendFileSync(out, `${JSON.stringify({ name: current, mode: MODE, rank: rankOf(current), died: true, boards: {} })}\n`);
-          current = null;
-          if (queue.length > 0) start();
-          else done();
-        });
-      };
-      start();
-    });
-  await Promise.all(Array.from({ length: Math.min(Number(flag("parallel", "5")), Math.max(1, queue.length)) }, runWorker));
+  await runForks({
+    url: import.meta.url,
+    heapMb: 1536,
+    jobs: queue,
+    atOnce: Number(flag("parallel", "5")),
+    timeoutMs: 240_000,
+    onEnd: (name, { result }) => {
+      appendFileSync(out, `${JSON.stringify(result === undefined ? { name, mode: MODE, rank: rankOf(name), died: true, boards: {} } : { ...result, rank: rankOf(name) })}\n`);
+      if (result === undefined) return;
+      n += 1;
+      if (n % 100 === 0) console.log(`${n}/${queue.length} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    },
+  });
   console.log(`${n} cards in ${((Date.now() - t0) / 60_000).toFixed(1)} min, in ${out}\n`);
   report(out);
 }

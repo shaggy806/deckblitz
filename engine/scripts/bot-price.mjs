@@ -14,10 +14,10 @@
 // (--rounds). --player light|v1|v2:MS plays them out (light: 0.5 s a game).
 // Four hundred positions put ±4 points of win chance on a gift, so give it in
 // threes. Flags: --shuffles N (2), --from SEED, --out FILE. It plays `dist/`.
-import { fork } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runForks } from "./process-pool.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(ENGINE, "..");
@@ -77,7 +77,7 @@ const kill = (g, p) => {
 };
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-if (process.env.PRICE_WORKER === "1") await worker();
+if (process.send !== undefined) await worker();
 else if (flag("report", null) !== null) report(flag("report"));
 else await main();
 
@@ -150,7 +150,6 @@ async function worker() {
     row.seconds = +((performance.now() - t0) / 1000).toFixed(1);
     process.send(row);
   });
-  process.send({ ready: true });
 }
 
 async function main() {
@@ -159,15 +158,13 @@ async function main() {
   const have = new Set(existsSync(out) ? readFileSync(out, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).seed) : []);
   const queue = Array.from({ length: n }, (_, i) => from + i).filter((s) => !have.has(s));
   let done = 0; const t0 = Date.now();
-  await Promise.all(Array.from({ length: Number(flag("parallel", "12")) }, () => new Promise((end) => {
-    let child, timer, cur = null;
-    const start = () => {
-      child = fork(fileURLToPath(import.meta.url), args, { env: { ...process.env, PRICE_WORKER: "1" }, stdio: ["ignore", "ignore", "inherit", "ipc"], execArgv: ["--max-old-space-size=1536"], windowsHide: true });
-      child.on("message", (m) => { clearTimeout(timer); if (!m.ready) { cur = null; if (!m.skip) appendFileSync(out, JSON.stringify(m) + "\n"); if (++done % 20 === 0) console.log(`${done}/${queue.length + done} positions, ${((Date.now() - t0) / 60000).toFixed(1)} min`); }
-        const next = queue.shift(); if (next === undefined) { child.removeAllListeners("exit"); child.kill(); return end(); } cur = next; timer = setTimeout(() => child.kill(), 900000); child.send(next); });
-      child.on("exit", (code) => { clearTimeout(timer); if (cur !== null) console.log(`position ${cur} left out (${code === null ? "stopped for its time" : `its process stopped, ${code}`})`); cur = null; if (queue.length > 0) start(); else end(); });
-    };
-    start();
-  })));
+  await runForks({
+    url: import.meta.url, heapMb: 1536, jobs: queue, atOnce: Number(flag("parallel", "12")), timeoutMs: 900_000,
+    onEnd: (seed, { result, lost, err }) => {
+      if (lost !== undefined) return console.log(`position ${seed} left out (${lost === "timeout" ? "stopped for its time" : `its process stopped, ${lost}: ${err}`})`);
+      if (!result.skip) appendFileSync(out, JSON.stringify(result) + "\n");
+      if (++done % 20 === 0) console.log(`${done}/${queue.length} positions, ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+    },
+  });
   report(out);
 }

@@ -42,16 +42,15 @@
  * (eight of the top ten pairs the same); `--budget 400` puts each decision on
  * a clock, at the cost of the same answer every run. Needs `engine/dist`.
  */
-import { fork } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { fileURLToPath } from "node:url";
+import { runForks } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const valueOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands", "--board", "--parallel", "--budget"];
-const KNOWN = [...VALUED, "--log", "--json", "--help", "--worker", "--fast"];
+const KNOWN = [...VALUED, "--log", "--json", "--help", "--fast"];
 for (const a of args)
   if (a.startsWith("--") && !KNOWN.includes(a)) {
     console.error(`Unknown flag ${a}. Flags: ${KNOWN.join(" ")}`);
@@ -266,39 +265,23 @@ async function playAll(jobs) {
   queue.sort((x, y) => Number(y.first !== null && y.second !== null) - Number(x.first !== null && x.second !== null));
   const workers = Math.min(PARALLEL, queue.length);
   if (workers <= 1) return queue.length;
-  const self = fileURLToPath(import.meta.url);
-  const passed = args.filter((a, i) => a !== "--parallel" && args[i - 1] !== "--parallel");
-  await Promise.all(
-    Array.from({ length: workers }, () =>
-      new Promise((resolve, reject) => {
-        const child = fork(self, [...passed, "--worker"], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
-        const next = () => {
-          const job = queue.shift();
-          if (job === undefined) {
-            child.disconnect();
-            resolve();
-          } else child.send(job);
-        };
-        child.on("message", (m) => {
-          if (m.ready !== true) {
-            cache.set(m.key, m.result);
-            if (!flag("--json")) process.stderr.write(".");
-          }
-          next();
-        });
-        child.on("error", reject);
-        child.on("exit", (code) => (code === 0 || code === null ? resolve() : reject(new Error(`a worker stopped with code ${code}`))));
-      }),
-    ),
-  );
+  await runForks({
+    url: import.meta.url,
+    heapMb: 4096,
+    jobs: queue,
+    atOnce: workers,
+    timeoutMs: 10 * 60_000,
+    onEnd: ({ key }, { result, lost }) => {
+      // One lost counts as a board worth nothing, and its pair says so.
+      cache.set(key, result ?? { values: Array(TURNS).fill(0), moves: [], error: `a run was lost (${lost})`, kill: null });
+      if (!flag("--json")) process.stderr.write(".");
+    },
+  });
   return seen.size;
 }
 
-if (flag("--worker")) {
-  process.on("message", (job) => {
-    process.send({ key: job.key, result: run(job.first, job.second, job.lands, job.seed) });
-  });
-  process.send({ ready: true });
+if (process.send !== undefined) {
+  process.on("message", (job) => process.send(run(job.first, job.second, job.lands, job.seed)));
   await new Promise(() => {});
 }
 
