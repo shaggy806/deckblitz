@@ -14,7 +14,6 @@ is empty.
 
 | Left | What |
 |---|---|
-| `game-1.md` 5, `rules-core.md` 6, `slow.md` 9 | one job: some seventy scans for one kind of static, 29 of which drop an ability gained after the permanent lost its own. A commoner case than those they give: a commander under Darksteel Mutation whose Background (Scion of Halaster) enters afterwards |
 | `client.md` 3, 9 | the table measured again every frame, the likely cause of the slow laptop's long ones; an open History drawn whole at every update |
 | `slow.md` 1, 7, `game-2.md` 3, 6 | what a trigger costs, and the order triggers are placed in |
 | `game-3.md` 7 | mass effects differ in whether their filter knows its source |

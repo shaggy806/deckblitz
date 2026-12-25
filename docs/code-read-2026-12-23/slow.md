@@ -9,28 +9,6 @@ function. Nothing was run. "Measured" is a share read out of a profile already i
 
 Every other figure is my estimate and says so. N is the permanents on the battlefield. No `POSSIBLE BUG` in this area.
 
-## 9. About seventy scans for one kind of static still walk the battlefield beside the index
-
-**Where** (a text count: 59 loops over the battlefield, 18 over `staticSourceIds()`, some 16 on the index), by what sets them off:
-- **a card drawn:** 80249, 80572, 80594, 80657 and 80985 (twice each), 81082, 81097
-- **a permanent entering:** 81271, 81349, 81442, 81623, 81640
-- **a token made or a counter put:** 59396, 59532, 82396, 82555
-- **damage:** `damageSteps` 74813 and `damageUnpreventable` 75945 (each for the question, then for the damage), 76568
-- **life and mill:** 80780; **a death:** 66805, 82643, 82764
-- **each tapped permanent in its controller's untap step:** 14118, so tapped x N a turn
-
-**Cost:** events x N for each scan. `staticsBearing` (2026-12-15) was put under the offers and costs, not under these.
-
-**Fix:** `bearing`, or `sourcesBearing` where the scan reads `staticSourceIds()`. Most of these read `replacement`, which every
-"enters tapped" land has, so index `replacement.event` too. In the untap step each untap moves the epoch, so find the sources
-once a step, as `othersUntapStatics` 14330 does and for its reason (rule 502.3).
-
-**Gain:** only where several scans share one epoch (a draw, an entry, a hit): the index is itself one walk per mutation, so a
-scan alone after its event gains nothing in a live game. Unmeasured.
-
-**Risk:** a read inside `moveObject` between a write and the epoch moving. `draw-replacement-*`, `enter-as-copy`,
-`left-game-statics`, `play:situations`, the `MTG_CACHE_CHECK=1` fuzzer. Size M, mechanical. Start with draws and entries.
-
 ## Read and left out
 
 Real, but I couldn't show they cost anything: questions about the turn walk a whole round's journal (`journal.ts` 914, 945,

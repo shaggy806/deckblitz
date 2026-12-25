@@ -3586,7 +3586,7 @@ export function playerDamageLifeFloor(state: GameState, registry: CardRegistry, 
     if (at === undefined || (floor !== null && at <= floor)) return;
     if (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition)) floor = at;
   };
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "damageLifeFloor", true)) {
     const source = state.objects[id];
     if (source === undefined || source.controller !== player) continue;
     const own = hasLostAbilities(state, registry, source) ? [] : ownStaticsKept(source, registry.get(rulesTextName(source)).static);
@@ -4127,7 +4127,7 @@ export function enteringKeywordInstances(
   for (const modifier of object.modifiers) {
     if (modifier.castRider === true && modifier.keywords.includes(keyword) && stays(modifier.timestamp)) instances += 1;
   }
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "grantKeywords")) {
     const source = state.objects[id];
     if (source === undefined || source.id === object.id || state.players[source.controller]?.hasLost === true) continue;
     if (beside?.has(source.id) === true) continue;
@@ -7282,7 +7282,7 @@ interface StaticsInfo {
   readonly ptRestrictions: readonly StaticAbility[];
   /** Whether a battlefield scan takes any of them ({@link staticBearers}). */
   readonly borne: boolean;
-  /** Every field its statics have, each once ({@link staticsBearing}). */
+  /** Every {@link StaticKind} its statics are, each once ({@link staticsBearing}). */
   readonly fields: readonly string[];
   /** What else of its text is looked for ({@link permanentsNoted}). */
   readonly notes: readonly BoardNote[];
@@ -7339,6 +7339,7 @@ function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
   const fields = new Set<string>();
   for (const ability of statics) {
     for (const [field, value] of Object.entries(ability)) if (value !== undefined) fields.add(field);
+    if (ability.replacement !== undefined) fields.add(`replacement:${ability.replacement.event}`);
   }
   const whole: StaticsInfo = { ...info, borne: taken.some((list) => list.length > 0), fields: [...fields], notes: notesOf(def) };
   byName.set(name, whole);
@@ -7457,6 +7458,10 @@ function staticBearers(state: GameState, registry: CardRegistry): readonly Objec
   return bearers;
 }
 
+/** What {@link staticsBearing} finds a static by: a field it has, or the event
+ * it replaces, since "replacement" alone names every land that enters tapped. */
+export type StaticKind = keyof StaticAbility | `replacement:${NonNullable<StaticAbility["replacement"]>["event"]}`;
+
 /**
  * The permanents whose own text has a static with `field` set, in battlefield
  * order — with `granted`, every permanent while any may have been given a
@@ -7471,7 +7476,7 @@ function staticBearers(state: GameState, registry: CardRegistry): readonly Objec
 export function staticsBearing(
   state: GameState,
   registry: CardRegistry,
-  field: keyof StaticAbility,
+  field: StaticKind,
   granted = false,
 ): readonly ObjectId[] {
   const index = boardIndex(state, registry);

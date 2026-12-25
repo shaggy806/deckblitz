@@ -253,6 +253,7 @@ import {
   attachedIds,
   permanentsNoted,
   staticsBearing,
+  type StaticKind,
   computedCacheChecked,
   staticConditionMet,
   spellGrantReaches,
@@ -21647,7 +21648,7 @@ export class Game {
 
   /** Whether a permanent on the battlefield has a static that gives `keyword`. */
   private someStaticGives(keyword: Keyword): boolean {
-    return this.state.zones.shared.battlefield.some((id) => {
+    return this.bearing("grantKeywords").some((id) => {
       const source = this.state.objects[id];
       return source !== undefined && this.ownStatics(source).some((ability) => ability.grantKeywords?.includes(keyword) === true);
     });
@@ -62364,7 +62365,7 @@ export class Game {
     const creator = opts?.creator ?? controller;
     const other = creator !== controller ? { creator } : {};
     const first = journalTotal(this.state, "token-created", creator, "count") === 0;
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-create-token")) {
       const by = this.state.objects[id];
       if (by.controller !== creator) continue;
       for (const ability of this.staticsOfSource(by)) {
@@ -62515,7 +62516,7 @@ export class Game {
   private tokenEventPlan(controller: PlayerId, kind: TokenKind, count: number): readonly PlannedTokens[] {
     const replacements: TokenReplacementInstance[] = [];
     const used = this.tokenEventUsed;
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-create-token")) {
       const object = this.state.objects[id];
       const statics = this.staticsOfSource(object);
       for (let i = 0; i < statics.length; i++) {
@@ -66267,7 +66268,7 @@ export class Game {
    * (rule 701.12a), and before "you may gain life" is offered (`mayBeDone`). */
   private playerCantGainLife(player: PlayerId): boolean {
     if (playerGainLifeProhibited(this.state, this.registry, player)) return true;
-    return this.playerEventReplacements(player).some(
+    return this.playerEventReplacements(player, "would-gain-life").some(
       ({ r }) => r.event === "would-gain-life" && r.prevent === true && r.gainsNoLifeInstead !== true,
     );
   }
@@ -70201,7 +70202,7 @@ export class Game {
    * remove all damage marked on it instead" (rule 614.1a). */
   private destroyReplacementsOn(id: ObjectId): DestroyReplacing[] {
     const out: DestroyReplacing[] = [];
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of staticsBearing(this.state, this.registry, "replacement:would-be-destroyed", true)) {
       const source = this.state.objects[sourceId];
       if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       const statics = this.staticsOfSource(source);
@@ -75297,7 +75298,7 @@ export class Game {
    * battlefield order (`staticsBearing`): what a scan for one kind of static
    * walks in place of the battlefield, reading each through
    * {@link ownStatics} as before. */
-  private bearing(field: keyof StaticAbility): readonly ObjectId[] {
+  private bearing(field: StaticKind): readonly ObjectId[] {
     return staticsBearing(this.state, this.registry, field);
   }
 
@@ -75320,7 +75321,7 @@ export class Game {
   /** {@link staticSourceIds} less the permanents with no static that has
    * `field`, for a scan through {@link staticsOfSource}: every permanent
    * while any may have been given one. */
-  private sourcesBearing(field: keyof StaticAbility): readonly ObjectId[] {
+  private sourcesBearing(field: StaticKind): readonly ObjectId[] {
     const ids = staticsBearing(this.state, this.registry, field, true);
     const sources = this.staticSourceIds();
     const battlefield = this.state.zones.shared.battlefield;
@@ -77080,7 +77081,7 @@ export class Game {
     // or more cards is replaced. Multipliers go first, as for damage: rule
     // 616.1 lets the milled player order them, and that order mills fewer.
     if (amount > 0) {
-      const replacements = this.playerEventReplacements(player).filter(
+      const replacements = this.playerEventReplacements(player, "would-mill").filter(
         (e): e is PlayerEventReplacement<MillMultiplierReplacement> => e.r.event === "would-mill",
       );
       for (const { r } of replacements) amount *= insteadModify(r.instead)?.times ?? 1;
@@ -78578,7 +78579,7 @@ export class Game {
       readonly record?: ActiveReplacement;
       readonly may?: { readonly controller: PlayerId; readonly answers: string };
     }[] = [];
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-deal-damage")) {
       const object = this.state.objects[id];
       if (object === undefined) continue;
       this.staticsOfSource(object).forEach((ability, i) => {
@@ -79702,7 +79703,7 @@ export class Game {
   ): boolean {
     if (this.unpreventableDepth > 0 || this.state.damageUnpreventableThisTurn === true) return true;
     if (target !== undefined && this.damageToUnstoppable(target, false)) return true;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("damageCantBePrevented")) {
       const object = this.state.objects[id];
       if (object === undefined || hasLostAbilities(this.state, this.registry, object)) continue;
       for (const ability of this.ownStatics(object)) {
@@ -80400,7 +80401,7 @@ export class Game {
   }
 
   private allDamageAsThoughNow(keyword: "infect" | "wither", toPlayer?: PlayerId): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("damageAsThoughSourceHad")) {
       const object = this.state.objects[id];
       if (object === undefined || hasLostAbilities(this.state, this.registry, object)) continue;
       for (const ability of this.ownStatics(object)) {
@@ -80798,7 +80799,7 @@ export class Game {
     player: PlayerId,
     amount: number,
   ): { readonly effect: EffectSpec; readonly by: { readonly id: ObjectId; readonly controller: PlayerId } } | undefined {
-    for (const { r, by } of this.playerEventReplacements(player)) {
+    for (const { r, by } of this.playerEventReplacements(player, "would-pay-life")) {
       if (r.event !== "would-pay-life" || this.applyingReplacements.has(`life-payment:${by.id}`)) continue;
       if (r.whileLibraryHasThatMany === true && (this.state.zones.perPlayer[player]?.library.length ?? 0) < amount) continue;
       return { effect: r.instead.effect, by };
@@ -80828,7 +80829,7 @@ export class Game {
     const out: { readonly key: string; readonly times: number }[] = [];
     // Keyed by source: the list shifts as what it became changes the board
     // (Enduring Angel's own static goes as it transforms).
-    for (const { r, by } of this.playerEventReplacements(player)) {
+    for (const { r, by } of this.playerEventReplacements(player, "would-lose-life")) {
       if (r.event !== "would-lose-life" || r.toZeroOrLess === true || (r.from !== undefined && r.from !== cause)) continue;
       const times = insteadModify(r.instead)?.times;
       if (times === undefined) continue;
@@ -80846,7 +80847,7 @@ export class Game {
     player: PlayerId,
     cause: LifeLossReplacement["from"],
   ): { readonly effect: EffectSpec; readonly by: { readonly id: ObjectId; readonly controller: PlayerId } } | undefined {
-    for (const { r, by } of this.playerEventReplacements(player)) {
+    for (const { r, by } of this.playerEventReplacements(player, "would-lose-life")) {
       if (r.event !== "would-lose-life" || r.toZeroOrLess === true || (r.from !== undefined && r.from !== cause)) continue;
       const effect = insteadEffect(r.instead)?.effect;
       if (effect !== undefined) return { effect, by };
@@ -80864,7 +80865,7 @@ export class Game {
     player: PlayerId,
   ): { readonly effect: EffectSpec; readonly by: { readonly id: ObjectId; readonly controller: PlayerId } } | undefined {
     let fallback: { readonly effect: EffectSpec; readonly by: { readonly id: ObjectId; readonly controller: PlayerId } } | undefined;
-    for (const { r, by } of this.playerEventReplacements(player)) {
+    for (const { r, by } of this.playerEventReplacements(player, "would-lose-life")) {
       if (r.event !== "would-lose-life" || r.toZeroOrLess !== true) continue;
       if (this.applyingReplacements.has(`life-to-zero:${by.id}`)) continue;
       const effect = insteadEffect(r.instead)?.effect;
@@ -80915,7 +80916,7 @@ export class Game {
   /** The would-gain-life replacements on `player`'s gain, for them to order
    * (rule 616.1). */
   private lifeGainSteps(player: PlayerId, byEffectOf?: PlayerId): readonly LifeGainStep[] {
-    const replacements = this.playerEventReplacements(player).filter(
+    const replacements = this.playerEventReplacements(player, "would-gain-life").filter(
       (e): e is PlayerEventReplacement<LifeGainReplacement> =>
         e.r.event === "would-gain-life" &&
         // "If a spell or ability would cause its controller to gain life"
@@ -84156,7 +84157,7 @@ export class Game {
     if (this.applyingReplacements.has(`draw-count:${player}`)) return null;
     const draws = this.drawCountFor(player, event);
     if (draws <= 1) return null;
-    const source = this.state.zones.shared.battlefield.find((id) => {
+    const source = this.bearing("replacement:would-draw").find((id) => {
       const by = this.state.objects[id];
       return (
         by.controller === player &&
@@ -84186,7 +84187,7 @@ export class Game {
     // (rule 614.5) — Quantum Riddler's "plus one" isn't added again to the
     // card Chains of Mephistopheles has its player draw after a discard.
     const applied: string[] = [];
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       const statics = this.staticsOfSource(source);
@@ -84528,7 +84529,7 @@ export class Game {
     // card drawn alone, so a second of them replaces only that one: one card
     // more for each, where Thought Reflections double each other's (the ruling).
     let ofTheFirst = 1;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,source) || source.controller !== player) continue;
       for (const ability of this.ownStatics(source)) {
@@ -84559,7 +84560,7 @@ export class Game {
   /** What a `modify` replacement does beside the draw (Blood Scrivener's "and
    * you lose 1 life"), done first. */
   private drawAlsoFor(player: PlayerId, event: WouldDrawEvent): void {
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, source) || source.controller !== player) continue;
       for (const ability of this.ownStatics(source)) {
@@ -84626,7 +84627,7 @@ export class Game {
     event: WouldDrawEvent,
   ): readonly (DrawEffectReplacement & { readonly may: boolean; readonly text: string })[] {
     const out: (DrawEffectReplacement & { may: boolean; text: string })[] = [];
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       for (const ability of this.staticsOfSource(source)) {
@@ -84747,21 +84748,23 @@ export class Game {
     return true;
   }
 
-  /** The `would-mill` and `would-gain-life` replacements that reach
-   * `player`'s event — each one's `who` read from its controller's side. */
+  /** The replacements of `event` that reach `player`'s — each one's `who`
+   * read from its controller's side. */
   private playerEventReplacements(
     player: PlayerId,
+    event: "would-mill" | "would-gain-life" | "would-lose-life" | "would-pay-life",
   ): PlayerEventReplacement<MillMultiplierReplacement | LifeGainReplacement | LifeLossReplacement | LifePaymentReplacement>[] {
     const out: PlayerEventReplacement<MillMultiplierReplacement | LifeGainReplacement | LifeLossReplacement | LifePaymentReplacement>[] = [];
     // An emblem's or a timed static's too ("players can't gain life this
     // turn" — Skullcrack).
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing(`replacement:${event}`)) {
       const source = this.state.objects[id];
       if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (
           r === undefined ||
+          r.event !== event ||
           (r.event !== "would-mill" && r.event !== "would-gain-life" && r.event !== "would-lose-life" && r.event !== "would-pay-life")
         ) {
           continue;
@@ -84781,7 +84784,7 @@ export class Game {
     // life this turn" — Flames of the Blood Hand; rule 611.2c).
     for (const record of this.state.activeReplacements) {
       const r = record.replacement;
-      if (record.next === true || (r.event !== "would-mill" && r.event !== "would-gain-life" && r.event !== "would-lose-life")) continue;
+      if (record.next === true || r.event !== event || (r.event !== "would-mill" && r.event !== "would-gain-life" && r.event !== "would-lose-life")) continue;
       const reaches =
         record.onlyPlayers !== undefined
           ? record.onlyPlayers.includes(player)
@@ -84796,7 +84799,7 @@ export class Game {
    * and their library empty (Laboratory Maniac) — or `null`. */
   private drawWinSourceFor(player: PlayerId): GameObject | null {
     if (this.state.zones.perPlayer[player]?.library.length !== 0) return null;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -84967,7 +84970,7 @@ export class Game {
     const after = (p: PlayerId): number =>
       (order.indexOf(p) - order.indexOf(player) + order.length) % order.length;
     const found: { readonly source: ObjectId; readonly to: PlayerId }[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-draw")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,source) || source.controller === player) continue;
       if ((applied.get(id) ?? 0) >= (source.stackCount ?? 1)) continue;
@@ -85055,7 +85058,7 @@ export class Game {
    * on every turn (`"each-turn"` — Rowen); `theirTurn` is whether it's
    * theirs. */
   private revealsFirstDraw(player: PlayerId, theirTurn: boolean): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("revealsFirstDrawEachTurn")) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -85070,7 +85073,7 @@ export class Game {
   /** Whether `player` controls a permanent that has them draw from the
    * bottom of their library (`drawsFromBottom` — River Song). */
   private drawsFromBottom(player: PlayerId): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("drawsFromBottom")) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry, source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -85270,7 +85273,7 @@ export class Game {
     // "Exile it instead" or "its owner shuffles it into their library instead".
     const insteadTo = (r: OthersEnterReplacement): EnterKeptOut["to"] | undefined =>
       r.exileInstead === true ? "exile" : r.shuffleInstead === true ? "library" : undefined;
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of staticsBearing(this.state, this.registry, "replacement:others-enter-battlefield", true)) {
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
       if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
@@ -85350,7 +85353,7 @@ export class Game {
    * controllers — read beside the resolved ones (`enteringUnder`). */
   private underYouStaticSources(): { readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] {
     const found: { readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] = [];
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of staticsBearing(this.state, this.registry, "replacement:others-enter-battlefield", true)) {
       if (this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
       if (source === undefined || this.state.players[source.controller]?.hasLost !== false) continue;
@@ -85447,7 +85450,7 @@ export class Game {
     const object = this.state.objects[id];
     if (object === undefined) return [];
     const found: { readonly source: ObjectId; readonly controller: PlayerId; readonly filter: CardFilter; readonly effect: EffectSpec; readonly key: string; readonly putBy?: OthersEnterReplacement["putBy"] }[] = [];
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of staticsBearing(this.state, this.registry, "replacement:others-enter-battlefield", true)) {
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
       if (source === undefined || this.state.players[source.controller]?.hasLost !== false) continue;
@@ -85637,7 +85640,7 @@ export class Game {
     if (this.state.activeReplacements.some((s) => s.replacement.event === "others-enter-battlefield" && s.replacement.asCopyOf !== undefined)) {
       return true;
     }
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:others-enter-battlefield")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       for (const ability of this.ownStatics(source)) {
@@ -85661,7 +85664,7 @@ export class Game {
       const unread = controlledBy !== undefined && controlledBy !== "you" && controlledBy !== "opponent";
       return matchesFilter(this.state, this.registry, id, unread ? filter : rest, { you, source });
     };
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of this.bearing("replacement:others-enter-battlefield")) {
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
@@ -86089,7 +86092,7 @@ export class Game {
     // "creatures enter tapped" (rule 901.7 — The Doctor's Childhood Barn), an
     // emblem's (113.6p).
     const enterSources: { readonly source: GameObject; readonly you: PlayerId; readonly fromGraveyard: boolean }[] = [];
-    for (const sourceId of this.staticSourceIds()) {
+    for (const sourceId of this.sourcesBearing("replacement:others-enter-battlefield")) {
       const source = this.state.objects[sourceId];
       if (source !== undefined) enterSources.push({ source, you: source.controller, fromGraveyard: false });
     }
@@ -86472,7 +86475,7 @@ export class Game {
    * 901.7). `1` when there are none. */
   private tokenCreationMultiplier(controller: PlayerId): number {
     let mult = 1;
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-create-token")) {
       const object = this.state.objects[id];
       for (const ability of this.staticsOfSource(object)) {
         const r = ability.replacement;
@@ -86649,7 +86652,7 @@ export class Game {
     const byKeywordOk = (r: CounterMultiplierReplacement): boolean =>
       r.byKeywordAbility === undefined ||
       (!asCost && r.byKeywordAbility === (placing === null ? (placing = this.keywordAbilityResolving()) : placing));
-    for (const id of this.staticSourceIds()) {
+    for (const id of this.sourcesBearing("replacement:would-add-counter")) {
       const object = this.state.objects[id];
       const statics = this.staticsOfSource(object);
       for (let index = 0; index < statics.length; index += 1) {
@@ -86742,7 +86745,7 @@ export class Game {
       readonly source?: ObjectId;
       readonly returnsFrom?: ObjectId;
     }[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-be-put-into-graveyard")) {
       const object = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,object)) continue;
       for (const ability of this.ownStatics(object)) {
@@ -86874,7 +86877,7 @@ export class Game {
     // revealed and put on the bottom of that player's library" (Wheel of Sun
     // and Moon) — a discard, a mill, a spell resolving. A card that has lost
     // its own abilities is still caught by another's.
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("replacement:would-be-put-into-graveyard")) {
       const by = this.state.objects[id];
       if (by === undefined || hasLostAbilities(this.state, this.registry, by)) continue;
       for (const ability of this.ownStatics(by)) {

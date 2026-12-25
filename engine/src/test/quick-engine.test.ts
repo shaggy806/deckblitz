@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { StaticAbility } from "../cards/define.js";
 import { keepComputedValues, setComputedCacheCheck, staticsBearing } from "../characteristics.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
@@ -105,12 +106,21 @@ describe("the statics with a field, found for every field at once", () => {
     for (const name of ["Glorious Anthem", "Grizzly Bears", "Goblin Electromancer", "Glorious Anthem", "Propaganda"]) spawn(game, name);
     const registry = registryOf(game);
     for (const field of ["affects", "power", "costReduction", "attackTax"] as const) {
-      const key = field as Parameters<typeof staticsBearing>[2];
+      const key = field as keyof StaticAbility;
       const walked = game.state.zones.shared.battlefield.filter((id) =>
         registry.get(rulesTextName(game.state.objects[id])).static.some((ability) => ability[key] !== undefined),
       );
       expect(staticsBearing(game.state, registry, key)).toEqual(walked);
     }
+  });
+
+  it("or one that replaces an event: a land that enters tapped is not among those that change a draw", () => {
+    const { game } = table();
+    spawn(game, "Temple of Mystery");
+    const engine = spawn(game, "Thought Reflection");
+    const registry = registryOf(game);
+    expect(staticsBearing(game.state, registry, "replacement").length).toBe(2);
+    expect(staticsBearing(game.state, registry, "replacement:would-draw")).toEqual([engine]);
   });
 });
 
