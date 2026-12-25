@@ -202,3 +202,15 @@ describe("the date of a granted hand size (rule 613.7a)", () => {
     expect(maxHandSize(game.state, game.registry, A)).toBe(Infinity);
   });
 });
+
+describe("a granted ability that says nothing of hand size", () => {
+  it("Restless Spire animated on your turn leaves your maximum hand size as it was", () => {
+    const { game } = table();
+    lands(game, "Island", 1);
+    lands(game, "Mountain", 1);
+    const spire = spawn(game, "Restless Spire");
+    activate(game, spire, 1);
+    expect(game.state.objects[spire].modifiers.some((m) => m.grantsStatic !== undefined)).toBe(true);
+    expect(maxHandSize(game.state, game.registry, A)).toBe(99);
+  });
+});
