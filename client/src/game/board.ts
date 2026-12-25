@@ -82,11 +82,22 @@ function tileKey(obj: VisibleObject, objects?: Readonly<Record<string, VisibleOb
   })
 }
 
+/** The entries worked out for each view, by player: a frame asks for them
+ * several times (the draw, a decision's tiles, the strikes' schedule), and
+ * each works out every land's and token's `tileKey`. A view is never changed
+ * once it's made, and its entries go with it. */
+const entriesOf = new WeakMap<PlayerView, Map<PlayerId, readonly BoardEntry[]>>()
+
 /** All battlefield entries for `pid`'s board, bucketed and stacked. */
-export function computeBoardEntries(
-  view: PlayerView,
-  pid: PlayerId,
-): BoardEntry[] {
+export function computeBoardEntries(view: PlayerView, pid: PlayerId): readonly BoardEntry[] {
+  let byPlayer = entriesOf.get(view)
+  if (byPlayer === undefined) entriesOf.set(view, (byPlayer = new Map()))
+  let entries = byPlayer.get(pid)
+  if (entries === undefined) byPlayer.set(pid, (entries = buildBoardEntries(view, pid)))
+  return entries
+}
+
+function buildBoardEntries(view: PlayerView, pid: PlayerId): readonly BoardEntry[] {
   // A phased-out permanent (rule 702.26) is still on its controller's side
   // of the table, drawn dimmed (`VisibleObject.phasedOut`, which `tileKey`
   // compares, so it never folds into a phased-in one's tile) — after the

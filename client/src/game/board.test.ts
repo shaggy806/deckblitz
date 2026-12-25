@@ -98,6 +98,14 @@ describe('computeBoardEntries', () => {
     expect(tiles([treasure(1, false), treasure(2, true)])).toEqual([2])
   })
 
+  it("answers a view it has laid out before with the same entries, and another view afresh", () => {
+    const view = board([plant(1), plant(2)])
+    expect(computeBoardEntries(view, me)).toBe(computeBoardEntries(view, me))
+    const next = { ...view, objects: { ...view.objects, 'obj-2': { ...plant(2), tapped: true } } } as PlayerView
+    expect(computeBoardEntries(view, me).map((e) => e.count)).toEqual([2])
+    expect(computeBoardEntries(next, me).map((e) => e.count)).toEqual([1, 1])
+  })
+
   it('still keeps a summoning-sick creature token apart from one that can attack', () => {
     expect(tiles([{ ...plant(1), summoningSick: true }, plant(2)])).toEqual([1, 1])
   })
