@@ -2,8 +2,8 @@
   {
     "date": "2026-12-24",
     "notes": [
+      "Smoother play on slower computers and big boards",
       "The deck builder's search also finds cards by type and by their other side",
-      "A card you can cast in several ways says what is different about each",
       "Solo games wait as you left them, and a rematch keeps your bot speed",
       "Checked the 2,000 most played Commander cards and fixed over 300 mistakes",
       "Bot improvements",
