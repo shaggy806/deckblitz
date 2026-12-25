@@ -184,6 +184,11 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   and layout effects measuring it mid-render, on a 50-permanent board. The next step, when it's
   worth one: keep `Table` mounted across frames, then see which layout effect forces the
   layout (a dev-PC trace with the page throttled 4x is enough now that contention is ruled out).
+  **Those layouts are mostly gone since 2026-12-24** (not measured on the laptop yet): the hand's
+  text fits, a hit test per tile and the hand's spacing forced them, and each now keeps its last
+  answer. One frame with 64 tiles and 11 cards in hand, on the dev PC throttled 4x: 77 layouts to
+  3, 155 style passes to 13, layout about 135 ms to 60, script about 255 ms to 125. `Table` still
+  remounts per frame.
   The smaller items: the active-seat `background-color` transition on `.app` (~2%), the tiles'
   hover `box-shadow` transitions, card flights the compositor refused (`ghost-flight`, reason
   4096). A Lite setting (Auto/Full/Lite, switched by measured freezes, not hardware hints) only if
