@@ -251,6 +251,13 @@ const MINI_SHRINK_FLOOR = 40
  * every frame shown. Only ever a starting guess — the search checks it — so a
  * width left from another game costs a full search at worst. */
 const boardFitWidths = new Map<PlayerId, number>()
+/** The hand's spacing as last measured for so many cards in a window of a
+ * size (`handGapKey`), kept out here for the same reason: `Table`'s first
+ * draw is then the right one, where starting from HAND_CARD_GAP drew the
+ * whole table twice a frame with a hand that overlaps. A starting guess too:
+ * the measurement runs all the same. */
+const handGaps = new Map<string, number>()
+const handGapKey = (cards: number): string => `${cards}|${window.innerWidth}|${window.innerHeight}`
 /** What each seat's board was fitted for (its room and its rows): the same
  * again, and its width stands without a search. */
 const boardFitKeys = new Map<PlayerId, string>()
@@ -2416,7 +2423,9 @@ function Table({
   // real rendered width changes (viewport resize, peekable<->in-flow mode
   // switch) or the hand's card count changes -- see HAND_CARD_GAP's comment.
   const handRowRef = useRef<HTMLDivElement>(null)
-  const [handCardGap, setHandCardGap] = useState(HAND_CARD_GAP)
+  const [handCardGap, setHandCardGap] = useState(
+    () => handGaps.get(handGapKey(view.zones.hands[seat]?.length ?? 0)) ?? HAND_CARD_GAP,
+  )
   // Per-player board elements (keyed by seat, since up to 4 boards each need
   // independent handling), each with its tiles sized to fill the height its
   // quadrant gives it.
@@ -5572,9 +5581,9 @@ function Table({
 
   const handIds = view.zones.hands[seat] ?? []
   // A layout effect, not a plain one: `Table` remounts on every frame it's
-  // shown, so the spacing starts back at HAND_CARD_GAP each time, and
+  // shown, so the spacing starts back at a guess each time (`handGaps`), and
   // measured after the browser had painted, the hand showed one frame at
-  // that default before snapping to its real spacing. During the mulligan,
+  // that guess before snapping to its real spacing. During the mulligan,
   // where the hand fills the popup and the bots' decisions arrive as a run
   // of frames, that was the hand jittering each time an opponent chose.
   useLayoutEffect(() => {
@@ -5605,11 +5614,13 @@ function Table({
       const naturalTotal = n * cw + (n - 1) * HAND_CARD_GAP
       const available = row.clientWidth
       if (naturalTotal <= available) {
+        handGaps.delete(handGapKey(n))
         setHandCardGap(HAND_CARD_GAP)
         return
       }
-      const overlap = (available - n * cw) / (n - 1)
-      setHandCardGap(Math.max(overlap, -cw * HAND_OVERLAP_FLOOR))
+      const gap = Math.max((available - n * cw) / (n - 1), -cw * HAND_OVERLAP_FLOOR)
+      handGaps.set(handGapKey(n), gap)
+      setHandCardGap(gap)
     }
     recompute()
     const observer = new ResizeObserver(recompute)
