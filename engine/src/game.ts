@@ -2614,6 +2614,10 @@ function modeTextsOf(
   return texts.length > 0 && texts.every((t) => t !== "") ? { texts } : {};
 }
 
+/** What `Game.battlefieldMatching` asks a filter with beside whose side it's
+ * from: X, the source, and the stint it's the source in. */
+type FilterAsker = readonly [x?: number, source?: ObjectId, sourceStint?: number];
+
 /** A permanent that left the battlefield with statics that double triggered
  * abilities (`Game.departedDoublers`): how it last was, and those statics. */
 interface DepartedDoubler {
@@ -49495,6 +49499,14 @@ export class Game {
       const stint = refs.source ?? refs.sourceWas;
       return stint === undefined ? undefined : this.lastKnownOfStint(source, stint);
     };
+    /** What a mass effect's filter is asked with, beside whose side it's from
+     * (`battlefieldMatching`): this resolution's X, and its source as the
+     * object this refers to (rule 400.7), which "of the chosen type" and every
+     * other clause about the source reads. */
+    const asked = (): FilterAsker => [x, source, refs.source ?? departedSource()?.zoneChangeCount];
+    /** The permanents a mass effect of this reaches. */
+    const matching = (filter: CardFilter, you: PlayerId = controller): ObjectId[] =>
+      this.battlefieldMatching(you, filter, ...asked());
     // What the source chose as it entered, in the stint this refers to: as it
     // last existed once it has left (rule 608.2h), else as it is now.
     const chosenOfSource = (): string | null | undefined => {
@@ -50850,7 +50862,7 @@ export class Game {
         // plus "Token" (`namesOf`), and a copy has the name of what it
         // copies (rule 707.2): a card's, or a token's worked out the same way.
         const names = new Set<string>();
-        for (const id of this.battlefieldMatching(controller, filter)) {
+        for (const id of matching(filter)) {
           const object = this.state.objects[id];
           if (!object.isToken) continue;
           const name = distinctNameOf(this.registry, object);
@@ -51294,7 +51306,7 @@ export class Game {
           // The filter's source in the stint this refers to (rule 400.7): a
           // dies trigger's "tapped to pay for its abilities" (Vodalian War
           // Machine) is its last battlefield stint (603.10a).
-          { source, sourceStint: refs.source ?? departedSource()?.zoneChangeCount },
+          { source, sourceStint: asked()[2] },
         ),
       regenerate: (target, ifRegenerates, thatPlayer) =>
         this.regenerateByEffect(
@@ -51310,7 +51322,7 @@ export class Game {
               },
         ),
       regenerateAll: (filter) => {
-        for (const id of this.battlefieldMatching(controller, filter)) {
+        for (const id of matching(filter)) {
           this.regenerateByEffect({ kind: "object", object: id });
         }
       },
@@ -51328,6 +51340,7 @@ export class Game {
             except,
             undefined,
             linked === true && stint !== undefined ? { source, zoneChangeCount: stint } : undefined,
+            asked(),
           );
           return;
         }
@@ -51335,7 +51348,7 @@ export class Game {
         // a new object, exiles nothing.
         const left = untilSourceLeft();
         if (left === undefined) return;
-        this.exileAllByEffect(scopeTo ?? controller, filter, airbend === true, except, { ...left, by: controller });
+        this.exileAllByEffect(scopeTo ?? controller, filter, airbend === true, except, { ...left, by: controller }, undefined, asked());
       },
       damageAll: (filter, amount, exceptSource, whose, from, except) => {
         const by = damageSource(from);
@@ -51548,7 +51561,7 @@ export class Game {
       },
       eachPermanentMatching: (filter, exceptSource, except, scopeTo) => {
         const sparedSource = exceptSource ? sparedItself() : undefined;
-        return this.battlefieldMatching(scopeTo ?? controller, filter, x, source)
+        return matching(filter, scopeTo)
           .filter((id) => id !== sparedSource && !except.includes(id))
           .flatMap((id) => this.eachOfStack(id))
           .map((object) => ({ object, stint: this.state.objects[object].zoneChangeCount ?? 0 }));
@@ -52647,7 +52660,7 @@ export class Game {
       removeCounterAll: (filter, counter, amount) => {
         // Who matches is read once, before any counter comes off — "remove
         // all fate counters from all permanents" isn't emptied as it goes.
-        for (const id of this.battlefieldMatching(controller, filter, x, source)) this.removeCountersFrom(id, counter, amount, false, controller);
+        for (const id of matching(filter)) this.removeCountersFrom(id, counter, amount, false, controller);
       },
       moveCounters: (from, to, counter, amount) => this.moveCounters(from, to, counter, amount, controller),
       moveCountersTogether: (moves) => this.moveCountersTogether(moves, controller),
@@ -52877,15 +52890,16 @@ export class Game {
           untilEndOfTurn,
           who,
           exceptSource ? sparedItself() : undefined,
-controlledBy,
+          controlledBy,
           source,
+          asked(),
         ),
       rotateControl: (filter, direction, exceptSource) =>
-        this.rotateControlByEffect(controller, filter, direction, exceptSource ? sparedItself() : undefined),
+        this.rotateControlByEffect(controller, filter, direction, exceptSource ? sparedItself() : undefined, asked()),
       giveControlTogether: (moves) => this.giveControlTogether(moves),
       exchangeControl: (first, second) => this.exchangeControl(first, second),
       exchangeControlAll: (filter, other, untilEndOfTurn, between) =>
-        this.exchangeControlAll(controller, filter, other, untilEndOfTurn, between),
+        this.exchangeControlAll(controller, filter, other, untilEndOfTurn, between, asked()),
       grantCantBeSacrificed: (target, duration) =>
         this.grantCantBeSacrificed(target, lastingHere(duration)),
       prohibitSacrificeBy: (object, player, duration) => this.prohibitSacrificeBy(object, player, lastingHere(duration)),
@@ -53070,7 +53084,7 @@ controlledBy,
       switchPt: (what, duration) =>
         "kind" in what
           ? this.switchPt(what, lastingHere(duration))
-          : this.battlefieldMatching(controller, what).forEach((id) =>
+          : matching(what).forEach((id) =>
               this.switchPt({ kind: "object", object: id }, lastingHere(duration), false),
             ),
       modifyPtAll: (filter, power, toughness, duration, exceptSource, scopeTo, perMatchOf) =>
@@ -53082,7 +53096,7 @@ controlledBy,
           lastingHere(duration),
           exceptSource === true ? sparedItself() : undefined,
           perMatchOf,
-          source,
+          asked(),
         ),
       grantToxic: (on, amount, duration, exceptSource) => {
         const lasting = lastingHere(duration);
@@ -53097,7 +53111,7 @@ controlledBy,
           // One effect, one timestamp (rule 613.7b), over what matches now.
           const timestamp = this.freshTimestamp();
           const sparedSource = exceptSource === true ? sparedItself() : undefined;
-          for (const id of this.battlefieldMatching(controller, on as CardFilter)) {
+          for (const id of matching(on as CardFilter)) {
             if (id === sparedSource) continue;
             grant(id, timestamp);
           }
@@ -53133,7 +53147,7 @@ controlledBy,
         if (first !== undefined) grant(first);
         if (on.filter !== undefined) {
           const sparedSource = on.exceptSource === true ? sparedItself() : undefined;
-          for (const id of this.battlefieldMatching(controller, on.filter)) {
+          for (const id of matching(on.filter)) {
             if (id === first || id === sparedSource) continue;
             grant(id);
           }
@@ -53148,11 +53162,12 @@ controlledBy,
           lastingHere(duration),
           exceptSource === true ? sparedItself() : undefined,
           inHand,
+          asked(),
         ),
       doublePtAll: (filter, duration, powerOnly, exceptSource) =>
-        this.doublePtAll(controller, filter, lastingHere(duration), powerOnly, exceptSource ? sparedItself() : undefined),
+        this.doublePtAll(controller, filter, lastingHere(duration), powerOnly, exceptSource ? sparedItself() : undefined, asked()),
       doubleCountersAll: (filter, counterKind) =>
-        this.doubleCountersAll(controller, filter, counterKind),
+        this.doubleCountersAll(controller, filter, counterKind, asked()),
       connived: (object, player, nonland) => this.emit({ type: "connived", object, player, nonland }),
       conniveDrawsFirst: (player) => this.activeStaticsOf(player, "conniveDrawsFirst", (a) => a.conniveDrawsFirst === true).length,
       earthbent: () => this.emit({ type: "bent", player: controller, how: "earth" }),
@@ -53612,7 +53627,7 @@ controlledBy,
         return true;
       },
       askForSlot: (filter, slots, slot, prompt) => {
-        const eligible = this.battlefieldMatching(controller, filter).filter((id) =>
+        const eligible = matching(filter).filter((id) =>
           this.oneOfEachSlotsOf(id, slots).includes(slot),
         );
         if (eligible.length === 0) return false;
@@ -53643,7 +53658,7 @@ controlledBy,
             : slots === "powers"
               ? [
                   ...new Set(
-                    this.battlefieldMatching(controller, filter).map(
+                    matching(filter).map(
                       (id) => computeCharacteristics(this.state, this.registry, id).power,
                     ),
                   ),
@@ -53994,7 +54009,7 @@ controlledBy,
         const lastingFor = duration === undefined ? undefined : lastingHere(duration);
         // "With a name chosen for this enchantment" (Day of the Moon) reads
         // the source's names (`chosenName`).
-        for (const id of this.battlefieldMatching(controller, filter, undefined, source)) {
+        for (const id of matching(filter)) {
           this.goad(id, controller, forGame, lastingFor);
         }
       },
@@ -54008,7 +54023,7 @@ controlledBy,
       unsuspect: (target) => {
         const ids =
           "filter" in target
-            ? this.battlefieldMatching(controller, target.filter)
+            ? matching(target.filter)
             : target.kind === "object"
               ? [target.object]
               : [];
@@ -54412,7 +54427,7 @@ controlledBy,
         // "equal to that creature's toughness", every count is read before
         // any counter goes on.
         const sparedSource = exceptSource === true ? sparedItself() : undefined;
-        const each = this.battlefieldMatching(scopeTo ?? controller, filter)
+        const each = matching(filter, scopeTo)
           .filter((id) => id !== sparedSource && id !== except)
           .map((id) => ({
             id,
@@ -54595,7 +54610,7 @@ controlledBy,
             ? on.kind === "object"
               ? [on.object]
               : []
-            : this.battlefieldMatching(controller, on as CardFilter);
+            : matching(on as CardFilter);
         for (const id of ids) this.becomeBlocked(id);
       },
       reselectAttack: (on, onlyPlayers, to) => {
@@ -54604,14 +54619,14 @@ controlledBy,
             ? on.kind === "object"
               ? [on.object]
               : []
-            : this.battlefieldMatching(controller, on as CardFilter);
+            : matching(on as CardFilter);
         if (to !== undefined) this.attackNow(ids, to);
         else this.reselectAttack(ids, controller, onlyPlayers);
       },
       restrict: (target, filter, rules, duration, scope) =>
         typeof duration === "object" && "laterAt" in duration
           ? this.restrictLater(controller, target, rules, duration.laterAt, duration.player)
-          : this.restrict(controller, target, filter, rules, lastingHere(duration ?? "end-of-turn"), scope),
+          : this.restrict(controller, target, filter, rules, lastingHere(duration ?? "end-of-turn"), scope, asked()),
       restrictOverGame: (combat, expires, during) => {
         // Named for the players reading it (Maximum Carnage's "until your
         // next turn, each creature attacks each combat if able").
@@ -54638,7 +54653,7 @@ controlledBy,
         const timestamp = this.freshTimestamp();
         const ids =
           filter !== undefined
-            ? this.battlefieldMatching(controller, filter)
+            ? matching(filter)
             : target?.kind === "object"
             ? [this.splitOneFromStack(target.object)]
             : [];
@@ -54837,7 +54852,7 @@ controlledBy,
         const ability = this.boundToSpellCaster(unbound, source);
         const timestamp = this.freshTimestamp();
         const kept = lastingHere(duration);
-        for (const id of this.battlefieldMatching(controller, filter)) {
+        for (const id of matching(filter)) {
           const object = this.state.objects[id];
           if (object === undefined || !durationBegins(object, kept)) continue;
           object.modifiers.push({
@@ -54880,7 +54895,7 @@ controlledBy,
         // a filter's set fixed as it resolves (611.2c).
         const timestamp = this.freshTimestamp();
         const ids =
-          "kind" in target ? [this.splitOneFromStack(target.object)] : this.battlefieldMatching(controller, target);
+          "kind" in target ? [this.splitOneFromStack(target.object)] : matching(target);
         for (const id of ids) {
           const object = this.state.objects[id];
           if (object === undefined || object.zone !== "battlefield" || !durationBegins(object, kept)) continue;
@@ -54901,7 +54916,7 @@ controlledBy,
         const timestamp = this.freshTimestamp();
         const kept = lastingHere(duration);
         const granted = onlyByGranter(ability, controller);
-        for (const id of this.battlefieldMatching(controller, filter)) {
+        for (const id of matching(filter)) {
           const object = this.state.objects[id];
           if (object === undefined || !durationBegins(object, kept)) continue;
           object.modifiers.push({
@@ -56017,7 +56032,7 @@ controlledBy,
             ...(bound !== undefined
               ? {
                   forced: {
-                    objects: this.battlefieldMatching(controller, bound.filter).map((object) => ({
+                    objects: matching(bound.filter).map((object) => ({
                       object,
                       zoneChangeCount: this.state.objects[object].zoneChangeCount ?? 0,
                     })),
@@ -56072,7 +56087,7 @@ controlledBy,
       },
       untapAll: (filter, scopeTo, exceptSource) => {
         const sparedSource = exceptSource === true ? sparedItself() : undefined;
-        for (const id of this.battlefieldMatching(scopeTo ?? controller, filter)) {
+        for (const id of matching(filter, scopeTo)) {
           if (id === sparedSource) continue;
           this.untapUnlessStunned(id);
         }
@@ -56081,9 +56096,9 @@ controlledBy,
         if (swap === true) {
           // "Simultaneously untap all tapped … and tap all untapped …"
           // (Breaking Wave): which are tapped is read once, before any turns.
-          const matching = [...this.battlefieldMatching(scopeTo ?? controller, filter, undefined, source)];
-          const wereTapped = new Set(matching.filter((id) => this.state.objects[id]?.tapped === true));
-          for (const id of matching) {
+          const all = matching(filter, scopeTo);
+          const wereTapped = new Set(all.filter((id) => this.state.objects[id]?.tapped === true));
+          for (const id of all) {
             if (wereTapped.has(id)) {
               this.untapUnlessStunned(id);
             } else if (this.state.objects[id]?.tapped === false && !this.cantBecomeTapped(id)) {
@@ -56093,7 +56108,7 @@ controlledBy,
           }
           return;
         }
-        for (const id of this.battlefieldMatching(scopeTo ?? controller, filter, undefined, source)) {
+        for (const id of matching(filter, scopeTo)) {
           const object = this.state.objects[id];
           if (!object.tapped && !(doesntUntapNext === true && onlyDoesntUntap === true) && !this.cantBecomeTapped(id)) {
             object.tapped = true;
@@ -56144,7 +56159,7 @@ controlledBy,
         }
         if (what.filter !== undefined) {
           // Every match at once, a token stack whole.
-          this.phaseOut(this.battlefieldMatching(what.scopeTo ?? controller, what.filter), until, held);
+          this.phaseOut(matching(what.filter, what.scopeTo), until, held);
           return;
         }
         if (what.attachedToSource === true) {
@@ -56166,7 +56181,7 @@ controlledBy,
             // Pets): each kind some matching permanent has one or more of.
             sortedNames([
               ...new Set(
-                this.battlefieldMatching(controller, from).flatMap((id) =>
+                matching(from).flatMap((id) =>
                   Object.entries(this.state.objects[id].counters)
                     .filter(([, n]) => (n ?? 0) > 0)
                     .map(([kind]) => kind),
@@ -56178,9 +56193,9 @@ controlledBy,
           this.registry,
           inGraveyard === true
             ? this.state.zones.perPlayer[controller].graveyard.filter((id) =>
-                matchesFilter(this.state, this.registry, id, from, { you: controller }),
+                matchesFilter(this.state, this.registry, id, from, { you: controller, source }),
               )
-            : this.battlefieldMatching(controller, from),
+            : matching(from),
           keywords,
         ),
       sharedAbilities: (from, share, inGraveyard) =>
@@ -56189,9 +56204,9 @@ controlledBy,
           this.registry,
           inGraveyard === true
             ? this.state.zones.perPlayer[controller].graveyard.filter((id) =>
-                matchesFilter(this.state, this.registry, id, from, { you: controller }),
+                matchesFilter(this.state, this.registry, id, from, { you: controller, source }),
               )
-            : this.battlefieldMatching(controller, from),
+            : matching(from),
           share,
         ),
       becomeAll: (filter, patch, duration, { exceptSource, scopeTo }) => {
@@ -56201,7 +56216,7 @@ controlledBy,
         const timestamp = this.freshTimestamp();
         const kept = lastingHere(duration);
         const sparedSource = exceptSource === true ? sparedItself() : undefined;
-        for (const id of this.battlefieldMatching(scopeTo ?? controller, filter)) {
+        for (const id of matching(filter, scopeTo)) {
           if (id === sparedSource) continue;
           this.become({ kind: "object", object: id }, patch, kept, false, timestamp);
         }
@@ -64225,7 +64240,7 @@ controlledBy,
     const aims: TargetRef[] = [];
     const targeted = (to: TargetRef): boolean =>
       targets.some((t) => t !== undefined && t !== null && sameTargetRef(t, to));
-    for (const id of this.battlefieldMatching(controller, each.filter)) {
+    for (const id of this.battlefieldMatching(controller, each.filter, undefined, source)) {
       const to = { kind: "object", object: id } as const;
       if (each.other === true && id === source) continue;
       if (each.other === "targeted" && targeted(to)) continue;
@@ -66312,6 +66327,7 @@ controlledBy,
     rules: readonly CombatRule[],
     duration: Expiry = "end-of-turn",
     scope: { readonly scopeTo?: PlayerId; readonly except?: ObjectId } = {},
+    asked: FilterAsker = [],
   ): void {
     if (rules.length === 0) return;
     const words = rules.map(combatRuleWord);
@@ -66329,7 +66345,7 @@ controlledBy,
     const aimed = atPlayers.some((p) => p !== null) ? { atPlayers } : {};
     if (filter !== undefined) {
       const you = scope.scopeTo ?? controller;
-      for (const id of this.battlefieldMatching(you, filter)) {
+      for (const id of this.battlefieldMatching(you, filter, ...asked)) {
         if (id === scope.except) continue;
         const object = this.state.objects[id];
         if (!durationBegins(object, duration)) continue;
@@ -66796,16 +66812,17 @@ controlledBy,
     duration: Expiry,
     except?: ObjectId,
     perMatchOf?: readonly CardFilter[],
-    source?: ObjectId,
+    asked: FilterAsker = [],
   ): void {
-    const matched = this.battlefieldMatching(you, filter).filter((id) => id !== except);
+    const [, source, sourceStint] = asked;
+    const matched = this.battlefieldMatching(you, filter, ...asked).filter((id) => id !== except);
     // `perMatchOf`: each one's count is read before any is changed (rule
     // 611.2c — Akroma, Vision of Ixidor's ruling).
     const times = matched.map((id) =>
       perMatchOf === undefined
         ? 1
         : perMatchOf.filter((each) =>
-            matchesFilter(this.state, this.registry, id, each, { you, ...(source !== undefined ? { source } : {}) }),
+            matchesFilter(this.state, this.registry, id, each, { you, source, sourceStint }),
           ).length,
     );
     matched.forEach((id, i) => {
@@ -66820,21 +66837,22 @@ controlledBy,
     duration: Expiry,
     powerOnly = false,
     except?: ObjectId,
+    asked: FilterAsker = [],
   ): void {
     // Each matching permanent's *own* current P/T, read individually — a 2/2
     // and a 5/5 both matching become a 4/4 and a 10/10, not identical stats
     // (unlike `modifyPtAll`'s single shared amount).
-    for (const id of this.battlefieldMatching(you, filter)) {
+    for (const id of this.battlefieldMatching(you, filter, ...asked)) {
       if (id === except) continue;
       const c = computeCharacteristics(this.state, this.registry, id);
       this.modifyPt({ kind: "object", object: id }, c.power, powerOnly ? 0 : c.toughness, duration, false);
     }
   }
 
-  private doubleCountersAll(you: PlayerId, filter: CardFilter, counterKind: string): void {
+  private doubleCountersAll(you: PlayerId, filter: CardFilter, counterKind: string, asked: FilterAsker): void {
     // One instruction, all of its counters put on at once (rule 603.2c).
     this.withCounterBatch(() => {
-      for (const id of this.battlefieldMatching(you, filter)) {
+      for (const id of this.battlefieldMatching(you, filter, ...asked)) {
         const current = this.state.objects[id].counters[counterKind] ?? 0;
         if (current > 0) this.addCounter({ kind: "object", object: id }, counterKind, current, false, you);
       }
@@ -66901,6 +66919,7 @@ controlledBy,
     duration: Expiry,
     except?: ObjectId,
     inHand = false,
+    asked: FilterAsker = [],
   ): void {
     // One effect, one timestamp (rule 613.7b), however many it reaches.
     const timestamp = this.freshTimestamp();
@@ -66908,8 +66927,9 @@ controlledBy,
       // No event: which cards of a hand it reached is that player's to know.
       // Flash goes with a card cast (rule 400.7g), and then with the
       // permanent the spell becomes (400.7a): a `castRider`.
+      const [, source, sourceStint] = asked;
       const reached = this.state.zones.perPlayer[you].hand.filter((id) =>
-        matchesFilter(this.state, this.registry, id, filter, { you }),
+        matchesFilter(this.state, this.registry, id, filter, { you, source, sourceStint }),
       );
       for (const id of reached) {
         this.state.objects[id].modifiers.push({
@@ -66924,7 +66944,7 @@ controlledBy,
       if (reached.length > 0) invalidateComputedCache();
       return;
     }
-    for (const id of this.battlefieldMatching(you, filter)) {
+    for (const id of this.battlefieldMatching(you, filter, ...asked)) {
       if (id === except) continue;
       this.grantKeyword({ kind: "object", object: id }, keyword, duration, false, timestamp);
     }
@@ -71078,13 +71098,14 @@ controlledBy,
     /** "Exile … with this" (rule 607.2a): the source stint each card is
      * linked to, counted on the source as `exile`'s `linked` does. */
     linkedTo?: { readonly source: ObjectId; readonly zoneChangeCount: number },
+    asked: FilterAsker = [],
   ): void {
     const spared = except === undefined ? undefined : this.oneTokenSpared(except);
     // A source that was split off to be spared is that one token from here.
     if (spared !== undefined && until !== undefined && until.source === except) until = { ...until, source: spared };
     if (spared !== undefined && linkedTo !== undefined && linkedTo.source === except) linkedTo = { ...linkedTo, source: spared };
     this.withLeaveBatch(() => {
-      const victims = this.battlefieldMatching(you, filter).filter(
+      const victims = this.battlefieldMatching(you, filter, ...asked).filter(
         (id) => id !== spared && !ownTriggerSpares(this.state, this.registry, "exile", id),
       );
       this.snapshotLeaving(victims);
@@ -76183,8 +76204,9 @@ controlledBy,
     controlledBy?: PlayerId,
     /** The effect's source, which a random choice is announced as made by. */
     source?: ObjectId,
+    asked: FilterAsker = [],
   ): void {
-    const matched = this.battlefieldMatching(you, filter).filter(
+    const matched = this.battlefieldMatching(you, filter, ...asked).filter(
       (id) => id !== except && (controlledBy === undefined || this.state.objects[id]?.controller === controlledBy),
     );
     if (matched.length === 0) return;
@@ -76233,12 +76255,13 @@ controlledBy,
     filter: CardFilter,
     direction: "left" | "right",
     except?: ObjectId,
+    asked: FilterAsker = [],
   ): void {
     // Left and right are round the table (`seatingOf`), whichever way the
     // turn order runs now.
     const players = seatingOf(this.state).filter((p) => this.state.players[p]?.hasLost === false);
     if (players.length < 2) return;
-    const matched = this.battlefieldMatching(you, filter).filter((id) => id !== except);
+    const matched = this.battlefieldMatching(you, filter, ...asked).filter((id) => id !== except);
     const step = direction === "left" ? 1 : players.length - 1;
     const moves: { readonly player: PlayerId; readonly object: ObjectId }[] = [];
     players.forEach((player, i) => {
@@ -76321,12 +76344,13 @@ controlledBy,
     other: PlayerId,
     untilEndOfTurn: boolean,
     between?: PlayerId,
+    asked: FilterAsker = [],
   ): void {
     const side = between ?? you;
     if (other === side || this.state.players[other]?.hasLost !== false || this.state.players[side]?.hasLost !== false) {
       return;
     }
-    const matched = this.battlefieldMatching(you, filter);
+    const matched = this.battlefieldMatching(you, filter, ...asked);
     const moves = [
       ...matched.filter((id) => this.state.objects[id]?.controller === side).map((id) => ({ id, to: other })),
       ...matched.filter((id) => this.state.objects[id]?.controller === other).map((id) => ({ id, to: side })),

@@ -4680,7 +4680,8 @@ every creature-type clause, `notSubtypes` included (it *is* a Zombie).
 `ofChosenType: true` is "of the chosen type": the creature type chosen for the
 permanent applying the filter (`chooseCreatureTypeOnEnter`) — Morophon's "other
 creatures you control of the chosen type". It's answered where the filter
-knows its source, a static's `filter` scope, a trigger's filter and a
+knows its source, a static's `filter` scope, any mass effect's ("untap all
+creatures of the chosen type"), a trigger's filter and a
 `look-and-choose`'s `filter` (Herald's Horn: "if it's a creature card of the
 chosen type"); with nothing chosen, nothing matches. A source that has left
 the battlefield before its ability resolves is read for the type it had
