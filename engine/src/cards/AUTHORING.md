@@ -8117,11 +8117,6 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   P16); granted ones count too (Nog, Ambitious Cadet's `become` with `static`). `affects` is ignored. With `extraLandsForEachPlayer: true` it reaches
   every player instead (Rites of Flourishing: "each player may play an
   additional land on each of their turns").
-- `doubleEntryTriggers: { filter? }` — Panharmonicon-style doubling (needed-cards
-  P15 — Starfield Vocalist): if a permanent entering causes a triggered ability
-  of this permanent's controller to trigger, it triggers an additional time.
-  `filter`, when present, narrows which *entering* permanent counts. `affects`
-  is ignored — this only ever doubles its own controller's triggers.
 - `suppressEntryTriggers` — "permanents entering don't cause abilities of
   permanents your opponents control to trigger" (`"opponents"`, Elesh Norn,
   Mother of Machines) or anyone's (`"everyone"`). The object form `{ who,
@@ -8138,7 +8133,7 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   ability of a permanent you control to trigger, that ability triggers an
   additional time", for **any** trigger that event causes (`"you-gain-life"`: Dr. Beverly
   Crusher's "if you gaining life causes"). `cause` is
-  `"enters"` (Elesh Norn, Mother of Machines), `"attacks"` (Isshin — a
+  `"enters"` (Panharmonicon, Elesh Norn, Mother of Machines), `"attacks"` (Isshin — a
   per-attacker or a whole-declaration trigger; leave `filter` off for it),
   `"combat-damage-to-player"` (Felix Five-Boots), `"cast-or-copy"` (Veyran,
   Voice of Duality: `filter: { typesAnyOf: ["instant", "sorcery"],

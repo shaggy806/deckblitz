@@ -14,22 +14,6 @@ already made.** The first thing the scan does on every event is `triggeredGrantS
 `abilityTriggersWatched` works out every permanent's `effectiveTriggered` without the `grantors` argument made for that
 loop, whenever a trigger is multiplied; and the "doubler that left in the same event" loop is written out twice.
 
-## 6. POSSIBLE BUG (bots): `doubleEntryTriggers` is left with one card, and the bots read only its successor
-
-- **Case:** the bots' deck reading and entrance table don't see Starfield Vocalist as a doubler, though Family Matters
-  (Upgraded) plays it (`sample-decks.ts:2130`; another deck at 2556). `deck-reading.ts` also misses Gandalf the White.
-  A look-ahead that plays the entry out does see the doubling; only these two readings, which order what is tried, don't.
-- **Where:** the field: `define.ts:5046`, `entryTriggerDoublers` 23982, called at 41978, `AUTHORING.md:8079`. The bots:
-  `bot/entrance-table.ts:52` and `deck-reading.ts:585-589` read only `doubleTriggers`; the second tests
-  `dt.cause === "enters"`, which a list (`["enters", "leaves"]`, Gandalf) fails, where the first flattens it.
-- **Same / differs:** `doubleTriggers: { cause: "enters" }` does the same and more. Panharmonicon's file says it moved
-  for that reason; Yarok, Elesh Norn, Naban, Ancient Greenwarden and Traveling Chocobo use it too. I found the cards by
-  Oracle text and opened each one's file; Starfield Vocalist is the only user.
-- **Gain / risk:** move that card, delete the field and `entryTriggerDoublers` (one walk fewer, finding 3), and flatten
-  the cause in `deck-reading.ts`. Bot values shift for decks with those two cards.
-- **Tests:** `entry-trigger-doubling` (keeps its cases), `deck-reading`.
-- **Size S. Sure.**
-
 ## Looked at and left
 
 - The auto-payer's and the by-hand mana paths repeat each other a good deal, but every difference I followed is

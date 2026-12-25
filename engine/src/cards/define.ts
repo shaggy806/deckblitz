@@ -5047,21 +5047,14 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * `maxLandsThisTurn` `null`). Lands are played on your own turn alone
    * (305.3), so "on each of your turns" needs nothing more. */
   readonly anyNumberOfLands?: true;
-  /** Panharmonicon-style doubling (needed-cards P15 — Starfield Vocalist:
-   * "If a permanent entering the battlefield causes a triggered ability of a
-   * permanent you control to trigger, that ability triggers an additional
-   * time"). `filter`, when present, narrows which *entering* permanent counts
-   * (Panharmonicon: artifact or creature); omitted = any permanent.
-   * `affects` is ignored — this only ever doubles its own controller's
-   * `enters-battlefield` triggers. */
-  readonly doubleEntryTriggers?: { readonly filter?: CardFilter };
   /**
    * "If [something happening] causes a triggered ability of a permanent you
    * control to trigger, that ability triggers an additional time" — any
    * trigger that event causes, not just one kind. `cause` names the event:
    *
    * - `"enters"`: a permanent entering (Yarok, the Desecrated; Elesh Norn,
-   *   Mother of Machines). `filter` narrows the entering permanent.
+   *   Mother of Machines). `filter` narrows the entering permanent
+   *   (Panharmonicon: artifact or creature).
    * - `"attacks"`: a creature attacking (Isshin, Two Heavens as One). Covers
    *   per-attacker triggers and "whenever you attack" ones alike. Leave
    *   `filter` off for Isshin: a whole-declaration event has no one attacker
@@ -5081,7 +5074,7 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * - `"draws"`: a player drawing a card (Krang, the All-Powerful). `filter`
    *   narrows the card drawn.
    *
-   * Only its controller's triggers. Stacks with `doubleEntryTriggers`,
+   * Only its controller's triggers; `affects` is ignored. Stacks with
    * `doubleTriggersOf` and itself (two sources, three times).
    */
   readonly doubleTriggers?: {

@@ -589,7 +589,8 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
         size: MANA * ((typeof cm.reduceGeneric === "number" ? cm.reduceGeneric : 1) + (cm.reduceColored !== undefined ? 1 : 0)),
       });
     const dt = s.doubleTriggers;
-    if (isRec(dt) && dt.cause === "enters") {
+    // One cause, or several ("entering or leaving": Gandalf the White).
+    if (isRec(dt) && [dt.cause].flat().includes("enters")) {
       want("enters", isRec(dt.filter) ? dt.filter : {}, "static", text, noted("x2 triggers"));
       want("blink", {}, "static", text, noted("x2 triggers"));
     }

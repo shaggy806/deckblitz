@@ -1,8 +1,6 @@
 import { defineCard } from "../define.js";
 
-// needed-cards P15. New: StaticAbility.doubleEntryTriggers (Panharmonicon-
-// style ETB-trigger doubling, rule-114-adjacent). Warp is `warp` (rule
-// 702.185).
+// Warp is `warp` (rule 702.185).
 const DOUBLING_TEXT =
   "If a permanent entering the battlefield causes a triggered ability of a permanent " +
   "you control to trigger, that ability triggers an additional time.";
@@ -23,7 +21,7 @@ export default defineCard({
   static: [
     {
       affects: { scope: "self" },
-      doubleEntryTriggers: {},
+      doubleTriggers: { cause: "enters" },
       text: DOUBLING_TEXT,
     },
   ],

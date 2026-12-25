@@ -2,9 +2,8 @@
  * Panharmonicon-style ETB-trigger doubling (needed-cards P15 — Starfield
  * Vocalist): "If a permanent entering the battlefield causes a triggered
  * ability of a permanent you control to trigger, that ability triggers an
- * additional time." New: `StaticAbility.doubleEntryTriggers` +
- * `Game.entryTriggerDoublers`, folded into the same `multiplier` the
- * `stackCount` / batch-`count` machinery already uses.
+ * additional time": `doubleTriggers` with the cause `"enters"`, folded into
+ * the same `multiplier` the `stackCount` / batch-`count` machinery uses.
  */
 import { describe, expect, it } from "vitest";
 

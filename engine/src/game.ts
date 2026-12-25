@@ -24736,9 +24736,6 @@ export class Game {
     );
   }
 
-  /** How many active `doubleEntryTriggers` statics `controller` has that
-   * apply to one of `entering` entering (Panharmonicon-style — needed-cards P15).
-   * Two such statics make an ETB trigger fire three times total (1 + 2). */
   /** Whether `event` is an attack declaration that names `id` among its
    * attackers — so a trigger of `id`'s it caused was caused by that creature
    * attacking (the events `doubleTriggers`' `"attacks"` cause reads). */
@@ -25205,25 +25202,6 @@ export class Game {
       }
     }
     return false;
-  }
-
-  private entryTriggerDoublers(controller: PlayerId, entering: readonly ObjectId[]): number {
-    let count = 0;
-    for (const id of this.bearing("doubleEntryTriggers")) {
-      const source = this.state.objects[id];
-      if (source.controller !== controller || hasLostAbilities(this.state, this.registry,source)) continue;
-      for (const ability of this.ownStatics(source)) {
-        const d = ability.doubleEntryTriggers;
-        if (d === undefined) continue;
-        if (!this.staticActive(source, ability)) continue;
-        const only = d.filter;
-        if (only !== undefined && !entering.some((one) => matchesFilter(this.state, this.registry, one, only, { you: controller }))) {
-          continue;
-        }
-        count += 1;
-      }
-    }
-    return count;
   }
 
   /**
@@ -44246,10 +44224,8 @@ export class Game {
           // `GameObject.stackCount`. Anything else (a target, an unproven
           // effect kind) still fires for real, once per instance, so no other
           // card's observable behaviour ever changes.
-          // Panharmonicon-style doubling (needed-cards P15): each active
-          // `doubleEntryTriggers` static the ability's controller has makes
-          // this ETB trigger fire one additional time (two doublers = fires
-          // three times total).
+          // Doubling (rule 603.2d): each doubler that reaches this ability
+          // makes it fire one additional time (two of them, three in all).
           // Every doubler says "a triggered ability of a *permanent* you
           // control": not a commander's eminence from the command zone, a
           // card's from a graveyard, or a spell's own cast trigger (storm).
@@ -44274,12 +44250,7 @@ export class Game {
                 live.kind === "emblem"
                 ? this.causeTriggerDoublers(object.controller, caused, id)
                 : 0
-            : (ability.trigger.on === "enters-battlefield" &&
-              !hearsCreation(ability.trigger) &&
-              event.type === "permanent-entered-battlefield"
-                ? this.entryTriggerDoublers(object.controller, enteredCausing ?? [event.object])
-                : 0) +
-              this.causeTriggerDoublers(
+            : this.causeTriggerDoublers(
                 object.controller,
                 caused,
                 id,
