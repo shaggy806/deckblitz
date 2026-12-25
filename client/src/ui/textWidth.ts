@@ -33,9 +33,10 @@ const PROBE_PX = 200
    not once a tile. */
 const fonts = new Map<string, { readonly font: string; readonly spacingEm: number }>()
 
-function fontOf(kind: string, el: Element): { readonly font: string; readonly spacingEm: number } {
+function fontOf(kind: string, el: Element | null): { readonly font: string; readonly spacingEm: number } | null {
   let known = fonts.get(kind)
   if (known === undefined) {
+    if (el === null) return null
     const cs = getComputedStyle(el)
     const size = parseFloat(cs.fontSize)
     const spacing = parseFloat(cs.letterSpacing)
@@ -53,11 +54,18 @@ function fontOf(kind: string, el: Element): { readonly font: string; readonly sp
  * `kind` names the label (a board tile's name, an art credit), all of one
  * face: `el`, one of them, says which. A hair over the truth (1.5%), so a
  * font sized by it never ends the line in an ellipsis for a pixel's rounding.
+ *
+ * With no `el`, null until one of the kind has been measured: a component
+ * asks as it renders, so that its style is right from its first layout and
+ * its effect has nothing left to write (a write between two tiles' reads has
+ * the whole board laid out again).
  */
-export function textEmWidth(text: string, kind: string, el: Element): number | null {
+export function textEmWidth(text: string, kind: string, el: Element | null): number | null {
   const ctx = canvas()
   if (ctx === null || text === '') return null
-  const { font, spacingEm } = fontOf(kind, el)
+  const face = fontOf(kind, el)
+  if (face === null) return null
+  const { font, spacingEm } = face
   const key = `${kind}|${text}`
   const known = cache.get(key)
   if (known !== undefined) return known

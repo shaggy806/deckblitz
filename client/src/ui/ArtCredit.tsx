@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 
 import { CARD_COPYRIGHT, useArtCreditArtist } from './artistCredit.ts'
+import { putVar } from './textFit.ts'
 import { textEmWidth, useFontEpoch } from './textWidth.ts'
 
 /**
@@ -37,13 +38,15 @@ export function ArtCredit({
   const artistLine = artist !== null ? `Illus. ${artist}` : null
   const textRef = useRef<HTMLSpanElement>(null)
   const fonts = useFontEpoch()
-  useLayoutEffect(() => {
-    const el = textRef.current
-    if (!el) return
+  const creditEm = (el: Element | null): string | null => {
     const copyright = textEmWidth(CARD_COPYRIGHT, 'art-credit', el)
     const illustrator = artistLine !== null ? textEmWidth(artistLine, 'art-credit', el) : 0
-    if (copyright === null || illustrator === null) el.style.removeProperty('--credit-em')
-    else el.style.setProperty('--credit-em', String(Math.max(copyright, illustrator)))
+    return copyright === null || illustrator === null ? null : String(Math.max(copyright, illustrator))
+  }
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (el) putVar(el, '--credit-em', creditEm(el))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [artistLine, fonts])
   if (!fit) {
     return <span className={className}>{artistLine !== null ? `${artistLine} · ${CARD_COPYRIGHT}` : CARD_COPYRIGHT}</span>
@@ -51,7 +54,7 @@ export function ArtCredit({
   const chars = Math.max(CARD_COPYRIGHT.length, artistLine?.length ?? 0)
   return (
     <span className={`${className} art-credit-fit`}>
-      <span className="art-credit-text" ref={textRef} style={{ '--credit-chars': chars } as CSSProperties}>
+      <span className="art-credit-text" ref={textRef} style={{ '--credit-chars': chars, '--credit-em': creditEm(null) } as CSSProperties}>
         {artistLine !== null ? <span className="art-credit-line">{artistLine}</span> : null}
         <span className="art-credit-line">{CARD_COPYRIGHT}</span>
       </span>

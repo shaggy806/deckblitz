@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import type { CSSProperties } from 'react'
 import type { VisibleObject } from 'engine/client'
 import { CostSymbols, LoyaltyCounter, Symbols } from './Symbols.tsx'
 import { cardTint } from './symbols.ts'
@@ -18,6 +19,9 @@ import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
 import { ColorLine } from './ColorLine.tsx'
 import { PLANAR_DIE_CARD, PLANAR_GLYPH } from './planarDie.ts'
+import { putVar, recallFit, rememberFit, shrinkToFit } from './textFit.ts'
+import type { Fit } from './textFit.ts'
+import { useFontEpoch } from './textWidth.ts'
 
 const TAP_ICON_URL = manaSymbolUrl('T')
 
@@ -151,6 +155,20 @@ function bodyText(obj: VisibleObject, text: string): string {
 const READ_SCALE = 0.8
 const READ_GROW_MAX = 0.7
 
+/** A fitted scale as its custom property has it: none at full size. */
+const scaleVar = (scale: number | undefined): string | null => (scale === undefined || scale === 1 ? null : String(scale))
+
+const fitStyle = (vars: Record<`--${string}`, string | null>): CSSProperties | undefined =>
+  Object.values(vars).some((v) => v !== null) ? (vars as CSSProperties) : undefined
+
+/** The text's box and type size, exactly, and the window they're in: what
+ * a fit found for one card holds for. (`offsetWidth` would round, and a
+ * client rect is turned by the hand's fan.) */
+function boxOf(el: HTMLElement): string {
+  const cs = getComputedStyle(el)
+  return [cs.width, cs.height, cs.padding, cs.fontSize, innerWidth, innerHeight, devicePixelRatio].join('|')
+}
+
 export function CardTile({
   obj,
   highlight = false,
@@ -212,84 +230,110 @@ export function CardTile({
   // text on the modest number of cards a hand ever holds.
   // The scale is set as `--fit-scale`, which App.css turns into the
   // `--text-scale` the text and its symbols read, so a hovered hand card can
-  // swap in its reading scale below.
+  // swap in its reading scale (`--read-scale`).
+  const typeLineText = typeLine(obj)
+  // What it's called; a Room's card is drawn whole, both its doors under the
+  // one title, whichever are unlocked.
+  const name = obj.doors === undefined ? shownName(obj) : (obj.name ?? face)
+  const nameMarks = `${obj.copyOf ? 'copy' : ''}${obj.faces && obj.faces.length > 1 && obj.doors === undefined ? '⇄' : ''}`
+  const countersText =
+    !notesAside && (counters.length > 0 || obj.regenerationShields > 0)
+      ? counterSummary(counters, obj.regenerationShields)
+      : null
+  // Everything the three fits read, but the box they fit: that is checked
+  // against the remembered one below. A face that finishes loading changes
+  // every width, so each fit is of its `fonts`.
+  const fonts = useFontEpoch()
+  const fitKey = JSON.stringify([
+    fonts,
+    artFirst,
+    name,
+    nameMarks,
+    typeLineText,
+    keywordLine,
+    showText ? displayText : null,
+    countersText,
+    obj.spellFace,
+    obj.doors,
+  ])
+  // Drawn at the last fit from the first layout on (`textFit.ts`), so a card
+  // that hasn't changed since the last frame's board shrinks nothing.
+  const guess = useMemo(() => (artFirst ? recallFit(fitKey) : null), [artFirst, fitKey])
   const textRef = useRef<HTMLSpanElement>(null)
+  const typeRef = useRef<HTMLSpanElement>(null)
+  const nameRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const el = textRef.current
-    // A card on the stack is as tall as its text needs up to a limit (App.css,
-    // `.stack-card`), and past that its text shrinks the same way.
-    if (!el || (!artFirst && el.closest('.stack-card') === null)) return
+    const typeEl = typeRef.current
+    const nameEl = nameRef.current
+    if (!el || !typeEl || !nameEl) return
     const tile = el.closest<HTMLElement>('.card-tile')
     // `--read-extra` goes on the hand card's own box when it's in one, where
     // the actions over the card read it as well as the tile (App.css).
     const holder = tile?.parentElement?.classList.contains('hand-card') === true ? tile.parentElement : tile
-    el.style.removeProperty('--fit-scale')
-    el.style.removeProperty('--read-scale')
-    holder?.style.removeProperty('--read-extra')
-    let scale = 1
-    // The floor is low enough for a Saga's three chapters (Urza's Saga).
-    while (el.scrollHeight > el.clientHeight && scale > 0.45) {
-      scale = Math.round((scale - 0.05) * 100) / 100
-      el.style.setProperty('--fit-scale', String(scale))
+    const draw = (fit: Omit<Fit, 'box'> | null) => {
+      putVar(el, '--fit-scale', scaleVar(fit?.text))
+      putVar(el, '--read-scale', scaleVar(fit?.read?.scale))
+      if (holder != null) putVar(holder, '--read-extra', fit?.read ? `${fit.read.extra}px` : null)
+      putVar(typeEl, '--type-scale', scaleVar(fit?.type))
+      putVar(nameEl, '--name-scale', scaleVar(fit?.name))
     }
+    draw(guess)
+    if (guess !== null && boxOf(el) === guess.box) return
+    draw(null)
+    // A card on the stack is as tall as its text needs up to a limit (App.css,
+    // `.stack-card`), and past that its text shrinks the same way.
+    const fitsText = artFirst || el.closest('.stack-card') !== null
+    // The floor is low enough for a Saga's three chapters (Urza's Saga).
+    const text = fitsText
+      ? shrinkToFit(
+          0.45,
+          () => el.scrollHeight > el.clientHeight,
+          (scale) => el.style.setProperty('--fit-scale', String(scale)),
+        )
+      : 1
     // A hand card grows 1.65x on hover, which is where it's read; but text
     // shrunk to fit stayed too small to read even then (The Dawning Archaic
     // at 0.55, the user, 2026-10-15). So for the hovered card: the largest
     // scale up to READ_SCALE whose text fits a card at most READ_GROW_MAX
     // taller, and how much taller (`--read-extra`, in the tile's own px). The
     // hovered card grows upward by that much (App.css).
-    if (scale < READ_SCALE && tile !== null && holder != null && el.closest('.hand-card') !== null) {
+    let reading: Fit['read'] = null
+    if (text < READ_SCALE && tile !== null && holder != null && el.closest('.hand-card') !== null) {
       const room = el.clientHeight
       const cap = tile.offsetHeight * READ_GROW_MAX
       let read = READ_SCALE
       let extra = 0
-      for (; read > scale; read = Math.round((read - 0.05) * 100) / 100) {
+      for (; read > text; read = Math.round((read - 0.05) * 100) / 100) {
         el.style.setProperty('--fit-scale', String(read))
         extra = el.scrollHeight - room
         if (extra <= cap) break
       }
-      el.style.setProperty('--fit-scale', String(scale))
-      if (read > scale) {
+      el.style.setProperty('--fit-scale', String(text))
+      if (read > text) {
+        reading = { scale: read, extra: Math.ceil(extra) }
         el.style.setProperty('--read-scale', String(read))
-        holder.style.setProperty('--read-extra', `${Math.ceil(extra)}px`)
+        holder.style.setProperty('--read-extra', `${reading.extra}px`)
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artFirst, displayText, keywordLine, showText, counters.length, obj.spellFace])
-  // Same idea, one dimension: the type line is a single `white-space:nowrap`
-  // line (see .ct-type), so "doesn't fit" means it overflows horizontally
-  // (scrollWidth > clientWidth) rather than vertically -- otherwise the same
-  // measure/step/re-measure loop as the rules text above.
-  const typeLineText = typeLine(obj)
-  const typeRef = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const el = typeRef.current
-    if (!artFirst || !el) return
-    el.style.removeProperty('--type-scale')
-    let scale = 1
-    while (el.scrollWidth > el.clientWidth && scale > 0.55) {
-      scale = Math.round((scale - 0.05) * 100) / 100
-      el.style.setProperty('--type-scale', String(scale))
-    }
-  }, [artFirst, typeLineText])
-  // What it's called; a Room's card is drawn whole, both its doors under the
-  // one title, whichever are unlocked.
-  const name = obj.doors === undefined ? shownName(obj) : (obj.name ?? face)
-  // And the name, the same way: Smaug, the Great Calamity shrinks to fit
-  // the hand's tile rather than end in "Cala…". A title bar's name that wraps
-  // (a hover card, the stack) overflows only on a word too long for its row,
-  // and shrinks the same way; one on a single line keeps its ellipsis.
-  const nameRef = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const el = nameRef.current
-    if (!el || (!artFirst && getComputedStyle(el).whiteSpace === 'nowrap')) return
-    el.style.removeProperty('--name-scale')
-    let scale = 1
-    while (el.scrollWidth > el.clientWidth && scale > 0.55) {
-      scale = Math.round((scale - 0.05) * 100) / 100
-      el.style.setProperty('--name-scale', String(scale))
-    }
-  }, [artFirst, name])
+    // Same idea, one dimension: the hand's type line is a single
+    // `white-space:nowrap` line (see .ct-type), so "doesn't fit" means it
+    // overflows horizontally.
+    const shrinkLine = (line: HTMLElement, property: string): number =>
+      shrinkToFit(
+        0.55,
+        () => line.scrollWidth > line.clientWidth,
+        (scale) => line.style.setProperty(property, String(scale)),
+      )
+    const type = artFirst ? shrinkLine(typeEl, '--type-scale') : 1
+    // And the name, the same way: Smaug, the Great Calamity shrinks to fit
+    // the hand's tile rather than end in "Cala…". A title bar's name that wraps
+    // (a hover card, the stack) overflows only on a word too long for its row,
+    // and shrinks the same way; one on a single line keeps its ellipsis.
+    const nameScale =
+      artFirst || getComputedStyle(nameEl).whiteSpace !== 'nowrap' ? shrinkLine(nameEl, '--name-scale') : 1
+    if (artFirst) rememberFit(fitKey, { text, read: reading, type, name: nameScale, box: boxOf(el) })
+  }, [artFirst, fitKey, guess])
   // A split card's two costs share the top with its name: seven pips at full
   // size outrun a hand card's width, the halves running into each other. So
   // they shrink together, in steps, until the hand's two overlays keep a gap
@@ -322,7 +366,7 @@ export function CardTile({
     }
   }, [artFirst, splitKey, name])
   const nameNode = (
-    <span className="ct-name" ref={nameRef}>
+    <span className="ct-name" ref={nameRef} style={fitStyle({ '--name-scale': scaleVar(guess?.name) })}>
       {name}
       {obj.copyOf ? <span className="ct-copy"> (copy)</span> : null}
       {obj.faces && obj.faces.length > 1 && obj.doors === undefined ? (
@@ -435,11 +479,15 @@ export function CardTile({
         </span>
       ) : null}
 
-      <span className="ct-type" ref={typeRef}>
+      <span className="ct-type" ref={typeRef} style={fitStyle({ '--type-scale': scaleVar(guess?.type) })}>
         {typeLineText}
       </span>
 
-      <span className="ct-text" ref={textRef}>
+      <span
+        className="ct-text"
+        ref={textRef}
+        style={fitStyle({ '--fit-scale': scaleVar(guess?.text), '--read-scale': scaleVar(guess?.read?.scale) })}
+      >
         {/* An adventurer's Adventure or an omen card's Omen — the other spell
             the card can be cast as, which the printed card shows beside its
             creature's text (a bug report, 2026-10-04: a hand's Smaug, the
@@ -497,9 +545,7 @@ export function CardTile({
             <Symbols text={displayText} />
           </span>
         ) : null}
-        {!notesAside && (counters.length > 0 || obj.regenerationShields > 0) ? (
-          <span className="ct-counters">{counterSummary(counters, obj.regenerationShields)}</span>
-        ) : null}
+        {countersText !== null ? <span className="ct-counters">{countersText}</span> : null}
       </span>
 
       {/* The card's foot: the illustrator and copyright (the credit Scryfall

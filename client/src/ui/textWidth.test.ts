@@ -52,6 +52,16 @@ describe('textEmWidth', () => {
     expect(textEmWidth('0123456789', 'label', el)).toBeCloseTo((5 + 1) * 1.015, 6)
   })
 
+  it('answers without an element once one of the kind was measured', async () => {
+    stubCanvas()
+    const read = stubStyle()
+    const { textEmWidth } = await import('./textWidth.ts')
+    expect(textEmWidth('Sol Ring', 'label', null)).toBeNull()
+    textEmWidth('General Traag', 'label', el)
+    expect(textEmWidth('Sol Ring', 'label', null)).toBeCloseTo(4 * 1.015, 6)
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('measures a text once and reads the face once a kind', async () => {
     const { measureText } = stubCanvas()
     const read = stubStyle()
