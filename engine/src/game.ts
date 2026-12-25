@@ -30578,6 +30578,7 @@ export class Game {
     // It becomes cast once what it costs is paid (rule 601.2i): what is yet to
     // be sacrificed for it, below, sees nothing cast.
     if (severalSacrificed === null) this.emit(casts);
+    else this.emit({ type: "spell-announced", player, object: cardId, from: castFrom, targets: casts.targets });
     if (exiledStint !== undefined) this.endUntilCastEffects(cardId, exiledStint);
     this.endUntilSpellCastEffects(cardId, player);
     this.announceTargeted(chosen, player, cardId, true);
@@ -30638,7 +30639,7 @@ export class Game {
       // A permission's sacrifice beside the card's own isn't what the
       // spell's "the sacrificed creature" reads (Fling under Maestros).
       const onto = severalSacrificed.every((part) => part.besideOwn === true) ? undefined : cardId;
-      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, asEffect ? this.activePlayer : player, undefined, onto, false, false, casts);
+      this.beginCostSacrifice(player, cardId, severalSacrificed, undefined, asEffect ? this.activePlayer : player, undefined, onto, false, false, { ...casts, announced: true });
     }
     // The chosen branch of a choice of additional costs, paid here with the
     // fixed ones — after the announcement, so the log reads "casts X,

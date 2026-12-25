@@ -1031,3 +1031,20 @@ describe('a run of copies of one ability resolving in one frame', () => {
     expect(s.totalMs).toBeGreaterThanOrEqual(4 * STACK_EXIT_MS)
   })
 })
+
+describe('a spell whose sacrifices are still to be chosen', () => {
+  const announced = (object: string) => ev({ type: 'spell-announced', player: 'p1', object, from: 'hand', targets: [] })
+  const castAfter = (object: string) => ev({ type: 'spell-cast', player: 'p1', object, from: 'hand', announced: true })
+
+  it('is shown played as it goes on the stack, flying there as any cast does', () => {
+    const s = scheduleEvents([announced('s1')], 'precombat-main')
+    expect(types(s.items)).toEqual(['spell-cast'])
+    expect(types(s.after)).toEqual(['spell-cast'])
+  })
+
+  it('and not again once they are sacrificed and it is cast', () => {
+    expect(types(scheduleEvents([castAfter('s1')], 'precombat-main').items)).toEqual([])
+    // Nothing to ask: both in one frame.
+    expect(types(scheduleEvents([announced('s2'), castAfter('s2')], 'precombat-main').items)).toEqual(['spell-cast'])
+  })
+})

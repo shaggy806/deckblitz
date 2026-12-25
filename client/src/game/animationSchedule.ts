@@ -883,12 +883,25 @@ export function mergeFoldedCounters(events: readonly GameEvent[]): readonly Game
   return out
 }
 
+/**
+ * A spell shown played as it goes on the stack: one whose sacrifices are still
+ * to be chosen is announced (`spell-announced`) and cast only once they are
+ * (rules 601.2h-i), by when its entry has been in the pile a while. The
+ * announcement plays as the cast, and the cast after it plays nothing.
+ */
+export function castsAsAnnounced(events: readonly GameEvent[]): readonly GameEvent[] {
+  if (!events.some((ev) => ev.type === 'spell-announced' || (ev.type === 'spell-cast' && ev.announced === true))) return events
+  return events.flatMap((ev) =>
+    ev.type === 'spell-announced' ? [{ ...ev, type: 'spell-cast' as const, x: null }] : ev.type === 'spell-cast' && ev.announced === true ? [] : [ev],
+  )
+}
+
 export function scheduleEvents(
   allEvents: readonly GameEvent[],
   startPhase: Phase,
   options: ScheduleOptions = NORMAL_SPEED,
 ): EventSchedule {
-  const events = mergeFoldedCounters(allEvents)
+  const events = castsAsAnnounced(mergeFoldedCounters(allEvents))
   const { scale, reduced } = options
   const landings = findLandings(events, reduced)
   // A card flies on only where both ends of its move kept their slot under

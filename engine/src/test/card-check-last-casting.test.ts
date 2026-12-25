@@ -295,6 +295,21 @@ describe("Vexing Bauble", () => {
   });
 });
 
+it("a spell whose sacrifices are asked for is announced as it goes on the stack, and cast once they're made", () => {
+  const { game, a } = table();
+  const others = ["Sol Ring", "Mind Stone", "Ornithopter"].map((name) => spawn(game, name));
+  const titan = toHand(game, "Salvage Titan");
+  a.chooseSacrificesFn = () => others;
+  const from = game.state.eventLog.length;
+  cast(game, titan, { altCost: true, settle: false });
+  settle(game);
+  const all = game.state.eventLog.slice(from).filter((e) => e.type === "spell-announced" || e.type === "spell-cast");
+  expect(all).toMatchObject([
+    { type: "spell-announced", object: titan, from: "hand" },
+    { type: "spell-cast", object: titan, announced: true },
+  ]);
+});
+
 describe("Aetherflux Reservoir", () => {
   it("Aetherflux Reservoir: sacrificed to bargain a spell, it has left before the spell becomes cast and gains no life for it (rules 601.2h-i)", () => {
     // A spell's one plain sacrifice is paid in time.

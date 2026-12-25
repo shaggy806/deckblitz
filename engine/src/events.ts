@@ -853,6 +853,17 @@ export type GameEvent =
       readonly amount: number;
     })
   | (Base & {
+      /** A spell put on the stack that isn't cast yet: what its costs
+       * sacrifice is still to be chosen (rules 601.2a, 601.2h-i). No game
+       * event and never logged: it's when a screen shows the card being
+       * played, its `spell-cast` following once it's paid for. */
+      readonly type: "spell-announced";
+      readonly player: PlayerId;
+      readonly object: ObjectId;
+      readonly from: ZoneType;
+      readonly targets: readonly TargetRef[];
+    })
+  | (Base & {
       readonly type: "spell-cast";
       readonly player: PlayerId;
       readonly object: ObjectId;
@@ -880,6 +891,8 @@ export type GameEvent =
       /** The caster's spell count *including* this spell (the storm count —
        * ROADMAP Phase 8). Absent for a copy (a copy isn't cast). */
       readonly spellsThisTurn?: number;
+      /** A `spell-announced` came before it, and showed the card played. */
+      readonly announced?: true;
     })
   | (Base & { readonly type: "spell-resolved"; readonly object: ObjectId })
   | (Base & {

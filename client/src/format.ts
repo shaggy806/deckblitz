@@ -92,6 +92,8 @@ const NOISY_EVENTS: ReadonlySet<GameEvent['type']> = new Set([
   'mentored',
   // Bookkeeping for "whenever your untap step untaps …" — the permanents' own untaps say it.
   'untap-step-untapped',
+  // The card is on the stack, its sacrifices still to choose — `spell-cast` says it.
+  'spell-announced',
   'permanent-tapped',
   'permanent-untapped',
   'damage-cleared',
@@ -948,6 +950,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       return `${who(event.player)} doesn't pay ${possessive(name(event.object))} cumulative upkeep`
     case 'cumulative-upkeep-paid':
       return `${who(event.player)} pays ${possessive(name(event.object))} cumulative upkeep`
+    // Not cast yet: its `spell-cast` follows once its sacrifices are chosen.
+    case 'spell-announced':
+      return ''
     // Never logged: each asks the triggers about deaths and leaves that have
     // their own events (`Game.emit`), or that the player's loss already says
     // (`permanent-left-game`, rule 603.6c).
