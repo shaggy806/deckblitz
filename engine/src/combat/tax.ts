@@ -119,20 +119,19 @@ interface TaxSource {
 
 /** Every `combatTax` static that applies now, its permanent's own or one a
  * `grant-static` gave it (Whipgrass Entangler's): its permanent's controller
- * is still in the game, it hasn't lost its abilities, its condition holds.
+ * is still in the game, it hasn't lost it (one granted after its abilities
+ * went is there, rule 613.7), its condition holds.
  * Two grants are two taxes, added up (the Entangler's ruling). */
 function taxSources(state: GameState, registry: CardRegistry, on: CombatTax["on"][number]): TaxSource[] {
   const out: TaxSource[] = [];
   const wanted = (a: StaticAbility): boolean => a.combatTax?.on.includes(on) === true;
   for (const id of staticsBearing(state, registry, "combatTax", true)) {
     const source = state.objects[id];
-    if (source === undefined) continue;
-    const own = registry.get(rulesTextName(source)).static;
+    if (source === undefined || state.players[source.controller]?.hasLost !== false) continue;
+    const printed = registry.get(rulesTextName(source)).static;
+    const own = printed.some(wanted) && !hasLostAbilities(state, registry, source) ? printed : [];
     const granted = grantedStatics(state, registry, source, wanted);
-    const statics = granted.length === 0 ? own : [...own, ...granted];
-    if (!statics.some(wanted)) continue;
-    if (state.players[source.controller]?.hasLost !== false || hasLostAbilities(state, registry, source)) continue;
-    for (const ability of statics) {
+    for (const ability of granted.length === 0 ? own : [...own, ...granted]) {
       if (ability.combatTax?.on.includes(on) !== true) continue;
       if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
       out.push({ source, ability, tax: ability.combatTax });

@@ -5,7 +5,7 @@
 
 import {
   countValue,
-  grantedStatics,
+  grantedStaticsTimed,
   hasLostAbilities,
   ownStaticsKept,
   staticConditionMet,
@@ -18,9 +18,6 @@ import type { CountSpec, StaticAbility } from "./cards/define.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { rulesTextName } from "./state.js";
 import type { GameObject, GameState } from "./state.js";
-
-/** The static abilities a source of {@link staticSourceIds} has. */
-export type StaticsOf = (source: GameObject) => readonly StaticAbility[];
 
 /** What a static scan of the battlefield walks when a rule reaches an
  * emblem's statics too (rule 113.6p): the battlefield, then the emblems'
@@ -36,20 +33,25 @@ export function staticSourceIds(state: GameState): readonly ObjectId[] {
   return emblems.length === 0 ? battlefield : [...battlefield, ...emblems];
 }
 
-/** A source's statics as a reader outside `Game` sees them: its own text
- * (none once its owner or controller has left the game, rule 800.4a), then
- * those granted it, or an emblem's. `Game` passes its own `staticsOfSource`,
- * which also reads a state-based check's eliminations (rule 704.3). */
-function staticsOfObject(state: GameState, registry: CardRegistry): StaticsOf {
-  return (source) => {
-    if (source.kind === "emblem") {
-      return commandObjectStatics(state, source.id);
-    }
-    if (state.players[source.owner]?.hasLost === true || state.players[source.controller]?.hasLost === true) return [];
-    const own = ownStaticsKept(source, registry.get(rulesTextName(source)).static);
-    const granted = grantedStatics(state, registry, source);
-    return granted.length === 0 ? own : [...own, ...granted];
-  };
+const saysHandSize = (ability: StaticAbility): boolean => ability.noMaxHandSize !== undefined || ability.maxHandSize !== undefined;
+
+/** The statics about a hand's size that `source` has, each with the timestamp
+ * it applies by (rule 613.7a): its text's, or an emblem's, unless it has lost
+ * them, then those granted it (Nerd Rage's, whose "you" is the enchanted
+ * creature's controller), each of the later of the permanent and the grant.
+ * None once its owner or controller has left the game (rule 800.4a). */
+function handSizeStatics(
+  state: GameState,
+  registry: CardRegistry,
+  source: GameObject,
+): readonly { readonly ability: StaticAbility; readonly timestamp: number }[] {
+  const dated = (ability: StaticAbility) => ({ ability, timestamp: staticTimestamp(registry, source, ability) });
+  if (source.kind === "emblem") return commandObjectStatics(state, source.id).filter(saysHandSize).map(dated);
+  if (state.players[source.owner]?.hasLost === true || state.players[source.controller]?.hasLost === true) return [];
+  const printed = ownStaticsKept(source, registry.get(rulesTextName(source)).static).filter(saysHandSize);
+  const own = printed.length > 0 && hasLostAbilities(state, registry, source) ? [] : printed.map(dated);
+  const granted = grantedStaticsTimed(state, registry, source, saysHandSize);
+  return granted.length === 0 ? own : [...own, ...granted];
 }
 
 /**
@@ -57,7 +59,7 @@ function staticsOfObject(state: GameState, registry: CardRegistry): StaticsOf {
  * `PlayerState.maxHandSize`); changing it is an effect like any other, so
  * the changes apply in timestamp order (rule 613.11), each static ability's
  * timestamp its permanent's (613.7a; a Room's door unlocked later, the
- * unlock's — `staticTimestamp`). "You have no maximum hand size" (Thought
+ * unlock's — `staticTimestamp` — and a granted one's the grant's). "You have no maximum hand size" (Thought
  * Vessel, Reliquary Tower — `noMaxHandSize`, read off the battlefield: a
  * fact about the player, with no object for the layer system to hang it on)
  * makes it `Infinity`; a `maxHandSize` sets it (`set`, less its `minus`
@@ -69,22 +71,19 @@ export function maxHandSize(
   state: GameState,
   registry: CardRegistry,
   player: PlayerId,
-  staticsOf: StaticsOf = staticsOfObject(state, registry),
 ): number {
   const active = (source: GameObject, ability: StaticAbility): boolean =>
     ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition);
   const changes: { readonly timestamp: number; readonly apply: (size: number) => number }[] = [];
   for (const id of staticSourceIds(state)) {
     const source = state.objects[id];
-    if (source === undefined || hasLostAbilities(state, registry, source) || state.players[source.controller]?.hasLost === true) {
-      continue;
-    }
-    for (const ability of staticsOf(source)) {
+    if (source === undefined) continue;
+    for (const { ability, timestamp } of handSizeStatics(state, registry, source)) {
       if (
         (ability.noMaxHandSize === "each-player" || (ability.noMaxHandSize === true && source.controller === player)) &&
         active(source, ability)
       ) {
-        changes.push({ timestamp: staticTimestamp(registry, source, ability), apply: () => Infinity });
+        changes.push({ timestamp, apply: () => Infinity });
       }
       const rule = ability.maxHandSize;
       if (rule === undefined) continue;
@@ -96,7 +95,7 @@ export function maxHandSize(
             : player !== source.controller;
       if (!reaches || !active(source, ability)) continue;
       changes.push({
-        timestamp: staticTimestamp(registry, source, ability),
+        timestamp,
         apply: (size) => {
           const count = (spec: CountSpec): number => countValue(spec, state, registry, source.controller, source.id);
           const minus = rule.minus === undefined ? 0 : count(rule.minus);
@@ -117,16 +116,6 @@ export function maxHandSize(
     const adjust = effect.maxHandSizeAdjust;
     if (adjust !== undefined && effect.owner === player) {
       changes.push({ timestamp: effect.timestamp ?? 0, apply: (size) => size + adjust });
-    }
-  }
-  // One an Aura gave a permanent they control (Nerd Rage): that permanent's
-  // "you" is its controller, not the Aura's.
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== player) continue;
-    const granted = grantedStatics(state, registry, object, (a) => a.noMaxHandSize === true);
-    if (granted.some((a) => active(object, a))) {
-      changes.push({ timestamp: object.timestamp, apply: () => Infinity });
     }
   }
   // A stable sort: one permanent's abilities apply in printed order.

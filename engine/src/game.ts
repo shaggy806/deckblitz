@@ -15116,16 +15116,12 @@ export class Game {
   private counterCapOf(object: GameObject, kind: string): number {
     if (object.zone !== "battlefield") return Infinity;
     let cap = Infinity;
-    const read = (ability: StaticAbility): void => {
+    for (const ability of this.staticsOfSource(object)) {
       if (ability.counterCap?.kind === kind && this.staticActive(object, ability)) cap = Math.min(cap, ability.counterCap.max);
-    };
-    for (const ability of grantedStatics(this.state, this.registry, object, (g) => g.counterCap !== undefined)) read(ability);
-    const own = this.ownStatics(object);
-    if (own.some((a) => a.counterCap !== undefined) && !hasLostAbilities(this.state, this.registry, object)) for (const ability of own) read(ability);
+    }
     return cap;
   }
 
-  /** Does `object` carry an active static of its own matching `test`? */
   /** Whether the permanent `id` is destroyed by lethal damage only from a
    * single source (Ogre Enforcer's `lethalDamageFromOneSource`), so the
    * damage marked on it is read source by source (`damageMarkedBy`). */
@@ -15138,14 +15134,11 @@ export class Game {
     );
   }
 
+  /** Does `object` have an active static matching `test`, its text's or one a
+   * `grant-static` gave it (Mindbender Spores' "This creature doesn't untap
+   * during your untap step if it has a fungus counter on it")? */
   private hasOwnStatic(object: GameObject, test: (ability: StaticAbility) => boolean): boolean {
-    // One a `grant-static` gave it (Mindbender Spores' "This creature
-    // doesn't untap during your untap step if it has a fungus counter on it").
-    if (grantedStatics(this.state, this.registry, object).some((a) => test(a) && this.staticActive(object, a))) {
-      return true;
-    }
-    if (hasLostAbilities(this.state, this.registry,object)) return false;
-    return this.ownStatics(object).some((ability) => test(ability) && this.staticActive(object, ability));
+    return this.staticsOfSource(object).some((ability) => test(ability) && this.staticActive(object, ability));
   }
 
   /** The `would-untap-in-untap-step` replacements in play, each with its
@@ -15161,8 +15154,7 @@ export class Game {
     };
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-      if (this.state.players[source.controller]?.hasLost === true) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       this.staticsOfSource(source).forEach((ability, index) => add(source, ability, `replace:${id}:${index}`));
     }
     if (hasCommandStatics(this.state)) {
@@ -15485,7 +15477,7 @@ export class Game {
   /** `player`'s maximum hand size (`max-hand-size.ts`, which the bots read
    * too), this game's own statics read through {@link staticsOfSource}. */
   private maxHandSizeOf(player: PlayerId): number {
-    return maxHandSize(this.state, this.registry, player, (source) => this.staticsOfSource(source));
+    return maxHandSize(this.state, this.registry, player);
   }
 
   /**
@@ -17387,7 +17379,7 @@ export class Game {
     let latest: number | undefined;
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined) continue;
       for (const ability of this.staticsOfSource(source)) {
         if (ability.attackingPlayerChoosesBlocks !== true || !this.staticActive(source, ability)) continue;
         latest = Math.max(latest ?? 0, textSince(source));
@@ -17777,13 +17769,7 @@ export class Game {
   private enlistInstances(id: ObjectId): number {
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "battlefield") return 0;
-    const live = (a: StaticAbility): boolean => a.enlist === true && this.staticActive(object, a);
-    return (
-      grantedStatics(this.state, this.registry, object).filter(live).length +
-      (hasLostAbilities(this.state, this.registry, object)
-        ? 0
-        : this.ownStatics(object).filter(live).length)
-    );
+    return this.staticsOfSource(object).filter((a) => a.enlist === true && this.staticActive(object, a)).length;
   }
 
   /** What `attacker` may enlist (rule 702.154a): an untapped creature its
@@ -17929,7 +17915,7 @@ export class Game {
     const out: { by: GameObject; replacement: Extract<ReplacementSpec, { event: E }> }[] = [];
     for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
-      if (by === undefined || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by === undefined) continue;
       for (const ability of this.staticsOfSource(by)) {
         const r = ability.replacement;
         if (r?.event !== event) continue;
@@ -18216,7 +18202,7 @@ export class Game {
     const dice = dieResults({ ...roll, total: 0 });
     for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
-      if (by === undefined || by.controller !== roll.player || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by === undefined || by.controller !== roll.player) continue;
       this.staticsOfSource(by).forEach((ability, index) => {
         // "You may exchange one result with this creature's base power or
         // base toughness" (Vedalken Squirrel-Whacker): only from the
@@ -18229,7 +18215,7 @@ export class Game {
           this.staticActive(by, ability)
         ) {
           const stint = by.zoneChangeCount ?? 0;
-          const key = `${by.id}~${stint}#exchanges-roll:${index}`;
+          const key = `${by.id}~${stint}#exchanges-roll:${this.staticPlace(by, index)}`;
           const chars = computeCharacteristics(this.state, this.registry, by.id);
           if (chars.types.includes("creature") && !roll.used.some((u) => u.startsWith(`${key}@`))) {
             roll.results.forEach((_natural, die) => {
@@ -18248,7 +18234,7 @@ export class Game {
         const shift = ability.shiftsRoll;
         if (shift === undefined || !this.staticActive(by, ability)) return;
         const stint = by.zoneChangeCount ?? 0;
-        const key = `${by.id}~${stint}#shifts-roll:${index}`;
+        const key = `${by.id}~${stint}#shifts-roll:${this.staticPlace(by, index)}`;
         if (shift.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key, roll.player) > 0) return;
         if (shift.payLife !== undefined && !this.canPayLife(roll.player, shift.payLife, "not-a-cost")) return;
         if (
@@ -18293,14 +18279,14 @@ export class Game {
     if (this.state.players[roll.player]?.hasLost !== false) return undefined;
     for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
-      if (by === undefined || by.controller !== roll.player || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by === undefined || by.controller !== roll.player) continue;
       const statics = this.staticsOfSource(by);
       for (let index = 0; index < statics.length; index += 1) {
         const ability = statics[index];
         const reroll = ability.rerollsRoll;
         if (reroll === undefined || !this.staticActive(by, ability)) continue;
         const stint = by.zoneChangeCount ?? 0;
-        const key = `${by.id}~${stint}#rerolls-roll:${index}`;
+        const key = `${by.id}~${stint}#rerolls-roll:${this.staticPlace(by, index)}`;
         if (reroll.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key, roll.player) > 0) continue;
         const pay = reroll.pay;
         if (
@@ -20462,7 +20448,6 @@ export class Game {
         : each === true || source.controller === player;
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
-      if (hasLostAbilities(this.state, this.registry,source)) continue;
       // Its own statics and those granted it (Nog, Ambitious Cadet's "gains
       // 'You may play an additional land on each of your turns'").
       for (const ability of this.staticsOfSource(source)) {
@@ -22933,16 +22918,6 @@ export class Game {
     });
   }
 
-  /** The static abilities `object` has that a targeting cost can be on: its
-   * own, unless it has lost them, and those it's granted. */
-  private targetedCostStatics(object: GameObject): readonly StaticAbility[] {
-    const own = hasLostAbilities(this.state, this.registry, object)
-      ? []
-      : this.ownStatics(object);
-    const granted = grantedStatics(this.state, this.registry, object);
-    return granted.length === 0 ? own : [...own, ...granted];
-  }
-
   /** Each permanent's active targeting costs, the ones it has only: read once
    * per cache region, since an offer prices every target of every spell in
    * hand and a grant (Jubilant Skybonder) makes each read cost a layer fold. */
@@ -22952,7 +22927,7 @@ export class Game {
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
         if (object === undefined) continue;
-        for (const ability of this.targetedCostStatics(object)) {
+        for (const ability of this.staticsOfSource(object)) {
           const cost = ability.targetedBySpellsCost;
           if (cost === undefined || cost.whileOnStack === true || !this.staticActive(object, ability)) continue;
           const held = costs.get(id);
@@ -24613,7 +24588,7 @@ export class Game {
     ];
     for (const id of sources) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry,source)) continue;
+      if (source === undefined) continue;
       const onlyEminence = source.zone === "command" && source.kind !== "emblem";
       for (const ability of this.staticsOfSource(source)) {
         const mod = ability.costModification;
@@ -24857,7 +24832,7 @@ export class Game {
     let count = 0;
     for (const id of staticsBearing(this.state, this.registry, "doubleTriggers", true)) {
       const source = this.state.objects[id];
-      if (source.controller !== controller || hasLostAbilities(this.state, this.registry,source)) continue;
+      if (source.controller !== controller) continue;
       // Its printed statics and those granted it (The Masamune's).
       for (const ability of this.staticsOfSource(source)) {
         const d = ability.doubleTriggers;
@@ -24913,7 +24888,7 @@ export class Game {
     let count = 0;
     for (const id of staticsBearing(this.state, this.registry, "doubleTriggers", true)) {
       const source = this.state.objects[id];
-      if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined || source.controller !== player) continue;
       for (const ability of this.staticsOfSource(source)) {
         if (ability.doubleTriggers?.cause === "room" && this.staticActive(source, ability)) count += 1;
       }
@@ -24929,7 +24904,7 @@ export class Game {
     let count = 0;
     for (const id of this.sourcesBearing("doubleTriggersOf")) {
       const doubler = this.state.objects[id];
-      if (doubler === undefined || hasLostAbilities(this.state, this.registry, doubler)) continue;
+      if (doubler === undefined) continue;
       for (const ability of this.staticsOfSource(doubler)) {
         const d = ability.doubleTriggersOf;
         if (d?.anywhere !== true || !this.staticActive(doubler, ability)) continue;
@@ -25007,7 +24982,6 @@ export class Game {
     let count = 0;
     for (const id of staticsBearing(this.state, this.registry, "doubleTriggersOf", true)) {
       const doubler = this.state.objects[id];
-      if (hasLostAbilities(this.state, this.registry,doubler)) continue;
       // Its own statics and those granted it (Lwaxana Troi's "for as long as
       // she remains tapped").
       for (const ability of this.staticsOfSource(doubler)) {
@@ -33591,7 +33565,7 @@ export class Game {
       }[] = [];
       for (const id of this.state.zones.shared.battlefield) {
         const source = this.state.objects[id];
-        if (source === undefined || hasLostAbilities(this.state, this.registry,source)) continue;
+        if (source === undefined) continue;
         // Its text's, and those it was given (a copy exception's — Firion's
         // token's "This Equipment's equip abilities cost {2} less").
         for (const ability of this.staticsOfSource(source)) {
@@ -58519,7 +58493,7 @@ export class Game {
     if (mode === "scry" && amount > 0) {
       for (const id of this.staticSourceIds()) {
         const by = this.state.objects[id];
-        if (by === undefined || hasLostAbilities(this.state, this.registry, by)) continue;
+        if (by === undefined) continue;
         for (const ability of this.staticsOfSource(by)) {
           const r = ability.replacement;
           if (r?.event !== "would-scry" || !(r.who === "any-player" || (r.who === "you") === (player === by.controller))) continue;
@@ -58544,7 +58518,7 @@ export class Game {
     if (mode === "surveil" && amount > 0) {
       for (const id of this.staticSourceIds()) {
         const by = this.state.objects[id];
-        if (by === undefined || by.controller !== player || hasLostAbilities(this.state, this.registry, by)) continue;
+        if (by === undefined || by.controller !== player) continue;
         for (const ability of this.staticsOfSource(by)) {
           if (ability.surveilAdditional === undefined || !this.staticActive(by, ability)) continue;
           amount += ability.surveilAdditional;
@@ -60358,7 +60332,7 @@ export class Game {
       const out: { source: GameObject; play: StaticPlay }[] = [];
       for (const id of this.staticSourceIds()) {
         const source = this.state.objects[id];
-        if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+        if (source === undefined) continue;
         // Its controller's, or every player's with `eachPlayer` (Share the
         // Spoils).
         const mine = source.controller === player;
@@ -62392,7 +62366,7 @@ export class Game {
     const first = journalTotal(this.state, "token-created", creator, "count") === 0;
     for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
-      if (by.controller !== creator || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by.controller !== creator) continue;
       for (const ability of this.staticsOfSource(by)) {
         const r = ability.replacement;
         if (r?.event !== "would-create-token" || (r.firstEachTurn === true && !first)) continue;
@@ -62543,7 +62517,6 @@ export class Game {
     const used = this.tokenEventUsed;
     for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
-      if (hasLostAbilities(this.state, this.registry, object)) continue;
       const statics = this.staticsOfSource(object);
       for (let i = 0; i < statics.length; i++) {
         const r = statics[i].replacement;
@@ -70230,8 +70203,7 @@ export class Game {
     const out: DestroyReplacing[] = [];
     for (const sourceId of this.state.zones.shared.battlefield) {
       const source = this.state.objects[sourceId];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-      if (this.state.players[source.controller]?.hasLost === true) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       const statics = this.staticsOfSource(source);
       statics.forEach((ability, index) => {
         const r = ability.replacement;
@@ -75362,15 +75334,30 @@ export class Game {
    * emblem's (`EmblemState`, not its definition). So every scan through here
    * — damage replacements and prevention, cost modifications, play
    * permissions, prohibitions — reads a granted static as its own. None of
-   * either for a permanent that has left the game ({@link textInGame}). */
+   * either for a permanent that has left the game ({@link textInGame}).
+   *
+   * Nor any it has lost (rule 613.7): its text's go with a loss of all
+   * abilities, and those granted before it, while one granted since is there
+   * (Bewitching Leechcraft on an Elk Oko made). So whoever reads through here
+   * never asks `hasLostAbilities` first: that throws the newer grants away. */
   private staticsOfSource(source: GameObject): readonly StaticAbility[] {
     if (source.kind !== "emblem") {
       if (!this.textInGame(source)) return NO_STATICS;
-      const own = ownStaticsKept(source, this.registry.get(rulesTextName(source)).static);
+      const printed = ownStaticsKept(source, this.registry.get(rulesTextName(source)).static);
+      const own = printed.length > 0 && hasLostAbilities(this.state, this.registry, source) ? NO_STATICS : printed;
       const granted = grantedStatics(this.state, this.registry, source);
-      return granted.length === 0 ? own : [...own, ...granted];
+      return granted.length === 0 ? own : own.length === 0 ? granted : [...own, ...granted];
     }
     return commandObjectStatics(this.state, source.id);
+  }
+
+  /** The place that tells the static at `index` of {@link staticsOfSource}
+   * from `source`'s others, for a key that says it was used: a granted one's
+   * still counts on from its text's once those are lost, so a loss meanwhile
+   * never makes one ability's use another's. */
+  private staticPlace(source: GameObject, index: number): number {
+    const lost = source.kind !== "emblem" && hasLostAbilities(this.state, this.registry, source);
+    return lost ? this.ownStatics(source).length + index : index;
   }
 
   /**
@@ -78594,19 +78581,13 @@ export class Game {
     for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
       if (object === undefined) continue;
-      // One that has lost its abilities keeps those granted it after the
-      // loss (rule 613.7 — `grantedStatics` judges that), numbered after
-      // its own as `staticsOfSource` lists them.
-      const lost = hasLostAbilities(this.state, this.registry, object);
-      const statics = lost ? grantedStatics(this.state, this.registry, object) : this.staticsOfSource(object);
-      const from = lost ? this.ownStatics(object).length : 0;
-      statics.forEach((ability, i) => {
+      this.staticsOfSource(object).forEach((ability, i) => {
         const r = ability.replacement;
         if (r === undefined || r.event !== "would-deal-damage") return;
         // A per-source budget is its combat step's shields instead
         // (`mintCombatStepShields`).
         if ("prevent" in r.instead && r.instead.perSourceTo !== undefined) return;
-        const key = `${id}:${object.zoneChangeCount ?? 0}:${from + i}`;
+        const key = `${id}:${object.zoneChangeCount ?? 0}:${this.staticPlace(object, i)}`;
         if (applied.statics.includes(key)) return;
         if (this.applyingReplacements.has(key)) return;
         if (!this.staticActive(object, ability)) return;
@@ -81640,7 +81621,7 @@ export class Game {
     let rolled = face;
     for (const id of this.sourcesBearing("planarDieAs")) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined) continue;
       for (const ability of this.staticsOfSource(source)) {
         if (ability.planarDieAs !== undefined && this.staticActive(source, ability)) rolled = ability.planarDieAs[rolled] ?? rolled;
       }
@@ -81740,7 +81721,7 @@ export class Game {
     const out: { by: GameObject; instead: PlaneswalkReplacement["instead"] }[] = [];
     for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
-      if (by === undefined || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by === undefined) continue;
       for (const ability of this.staticsOfSource(by)) {
         const r = ability.replacement;
         if (r?.event !== "would-planeswalk" || !Game.planeswalkReached(r, by.controller, player, byPlanarDie)) continue;
@@ -83318,7 +83299,7 @@ export class Game {
     }
     for (const id of this.staticSourceIds()) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (r?.event !== "would-lose-game") continue;
@@ -84207,7 +84188,7 @@ export class Game {
     const applied: string[] = [];
     for (const id of this.staticSourceIds()) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined) continue;
       const statics = this.staticsOfSource(source);
       for (let index = 0; index < statics.length; index += 1) {
         const ability = statics[index];
@@ -84220,7 +84201,7 @@ export class Game {
         const zones = this.state.zones.perPlayer[player];
         if (r.whileLibraryEmpty === true && zones.library.length !== 0) continue;
         if (r.whileHandAtMost !== undefined && zones.hand.length > r.whileHandAtMost) continue;
-        const key = `draw-instruction:${id}:${source.zoneChangeCount ?? 0}:${index}`;
+        const key = `draw-instruction:${id}:${source.zoneChangeCount ?? 0}:${this.staticPlace(source, index)}`;
         if (this.applyingReplacements.has(key)) continue;
         const becomes = insteadEffect(r.instead);
         if (becomes !== undefined) {
@@ -84647,7 +84628,7 @@ export class Game {
     const out: (DrawEffectReplacement & { may: boolean; text: string })[] = [];
     for (const id of this.staticSourceIds()) {
       const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (source === undefined) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (r?.event !== "would-draw") continue;
@@ -84776,8 +84757,7 @@ export class Game {
     // turn" — Skullcrack).
     for (const id of this.staticSourceIds()) {
       const source = this.state.objects[id];
-      if (source === undefined) continue;
-      if (hasLostAbilities(this.state, this.registry,source) || this.state.players[source.controller]?.hasLost === true) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (
@@ -85293,8 +85273,7 @@ export class Game {
     for (const sourceId of this.state.zones.shared.battlefield) {
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-      if (this.state.players[source.controller]?.hasLost === true) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost === true) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (r?.event !== "others-enter-battlefield") continue;
@@ -85374,8 +85353,7 @@ export class Game {
     for (const sourceId of this.state.zones.shared.battlefield) {
       if (this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-      if (this.state.players[source.controller]?.hasLost !== false) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost !== false) continue;
       for (const ability of this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (r?.event !== "others-enter-battlefield" || r.underYou !== true || !this.staticActive(source, ability)) continue;
@@ -85472,8 +85450,7 @@ export class Game {
     for (const sourceId of this.state.zones.shared.battlefield) {
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
-      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
-      if (this.state.players[source.controller]?.hasLost !== false) continue;
+      if (source === undefined || this.state.players[source.controller]?.hasLost !== false) continue;
       this.staticsOfSource(source).forEach((ability, i) => {
         const r = ability.replacement;
         if (r?.event !== "others-enter-battlefield" || r.thenPutter === undefined || !this.staticActive(source, ability)) return;
@@ -86127,19 +86104,12 @@ export class Game {
     for (const { source, you, fromGraveyard } of enterSources) {
       const sourceId = source.id;
       if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
-      if (!fromGraveyard && hasLostAbilities(this.state, this.registry,source)) continue;
       // An eliminated player's permanents stop affecting the game (see
       // `matchesFilter`).
       if (this.state.players[you]?.hasLost === true) continue;
       // Its own statics and those granted it (Master Chef's commander has
       // "other creatures you control enter with an additional +1/+1 counter").
-      const inCommand = source.kind === "emblem";
-      const printedStatics = inCommand ? commandObjectStatics(this.state, sourceId) : this.ownStatics(source);
-      const granted =
-        fromGraveyard || inCommand
-          ? []
-          : grantedStatics(this.state, this.registry, source, (a) => a.replacement?.event === "others-enter-battlefield");
-      for (const ability of granted.length === 0 ? printedStatics : [...printedStatics, ...granted]) {
+      for (const ability of fromGraveyard ? this.ownStatics(source) : this.staticsOfSource(source)) {
         const r = ability.replacement;
         if (r?.event !== "others-enter-battlefield") continue;
         // One that works only from a graveyard works nowhere else (113.6b).
@@ -86504,7 +86474,6 @@ export class Game {
     let mult = 1;
     for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
-      if (hasLostAbilities(this.state, this.registry,object)) continue;
       for (const ability of this.staticsOfSource(object)) {
         const r = ability.replacement;
         if (
@@ -86693,7 +86662,6 @@ export class Game {
           (r.counterKind === undefined || r.counterKind === kind) &&
           (r.whoPuts === undefined || (r.whoPuts === "you") === (by === object.controller)) &&
           reaches(r, object, id) &&
-          !hasLostAbilities(this.state, this.registry, object) &&
           this.staticActive(object, ability)
         ) {
           // A token stack of them is that many replacements.
@@ -86938,10 +86906,7 @@ export class Game {
    * would die, exile it instead'" — `grant-static`), which outlasts a loss of
    * its abilities only if granted after it (rule 613.7). */
   private ownExileReplacements(object: GameObject): readonly GraveyardExileReplacement[] {
-    const statics = hasLostAbilities(this.state, this.registry, object)
-      ? grantedStatics(this.state, this.registry, object)
-      : this.staticsOfSource(object);
-    return statics.flatMap((ability) => {
+    return this.staticsOfSource(object).flatMap((ability) => {
       const r = ability.replacement;
       return (
         r?.event === "would-be-put-into-graveyard" &&
@@ -88354,12 +88319,10 @@ export class Game {
       // "If this leaves the battlefield, this effect continues until end of
       // turn" (Titania's Song): its static, still working as it leaves, goes
       // on as a timed static under its controller.
-      if (!hasLostAbilities(this.state, this.registry, object)) {
-        for (const ability of this.staticsOfSource(object)) {
-          if (ability.lingersAfterLeaving === undefined) continue;
-          const { lingersAfterLeaving: _ends, ...rest } = ability;
-          this.createEmblem(object.controller, ability.text ?? "", rest, nameOf(object), [], object.controller, [], ability.lingersAfterLeaving);
-        }
+      for (const ability of this.staticsOfSource(object)) {
+        if (ability.lingersAfterLeaving === undefined) continue;
+        const { lingersAfterLeaving: _ends, ...rest } = ability;
+        this.createEmblem(object.controller, ability.text ?? "", rest, nameOf(object), [], object.controller, [], ability.lingersAfterLeaving);
       }
       // Before anything has moved in a simultaneous event, or before this
       // lone move.

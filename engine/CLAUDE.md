@@ -53,6 +53,13 @@ Read a file's entry before changing that file; you don't need the rest.
   for a read, `resolvePlayerRef(ref, ctx, true)` and `playersCountedInScope` name them
   (`test/card-check-gone.test.ts`). One exception, inside `ownStatics`: what dies in the state-based
   check a player loses in died in the same event (704.3), so their Rest in Peace still exiles it.
+- **A permanent that lost its abilities can have one granted since** (rule 613.7), so
+  `hasLostAbilities` is asked only before its own *text* is read. In `game.ts` that is before
+  `Game.ownStatics`, never before `staticsOfSource`, which leaves out what is lost and keeps what
+  was granted later (Bewitching Leechcraft on an Elk Oko made). A scan elsewhere skips the printed
+  statics alone and still reads `grantedStatics`, which judges each grant against the loss. A use
+  remembered by a static's place in the list takes it from `Game.staticPlace`, which a loss
+  doesn't move (`test/code-read-statics.test.ts`).
 - **A spell's or an ability's "if" names its "you"** (rules 109.5, 113.8): it's asked through
   `Game.conditionMetFor(you, source, …)`, `you` whoever casts, activates or controls it. Its source
   may be another's by then: taken in response, back with its owner, tapped under Piracy, an

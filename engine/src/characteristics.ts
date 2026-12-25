@@ -4439,7 +4439,7 @@ interface GrantedStatic {
  * without it each object's fold asks about every other object's grants, nested
  * with no cache, so a board of them takes minutes.
  */
-function grantedStaticsTimed(
+export function grantedStaticsTimed(
   state: GameState,
   registry: CardRegistry,
   object: GameObject,
@@ -8884,13 +8884,14 @@ function loyaltyStaticReaches(
   for (const sourceId of state.zones.shared.battlefield) {
     const source = state.objects[sourceId];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
-    if (abilitiesLostAt(state, registry, source) !== null) continue;
-    for (const ability of registry.get(rulesTextName(source)).static) {
-      if (reaches(source, ability)) return true;
+    const own = registry.get(rulesTextName(source)).static;
+    if (own.some(has) && !hasLostAbilities(state, registry, source)) {
+      for (const ability of own) if (reaches(source, ability)) return true;
     }
     // One a `grant-static` gave it (Bone Shaman's "{B}: Until end of turn,
     // this creature gains 'Creatures dealt damage by this creature this turn
-    // can't be regenerated this turn.'"), or a battlefield static grants it.
+    // can't be regenerated this turn.'"), or a battlefield static grants it:
+    // there though its own are lost, if granted since (rule 613.7).
     for (const ability of grantedStatics(state, registry, source, has)) {
       if (reaches(source, ability)) return true;
     }

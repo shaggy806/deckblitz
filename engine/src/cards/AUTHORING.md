@@ -7350,7 +7350,9 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   takes that static away first (613.8a — Lignify on a Toxicrene gives the
   lands their abilities back), and a static whose loss reaches its own
   permanent still applies (Humility made a creature). Every "has it lost its
-  abilities" read sees it (`hasLostAbilities(state, registry, object)`).
+  abilities" read sees it (`hasLostAbilities(state, registry, object)`), which
+  is asked of a permanent's own text only: a reader of statics goes through
+  `Game.staticsOfSource`, which keeps what was granted since the loss.
   The scaffolder reads "Enchanted creature [gets -N/-0 and] loses all
   abilities [and has base power and toughness N/N]" and "[All] creatures lose
   all abilities". `static-lose-all-abilities.test.ts`.

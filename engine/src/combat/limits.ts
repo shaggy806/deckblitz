@@ -39,11 +39,11 @@ function limitStatics(
   for (const id of state.zones.shared.battlefield) {
     const source = state.objects[id];
     if (source === undefined || state.players[source.controller]?.hasLost !== false) continue;
+    const own = registry.get(rulesTextName(source)).static.filter(wanted);
     const statics = [
-      ...registry.get(rulesTextName(source)).static.filter(wanted),
+      ...(own.length > 0 && hasLostAbilities(state, registry, source) ? [] : own),
       ...grantedStatics(state, registry, source, wanted).filter(wanted),
     ];
-    if (statics.length === 0 || hasLostAbilities(state, registry, source)) continue;
     for (const ability of statics) {
       if (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition)) {
         out.push({ source, ability });
