@@ -102,10 +102,6 @@ call, is larger than its worth today, or is reached by no pool card.
   is asked for exists (`manaWindowFor`), and so does the list of what they could make by hand
   (`handManaSources`); a cast would wait on the first and be offered by the second. A new kind of
   question for the client and the bots. Found by the card check of 2026-12-23 (N96). Medium.
-- **The automatic payment taps a mana creature, or takes 1 life, where a spare rock or land would
-  do.** One cast in ten on boards full of Signets and filter lands, one in 28 for the life:
-  `planManaPaymentOrdered` in `mana-payment.ts`, what pays a Signet's {1}. Measured 2026-12-24.
-  Small to medium, on the hot path of every bot move.
 - **"Defending player" is fixed as the ability triggers on some 115 abilities** (508.5): annihilator,
   afflict, Agate-Blade Assassin, Brutal Hordechief say `"trigger-player"` where the text says
   "defending player", as myriad did. It tells only when the attack is sent on to someone else in
