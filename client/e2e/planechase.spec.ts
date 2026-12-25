@@ -18,6 +18,14 @@ async function openCheck(page: Page, title: string): Promise<void> {
 
 const dieButton = (page: Page) => page.locator('.plane-dock').getByRole('button', { name: /Roll the planar die/ })
 
+/** Let the die's planeswalking ability resolve, once it's on the stack: the
+ * pass button is there before the roll is, and a pass sent on the board from
+ * before it is dropped as out of date. */
+async function resolveRoll(page: Page): Promise<void> {
+  await expect(page.locator('.stack-entry').filter({ hasText: 'Planar Die' }).first()).toBeVisible(paced)
+  await page.getByRole('button', { name: /^(Resolve|Pass)/ }).first().click(paced)
+}
+
 for (const size of [
   { width: 1366, height: 768 },
   { width: 2560, height: 1440 },
@@ -58,7 +66,7 @@ test('the Planeswalker symbol brings the next plane', async ({ page }) => {
   await dieButton(page).click()
   // The planeswalking ability uses the stack (rule 901.8).
   await expect(page.locator('.plane-dock .plane-tile')).toContainText('Akoum')
-  await page.getByRole('button', { name: /^(Resolve|Pass)/ }).first().click(paced)
+  await resolveRoll(page)
   await expect(page.locator('.plane-dock .plane-tile')).toContainText('Gavony', paced)
 })
 
@@ -66,7 +74,7 @@ test("Susan Foreman's look shows both planes, and a click sends one to the botto
   await page.setViewportSize({ width: 1366, height: 768 })
   await openCheck(page, 'Susan Foreman: choose between the next two planes')
   await dieButton(page).click()
-  await page.getByRole('button', { name: /^(Resolve|Pass)/ }).first().click(paced)
+  await resolveRoll(page)
   const look = page.locator('.planar-look')
   await expect(look.locator('.plane-card')).toHaveCount(2, paced)
   await expect(look).toContainText('Gavony')
