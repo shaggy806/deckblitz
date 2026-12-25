@@ -1,9 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CardDefinition, GameEvent, ObjectId, PlayerId } from 'engine/client'
+import type { GameEvent, ObjectId, PlayerId } from 'engine/client'
 import type { SeatStatus } from 'protocol'
 import { HIDDEN_CARD, describeEvent, isDetailOnlyEvent } from '../format.ts'
-import { requestCards, useCardData } from '../cards/cardData.ts'
+import { requestCards, useCard } from '../cards/cardData.ts'
 import type { SeenPrinting } from '../game/seenPrintings.ts'
 import { CardTile } from './CardTile.tsx'
 import { defToVisible } from './defToVisible.ts'
@@ -11,8 +11,6 @@ import { exportLog, logFileName, logText } from './logExport.ts'
 import { markCard, splitMarked } from './logMarks.ts'
 import { OtherFace } from './OtherFace.tsx'
 import { useHoverPopover } from './useHoverPopover.ts'
-
-type CardLookup = (name: string) => CardDefinition | null | undefined
 
 /** What to call object `id` in the line for event `seq` — the name it was
  * known by then (`publicNameAt`), so a line keeps its card's name after the
@@ -61,32 +59,36 @@ const besideHistory = (anchor: HTMLElement): Element | null => anchor.closest('.
  * reaches the name rather than for every name the log holds.
  */
 function LogCardName({
+  id,
   name,
-  printing,
-  lookup,
+  printingOf,
   onPick,
 }: {
+  readonly id?: ObjectId
   readonly name: string
   /** The printing the game drew this card in under this name, when known:
-   * the preview is that one, not the name's default. */
-  readonly printing?: SeenPrinting
-  readonly lookup: CardLookup
+   * the preview is that one, not the name's default. Asked as the preview is
+   * drawn, since the page may have seen the card after the line was. */
+  readonly printingOf?: PrintingOf
   /** A click on this name, when the log's entries can be picked. */
   readonly onPick?: () => void
 }) {
-  const def = lookup(name)
+  const def = useCard(name)
   // Drawn as the face the log names, which for a double-faced card can be
   // its back (`defToVisible` titles one by its front), and in the printing
   // the board showed it in: which of that printing's images the name is
   // comes with it.
-  const card = def
-    ? {
-        ...defToVisible(def, printing?.art),
-        faceName: def.name,
-        ...(printing !== undefined ? { faceIsBack: printing.faceIsBack } : {}),
-      }
-    : null
+  const cardOf = () => {
+    if (!def) return null
+    const printing = id !== undefined ? printingOf?.(id, name) : undefined
+    return {
+      ...defToVisible(def, printing?.art),
+      faceName: def.name,
+      ...(printing !== undefined ? { faceIsBack: printing.faceIsBack } : {}),
+    }
+  }
   const { wrapRef, popoverRef, open, handlers } = useHoverPopover<HTMLElement>(def, besideHistory)
+  const card = open ? cardOf() : null
   const load = () => requestCards([name])
   return (
     <strong
@@ -120,7 +122,7 @@ function LogCardName({
       }}
     >
       {name}
-      {open && card
+      {card
         ? createPortal(
             <div className="mini-tile-popover over-history" ref={popoverRef}>
               <CardTile obj={card} />
@@ -133,50 +135,59 @@ function LogCardName({
   )
 }
 
-/** One event's sentence, with its card names as hoverable bold runs. */
-function EventText({
+/**
+ * One line: an event's sentence, with its card names as hoverable bold runs.
+ * Memoised on the sentence itself (`marked`, the names in it marked): the
+ * History stays open beside the game, `GameScreen` renders several times a
+ * frame, and the list only grows. A name a line learns later (a card since
+ * seen) is a new sentence, and that line alone is drawn again.
+ */
+const LogLine = memo(function LogLine({
   event,
-  nameAt,
-  seats,
-  lookup,
+  marked,
+  numbered,
+  place,
   printingOf,
+  onSelect,
   onSelectCard,
 }: {
   readonly event: GameEvent
-  readonly nameAt: NameAt
-  readonly seats: readonly SeatStatus[]
-  readonly lookup: CardLookup
+  readonly marked: string
+  /** The event's number is for telling a bug report's lines apart: only the
+   * detailed view carries it. */
+  readonly numbered: boolean
+  /** Its class in a replay, against the place the replay is at. */
+  readonly place: '' | ' ev-now' | ' ev-ahead'
   readonly printingOf?: PrintingOf
+  readonly onSelect?: (event: GameEvent) => void
   readonly onSelectCard?: (id: ObjectId, event: GameEvent) => void
 }) {
-  // A card this seat was never shown is plain words: there's nothing to hover.
-  const marked = describeEvent(
-    event,
-    (id, heldBy) => {
-      const name = nameAt(id, event.seq, heldBy)
-      return name === HIDDEN_CARD ? name : markCard(id, name)
-    },
-    seats,
-  )
   return (
-    <span className="ev-text">
-      {splitMarked(marked).map((part, i) => {
-        if (part.text.length === 0) return null
-        if (!part.card) return <span key={i}>{part.text}</span>
-        const id = part.id
-        return (
-          <LogCardName
-            key={i}
-            name={part.text}
-            printing={id !== undefined ? printingOf?.(id, part.text) : undefined}
-            lookup={lookup}
-            onPick={onSelectCard !== undefined && id !== undefined ? () => onSelectCard(id, event) : undefined}
-          />
-        )
-      })}
-    </span>
+    <li
+      className={`ev ev-${event.type}${onSelect ? ' selectable' : ''}${place}`}
+      onClick={onSelect ? () => onSelect(event) : undefined}
+      title={onSelect ? 'Show on the board' : undefined}
+    >
+      {numbered ? <span className="ev-seq">{event.seq}</span> : null}
+      <span className="ev-text">
+        {splitMarked(marked).map((part, i) => {
+          if (part.text.length === 0) return null
+          if (!part.card) return <span key={i}>{part.text}</span>
+          const id = part.id
+          return (
+            <LogCardName
+              key={i}
+              id={id}
+              name={part.text}
+              printingOf={printingOf}
+              onPick={onSelectCard !== undefined && id !== undefined ? () => onSelectCard(id, event) : undefined}
+            />
+          )
+        })}
+      </span>
+    </li>
   )
-}
+})
 
 /**
  * The game's history. Opens **concise**: priority passing, step boundaries,
@@ -206,7 +217,6 @@ export function EventLog({
 }: EventLogProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [detailed, setDetailed] = useState(false)
-  const lookup = useCardData()
 
   const shown = useMemo(() => {
     if (detailed) return events
@@ -220,6 +230,33 @@ export function EventLog({
       (e) => !isDetailOnlyEvent(e) && !(e.type === 'card-drawn' && e.seq < firstTurn),
     )
   }, [events, detailed])
+
+  // A card this seat was never shown is plain words: there's nothing to hover.
+  const lines = useMemo(
+    () =>
+      shown.map((event) => ({
+        event,
+        marked: describeEvent(
+          event,
+          (id, heldBy) => {
+            const name = nameAt(id, event.seq, heldBy)
+            return name === HIDDEN_CARD ? name : markCard(id, name)
+          },
+          seats,
+        ),
+      })),
+    [shown, nameAt, seats],
+  )
+  // The caller's handlers are new functions each render, over its newest
+  // board: the lines get ones that last, which call whichever is newest.
+  const handlers = useRef({ onSelect, onSelectCard })
+  useLayoutEffect(() => {
+    handlers.current = { onSelect, onSelectCard }
+  })
+  const select = useCallback((event: GameEvent) => handlers.current.onSelect?.(event), [])
+  const selectCard = useCallback((id: ObjectId, event: GameEvent) => handlers.current.onSelectCard?.(id, event), [])
+  const selectable = onSelect !== undefined
+  const cardsSelectable = onSelectCard !== undefined
 
   // New lines are followed only while the reader is at the newest one (the
   // user, 2026-11-14): scrolled up to read something, the list stays where
@@ -242,6 +279,24 @@ export function EventLog({
     if (now === undefined) return
     boxRef.current?.querySelector('.ev-now')?.scrollIntoView({ block: 'nearest' })
   }, [now])
+
+  // Kept whole too, so a render that changes no line doesn't walk them.
+  const list = useMemo(
+    () =>
+      lines.map(({ event, marked }) => (
+        <LogLine
+          key={event.seq}
+          event={event}
+          marked={marked}
+          numbered={detailed}
+          place={upTo === undefined ? '' : event.seq === now ? ' ev-now' : event.seq > upTo ? ' ev-ahead' : ''}
+          printingOf={printingOf}
+          onSelect={selectable ? select : undefined}
+          onSelectCard={cardsSelectable ? selectCard : undefined}
+        />
+      )),
+    [lines, detailed, upTo, now, printingOf, selectable, cardsSelectable, select, selectCard],
+  )
 
   return (
     <div className={detailed ? 'event-log detailed' : 'event-log'} ref={boxRef} onScroll={noteScroll}>
@@ -270,28 +325,7 @@ export function EventLog({
         </div>
       </div>
       <ul>
-        {shown.map((event) => (
-          <li
-            key={event.seq}
-            className={`ev ev-${event.type}${onSelect ? ' selectable' : ''}${
-              upTo === undefined ? '' : event.seq === now ? ' ev-now' : event.seq > upTo ? ' ev-ahead' : ''
-            }`}
-            onClick={onSelect ? () => onSelect(event) : undefined}
-            title={onSelect ? 'Show on the board' : undefined}
-          >
-            {/* The event's number is for telling a bug report's lines apart:
-                only the detailed view carries it. */}
-            {detailed ? <span className="ev-seq">{event.seq}</span> : null}
-            <EventText
-              event={event}
-              nameAt={nameAt}
-              seats={seats}
-              lookup={lookup}
-              printingOf={printingOf}
-              onSelectCard={onSelectCard}
-            />
-          </li>
-        ))}
+        {list}
       </ul>
       {shown.length === 0 ? <p className="event-log-empty">Nothing yet.</p> : null}
     </div>

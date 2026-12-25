@@ -245,6 +245,12 @@ export function useCardData(): (name: string) => CardDefinition | null | undefin
   return peekCard
 }
 
+/** `useCardData` for one card: the component renders again only when what's
+ * known of `name` changes, not as any other card's file arrives. */
+export function useCard(name: string): CardDefinition | null | undefined {
+  return useSyncExternalStore(subscribe, () => peekCard(name))
+}
+
 /** How many of the catalog's pieces are in. */
 export function poolProgress(): PoolProgress {
   return progress

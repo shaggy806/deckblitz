@@ -165,6 +165,7 @@ import { Stack } from './ui/Stack.tsx'
 import { useStackSeeThrough } from './ui/stackSeeThrough.ts'
 import type { StackSeeThrough } from './ui/stackSeeThrough.ts'
 import { EventLog } from './ui/EventLog.tsx'
+import type { NameAt } from './ui/EventLog.tsx'
 import { CapturePanel } from './ui/CapturePanel.tsx'
 import { ZoneViewer } from './ui/ZoneViewer.tsx'
 import { targetLabelFor, targetPhrase, withSeatNames } from './game/targetWording.ts'
@@ -1886,6 +1887,31 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
   // hand, though nothing in it can be done.
   const shown = usePlayback(game.frame, bus, game.ackFrame, game.spectating && replay === undefined ? null : game.seat)
   const view = shown.view
+  // What the History calls each card. A replay's lists the whole game: its
+  // names are as the game's last board has them, which has seen the most.
+  // The same function until one of these changes, so that the log's lines
+  // are worked out again only then (`EventLog`).
+  const historyEvents = replay?.log ?? view?.events
+  const historyBoard = replay === undefined ? view : replayLastBoard(replay)
+  const historyStints = historyBoard?.publicStints
+  const replayBoard = replay === undefined ? null : historyBoard
+  const { nameOf: gameNameOf, seat: gameSeat } = game
+  const historyNameAt = useMemo<NameAt>(() => {
+    let abilities: ReturnType<typeof abilitySourcesOf> | undefined
+    const nameOf = (id: ObjectId): string => {
+      const named = gameNameOf(id)
+      return named !== id || replayBoard === null ? named : nameInView(replayBoard as PlayerView, id)
+    }
+    return (id, seq, heldBy) =>
+      logNameAt(
+        historyStints ?? {},
+        nameOf,
+        id,
+        seq,
+        heldBy !== undefined && heldBy !== gameSeat,
+        (abilities ??= abilitySourcesOf(historyEvents ?? [])),
+      )
+  }, [historyEvents, historyStints, replayBoard, gameNameOf, gameSeat])
   // The stack's card faded to show the board under it (Alt, or its eye tab).
   const stackSeeThrough = useStackSeeThrough(view?.zones.stack ?? [])
   // My seat, and the seat the table is drawn from: the same, unless I'm making
@@ -2227,17 +2253,7 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
             </div>
             <EventLog
               events={replay?.log ?? view.events}
-              nameAt={((abilities, stints, nameOf) => (id: ObjectId, seq: number, heldBy?: PlayerId) =>
-                logNameAt(stints, nameOf, id, seq, heldBy !== undefined && heldBy !== game.seat, abilities))(
-                abilitySourcesOf(replay?.log ?? view.events),
-                // A replay's History lists the whole game: its names are as
-                // the game's last board has them, which has seen the most.
-                replay === undefined ? view.publicStints : replayLastBoard(replay).publicStints,
-                replay === undefined ? game.nameOf : (id: ObjectId) => {
-                  const named = game.nameOf(id)
-                  return named !== id ? named : nameInView(replayLastBoard(replay) as PlayerView, id)
-                },
-              )}
+              nameAt={historyNameAt}
               seats={game.seats}
               roomId={game.roomId}
               printingOf={printingSeen}

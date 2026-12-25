@@ -94,6 +94,36 @@ test('the History lists the whole game after many frames, and again after a relo
   expect(await history()).toEqual(after)
 })
 
+// The panel stays open beside the game, and a line already drawn isn't drawn
+// again as frames arrive (`LogLine`): a click on its card must still look for
+// the card on the board of now, not of when the line was written.
+test('a line written frames ago points at where its card is now', async ({ page, request }) => {
+  await control(request, { op: 'reset', room: 'CASTN' })
+  await page.goto('/?room=CASTN')
+  const pass = page.getByRole('button', { name: 'Pass (space)' })
+  await expect(pass).toBeEnabled({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await page.locator('.hand-cards .hand-card .card-tile', { hasText: 'Divination' }).first().dispatchEvent('click')
+  const cast = page.locator('.event-log .ev-spell-cast .ev-card', { hasText: 'Divination' })
+  await expect(cast).toHaveCount(1, { timeout: 20_000 })
+  await expect(page.locator('.stack-entry')).toHaveCount(1)
+  // The name shows its card, and a click on it opens nothing: it's in view.
+  await cast.hover()
+  await expect(page.locator('.mini-tile-popover.over-history .ct-name')).toContainText('Divination')
+  await cast.click()
+  await page.waitForTimeout(300)
+  const inViewer = page.locator('[data-zone-card] .ct-name', { hasText: 'Divination' })
+  await expect(inViewer).toHaveCount(0)
+
+  await expect(pass).toBeEnabled({ timeout: 20_000 })
+  await pass.click()
+  await expect(page.locator('.event-log .ev-spell-resolved')).toHaveCount(1, { timeout: 20_000 })
+  await expect(page.locator('.stack-entry')).toHaveCount(0)
+  await cast.click()
+  // In the graveyard by now, whose viewer it opens.
+  await expect(inViewer).toHaveCount(1)
+})
+
 // A bug report (2026-11-17): "the History tab's Export log button is
 // missing". A log left the page only by selecting the Detailed view and
 // pasting it, each line's number on a line of its own. The button saves every
