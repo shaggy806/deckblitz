@@ -168,3 +168,38 @@ it("with no time to search, a cast isn't paid for with the attackers of a kill",
   expect(spends(9, 0)).toBe(false);
   expect(spends(4, 2)).toBe(false);
 });
+
+// Laid first it took back an untapped Swamp, and Mayhem Devil was a mana short
+// (the hunt of 2026-12-24's evening, b04 turn 12).
+it("a land that takes one back is laid after the spell the others pay for, and takes back a tapped one", () => {
+  const mainPhase = (spell: string): { spell: boolean; land: boolean; untapped: number } => {
+    const { game } = table({ life: 40 });
+    // The table has no land limit: one drop, or the Swamp taken back is laid again.
+    Object.assign(game.state, { rules: { ...game.state.rules, maxLandsPerTurn: 1 } });
+    game.state.zones.perPlayer[A].hand.length = 0;
+    lands(game, "Swamp", 2);
+    spawn(game, "Rakdos Signet");
+    const card = toHand(game, spell);
+    const carnarium = toHand(game, "Rakdos Carnarium");
+    const bot = new EvalBotController(A, game.registry);
+    for (let i = 0; i < 40 && game.state.turn.step === "precombat-main"; i += 1) {
+      const state = game.state;
+      if (state.awaiting === null && state.priority.holder === B) {
+        game.dispatch({ type: "pass-priority", player: B });
+        continue;
+      }
+      const action = bot.act(game.controllerView(A));
+      if (action.type === "pass-priority" && state.zones.shared.stack.length === 0) break;
+      game.dispatch(action);
+    }
+    const out = (id: string): boolean => game.state.objects[id as typeof card].zone === "battlefield";
+    return {
+      spell: out(card),
+      land: out(carnarium),
+      untapped: game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].cardName === "Swamp" && !game.state.objects[id].tapped).length,
+    };
+  };
+  expect(mainPhase("Mayhem Devil")).toEqual({ spell: true, land: true, untapped: 0 });
+  // Nothing to cast: it's laid all the same.
+  expect(mainPhase("Craterhoof Behemoth")).toMatchObject({ spell: false, land: true });
+});

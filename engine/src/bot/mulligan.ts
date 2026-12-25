@@ -165,7 +165,7 @@ const manaValueOf = (def: CardDefinition): number => manaValue(parseManaCost(def
  * Sanctuary): worth two beside another, and alone it returns itself, every
  * turn. A seat kept one as its only land and had none for six turns (an
  * average Wandering Minstrel deck, 2026-12-16). */
-function bouncesALand(def: CardDefinition): boolean {
+export function bouncesALand(def: CardDefinition): boolean {
   return (
     def.types.includes("land") &&
     def.triggered.some((t) => t.trigger.on === "enters-battlefield" && JSON.stringify(t.effect ?? null).includes("return-to-hand")) &&

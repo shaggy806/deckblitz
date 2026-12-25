@@ -142,6 +142,9 @@ things measured and left are in `docs/backlog-notes.md`.
 
 ## Judging a change
 
+**A gain on the board that showed it is not a fault yet.** Ask the same choice of every saved position like it before calling it worth
+fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to nothing or worse that way (`docs/bot-misplays.md`, evening).
+
 - **To tune an order of search, score everything once and try the orders offline.** Every set on 49 boards
   took ten minutes; after that each order took milliseconds, and the weights could be read on boards
   they weren't tuned on. The first weights, guessed, had hidden that the table was worth having.
@@ -286,6 +289,9 @@ things measured and left are in `docs/backlog-notes.md`.
 | The attack at the leader, for one at the weaker that doesn't kill them | 44 attacks of fresh games, 4.5 ± 3.0 worse; 22 of kept ones, 2.9 ± 4.2 better (2026-12-23) | here |
 | The whole attack at the leader, where it went mostly there already | 62 attacks, 3 ± 3 worse (2026-12-23) | here |
 | Two attackers at once where the attack climb sends nobody | Nearly all of the quarter point an attack leaves by the climb's own score, and the defenders' own blocks refuse most of them | here |
+| The certain kill on the weaker of two, over the attack at the leader | 55 kept positions where the rule turned it down, to the end: 15.6 ± 4.4 worse; where the leader's attack is feeble, -1.4 ± 8.8 (2026-12-24) | `docs/bot-misplays.md`, evening |
+| All attackers at a player on 12 or less who must chump | 11 positions, -0.5 ± 4.9 (2026-12-24) | same |
+| A commander kept out of a block it dies in at a healthy life total | 49 positions, 0.4 ± 1.4 (2026-12-24) | same |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
 a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games

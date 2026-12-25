@@ -4,31 +4,23 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
-## 2026-12-24, evening — Eight fresh games: three faults to fix
+## 2026-12-24, evening — Eight fresh games: one small fault fixed, three losses that were no pattern
 
-Status: **found and measured, not fixed**. The user asked for a hunt "until you find a few items worth fixing". Five tables of
-EDHREC's average decks the day's first hunt hadn't used and `random:601` to `random:612`, at `ab41c7d81`; four readers, 32 claims,
-the strongest played both ways over 12 deals. Logs, boards, claims and tools in `.scratch/hunt3` on the main PC.
+Status: **closed**. A hunt the user asked for: five tables of EDHREC's average decks the day's first hunt hadn't used and `random:601` to `random:612`, at
+`ab41c7d81`; four readers, 32 claims, the strongest played both ways over 12 deals. Three were large on their own boards, and **none held up when the same
+choice was asked of every saved position like it**. Logs, boards, claims and judges in `.scratch/hunt3`, `lead`, `lead2`, `low2` and `bl` on the main PC.
 
-- **A certain kill let go for the leader** (q03 turn 39, dave): 25 ± 8 points, 1 win of 12 against 12 of 12. Bob on 22 with two blockers, nine
-  attackers at 4 to 8 power, and `atTheLeader` sent three of them at carol, on 29 with six blockers: nobody died. With `leaderFirst` off the
-  bot takes the kill. `finishedBeside` can't help, since the kill wants nearly all of them. Over 1,287 saved attacks with two opponents left
-  the rule turned 56 and left nobody dead in 40. It was worth having on average when it went in, so the question is when it isn't: weigh
-  what the attack at the leader does (theirs to lose, and what it costs us) against the kill, over those 40 positions
-  (`.scratch/hunt3/leadcount.mjs` lists them).
-- **The player on 4 life left alone for one on 55** (b03 turn 31, alice): 47 ± 13 points. Yoshimaru, 6/6 with double strike and lifelink, went at carol's
-  empty board. Dave had one untapped creature, his commander, and had to lose it or die. The attack's score is -7 against -26: it counts carol's
-  17 damage and the life gained, and nothing for a player who must block or be dead. Not `leaderFirst`: the choice is the same with it off.
-- **A haste creature that opens a kill isn't seen to** (q03 turn 39, the turn's main phase): 23 ± 6 points, 3 wins of 12 against 12. Reckless Bushwhacker for its surge
-  cost, after another spell, gives the team haste and +1/+0, and `killsByAttack` finds carol dead once it resolves. The search scored it 121, against 130
-  for Killian's Confidence. `killOpened` should have tried it (`opensAttack` ranks it); where it was dropped wasn't traced.
-- Small and steady: **a bounce land laid before any land is tapped**, 26 of the 30 in 617 kept games (b04 turn 12: Rakdos Carnarium took back an untapped Swamp, and Mayhem
-  Devil stayed in hand): 0.9 ± 1.0 there. Tap the land that goes back first.
-
-**Measured, and not worth a fix:** a commander lost to a block at a healthy life total (55 in the kept games, today's bot makes 49 of them again; not blocking 0.4 ± 1.4 over all
-49, against Slicer 1.7 ± 1.6). Swords to Plowshares on its own creature (b03 turn 13): the look-ahead's attack loses Yoshimaru with both creatures there, so exiling one looked
-better; never in 617 kept games. Creatures held till after combat beside Surrak and Goreclaw: 0.3 ± 3.3 over 36 deals. No gain either: b05 turns 30 and 33, b02 turn 19, q02 turn 51, b04 turn 18
-(Roaming Throne), q01 turn 28.
+- **Fixed: a bounce land laid before the spell** (b04 turn 12: Rakdos Carnarium took back an untapped Swamp, and Mayhem Devil stayed in hand). 26 of the 30 in 617 kept games were
+  laid before any land was tapped. `bounceLandWaits`: it waits for the search, as a landfall permanent has the land wait. 15 of the 30 change, 1.1 ± 0.9 over 8 deals.
+- **A certain kill let go for the leader** (q03 turn 39: 1 win of 12 against 12 with the kill). `atTheLeader` is right all the same: at the 55 saved positions where it turned a kill down,
+  played to the end, the kill was **15.6 ± 4.4 worse** (18.5 ± 5.4 at the 40 where nobody died instead). Nor where its attack is feeble, with half the kill's creatures or fewer:
+  7 ± 7 over 3 deals was -1.4 ± 8.8 over 12 new ones.
+- **The player on 4 life left alone for one on 55** (b03 turn 31: 47 ± 13). The same attack sent at an opponent on 12 or less who lives only by chump blocks: -0.5 ± 4.9 at the 11 there are.
+- **A haste creature that opens a kill isn't seen to** (q03 turn 39: 23 ± 6). `killOpened` finds it, then drops it because v1's attack in the line goes at another player who was already
+  dying. 3 boards of 1,279 turns.
+- **Also measured, and no fault:** a commander lost to a block at a healthy life total (today's bot makes 49 of the 55 in the kept games again; not blocking 0.4 ± 1.4). Swords to Plowshares on its
+  own creature (b03 turn 13): the look-ahead's attack loses Yoshimaru with both creatures there, so exiling one looked better; never in 617 kept games. Creatures held till after combat beside
+  Surrak and Goreclaw: 0.3 ± 3.3 over 36 deals. No gain at b05 turns 30 and 33, b02 turn 19, q02 turn 51, b04 turn 18, q01 turn 28.
 
 ## 2026-12-24 — Twenty-five games read whole, and what held up fixed
 

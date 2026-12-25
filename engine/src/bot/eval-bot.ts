@@ -182,6 +182,7 @@ import { rankFinds } from "./find-card.js";
 import { aimedAtPlayer, finish, usualEnd } from "./finishing.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
+import { bouncesALand } from "./mulligan.js";
 import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";
 import { doublesOnLand, opensTapAbility, untapsNothing } from "./opens.js";
 import type { EffectSpec } from "../effects.js";
@@ -3767,6 +3768,9 @@ export class EvalBotController extends HeuristicBotController {
               isLandfallPermanent(this.cards, view.state.objects[a.card]?.cardName ?? ""),
           )
         : undefined;
+    // A land that takes one back waits for the search the same way, and after
+    // it if it passed (`bounceLandWaits`).
+    const landLater = landfall !== undefined || this.bounceLandWaits(view.state, lands, candidates);
     // **Nor is cracking a fetch** (`isFreeFetch`): it makes no mana, so
     // holding it gains nothing, and the evaluation scores a land traded for a
     // tapped land as a wash and passed. Which land to find is still searched,
@@ -3873,7 +3877,7 @@ export class EvalBotController extends HeuristicBotController {
     }
     return null;
     };
-    if (landfall === undefined) {
+    if (!landLater) {
       const land = landRule();
       if (land !== null) {
         const before = this.beforeTheLand(view, land);
@@ -3892,7 +3896,7 @@ export class EvalBotController extends HeuristicBotController {
     // — the land a landfall permanent was waiting on, a due cantrip.
     const unsearched = (): Action => {
       const cast = this.heldNowDue(view.state, candidates, notNow) ?? this.unscoredCast(view, inherited, candidates, mustKill, notNow);
-      if (cast === null && landfall !== undefined) {
+      if (cast === null && landLater) {
         const land = landRule();
         if (land !== null) return land;
       }
@@ -4355,7 +4359,7 @@ export class EvalBotController extends HeuristicBotController {
     // Citywide Bust) is a line the turn planner finds: v1's
     // `payoffBeforeWipe` is not asked here (the bot audit's Q1, retired
     // 2026-11-10).
-    if (best.type === "pass-priority" && landfall !== undefined) {
+    if (best.type === "pass-priority" && landLater) {
       const land = landRule();
       if (land !== null) return land;
     }
@@ -8946,6 +8950,27 @@ export class EvalBotController extends HeuristicBotController {
       const victim = step === "combat" ? undefined : this.killOrNothing.get(step);
       return victim === undefined || line.end.players[victim]?.hasLost === true;
     });
+  }
+
+  /**
+   * Whether the only lands we can play return one as they enter (Rakdos
+   * Carnarium) and a spell may be cast first: the land comes in tapped, so it
+   * pays for nothing this turn, and with none of ours tapped yet it takes back
+   * one that would have. Laid first, two Swamps and a Signet were a mana short
+   * of Mayhem Devil (a hunt game, b04 turn 12, 2026-12-24); 26 of the 30 in 617
+   * kept games were laid before a land was tapped.
+   */
+  private bounceLandWaits(state: GameState, lands: readonly Action[], candidates: readonly Action[]): boolean {
+    if (lands.length === 0) return false;
+    const bounces = lands.every((a) => {
+      const name = a.type === "play-land" ? state.objects[a.card]?.cardName : undefined;
+      return name !== undefined && this.cards.has(name) && bouncesALand(this.cards.get(name));
+    });
+    if (!bounces || !candidates.some((a) => a.type === "cast-spell")) return false;
+    const ours = state.zones.shared.battlefield
+      .map((id) => state.objects[id])
+      .filter((o) => o?.controller === this.playerId && this.cards.has(o.cardName) && this.cards.get(o.cardName).types.includes("land"));
+    return ours.length > 0 && ours.every((o) => !o.tapped);
   }
 
   /**
