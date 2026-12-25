@@ -560,3 +560,47 @@ describe("a converter that only fixes a colour, or costs a coloured pip", () => 
     expect(canCast(egg, "Opt")).toBe(false);
   });
 });
+
+// A player's report, 2026-12-24: a Signet left up with nothing to fund it. Of
+// 2,422 casts beside a converter in the kept games, twelve left one so where
+// another payment kept a land or a rock too.
+describe("a payment that would leave a converter unfunded", () => {
+  /** What casting `spell` off exactly `sources` leaves untapped. */
+  const leftBy = (spell: string, ...sources: string[]): string[] => {
+    const game = makeGame();
+    open(game);
+    spawn(game, sources);
+    const card = game.debugSpawn(spell, A, "hand");
+    game.dispatch({ type: "cast-spell", player: A, card, targets: [] });
+    return game.state.zones.shared.battlefield
+      .map((id) => game.state.objects[id])
+      .filter((o) => o.controller === A && !o.tapped)
+      .map((o) => o.cardName)
+      .sort();
+  };
+
+  it("funds it from the rock, and keeps the land", () => {
+    expect(leftBy("Worn Powerstone", "Swamp", "Sol Ring", "Rakdos Signet")).toEqual(["Swamp"]);
+    // Two mana left either way: the Ring, or the Swamp and the other Signet.
+    expect(leftBy("Worn Powerstone", "Swamp", "Sol Ring", "Rakdos Signet", "Rakdos Signet")).toEqual(["Sol Ring"]);
+  });
+
+  it("uses it beside a filter land", () => {
+    expect(leftBy("Mind Stone", "Swamp", "Graven Cairns", "Dimir Signet")).toEqual(["Swamp"]);
+  });
+
+  it("three colours off fewer sources, each pip found its own", () => {
+    // Cayth, Famed Mechanist's {1}{U}{R}{W} (a kept game, RH9MY turn 27).
+    expect(leftBy("Mantis Rider", "Island", "Mountain", "Plains", "Boros Signet")).toHaveLength(1);
+    expect(leftBy("Mantis Rider", "Island", "Mountain", "Plains", "Boros Signet")).not.toEqual(["Boros Signet"]);
+  });
+
+  it("a payment that spares life does the same", () => {
+    const left = leftBy("Hill Giant", "Swamp", "Swamp", "Swamp", "Prismatic Lens", "Rakdos Signet", "Talisman of Indulgence");
+    expect(left).toHaveLength(2);
+  });
+
+  it("but never by a creature that would have stayed untapped", () => {
+    expect(leftBy("Mind Stone", "Swamp", "Swamp", "Dimir Signet", "Llanowar Elves")).toContain("Llanowar Elves");
+  });
+});

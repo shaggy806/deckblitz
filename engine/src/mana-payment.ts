@@ -1233,9 +1233,12 @@ function planManaPaymentAs(
   const hasCosted = view.sources.some(hasCostedOption);
   const weighingLife = (): ManaPlanStep[] | null => planWeighingLife(view, cost, avoid, exclude, hasCosted);
   if (!view.sources.some((s) => s.options.some((o) => o.pain + o.lifeCost > 0))) return weighingLife();
-  const lifeLast = (): ManaPlanStep[] | null =>
-    planManaPaymentOrdered(view, cost, avoid, exclude, "plain-first", true) ??
-    (hasCosted ? planManaPaymentOrdered(view, cost, avoid, exclude, "converters-first", true) : null);
+  const lifeLast = (): ManaPlanStep[] | null => {
+    const spared =
+      planManaPaymentOrdered(view, cost, avoid, exclude, "plain-first", true) ??
+      (hasCosted ? planManaPaymentOrdered(view, cost, avoid, exclude, "converters-first", true) : null);
+    return spared !== null && hasCosted ? leavingMoreMana(view, cost, avoid, exclude, spared, true) : spared;
+  };
   // At low life, life is the dearest thing a payment can spend. Weighing it as
   // before is only for what that can't find: a {W}{R} out of a painland's {W}
   // and a Treasure needs the Treasure on the {R}, and a Treasure spent first on
@@ -1279,12 +1282,12 @@ function planWeighingLife(
   // `{W/U}`, and Glorious Anthem off a Gate, a Plains and a Swamp wants the
   // Plains on the gate (a bug report, 2026-10-13).
   if (!hasCosted) return null;
-  return (
+  const routed =
     planManaPaymentOrdered(view, cost, avoid, exclude, "converters-first", false) ??
     // And a last try with a Treasure where it went before converters were put
     // ahead of it, so no payment that worked then fails now.
-    planManaPaymentOrdered(view, cost, avoid, exclude, "last-resort-early", false)
-  );
+    planManaPaymentOrdered(view, cost, avoid, exclude, "last-resort-early", false);
+  return routed === null ? null : leavingMoreMana(view, cost, avoid, exclude, routed);
 }
 
 /**
@@ -1294,8 +1297,11 @@ function planWeighingLife(
  * leaves the Signet up with nothing to fund it, where a land through the
  * Signet pays the same and keeps the other land (a bot left one up that way,
  * 2026-11-23). Only where the cost takes two mana or more — a {1} put through
- * a Signet wastes the second — and only for a plan that pays no more life and
+ * a Signet wastes the second, unless it's left unfed — and only for a plan that pays no more life and
  * uses up no more permanents.
+ *
+ * Asked again without each source it taps where a converter would still be
+ * left with nothing to fund it: 20 of 2,422 casts beside one in the kept games.
  */
 function leavingMoreMana(
   view: ManaPlanningView,
@@ -1303,12 +1309,39 @@ function leavingMoreMana(
   avoid: ObjectId | undefined,
   exclude: ObjectId | undefined,
   plan: ManaPlanStep[],
+  lifeLast = false,
 ): ManaPlanStep[] {
   const pips = COLORS.reduce((n, c) => n + cost.colored[c], cost.colorless + cost.generic);
-  if (pips < 2) return plan;
-  const routed = planManaPaymentOrdered(view, cost, avoid, exclude, "converters-first", false);
-  if (routed === null || planToll(routed) > planToll(plan) || planSpends(routed) > planSpends(plan)) return plan;
-  return manaLeftAfter(view, routed, exclude) > manaLeftAfter(view, plan, exclude) ? routed : plan;
+  let best = plan;
+  let after = manaLeftAfter(view, plan, exclude);
+  if (pips < 2 && !after.unfed) return plan;
+  const weigh = (other: ManaPlanStep[] | null): void => {
+    if (other === null || planToll(other) > planToll(plan) || planSpends(other) > planSpends(plan)) return;
+    const left = manaLeftAfter(view, other, exclude);
+    if (left.mana > after.mana) [best, after] = [other, left];
+  };
+  weigh(planManaPaymentOrdered(view, cost, avoid, exclude, "converters-first", lifeLast));
+  if (!after.unfed) return best;
+  // Neither order feeds them all: a {3} off a Swamp, Sol Ring and a Rakdos
+  // Signet taps the Swamp either way, where the Ring's second mana feeds the
+  // Signet and the Swamp is kept (a player's report, 2026-12-24). So the same
+  // without each source tapped in turn. Never by tapping instead what is worth
+  // more untapped.
+  const dear = new Set(view.sources.filter((s) => s.isCreature === true || s.reserved === true || s.otherUse === true || s.id === avoid).map((s) => s.id));
+  const dearIn = (steps: readonly ManaPlanStep[]): number => steps.filter((step) => dear.has(step.source)).length;
+  const most = dearIn(plan);
+  for (const id of new Set(best.map((step) => step.source))) {
+    const without = { ...view, sources: view.sources.filter((s) => s.id !== id) };
+    const others = (["plain-first", "converters-first"] as const).map((order) =>
+      planManaPaymentOrdered(without, cost, avoid, exclude, order, lifeLast),
+    );
+    // Fewer sources for as many colours: {W}{U}{B} off a Plains, a Swamp and
+    // an Azorius Signet is only found with the pips matched first.
+    if (!others.some((other) => other !== null)) others.push(planMatchingPips(without, cost, avoid, exclude));
+    for (const other of others) if (other !== null && dearIn(other) <= most) weigh(other);
+    if (!after.unfed) break;
+  }
+  return best;
 }
 
 /**
@@ -1316,8 +1349,13 @@ function leavingMoreMana(
  * plain source its largest free option, and each converter what it makes
  * beyond its cost, as long as the plain mana left can fund it (the planner
  * never funds one converter with another's mana, so neither does this).
+ * `unfed`: one is left that nothing can.
  */
-function manaLeftAfter(view: ManaPlanningView, steps: readonly ManaPlanStep[], exclude: ObjectId | undefined): number {
+function manaLeftAfter(
+  view: ManaPlanningView,
+  steps: readonly ManaPlanStep[],
+  exclude: ObjectId | undefined,
+): { readonly mana: number; readonly unfed: boolean } {
   const made = (o: ManaOption): number => o.fixed.length + o.anyColor;
   const price = (o: ManaOption): number => o.genericCost + (o.hybridCost?.length ?? 0);
   let plain = 0;
@@ -1336,12 +1374,16 @@ function manaLeftAfter(view: ManaPlanningView, steps: readonly ManaPlanStep[], e
   }
   let left = plain;
   let funds = plain;
+  let unfed = false;
   for (const g of gains.sort((a, b) => a.price - b.price)) {
-    if (g.price > funds) continue;
+    if (g.price > funds) {
+      unfed = true;
+      continue;
+    }
     funds -= g.price;
     left += g.gain;
   }
-  return left;
+  return { mana: left, unfed };
 }
 
 /** How many permanents `id` is: a token stack's tokens. */
