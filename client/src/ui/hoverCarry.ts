@@ -67,6 +67,30 @@ export function pointerIsOver(el: Element): boolean {
   return hit !== null && el.contains(hit)
 }
 
+/** What was under the pointer as this commit's first anchor mounted. */
+let mountHit: { readonly hit: Element | null } | null = null
+
+/**
+ * `pointerIsOver` for an element asking in the layout effect it mounts in: a
+ * board's hundred tiles mount in one commit, which moves nothing between one
+ * tile's effect and the next, so one hit test (a layout of the whole board)
+ * answers for all of them. Kept until the commit's task lets go: effects run
+ * without a microtask between them.
+ */
+export function pointerIsOverAsMounted(el: Element): boolean {
+  if (mountHit === null) {
+    mountHit = { hit: elementUnderPointer() }
+    queueMicrotask(forgetMountHit)
+  }
+  return mountHit.hit !== null && el.contains(mountHit.hit)
+}
+
+/** A layout effect that is about to move or cover something (a popover
+ * opening) has whatever mounts after it look again. */
+export function forgetMountHit(): void {
+  mountHit = null
+}
+
 /** Frames to wait for the browser's `:hover` before giving up on it. */
 const HOVER_WAIT_FRAMES = 10
 

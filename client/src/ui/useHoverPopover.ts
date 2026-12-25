@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
-import { pointerIsOver } from './hoverCarry.ts'
+import { forgetMountHit, pointerIsOver, pointerIsOverAsMounted } from './hoverCarry.ts'
 import { useTouch } from './touch.ts'
 
 /** Breathing room between the anchor and its popover, and between the
@@ -107,7 +107,9 @@ export function useHoverPopover<T extends HTMLElement = HTMLDivElement>(
       }
       return
     }
-    if (!pointerIsOver(anchor)) return
+    if (!pointerIsOverAsMounted(anchor)) return
+    // Its popover renders before the microtask that would forget the answer.
+    forgetMountHit()
     carried.current = true
     setOpen(true)
     // The browser may never count the pointer as having entered a tile that

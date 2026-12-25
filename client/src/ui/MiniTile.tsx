@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { VisibleObject } from 'engine/client'
 import { CardTile } from './CardTile.tsx'
@@ -24,6 +25,7 @@ import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
 import { ColorLine } from './ColorLine.tsx'
 import { colorNote } from './cardColors.ts'
+import { putVar } from './textFit.ts'
 import { textEmWidth, useFontEpoch } from './textWidth.ts'
 import { hasTapAbility } from './tapAbility.ts'
 
@@ -202,8 +204,7 @@ export function MiniTile({
     const el = bannerRef.current
     if (!el) return
     const em = textEmWidth(bannerMeasured, 'board-name', el)
-    if (em === null) el.style.removeProperty('--name-em')
-    else el.style.setProperty('--name-em', String(em))
+    putVar(el, '--name-em', em === null ? null : String(em))
   }, [bannerMeasured, fonts])
 
   const classes = [
@@ -253,7 +254,11 @@ export function MiniTile({
             the positioning context for those overlays) now that the tile
             itself is banner + art, not art alone. */}
         <span className="mt-banner" title={room?.text ?? bannerName}>
-          <span className="mt-banner-text" ref={bannerRef}>
+          <span
+            className="mt-banner-text"
+            ref={bannerRef}
+            style={{ '--name-em': textEmWidth(bannerMeasured, 'board-name', null) } as CSSProperties}
+          >
             {room?.lock === 'before' ? (
               <>
                 <MarkerIcon marker="locked" label="locked" />{' '}
