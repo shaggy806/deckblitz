@@ -9,25 +9,6 @@ function. Nothing was run. "Measured" is a share read out of a profile already i
 
 Every other figure is my estimate and says so. N is the permanents on the battlefield. No `POSSIBLE BUG` in this area.
 
-## 7. The order triggers are placed in is by kind only for printed abilities
-
-**Where:** `trigger-order.ts`: `triggerPlacementOrder` 287 (`kinds`, 311) and `triggerOrderConflict` 380 (388 and 399);
-`placePendingTriggers` 45345, `pendingTriggerAbility` 45443, `triggerOrderConflict` 45480.
-
-**Cost:** three squares are left.
-- Kinds are keyed by the facts object, which is cached per ability object. Each delayed or reflexive trigger is its own record,
-  so T of them are T kinds, compared one with one.
-- `triggerOrderConflict` still compares every pair of triggers. Only a player with "Order my own triggers: when it matters" asks
-  it, and that player still has the wait that was fixed last night.
-- A trigger that asks for a target stops the placing; the rest go back unordered, and all of them are ordered again after each
-  answer.
-
-**Fix:** key kinds by what the facts say; compare kinds (with `first` and the level) in the conflict; keep the order worked out
-for what is put back.
-
-**Risk:** replays need exactly the same order. `trigger-order-model`, `trigger-order-when-it-matters`, `trigger-order-cards`.
-Size S each. Sure of the first two; the third matters only with many targeted triggers at once.
-
 ## 9. About seventy scans for one kind of static still walk the battlefield beside the index
 
 **Where** (a text count: 59 loops over the battlefield, 18 over `staticSourceIds()`, some 16 on the index), by what sets them off:

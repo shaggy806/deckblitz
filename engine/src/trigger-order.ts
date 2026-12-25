@@ -304,6 +304,18 @@ const pull = (a: TriggerOrderFacts, b: TriggerOrderFacts): number =>
   overlap(a.wantsLess, b.gives) +
   ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0);
 
+const RESOURCES: readonly OrderResource[] = ["board", "pt", "counters", "hand", "library", "graveyard", "life"];
+
+/** All that the order asks of `facts` ({@link pull} and the tier), as one
+ * number: two that say the same are one kind, whichever abilities they're of. */
+function orderKind(facts: TriggerOrderFacts): number {
+  let kind = (facts.expires ? 2 : 0) + (facts.readsGone ? 1 : 0);
+  for (const set of [facts.gives, facts.wantsMore, facts.wantsLess]) {
+    for (const r of RESOURCES) kind = kind * 2 + (set.has(r) ? 1 : 0);
+  }
+  return kind;
+}
+
 /**
  * The order to put one player's triggers on the stack — the first placed
  * resolves last — as indices into `facts`, which are in the order the
@@ -320,10 +332,10 @@ export function triggerPlacementOrder(
   // a reader the walk can't see; then the order they triggered.
   const tier = (f: TriggerOrderFacts): number =>
     f.gives.size === 0 && f.wantsMore.size + f.wantsLess.size > 0 ? 0 : f.gives.size > 0 && f.wantsMore.size + f.wantsLess.size === 0 ? 2 : 1;
-  // **By kind, not by trigger.** Triggers of one ability share their facts
-  // (`triggerOrderFacts` keeps them), and nothing but the facts and the order
-  // they triggered in is asked, so each kind stands in line once however many
-  // it has. Compared one with one, 17,000 triggers of 132 Nesting Dovehawks
+  // **By kind, not by trigger.** Nothing but the facts and the order they
+  // triggered in is asked, so those whose facts say the same stand in line as
+  // one kind, however many they are: the triggers of one ability, and as many
+  // delayed or reflexive ones, each a record of its own. Compared one with one, 17,000 triggers of 132 Nesting Dovehawks
   // took 11 of the 14 seconds the populate that made them did (2026-12-23).
   interface Kind {
     readonly facts: TriggerOrderFacts;
@@ -334,12 +346,19 @@ export function triggerPlacementOrder(
     /** The kinds placed before it: those it resolves before. */
     readonly mustFollow: Kind[];
   }
-  const kinds = new Map<TriggerOrderFacts, Kind>();
+  const kinds = new Map<number, Kind>();
+  // Most share the very object (`triggerOrderFacts` keeps one an ability).
+  const kindOf = new Map<TriggerOrderFacts, Kind>();
   facts.forEach((f, i) => {
     if (early[i]) return;
-    const kind = kinds.get(f);
-    if (kind === undefined) kinds.set(f, { facts: f, tier: tier(f), triggers: [i], placed: 0, mustFollow: [] });
-    else kind.triggers.push(i);
+    let kind = kindOf.get(f);
+    if (kind === undefined) {
+      const key = orderKind(f);
+      kind = kinds.get(key) ?? { facts: f, tier: tier(f), triggers: [], placed: 0, mustFollow: [] };
+      kinds.set(key, kind);
+      kindOf.set(f, kind);
+    }
+    kind.triggers.push(i);
   });
   let left = [...kinds.values()];
   for (const a of left) {
@@ -426,10 +445,17 @@ export function triggerOrderConflict(
     if (!firsts.has(kind)) firsts.set(kind, i);
   }
   const kinds = [...firsts.values()];
-  for (const i of kinds) {
-    for (const j of kinds) {
-      if (settled(i, j)) continue;
-      if (i < j && pull(items[i].facts, items[j].facts) > 0 && pull(items[j].facts, items[i].facts) > 0) {
+  const clash = (a: TriggerOrderFacts, b: TriggerOrderFacts): boolean => pull(a, b) > 0 && pull(b, a) > 0;
+  // Only those whose facts clash with some other's, or their own, are compared
+  // one with one: as many delayed abilities are as many kinds here, and mostly
+  // say the same.
+  const said = new Map<number, TriggerOrderFacts>();
+  for (const i of kinds) said.set(orderKind(items[i].facts), items[i].facts);
+  const clashing = new Set([...said].flatMap(([kind, a]) => ([...said.values()].some((b) => clash(a, b)) ? [kind] : [])));
+  const compared = kinds.filter((i) => clashing.has(orderKind(items[i].facts)));
+  for (const i of compared) {
+    for (const j of compared) {
+      if (i < j && !settled(i, j) && clash(items[i].facts, items[j].facts)) {
         return `${items[i].name} and ${items[j].name} each change what the other uses, so the order changes the result.`;
       }
     }

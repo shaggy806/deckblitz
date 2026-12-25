@@ -227,6 +227,26 @@ describe("the order worked out by kinds of trigger", () => {
     }
   });
 
+  it("is the same whether two triggers share their facts or only say the same (delayed abilities, each its own record)", () => {
+    for (let game = 0; game < 600; game += 1) {
+      const kinds = Array.from({ length: 1 + roll(6) }, madeUp);
+      const facts = Array.from({ length: roll(24) }, () => {
+        const f = kinds[roll(kinds.length)];
+        return roll(2) === 0 ? f : { ...f, gives: new Set([...f.gives].reverse()) };
+      });
+      const first = facts.map(() => roll(15) === 0);
+      expect(triggerPlacementOrder(facts, first)).toEqual(oneByOne(facts, first));
+    }
+  });
+
+  it("orders twenty thousand delayed abilities, each its own record", () => {
+    const many = Array.from({ length: 20_000 }, () => triggerOrderFacts({ ...EXPIRES }));
+    const order = triggerPlacementOrder([...many, triggerOrderFacts(DRAW)]);
+    // One with one, 400 million comparisons.
+    expect(order).toHaveLength(20_001);
+    expect(order[0]).toBe(0);
+  });
+
   it("orders twenty thousand triggers of two abilities at once", () => {
     const many = Array.from({ length: 20_000 }, (_, i) => triggerOrderFacts(i % 2 === 0 ? ADD_COUNTER : DOUBLE_COUNTERS));
     const order = triggerPlacementOrder(many);
