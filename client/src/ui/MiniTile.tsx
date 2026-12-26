@@ -82,6 +82,9 @@ export interface MiniTileProps {
   /** A right-click on it (the viewer's own permanent: its quality-of-life
    * menu). The browser's own menu is kept for any other tile. */
   readonly onContextMenu?: () => void
+  /** By touch, a long press on it does this besides opening its card: that
+   * same menu, which a finger has no right button for. */
+  readonly onHold?: () => void
   /** The viewer's standing preferences for it, marked on the tile: its
    * resolution priority, and whether the auto-payer leaves it alone. */
   readonly prefs?: { readonly level: number; readonly protect: boolean } | null
@@ -148,6 +151,7 @@ export function MiniTile({
   controllerSpeed = null,
   onClick,
   onContextMenu,
+  onHold,
   prefs = null,
   payMark = null,
 }: MiniTileProps) {
@@ -172,6 +176,7 @@ export function MiniTile({
     // By touch, a tap on a permanent a decision is picking from (an
     // attacker, a target) answers it and opens nothing: a long press reads.
     !(highlight || selected),
+    onHold,
   )
   // A paired creature (soulbond) lights its partner while it's hovered:
   // which two are paired is otherwise only the "paired" flag on each.

@@ -82,6 +82,8 @@ export function useHoverPopover<T extends HTMLElement = HTMLDivElement>(
   /** By touch, whether a tap on the anchor opens the popover (a long press
    * always does). */
   tapOpens = true,
+  /** By touch, what a long press does besides opening the popover. */
+  onHold?: () => void,
 ): HoverPopover<T> {
   const wrapRef = useRef<T>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
@@ -252,6 +254,7 @@ export function useHoverPopover<T extends HTMLElement = HTMLDivElement>(
             press.current = null
             swallowClick.current = true
             show()
+            onHold?.()
           }, LONG_PRESS_MS)
           press.current = { timer, x: e.clientX, y: e.clientY }
         },

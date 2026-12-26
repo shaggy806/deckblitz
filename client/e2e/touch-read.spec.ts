@@ -87,12 +87,15 @@ test('a phone showing the desktop page shrunk: cards on the board are read at a 
   await page.touchscreen.tap(card!.x + card!.width / 2, card!.y + card!.height / 2)
   await expect(page.locator('.mini-tile-popover')).toHaveCount(0)
 
-  // A long press reads and clicks nothing: no menu of abilities.
+  // A long press reads and clicks nothing: the menu it opens beside the card
+  // is the permanent's own settings (a mouse's right-click), not the land's
+  // abilities a tap offers.
   await page.touchscreen.tap(600, 60)
   await expect(page.locator('.ability-menu')).toHaveCount(0)
   await longPress(page, cdp, await tile(page, 'Forest', true))
   await expect(popoverName(page)).toContainText('Forest')
-  await expect(page.locator('.ability-menu')).toHaveCount(0)
+  await expect(page.locator('.ability-menu')).toContainText('Protect from auto-pay')
+  await expect(page.locator('.ability-menu')).not.toContainText('Add')
   await page.touchscreen.tap(600, 60)
   await expect(page.locator('.mini-tile-popover')).toHaveCount(0)
 

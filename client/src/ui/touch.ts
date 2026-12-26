@@ -93,7 +93,7 @@ function read(): void {
   }
   const nowNarrow = nowTouch && window.innerWidth / nowScale < NARROW_BELOW
   if (nowTouch === touch && nowScale === scale && nowNarrow === narrow) return
-  const changed = nowTouch !== touch
+  const changed = nowTouch !== touch || nowNarrow !== narrow
   touch = nowTouch
   scale = nowScale
   narrow = nowNarrow
@@ -128,6 +128,12 @@ export function isTouch(): boolean {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Whether it is a phone held upright (`data-touch='narrow'`), re-rendering
+ * as it is turned. */
+export function useNarrowTouch(): boolean {
+  return useSyncExternalStore(subscribe, () => narrow, () => false)
 }
 
 /** `isTouch`, re-rendering when the answer changes. */

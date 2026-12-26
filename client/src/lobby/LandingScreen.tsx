@@ -10,6 +10,8 @@ import { CornerToolbar } from '../ui/CornerToolbar.tsx'
 import { BlitzPanel } from './BlitzPanel.tsx'
 import { DevRoomsMenu } from './DevRoomsMenu.tsx'
 import { MenuBackdrop } from './MenuBackdrop.tsx'
+import { SiteLinks } from '../legal/SiteLinks.tsx'
+import { useNarrowTouch } from '../ui/touch.ts'
 import { SavedGamesButton } from './SavedGames.tsx'
 import './landing.css'
 
@@ -189,6 +191,7 @@ export function LandingScreen({
   readonly game: NetworkGame
   readonly notFound?: boolean
 }) {
+  const upright = useNarrowTouch()
   const [joinCode, setJoinCode] = useState('')
   const zoom = useLandingZoom()
   const columnRef = usePinnedColumn(zoom)
@@ -326,6 +329,11 @@ export function LandingScreen({
       <SiteNotice>
         {HERO_CARD} art: <ArtCredit art={PINNED_ART[HERO_CARD]} name={HERO_CARD} className="landing-hero-credit" />
       </SiteNotice>
+      {upright ? (
+        <div className="landing-site-links">
+          <SiteLinks />
+        </div>
+      ) : null}
 
       {/* The tutorials' first-visit callout shows on this page only. */}
       <CornerToolbar

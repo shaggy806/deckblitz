@@ -79,6 +79,7 @@ import { mulliganLive, tableActions } from './game/tableActions.ts'
 import { abilitiesBySource as abilitiesBySourceOf, spentForMana } from './game/abilityMenu.ts'
 import type { AbilityAction } from './game/abilityMenu.ts'
 import { useEscape } from './ui/useEscape.ts'
+import { usePhonePage } from './ui/phonePage.ts'
 import { useTouch } from './ui/touch.ts'
 import { computeBoardEntries } from './game/board.ts'
 import { applyBoardOrder } from './game/boardOrder.ts'
@@ -195,6 +196,7 @@ import { FIRST_GAME_URL, lessonUrl, useLessonCoach } from './tutorial/lesson.ts'
 import type { LessonControls } from './tutorial/lesson.ts'
 import { InviteLink } from './lobby/InviteLink.tsx'
 import './App.css'
+import './ui/touch.css'
 
 // Symmetric fan for the hand tray (P8): card i's offset from the hand's
 // center is i - (N-1)/2; rotation and lift both scale off that same offset,
@@ -1823,6 +1825,7 @@ function ReplayApp({ data }: { readonly data: ReplayData }) {
 /** Exported for the dev build's prompt gallery (`dev/PromptGallery.tsx`),
  * which draws a saved decision on it. */
 export function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly replay?: ReplayControls }) {
+  usePhonePage()
   const [showHistory, setShowHistory] = useState(false)
   const [showCapture, setShowCapture] = useState(false)
   const [dismissedHighroll, setDismissedHighroll] = useState(false)
@@ -2499,7 +2502,15 @@ function Table({
   // The offer hovered for a payment preview (`pay-preview`): a card in hand
   // or an item in a menu (`item`, which a warning is said for). Here, not in
   // `GameScreen`: a new frame brings new offers.
-  const [payHover, setPayHover] = useState<{ readonly legal: LegalAction; readonly item: string } | null>(null)
+  const [payPointed, setPayHover] = useState<{ readonly legal: LegalAction; readonly item: string } | null>(null)
+  // By touch nothing hovers: the hand card picked by a first tap is the one
+  // about to be paid for.
+  const pickedCast = touch && handPick !== null ? actions.find((a) => a.kind === 'cast-spell' && a.card === handPick) : undefined
+  const payHover = pickedCast === undefined ? payPointed : { legal: pickedCast, item: `hand:${handPick}` }
+  const { askPayPreviews } = game
+  useEffect(() => {
+    if (pickedCast !== undefined) askPayPreviews([pickedCast])
+  }, [pickedCast, askPayPreviews])
   /**
    * The pointer onto an offer (`legal`) or off it (`null`). Its preview shows
    * as soon as the room has answered for it (`payPreviewOf`, kept until the
@@ -5313,6 +5324,7 @@ function Table({
         payMark={payMark}
         prefs={prefs}
         {...(mine && !touch ? { onContextMenu: () => prefMenu.setOf(ids) } : {})}
+        {...(mine && touch && mode === 'priority' ? { onHold: () => prefMenu.setOf(ids) } : {})}
       />
     )
   }

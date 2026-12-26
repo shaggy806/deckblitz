@@ -12,7 +12,6 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   seat they had left with a bot. The server could keep the three beside the room and deal them out with the copy. A design
   call: whether a pause should outlive the host's page. Small once decided.
 - **Watching a blitz or other local game from another device** (asked 2026-12-10 by the user: to explore what it would take; nothing is designed, and what follows is a first read of the code, not a plan). A game in the player's own browser (a blitz; a lobby of the host and bots, which `lobby/localStart.ts` moves into the host's worker unless someone is already watching) is a room in that tab's worker (`docs/plans/local-rooms.md`): the server holds nothing of it, so it has no code another device could open, and a blitz never shows one. Where to start: a game on its players' devices already takes watchers, since a table deals any device that comes to it the host's state and sends it every input after (`tables.ts`, `table-start`'s `state`, `docs/plans/replicated-rooms.md`), and a lobby with someone watching already starts as a table rather than as a local game. So the question is mostly how a local game under way becomes a table: the worker's room would hand the server its recipe, a code and its place in the game (a state, where a table today begins at an empty log), the host's tab becoming the one device with a seat, and the page would need a "let others watch" that shows the link. To settle before building: whether every local game registers at its start or only when the player asks; what the server then holds for a game nobody watches (a local game costs it nothing today, which is why blitzes are local); what a watcher sees of the hands (a spectator's view shows none); and what becomes of the watchers when the host's tab closes, since nobody else holds a seat.
-- **A permanent's own menu and the payment preview on touch** (found 2026-11-30, building them). The menu opens on a right-click (`MiniTile.onContextMenu`, not given on touch) and the preview on a hovered hand card or menu item (`hoverPay`, off on touch). On touch the menu could open on a long press (the tile's popover already swallows the browser's long-press menu, `useHoverPopover`), and the preview could show for the hand card a first tap picks (`handPick`).
 - **What one player alone knows of a hand or library isn't kept** (found 2026-11-25, building the hand cards every player knows, `VisibleObject.knownToAll`). Knowledge is tracked only when it's everyone's: `GameState.publicStints`, an open stint read by `view.ts`'s `knownToAll`. Two cases fall outside it. (1) A private look: Gitaxian Probe's or Peek's "look at target player's hand", or a hideaway look, shows the cards for the look and is then forgotten, though the player who looked still knows them; it would take a per-player record ("known to these players"), kept while the card stays in that zone, closed the way a stint is. (2) A known card that goes back into a library and is drawn from a known position (put on top by Brainstorm-style effects after being bounced, or a known top card drawn): `Game.trackPublicity` closes every hidden-to-hidden move but one (a card revealed by the resolution that puts it into a hand), because a search or a card put back from a hand isn't traceable; a draw of a known top card is, and could keep its stint.
 - **B335's display gaps** (found 2026-11-18 by the overnight lane agents; the "hexproof from" chip and Callous
   Oppressor's chooser fixed 2026-11-29, `COMPLETED.md`). A keyed token is
@@ -105,16 +104,21 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   and the card keeps off the bottom row of buttons. `e2e/touch-read.spec.ts`. Desktop compared
   again, the same. Long presses were sent through Chromium's touch events; **what a real
   phone's browser does with one (its own menu, a click as the finger lifts) is unchecked.**
-  **Left, in order:** (3) the rest of what a finger reads or answers, sized by `--touch-k`:
-  the stack's entries (their own hover code), the History's card names (the same hook, their
-  card not yet sized), the mulligan, zone viewers, the menu of ways to play, the X and number
-  boxes, the top bar's buttons and menus; (4) a phone whose page is as wide
-  as its screen laid out 980px wide too (the viewport tag set by script, on the game page
-  only), so both modes are the one the user asked for, and the upright layout that loses the
-  Game menu is gone; (5) what the tray should do after a card with a menu of ways to play is
-  cast (it stays up now). Not measured: a room on a phone's own worker (local
-  and replicated rooms load the engine and ~32,000 card definitions there), the mulligan,
-  targeting arrows, zone viewers and decisions at phone sizes.
+  **Built (step 3, 2026-12-25): the whole board on a phone, and the rest at a finger's size.** On a
+  phone the game's page asks for a desktop's width by its viewport tag (`ui/phonePage.ts`: 980
+  upright, about 1,400 on its side, so the board has ~640px of height; a tablet and every page but
+  the game keep their own), so both of a phone's modes show every seat whole with no scroll and
+  the Game menu is on the screen. `ui/touch.css` sizes the rest by `--touch-k`: the top strip (three
+  lines upright, one low line on its side), its menus, a seat's head, the opening hand (three to a
+  row upright), zone viewers, the stack, number boxes, what a tile says. A long press on a
+  permanent of yours opens its own menu too, and the hand card a first tap picks shows what
+  paying for it would tap. The site's links stand at the home page's foot upright, where they
+  covered the room code. `e2e/touch-phone.spec.ts`.
+  **Left:** **a real phone and Safari are unchecked** (whether Safari fits the page when the
+  viewport tag changes under it, and what its own long press does); the scenario builder's panel and the tutorials'
+  coach at phone sizes; what the tray should do after a card with a menu of ways to play is cast
+  (it stays up now). Not measured: a room on a phone's own worker (local and replicated rooms load
+  the engine and ~32,000 card definitions there).
 
 - **What the scenario builder can't say yet** (`docs/plans/scenario-builder.md`). A
   `ScenarioSpec` has no controller apart from the owner (a stolen permanent), no transformed or

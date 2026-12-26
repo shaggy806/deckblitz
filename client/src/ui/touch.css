@@ -1,0 +1,293 @@
+/* What a finger hits or reads, beyond the hand, the bottom row and the card
+   it opens (App.css, "A touch device"): the top strip and its menus, a seat's
+   head, and the boxes that open over the board. Each takes the interface's
+   own scale, `--ui`, from `--touch-k` (ui/touch.ts), restated with the tokens
+   hung off it where it changes. Everything here is under
+   `:root[data-touch]`: a mouse's page has none of it. */
+:root[data-touch] :is(
+    .top-strip,
+    .motion-panel,
+    .pref-menu,
+    .zone-viewer-box,
+    .result-box,
+    .hand-grid-box,
+    .mulligan-modal,
+    .mulligan-modal-actions,
+    .toast
+  ) {
+  --ui: var(--touch-k, 1);
+  --text-2xs: calc(10px * var(--ui));
+  --text-xs: calc(11px * var(--ui));
+  --text-sm: calc(12px * var(--ui));
+  --text-md: calc(13px * var(--ui));
+  --text-base: calc(15px * var(--ui));
+  --text-lg: calc(18px * var(--ui));
+  --text-xl: calc(22px * var(--ui));
+}
+
+/* ---- The top strip ---- */
+:root[data-touch] .top-strip {
+  height: auto;
+  min-height: var(--top-strip-h);
+  gap: calc(6px * var(--touch-k, 1)) calc(10px * var(--touch-k, 1));
+  padding: calc(3px * var(--touch-k, 1)) calc(8px * var(--touch-k, 1));
+  font-size: var(--text-sm);
+}
+:root[data-touch] .ts-menu {
+  gap: calc(6px * var(--touch-k, 1));
+}
+:root[data-touch] .ts-menu > button,
+:root[data-touch] .ts-menu > .motion-control > button {
+  min-height: calc(36px * var(--touch-k, 1));
+  padding: 0 calc(10px * var(--touch-k, 1));
+  font-size: calc(13px * var(--touch-k, 1));
+}
+:root[data-touch] .ts-menu button.ts-icon {
+  min-width: calc(40px * var(--touch-k, 1));
+  font-size: calc(16px * var(--touch-k, 1));
+}
+/* A phone upright: whose turn it is, then the steps, then the buttons, each
+   on a line of its own. There is height to spare, and no width. */
+:root[data-touch='narrow'] .top-strip {
+  flex-wrap: wrap;
+}
+:root[data-touch='narrow'] .ts-acting {
+  margin-left: auto;
+}
+:root[data-touch='narrow'] .top-strip > .phase-steps {
+  order: 1;
+  flex: 1 0 100%;
+  justify-content: space-between;
+}
+:root[data-touch='narrow'] .top-strip > .phase-steps li {
+  flex: 1 1 0;
+}
+:root[data-touch='narrow'] .top-strip > .phase-steps .phase-pip {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(26px * var(--touch-k, 1));
+  padding: 0;
+  font-size: calc(10px * var(--touch-k, 1));
+}
+:root[data-touch='narrow'] .ts-menu {
+  order: 2;
+  flex: 1 0 100%;
+  margin-left: 0;
+}
+:root[data-touch='narrow'] .ts-menu > button,
+:root[data-touch='narrow'] .ts-menu > .motion-control {
+  flex: 1 1 auto;
+}
+:root[data-touch='narrow'] .ts-menu > .motion-control > button {
+  width: 100%;
+}
+/* On its side the strip is one line and as low as a finger allows, since
+   height is what a board there is short of: the room's code goes (it is in
+   the address) and the step's name (the lit step says it). */
+@media (orientation: landscape) and (max-height: 760px) {
+  :root[data-touch='wide'] :is(.turn-banner-phase, .turn-banner-phase-sep, .turn-banner-round-long) {
+    display: none;
+  }
+  :root[data-touch='wide'] .turn-banner-round-short {
+    display: inline;
+  }
+  :root[data-touch='wide'] .ts-room:not(:has(.ts-spectating)) {
+    display: none;
+  }
+  :root[data-touch='wide'] .top-strip {
+    padding-block: calc(1px * var(--touch-k, 1));
+    margin-bottom: 6px;
+  }
+  :root[data-touch='wide'] .ts-menu > button,
+  :root[data-touch='wide'] .ts-menu > .motion-control > button {
+    min-height: calc(32px * var(--touch-k, 1));
+  }
+  /* A seat's head in one line: the name, the zones, the life. */
+  :root[data-touch='wide'] .quadrant-head .player-panel {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 2px 10px;
+    padding: 3px 9px;
+  }
+  :root[data-touch='wide'] .quadrant-head .pp-head {
+    display: contents;
+  }
+  :root[data-touch='wide'] .quadrant-head .pp-life {
+    order: 2;
+  }
+  :root[data-touch='wide'] .quadrant-head .pp-zones {
+    order: 1;
+    flex-wrap: nowrap;
+  }
+}
+
+/* ---- The strip's menus ---- */
+:root[data-touch] .motion-panel {
+  gap: calc(6px * var(--touch-k, 1));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 60px * var(--touch-k, 1));
+  overflow-y: auto;
+}
+:root[data-touch='narrow'] .ts-menu > .motion-control {
+  position: static;
+}
+:root[data-touch='narrow'] .ts-menu {
+  position: relative;
+}
+:root[data-touch='narrow'] .ts-menu .motion-panel {
+  max-width: 100%;
+}
+:root[data-touch] .motion-panel button,
+:root[data-touch] .motion-panel select,
+:root[data-touch] .pref-menu button {
+  min-height: calc(40px * var(--touch-k, 1));
+  padding: 0 calc(10px * var(--touch-k, 1));
+  font-size: var(--text-md);
+}
+:root[data-touch] :is(.motion-panel, .zone-viewer-box) input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  width: calc(20px * var(--touch-k, 1));
+  height: calc(20px * var(--touch-k, 1));
+}
+
+/* ---- A seat's head ---- */
+/* Read, and its zones opened, but not at a finger's full size: four seats
+   share the screen, and what they are is the board. */
+:root[data-touch] .player-panel {
+  --head-k: max(1, calc(var(--touch-k, 1) * 0.62));
+  --text-2xs: calc(10px * var(--head-k));
+  --text-xs: calc(11px * var(--head-k));
+  --text-sm: calc(12px * var(--head-k));
+  --text-md: calc(13px * var(--head-k));
+  --text-base: calc(15px * var(--head-k));
+  --text-lg: calc(18px * var(--head-k));
+  --text-xl: calc(22px * var(--head-k));
+}
+:root[data-touch='narrow'] .player-panel {
+  --head-k: max(1, calc(var(--touch-k, 1) * 0.72));
+}
+:root[data-touch] .player-panel .pp-name {
+  font-size: calc(16px * var(--head-k));
+}
+:root[data-touch] .player-panel .pp-zone-link {
+  padding: calc(3px * var(--head-k)) calc(8px * var(--head-k));
+}
+
+/* ---- The boxes over the board ---- */
+:root[data-touch] :is(.zone-viewer-box, .result-box, .hand-grid-box, .mulligan-modal-actions) :is(button:not(.card-tile, .seat-deck-slot), select, input:not([type='checkbox'], [type='radio'])) {
+  min-height: calc(40px * var(--touch-k, 1));
+  font-size: var(--text-md);
+}
+
+/* A phone upright has height to spare for its cards, which a desktop's
+   share of the width (index.css) leaves empty. `boardFit.ts` still narrows a
+   board that is full. */
+:root[data-touch='narrow'] {
+  --card-w-max: max(96px, calc(52px * var(--touch-k, 1)));
+}
+
+/* What a tile says, as large as the tile lets it be: a desktop's sizes stop
+   growing where a pointer's eye reads them, which on a page drawn small is
+   four of the screen's pixels. */
+:root[data-touch] .board {
+  --mt-banner-h: clamp(11px, calc(var(--mini-w) * 0.23), calc(18px * var(--touch-k, 1)));
+}
+:root[data-touch] .mini-tile :is(.ct-pt, .card-stack) {
+  font-size: clamp(11px, calc(var(--mini-w) * 0.17), calc(15px * var(--touch-k, 1)));
+}
+:root[data-touch] .mini-tile .card-stack {
+  height: auto;
+  padding: 0.1em 0.45em;
+}
+
+/* ---- The opening hand ---- */
+:root[data-touch] .mulligan-modal {
+  --card-w: min(calc(124px * var(--touch-k, 1)), 15vw, 36vh);
+  /* A card's text by the card's size (1 on a 1080p card, 150px wide). */
+  --ct-scale: calc(var(--card-w) / 150px);
+  width: calc(100vw - 16px);
+  padding: calc(12px * var(--touch-k, 1)) calc(8px * var(--touch-k, 1));
+}
+/* Upright the fan would show a strip of each card, and what a hand holds is
+   the whole question: laid flat, three to a row. */
+:root[data-touch='narrow'] .mulligan-modal {
+  --card-w: min(29vw, 18vh);
+  max-height: 96dvh;
+}
+:root[data-touch='narrow'] .mulligan-modal .hand-cards {
+  flex-wrap: wrap;
+  gap: calc(6px * var(--touch-k, 1));
+  width: auto;
+  max-width: calc(var(--card-w) * 3 + 14px * var(--touch-k, 1));
+  margin-inline: auto;
+}
+:root[data-touch='narrow'] .mulligan-modal .hand-card {
+  /* Over the fan's own places, which the hand writes on each card. */
+  --r: 0deg !important;
+  --y: 0px !important;
+  margin: 0 !important;
+}
+:root[data-touch] .mulligan-modal-actions {
+  gap: calc(12px * var(--touch-k, 1));
+}
+:root[data-touch] .mulligan-modal-actions button {
+  min-width: calc(110px * var(--touch-k, 1));
+  min-height: calc(44px * var(--touch-k, 1));
+}
+/* The Game menu's links, level with the button beside them. */
+:root[data-touch] .seat-menu-links {
+  align-items: center;
+}
+/* ---- The stack ---- */
+/* Its card as wide as the one a tap on the board opens, its text by that. */
+:root[data-touch] .stack-overlay:not(.as-list) {
+  --card-w: min(max(calc(var(--card-w-max) * 1.5), calc(130px * var(--touch-k, 1))), 32vh, 42vw);
+  --ct-scale: calc(var(--card-w) / 150px);
+}
+:root[data-touch] .stack-overlay.as-list {
+  --card-w: min(max(var(--card-w-max), calc(84px * var(--touch-k, 1))), 22vh, 21vw);
+  --ct-scale: calc(var(--card-w) / 150px);
+}
+:root[data-touch] .stack-list-toggle {
+  min-width: calc(36px * var(--touch-k, 1));
+  min-height: calc(36px * var(--touch-k, 1));
+}
+/* A permanent's own settings, in its menu (a long press). */
+:root[data-touch] .pref-row {
+  min-height: calc(40px * var(--touch-k, 1));
+  gap: calc(8px * var(--touch-k, 1));
+  padding: calc(4px * var(--touch-k, 1)) calc(8px * var(--touch-k, 1));
+}
+
+/* ---- The hand ---- */
+/* In a lowered tray no card is grown: a tap leaves the browser's hover, and
+   the keyboard's focus, on the card it played, which stood up over the X
+   being chosen for it. */
+:root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards .hand-card {
+  z-index: var(--z, 0);
+}
+:root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards .hand-card > .card-tile {
+  height: calc(var(--card-w) * 1.4);
+  margin-top: 0;
+  translate: 0 var(--y, 0px) !important;
+  rotate: var(--r, 0deg) !important;
+  scale: 1 !important;
+}
+:root[data-touch] .hand-strip.peekable:not(.raised) :is(.hand-kw-tips, .hand-other-face) {
+  visibility: hidden;
+}
+/* A phone on its side: a picked card grows by what fits over the fan. */
+@media (orientation: landscape) and (max-height: 760px) {
+  :root[data-touch='wide'] .hand-strip .hand-cards .hand-card.touch-picked > .card-tile {
+    translate: 0 -6px;
+    scale: 1.42;
+  }
+}
+/* The numbers a decision asks for. */
+:root[data-touch] .decision-banner input:not([type='checkbox'], [type='radio']) {
+  min-width: calc(64px * var(--touch-k, 1));
+  min-height: calc(44px * var(--touch-k, 1));
+  font-size: calc(16px * var(--touch-k, 1));
+  text-align: center;
+}

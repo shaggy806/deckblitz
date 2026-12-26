@@ -841,3 +841,11 @@
 :root[data-touch] .landing {
   padding-bottom: calc(clamp(18px, 4vh, 54px) + var(--corner-toolbar-h, 44px) + 16px);
 }
+/* A phone held upright: the site's links at the page's foot, where on a wider
+   page they stand beside the help button (CornerToolbar.tsx). */
+.landing-site-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

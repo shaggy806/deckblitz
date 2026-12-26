@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { MotionControl } from './MotionControl.tsx'
+import { useNarrowTouch } from './touch.ts'
 import { SiteLinks } from '../legal/SiteLinks.tsx'
 import { HelpMenu } from '../tutorial/HelpMenu.tsx'
 
@@ -29,6 +30,7 @@ export function CornerToolbar({
   /** With `onLesson`: whether its lesson is still on its way (`HelpMenu`'s `starting`). */
   readonly lessonStarting?: boolean
 } = {}) {
+  const upright = useNarrowTouch()
   // How tall the toolbar stands, as `--corner-toolbar-h` on the page: on a
   // phone its links wrap onto rows above (App.css), and the landing page
   // leaves that much room at its foot so its last lines can scroll clear of
@@ -49,7 +51,9 @@ export function CornerToolbar({
   }, [])
   return (
     <div className="corner-toolbar" role="toolbar" aria-label="Site" ref={boxRef}>
-      {intro ? <SiteLinks /> : null}
+      {/* On a phone held upright they wrapped onto rows over the page's own
+          controls: at its foot instead (`LandingScreen`). */}
+      {intro && !upright ? <SiteLinks /> : null}
       <HelpMenu
         intro={intro}
         {...(onLesson !== undefined ? { onLesson } : {})}

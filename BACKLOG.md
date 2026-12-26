@@ -145,14 +145,13 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **What the seat takeover left**
 - **A host's reload at a table loses their pause, the bot speed and a seat handed to a bot** (a design call)
 - **Watching a blitz or other local game from another device**: to explore, nothing designed.
-- **A permanent's own menu and the payment preview on touch**
 - **What one player alone knows of a hand or library isn't kept**
 - **B335's display gaps**
 - **B334's prompt and log wording**
 - **Read through a couple of games' history logs, and let a finished game's full log be downloaded**
 - **What the scenario builder can't say yet**
 - **The scenario builder can't hold the initiative or a dungeon position**
-- **A touch view for phones and tablets**: the stack, the mulligan, zone viewers, menus, the top bar.
+- **A touch view for phones and tablets**: a real phone and Safari unchecked; the tutorials' coach at phone sizes.
 - **A deck can't name its sticker sheets**
 - **The Pass bar sits over the rightmost hand cards** (the user's call, above)
 - **Quality-of-life room options (house rules)**
