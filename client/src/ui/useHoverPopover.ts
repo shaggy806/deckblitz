@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { forgetMountHit, pointerIsOver, pointerIsOverAsMounted } from './hoverCarry.ts'
 import { useTouch } from './touch.ts'
+import { LONG_PRESS_MS, LONG_PRESS_SLOP } from './useLongPress.ts'
 
 /** Breathing room between the anchor and its popover, and between the
  * popover and the viewport edge it gets clamped against. */
@@ -19,10 +20,6 @@ export interface HoverPopover<T extends HTMLElement = HTMLDivElement> {
   readonly handlers: HTMLAttributes<T>
 }
 
-/** How long a finger rests on an anchor before its popover opens. */
-const LONG_PRESS_MS = 450
-/** And how far it may drift meanwhile, in CSS pixels: further is a scroll. */
-const LONG_PRESS_SLOP = 12
 
 /** By touch, the anchor whose popover is open, as `touchKey` names it: kept
  * here because the board remounts each frame, and the tile's counterpart

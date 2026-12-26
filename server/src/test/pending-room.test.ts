@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PendingRoom } from "../pending-room.js";
-import { STRONG_DECKS, createDefaultRegistry, planarDeckProblems, validateCommanderDeck } from "engine";
+import { Game, STICKER_SHEETS, STRONG_DECKS, createDefaultRegistry, planarDeckProblems, validateCommanderDeck } from "engine";
 import { ALICE, BOB, SEATS } from "../decks.js";
 
 function pendingRoom(players = 2): PendingRoom {
@@ -150,6 +150,29 @@ describe("PendingRoom", () => {
     );
     expect(claim({ cards: ["Forest"], attractions: "Bumper Cars" as never })).toThrow("list of cards");
     expect(claim({ cards: ["Forest"], attractions: [7] as never })).toThrow("a name, or a name and a collector number");
+  });
+
+  it("deals three of the sticker sheets a deck brings, not of every sheet, and refuses one that isn't (rule 123.2a)", () => {
+    const stickerSheets = STICKER_SHEETS.slice(5, 15).map((s) => s.name);
+    const dealt = new Set<string>();
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const room = pendingRoom();
+      room.claimSeat(ALICE, "alice-token", { send: () => {} }, undefined, { cards: ["Forest", "_____ Goblin"], stickerSheets });
+      room.addBot(BOB, { cards: ["Forest"], stickerSheets });
+      const config = room.toGameConfig();
+      expect(config.decks.find((d) => d.player === BOB)?.stickerSheets).toBeUndefined();
+      const mine = Game.create({ ...config, seed }).state.players[ALICE].stickerSheets ?? [];
+      expect(mine).toHaveLength(3);
+      for (const sheet of mine) dealt.add(sheet);
+    }
+    expect([...dealt].filter((s) => !stickerSheets.includes(s))).toEqual([]);
+    expect(dealt.size).toBeGreaterThan(5);
+
+    const claim = (sheets: unknown) => () =>
+      pendingRoom().claimSeat(ALICE, "t", { send: () => {} }, undefined, { cards: ["Forest"], stickerSheets: sheets as never });
+    expect(claim(["Sol Ring"])).toThrow("not a sticker sheet: Sol Ring");
+    expect(claim([stickerSheets[0], stickerSheets[0]])).toThrow("twice");
+    expect(claim("Sol Ring")).toThrow("list of their names");
   });
 
   it("on, refuses an Attraction deck under ten cards or with a name twice (rule 717.2a)", () => {

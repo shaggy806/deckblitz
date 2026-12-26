@@ -63,6 +63,13 @@ export interface ImportedCardReport {
   readonly printingId: string | null;
 }
 
+/** One of a list's sticker sheets (rule 123.2a), or a line of its Stickers
+ * section that names none: not known, and left out. */
+export interface ImportedStickerSheetReport {
+  readonly name: string;
+  readonly known: boolean;
+}
+
 /** One line of a list's Attractions section (rule 717.2): no stand-in is
  * looked for, since only an Attraction can take an Attraction's place. */
 export interface ImportedAttractionReport {
@@ -136,5 +143,8 @@ export type ImportDeckLine =
       /** The list's Attraction deck (rule 717.2): an `Attractions` section's
        * lines, one row each. Absent when it had none. */
       readonly attractions?: readonly ImportedAttractionReport[];
+      /** The sticker sheets the list brings (rule 123.2a): its Stickers
+       * section, and any sheet named elsewhere in it. Absent when none. */
+      readonly stickerSheets?: readonly ImportedStickerSheetReport[];
     }
   | { readonly type: "error"; readonly error: string };

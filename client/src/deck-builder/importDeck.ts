@@ -2,6 +2,7 @@ import type {
   DeckFormatReport,
   ImportDeckLine,
   ImportedAttractionReport,
+  ImportedStickerSheetReport,
   ImportedCardReport,
   ReplacementOption,
 } from 'protocol'
@@ -86,6 +87,9 @@ export interface ResolvedImport {
    * the pool has is kept, with the printing the list named; anything else is
    * dropped, since nothing but an Attraction can stand in for one. */
   readonly attractions: readonly AttractionEntry[]
+  /** The list's sticker sheets (rule 123.2a). A line of its Stickers section
+   * that names no sheet is dropped. */
+  readonly stickerSheets: readonly string[]
   readonly report: ImportReport
 }
 
@@ -121,6 +125,7 @@ async function runImport(
   readonly format: DeckFormatReport | null
   readonly sideboard: readonly ImportedCardReport[]
   readonly attractions: readonly ImportedAttractionReport[]
+  readonly stickerSheets: readonly ImportedStickerSheetReport[]
 }> {
   const res = await fetch(importDeckUrl(), {
     method: 'POST',
@@ -141,6 +146,7 @@ async function runImport(
     format: DeckFormatReport | null
     sideboard: readonly ImportedCardReport[]
     attractions: readonly ImportedAttractionReport[]
+    stickerSheets: readonly ImportedStickerSheetReport[]
   } | null = null
   let finished = false
   while (!finished) {
@@ -161,6 +167,7 @@ async function runImport(
           format: line.format,
           sideboard: line.sideboard ?? [],
           attractions: line.attractions ?? [],
+          stickerSheets: line.stickerSheets ?? [],
         }
       }
       else throw new Error(line.error)
@@ -199,6 +206,7 @@ export function resolveImport(
   format: DeckFormatReport | null,
   sideboardReports: readonly ImportedCardReport[] = [],
   attractionReports: readonly ImportedAttractionReport[] = [],
+  sheetReports: readonly ImportedStickerSheetReport[] = [],
 ): ResolvedImport {
   const commanderNames = format?.commanders ?? []
 
@@ -267,6 +275,9 @@ export function resolveImport(
       attractions.push(a.collector === null ? a.name : { name: a.name, collector: a.collector })
     }
   }
+  const stickerSheets = sheetReports.filter((s) => s.known).map((s) => s.name)
+  // A sheet isn't a card (123.2), so it isn't counted as one.
+  dropped.push(...sheetReports.filter((s) => !s.known).map((s) => s.name))
   const total = [...cardReports, ...sideboardReports, ...attractionReports].reduce((sum, c) => sum + c.count, 0)
 
   return {
@@ -276,6 +287,7 @@ export function resolveImport(
     printings,
     sideboard,
     attractions,
+    stickerSheets,
     report: {
       total,
       asIs: total - substitutedCards - droppedCards,

@@ -14,6 +14,7 @@ const CONTROL = `http://127.0.0.1:${process.env.E2E_CONTROL_PORT ?? 4099}`
  * browser type inside a group nor the screen's size. */
 async function devicePage(browser: Browser, baseURL: string | undefined, options: BrowserContextOptions): Promise<Page> {
   const context = await browser.newContext({ ...options, baseURL, deviceScaleFactor: 1 })
+  await context.addInitScript(() => localStorage.setItem('mtg-engine:touch-tip-seen', '1'))
   return context.newPage()
 }
 

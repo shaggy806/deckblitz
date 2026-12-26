@@ -114,6 +114,12 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   permanent of yours opens its own menu too, and the hand card a first tap picks shows what
   paying for it would tap. The site's links stand at the home page's foot upright, where they
   covered the room code. `e2e/touch-phone.spec.ts`.
+  **From a player on a phone (pbToast, 2026-12-25):** picking several cards from the hand was next to
+  impossible, since the first picked grew over the next, whose tap then unpicked it: a decision's
+  picks grow nothing now, upright the hand is laid flat for one, and holding a card grows it to be
+  read (`ui/useLongPress.ts`). Nothing said a card could be held: a one-time tip does
+  (`ui/TouchTip.tsx`). **Still by hover alone:** what a `title` tooltip says (a seat's sticker
+  sheets and other marks, a phase step), which a finger never sees.
   **Left:** **a real phone and Safari are unchecked** (whether Safari fits the page when the
   viewport tag changes under it, and what its own long press does); the scenario builder's panel and the tutorials'
   coach at phone sizes; what the tray should do after a card with a menu of ways to play is cast
@@ -208,11 +214,6 @@ The scenario builder's
 `ScenarioSpec` (`protocol/src/scenario.ts`) has no field for the initiative or a dungeon
 position. "Edit from here" drops both, so a manual check has to reach them in play: cast an
 initiative card.
-
-**A deck can't name its sticker sheets.** Found 2026-11-16 (B333, `docs/plans/stickers.md`): rule
-123.2a has a deck that plays stickers bring its own sheets (at least ten). `DeckList.stickerSheets`
-takes them, but the deck builder and the import set none, so a deck with a sticker card brings all
-48 Unfinity sheets and three are dealt at random from those.
 
 **What the prompt reviews found, still open.** Found 2026-11-30 (the user: "set up a way for you to
 mass analyze prompts given by the game to see if they make sense from a user perspective", then

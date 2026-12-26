@@ -106,7 +106,7 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
     setError(null)
     setPhase({ kind: 'importing', progress: null })
     importDecklist(text, (progress) => setPhase({ kind: 'importing', progress }), commanders)
-      .then(({ cards, format, sideboard, attractions }) => {
+      .then(({ cards, format, sideboard, attractions, stickerSheets }) => {
         // Its commander is a guess: ask, and read the list again with the
         // answer (the stand-ins are chosen for the commander's colours).
         const candidates = commanders === undefined ? (format?.commanderCandidates ?? []) : []
@@ -114,7 +114,7 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
           setPhase({ kind: 'choosing', text, candidates })
           return
         }
-        const resolved = resolveImport(cards, format, sideboard, attractions)
+        const resolved = resolveImport(cards, format, sideboard, attractions, stickerSheets)
         // Nothing is saved here: the result screen offers to keep the deck.
         const chosen = format?.commanderColors ?? {}
         const ready = blitzReady(

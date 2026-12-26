@@ -261,12 +261,15 @@
 }
 
 /* ---- The hand ---- */
-/* In a lowered tray no card is grown: a tap leaves the browser's hover, and
-   the keyboard's focus, on the card it played, which stood up over the X
-   being chosen for it. */
+/* Only the card a tap picked or a finger holds is grown (`.touch-picked`),
+   and none in a lowered tray. A tap leaves the browser's hover, and the
+   focus, on the card it landed on: one just played stood up over the X being
+   chosen for it, and one picked to discard covered the next. */
+:root[data-touch] .hand-strip .hand-cards .hand-card:not(.touch-picked),
 :root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards .hand-card {
   z-index: var(--z, 0);
 }
+:root[data-touch] .hand-strip .hand-cards .hand-card:not(.touch-picked) > .card-tile,
 :root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards .hand-card > .card-tile {
   height: calc(var(--card-w) * 1.4);
   margin-top: 0;
@@ -274,8 +277,49 @@
   rotate: var(--r, 0deg) !important;
   scale: 1 !important;
 }
+:root[data-touch] .hand-strip .hand-card:not(.touch-picked) > :is(.hand-kw-tips, .hand-other-face),
 :root[data-touch] .hand-strip.peekable:not(.raised) :is(.hand-kw-tips, .hand-other-face) {
   visibility: hidden;
+}
+/* Picked for a decision, it stands up out of the fan where it is. */
+:root[data-touch] .hand-strip.hand-decision .hand-cards .hand-card:not(.touch-picked) > .card-tile.selected {
+  translate: 0 calc(var(--y, 0px) - var(--card-w) * 0.22) !important;
+}
+/* A decision on the hand, upright: laid flat, four to a row, so each card
+   shows whole and none lies over another. It scrolls if it must. */
+:root[data-touch='narrow'] .hand-strip.hand-decision {
+  --card-w: 22vw;
+  --ct-scale: calc(var(--card-w) / 150px);
+}
+:root[data-touch='narrow'] .hand-strip.peekable.hand-decision .hand-strip-inner {
+  padding-bottom: calc(clamp(12px, 2vh, 20px) + 176px * var(--touch-k, 1));
+}
+:root[data-touch='narrow'] .hand-strip.hand-decision .hand-cards {
+  flex-wrap: wrap;
+  gap: calc(5px * var(--touch-k, 1));
+  width: calc(var(--card-w) * 4 + 19px * var(--touch-k, 1));
+  max-width: 100vw;
+  margin-inline: calc(50% - min(50vw, var(--card-w) * 2 + 9.5px * var(--touch-k, 1)));
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  max-height: calc(100dvh - 290px * var(--touch-k, 1));
+  padding: calc(4px * var(--touch-k, 1)) 0;
+  overflow-y: auto;
+}
+:root[data-touch='narrow'] .hand-strip.hand-decision .hand-card {
+  --r: 0deg !important;
+  --y: 0px !important;
+  margin: 0 !important;
+}
+:root[data-touch='narrow'] .hand-strip.hand-decision .hand-cards .hand-card:not(.touch-picked) > .card-tile.selected {
+  translate: none !important;
+  outline: calc(3px * var(--touch-k, 1)) solid var(--accent);
+  outline-offset: calc(-1px * var(--touch-k, 1));
+}
+:root[data-touch='narrow'] .hand-strip.hand-decision .hand-card:nth-child(4n + 1) > .card-tile {
+  transform-origin: bottom left;
+}
+:root[data-touch='narrow'] .hand-strip.hand-decision .hand-card:nth-child(4n) > .card-tile {
+  transform-origin: bottom right;
 }
 /* A phone on its side: a picked card grows by what fits over the fan. */
 @media (orientation: landscape) and (max-height: 760px) {
@@ -290,4 +334,33 @@
   min-height: calc(44px * var(--touch-k, 1));
   font-size: calc(16px * var(--touch-k, 1));
   text-align: center;
+}
+
+/* ---- The one-time tip (TouchTip.tsx) ---- */
+:root[data-touch] .touch-tip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--bottom-band) + 14px * var(--touch-k, 1));
+  translate: -50% 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--touch-k, 1));
+  width: max-content;
+  max-width: min(calc(100vw - 24px), calc(480px * var(--touch-k, 1)));
+  padding: calc(8px * var(--touch-k, 1)) calc(12px * var(--touch-k, 1));
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  box-shadow: var(--frame-raised), var(--shadow-popover);
+  font-size: calc(14px * var(--touch-k, 1));
+  line-height: 1.35;
+}
+:root[data-touch] .touch-tip p {
+  margin: 0;
+}
+:root[data-touch] .touch-tip button {
+  flex: none;
+  min-height: calc(44px * var(--touch-k, 1));
+  padding: 0 calc(12px * var(--touch-k, 1));
+  font-size: inherit;
 }

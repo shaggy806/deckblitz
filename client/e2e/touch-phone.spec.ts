@@ -8,9 +8,19 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 
 const CONTROL = `http://127.0.0.1:${process.env.E2E_CONTROL_PORT ?? 4099}`
 
-async function seat(browser: Browser, baseURL: string | undefined, request: APIRequestContext, device: string, room: string): Promise<Page> {
+async function seat(
+  browser: Browser,
+  baseURL: string | undefined,
+  request: APIRequestContext,
+  device: string,
+  room: string,
+  tip = false,
+): Promise<Page> {
   const { defaultBrowserType: _, ...phone } = devices[device]
-  const page = await (await browser.newContext({ ...phone, baseURL })).newPage()
+  const context = await browser.newContext({ ...phone, baseURL })
+  // The one-time tip, put away but where it is what's looked at.
+  if (!tip) await context.addInitScript(() => localStorage.setItem('mtg-engine:touch-tip-seen', '1'))
+  const page = await context.newPage()
   expect((await request.post(CONTROL, { data: { op: 'reset', room } })).ok()).toBe(true)
   await page.goto(`/?room=${room}`)
   await expect(page.getByRole('button', { name: /^Hand \(/ })).toBeVisible({ timeout: 20_000 })
@@ -91,5 +101,54 @@ test('the lobby and home page keep the phone’s own width, before a game and af
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Create a game' })).toBeVisible()
   expect(await page.evaluate(() => window.innerWidth)).toBe(390)
+  await page.context().close()
+})
+
+/** Where card `i` of the hand shows when others lie over its right side. */
+async function tapCard(page: Page, i: number): Promise<void> {
+  const box = (await page.locator('.hand-card .card-tile').nth(i).boundingBox())!
+  await page.touchscreen.tap(box.x + box.width * 0.14, box.y + box.height * 0.3)
+  await page.waitForTimeout(350)
+}
+
+for (const [held, device] of [['upright', 'iPhone 13'], ['on its side', 'iPhone 13 landscape']] as const) {
+  test(`several cards are picked from the hand on a phone ${held}, one tap each`, async ({ browser, baseURL, request }) => {
+    const page = await seat(browser, baseURL, request, device, 'STACK')
+    await page.getByRole('button', { name: 'Pass turn' }).tap()
+    const asked = page.locator('.decision-banner')
+    await expect(asked).toContainText('0/3', { timeout: 20_000 })
+    await page.waitForTimeout(800)
+    // The first, grown, covered the second: its tap unpicked the first.
+    for (const [n, i] of [2, 3, 4].entries()) {
+      await tapCard(page, i)
+      await expect(asked).toContainText(`${n + 1}/3`)
+    }
+    await tapCard(page, 3)
+    await expect(asked).toContainText('2/3')
+
+    // Holding a card grows it, to be read, and picks nothing.
+    const box = (await page.locator('.hand-card .card-tile').first().boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width * 0.2, y: box.y + box.height * 0.3 }],
+    })
+    await page.waitForTimeout(700)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.locator('.hand-card.touch-picked')).toHaveCount(1)
+    await expect(asked).toContainText('2/3')
+    await page.context().close()
+  })
+}
+
+test('a first game by touch says what holding a card does, once', async ({ browser, baseURL, request }) => {
+  const page = await seat(browser, baseURL, request, 'iPhone 13', 'TWOAA', true)
+  const tip = page.getByRole('note', { name: 'Playing by touch' })
+  await onScreen(page, tip)
+  await tip.getByRole('button', { name: 'Got it' }).tap()
+  await expect(tip).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Hand \(/ })).toBeVisible({ timeout: 20_000 })
+  await expect(tip).toBeHidden()
   await page.context().close()
 })

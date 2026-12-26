@@ -45,6 +45,7 @@ export type {
   DeckFormatReport,
   ImportDeckLine,
   ImportedAttractionReport,
+  ImportedStickerSheetReport,
   ImportedCardReport,
   PrintingRef,
   ReplacementOption,

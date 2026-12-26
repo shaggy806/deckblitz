@@ -61,6 +61,10 @@ export interface SavedDeck {
    * and on most decks since.
    */
   readonly attractions?: readonly AttractionEntry[];
+  /** The sticker sheets the deck brings (rule 123.2a), by name; three are
+   * dealt as a game starts. Absent, a deck with a sticker card brings every
+   * sheet there is. */
+  readonly stickerSheets?: readonly string[];
 }
 
 /** One card of an Attraction deck, as the wire carries it. */
@@ -263,6 +267,7 @@ export function createDeckFromImport(
   sideboard: readonly string[] = [],
   attractions: readonly AttractionEntry[] = [],
   commanderColors: CommanderColors = {},
+  stickerSheets: readonly string[] = [],
 ): SavedDeck {
   const deck: SavedDeck = {
     id: newId(),
@@ -273,6 +278,7 @@ export function createDeckFromImport(
     ...(Object.keys(commanderColors).length > 0 ? { commanderColors } : {}),
     ...(sideboard.length > 0 ? { sideboard } : {}),
     ...(attractions.length > 0 ? { attractions } : {}),
+    ...(stickerSheets.length > 0 ? { stickerSheets } : {}),
     // Omitted entirely when the pasted list carried no printing suffixes, so
     // an imported deck looks like any other hand-built one.
     ...(printings && Object.keys(printings).length > 0 ? { printings } : {}),
@@ -350,6 +356,7 @@ export interface DeckContents {
   readonly printings?: Readonly<Record<string, string>>
   readonly sideboard?: readonly string[]
   readonly attractions?: readonly AttractionEntry[]
+  readonly stickerSheets?: readonly string[]
 }
 
 /** A deck's commanders with the printing it brings for each — what the
@@ -416,6 +423,7 @@ export function listPickableDecks(): readonly PickableDeck[] {
       printings: d.printings,
       ...(d.sideboard !== undefined ? { sideboard: d.sideboard } : {}),
       ...(d.attractions !== undefined ? { attractions: d.attractions } : {}),
+      ...(d.stickerSheets !== undefined ? { stickerSheets: d.stickerSheets } : {}),
     })),
     ...STARTER_DECKS.map((d, i) => ({
       key: `starter:${i}`,

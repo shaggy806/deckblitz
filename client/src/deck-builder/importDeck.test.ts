@@ -106,6 +106,18 @@ describe('resolveImport — a sideboard', () => {
   })
 })
 
+describe('resolveImport — sticker sheets', () => {
+  it('keeps the sheets, counts them as no cards, and names a line that is no sheet', () => {
+    const resolved = resolveImport([card('Forest')], null, [], [], [
+      { name: 'Ancestral Hot Dog Minotaur', known: true },
+      { name: 'No Such Sheet', known: false },
+    ])
+    expect(resolved.stickerSheets).toEqual(['Ancestral Hot Dog Minotaur'])
+    expect(resolved.report.total).toBe(1)
+    expect(resolved.report.dropped).toEqual(['No Such Sheet'])
+  })
+})
+
 describe('resolveImport — an Attraction deck', () => {
   it('keeps each Attraction with the printing it named, out of the 99, and drops what the pool lacks', () => {
     const resolved = resolveImport([card('Forest', { count: 3 })], null, [], [

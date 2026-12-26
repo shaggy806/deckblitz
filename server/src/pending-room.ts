@@ -19,6 +19,7 @@
 import {
   BRACKET2_PLAYER_DECKS,
   COLORS,
+  STICKER_SHEETS,
   STRONG_DECKS,
   attractionDeckProblems,
   colorIdentityOf,
@@ -26,6 +27,8 @@ import {
   commandersOf,
   communalPlanarDeck,
   settleCommanderColors,
+  stickerSheet,
+  stickerSheetProblems,
   validateCommanderDeck,
 } from "engine/local";
 import type { CommanderColors } from "engine/local";
@@ -134,12 +137,29 @@ function deckProblemOf(deck: PendingDeck | null): string | null {
   // The Attraction deck's own rules (717.2a: ten or more, each a different
   // name), beside the 99's.
   const [attractionProblem] = attractionDeckProblems(attractionNames(deck), registry());
-  return attractionProblem ?? null;
+  if (attractionProblem !== undefined) return attractionProblem;
+  // And its sticker sheets' (123.2a: ten or more, each a different one).
+  const sheets = deck.stickerSheets ?? [];
+  return sheets.length === 0 ? null : (stickerSheetProblems(sheets)[0] ?? null);
 }
 
 /** The names in `deck`'s Attraction deck, a card each. */
 function attractionNames(deck: PendingDeck): readonly string[] {
   return (deck.attractions ?? []).map((entry) => (typeof entry === "string" ? entry : entry.name));
+}
+
+/** A deck's sticker sheets as they arrive: names of sheets there are, each
+ * once. (The game passes over one it doesn't know, and would deal a sheet
+ * listed twice twice.) */
+function assertStickerSheetsAreReal(deck: PendingDeck): void {
+  const sheets: unknown = deck.stickerSheets ?? [];
+  if (!Array.isArray(sheets) || sheets.length > STICKER_SHEETS.length) throw new Error("a deck's sticker sheets are a list of their names");
+  const seen = new Set<unknown>();
+  for (const name of sheets as readonly unknown[]) {
+    if (typeof name !== "string" || stickerSheet(name) === undefined) throw new Error(`not a sticker sheet: ${String(name).slice(0, 80)}`);
+    if (seen.has(name)) throw new Error(`the deck has the sticker sheet ${name} twice (rule 123.2a)`);
+    seen.add(name);
+  }
 }
 
 /** The most cards an Attraction deck may bring: no rule caps it (717.2a sets
@@ -213,6 +233,7 @@ function assertDeckIsBuildable(deck: PendingDeck): void {
   assertPrintingsAreSafe(deck);
   assertCommanderColorsAreSafe(deck);
   assertAttractionsAreBuildable(deck);
+  assertStickerSheetsAreReal(deck);
   const commanders = commandersOf(deck);
   // A game has room for one commander, or two (rule 903.3c); more would reach
   // `Game.create` and fail there, at promotion, for the whole table.
@@ -847,6 +868,9 @@ export class PendingRoom {
         // whatever deck the host handed it.
         ...(!s.isBot && s.deck.attractions !== undefined && s.deck.attractions.length > 0
           ? { attractions: s.deck.attractions }
+          : {}),
+        ...(!s.isBot && s.deck.stickerSheets !== undefined && s.deck.stickerSheets.length > 0
+          ? { stickerSheets: s.deck.stickerSheets }
           : {}),
       };
     });

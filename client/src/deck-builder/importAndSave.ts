@@ -25,11 +25,11 @@ export async function importAndSave(
   onProgress: (progress: ImportProgress) => void,
   commanders?: readonly string[],
 ): Promise<ImportOutcome> {
-  const { cards, format, sideboard, attractions } = await importDecklist(text, onProgress, commanders)
+  const { cards, format, sideboard, attractions, stickerSheets } = await importDecklist(text, onProgress, commanders)
   // Asked once: the answer goes back with the list, read again for it.
   const candidates = commanders === undefined ? (format?.commanderCandidates ?? []) : []
   if (candidates.length > 1) return { kind: 'ask', candidates }
-  const resolved = resolveImport(cards, format, sideboard, attractions)
+  const resolved = resolveImport(cards, format, sideboard, attractions, stickerSheets)
   const deck = createDeckFromImport(
     resolved.name,
     resolved.cards,
@@ -40,6 +40,7 @@ export async function importAndSave(
     // A commander's colour chosen before the game (rule 903.4b), as the
     // list's cards settled it; the deck editor's pips change it.
     format?.commanderColors ?? {},
+    resolved.stickerSheets,
   )
   return { kind: 'saved', deck, report: resolved.report }
 }

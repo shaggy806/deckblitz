@@ -18,6 +18,7 @@ async function devicePage(
   options: BrowserContextOptions,
 ): Promise<{ page: Page; cdp: CDPSession }> {
   const context = await browser.newContext({ ...options, baseURL, deviceScaleFactor: 1 })
+  await context.addInitScript(() => localStorage.setItem('mtg-engine:touch-tip-seen', '1'))
   const page = await context.newPage()
   return { page, cdp: await context.newCDPSession(page) }
 }

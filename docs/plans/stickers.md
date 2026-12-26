@@ -25,7 +25,7 @@ stickers aren't kept: nothing in the pool puts one. Real data only, as for cards
 
 **Which sheets a player has is `PlayerState.stickerSheets`, decided at setup (rules 103.2d,
 123.2a).** A deck may name its own sheets (`DeckList.stickerSheets`: at least ten, unique —
-`stickerSheetProblems` says what's wrong with a list, for the server once a deck can carry one).
+`stickerSheetProblems` says what's wrong with a list, for the import, the deck builder and the Commander-legal check, since a deck carries one from 2026-12-25: `WireDeck.stickerSheets`).
 With none named, a deck holding a card that puts stickers (`putsStickers`: a `put-sticker` effect
 anywhere in its definition) brings every sheet there is — 123.2a sets a minimum and no maximum, so
 that's a selection a player could make — and any other deck plays without them. Three are taken

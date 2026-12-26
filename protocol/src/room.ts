@@ -106,6 +106,12 @@ export interface WireDeck {
    * deck's size and singleton rules (717.2a) are the Commander-legal check's.
    * A bot's seat plays without one. Absent means none. */
   readonly attractions?: readonly AttractionDeckEntry[];
+  /** The sticker sheets the deck brings (rule 123.2a), by name:
+   * `DeckList.stickerSheets`, three of which are dealt as the game starts.
+   * The server refuses a name that isn't a sheet, or one twice; that there
+   * are ten is the Commander-legal check's. A bot's seat brings none of its
+   * own. Absent, a deck with a card that puts stickers brings every sheet. */
+  readonly stickerSheets?: readonly string[];
 }
 
 /** A commander as the seat board shows it. */

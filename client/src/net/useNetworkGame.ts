@@ -798,6 +798,7 @@ export function useNetworkGame(): NetworkGame {
       blitzDeck.sideboard ?? [],
       blitzDeck.attractions ?? [],
       blitzDeck.commanderColors ?? {},
+      blitzDeck.stickerSheets ?? [],
     )
     setBlitzDeckSaved(true)
   }, [blitzDeck, blitzDeckSaved])

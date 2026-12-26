@@ -199,6 +199,12 @@ const SHEETS_BY_NAME: ReadonlyMap<string, StickerSheet> = new Map(STICKER_SHEETS
 /** The sheet of that name, or `undefined` for none. */
 export const stickerSheet = (name: string): StickerSheet | undefined => SHEETS_BY_NAME.get(name);
 
+const SHEETS_BY_LOWER_NAME = new Map(STICKER_SHEETS.map((s) => [s.name.toLowerCase(), s]));
+
+/** The sheet a decklist's line names, however it is capitalised. */
+export const stickerSheetWritten = (name: string): StickerSheet | undefined =>
+  SHEETS_BY_LOWER_NAME.get(name.trim().toLowerCase());
+
 const STICKER_PUTTERS = new WeakMap<CardDefinition, boolean>();
 
 /** Whether a card's text puts a sticker on something — the `put-sticker`

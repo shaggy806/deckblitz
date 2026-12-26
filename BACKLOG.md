@@ -152,7 +152,6 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **What the scenario builder can't say yet**
 - **The scenario builder can't hold the initiative or a dungeon position**
 - **A touch view for phones and tablets**: a real phone and Safari unchecked; the tutorials' coach at phone sizes.
-- **A deck can't name its sticker sheets**
 - **The Pass bar sits over the rightmost hand cards** (the user's call, above)
 - **Quality-of-life room options (house rules)**
 - **Server-side deck save and share**

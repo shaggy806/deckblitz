@@ -28,6 +28,7 @@ export * from "./game.js";
 export * from "./controller.js";
 export * from "./auto-settle.js";
 export * from "./state-wire.js";
+export * from "./stickers.js";
 export * from "./state-digest.js";
 export * from "./take-back.js";
 export { communalPlanarDeck, planarDeckProblems } from "./cards/planes.js";

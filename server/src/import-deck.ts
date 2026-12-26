@@ -28,6 +28,9 @@ import {
   isCardFront,
   nameForFlavorName,
   settleCommanderColors,
+  stickerSheet,
+  stickerSheetProblems,
+  stickerSheetWritten,
   suggestReplacements,
   validateCommanderDeck,
 } from "engine";
@@ -82,6 +85,10 @@ export interface ParsedDecklist {
    * by line rather than merged by name, since two lines of one name may
    * name different printings (each lights different numbers, 717.1). */
   readonly attractions: readonly AttractionLine[];
+  /** The list's sticker sheets (rule 123.2a), each once: a `Stickers`
+   * section's lines, whatever they name, and a sheet named anywhere else
+   * ("Sticker sheets are not cards", 123.2: it can be nothing else there). */
+  readonly stickerSheets: readonly string[];
   /**
    * Card name(s) the list identifies as its commander(s), still included among
    * `entries` too so the commander gets an ordinary feasibility row.
@@ -172,10 +179,11 @@ function headerName(line: string): string {
 const COMMANDER_HEADER = /^commanders?$/;
 const SIDEBOARD_HEADER = /^(?:sideboard|companion)$/;
 const ATTRACTIONS_HEADER = /^attractions?(?:\s+deck)?$/;
+const STICKERS_HEADER = /^stickers?(?:\s+sheets?)?$/;
 // Cards being considered, not played: kept out of the deck.
 const MAYBEBOARD_HEADER = /^(?:maybeboard|considering)$/;
 // Headers a commented-out line may be: anything else after `//` is a comment.
-const COMMENT_HEADER = /^(?:commanders?|sideboard|companion|attractions?(?:\s+deck)?|maybeboard|considering|deck|main(?:board)?)$/;
+const COMMENT_HEADER = /^(?:commanders?|sideboard|companion|attractions?(?:\s+deck)?|stickers?(?:\s+sheets?)?|maybeboard|considering|deck|main(?:board)?)$/;
 
 /**
  * Archidekt's export writes each card's categories after it, in brackets,
@@ -294,6 +302,8 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
   // same way.
   const attractions: AttractionLine[] = [];
   let inAttractions = false;
+  const stickerSheets = new Set<string>();
+  let inStickers = false;
   // A "Maybeboard" section's cards aren't in the deck at all.
   let inMaybeboard = false;
   // Blank-line-separated runs of card lines. Moxfield writes the commander as
@@ -319,6 +329,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       inCommanderSection = false;
       inSideboard = false;
       inAttractions = false;
+      inStickers = false;
       inMaybeboard = false;
       endBlock(true);
       continue;
@@ -337,6 +348,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       // Moxfield's and Archidekt's own section for the Attraction deck (rule
       // 717.2): "Attractions", or "Attraction deck".
       inAttractions = ATTRACTIONS_HEADER.test(header);
+      inStickers = STICKERS_HEADER.test(header);
       inMaybeboard = MAYBEBOARD_HEADER.test(header);
       // A header starts a new block as surely as a blank line does.
       endBlock(false);
@@ -348,6 +360,11 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
     if (place === "none") continue;
     const { rest, commander: marked } = splitMarkers(categorised);
     const { name: written, printing } = splitPrintingSuffix(rest);
+    const sheet = stickerSheetWritten(written);
+    if (sheet !== undefined || inStickers) {
+      stickerSheets.add(sheet?.name ?? written);
+      continue;
+    }
     // A card printed under another name ("Princess Sarah") is read as the
     // card it is (Azusa, Lost but Seeking), here, so every lookup after this
     // one — the pool, Scryfall, oracle tags, the format check — sees its
@@ -419,6 +436,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       ...(sidePrintings.has(name) ? { printing: sidePrintings.get(name)! } : {}),
     })),
     attractions,
+    stickerSheets: [...stickerSheets],
     commanders,
     writtenAs,
   };
@@ -1434,7 +1452,7 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
     // the list (`commandersJobText`): it reads as a `Commander` section would.
     const asked = chosenCommandersOf(text);
     const parsed = parseDecklistText(asked.text, deps.registry);
-    const { entries, sideboard, attractions } = parsed;
+    const { entries, sideboard, attractions, stickerSheets } = parsed;
     const chosen = asked.commanders.filter((name) => entries.some((e) => e.name === name));
     const named = chosen.length > 0 ? chosen : parsed.commanders;
     streaming = true;
@@ -1512,11 +1530,13 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
             attractionRows.flatMap((r) => (r.implemented ? Array.from({ length: r.count }, () => r.name) : [])),
             deps.registry,
           );
+    // And its sticker sheets' (123.2a), over those that are sheets.
+    const sheetRows = stickerSheets.map((name) => ({ name, known: stickerSheet(name) !== undefined }));
+    const sheets = sheetRows.filter((r) => r.known).map((r) => r.name);
+    const apart = [...attractionProblems, ...(sheets.length === 0 ? [] : stickerSheetProblems(sheets))];
     const format: DeckFormatReport = {
       ...checked,
-      ...(attractionProblems.length === 0
-        ? {}
-        : { legal: false, violations: [...checked.violations, ...attractionProblems] }),
+      ...(apart.length === 0 ? {} : { legal: false, violations: [...checked.violations, ...apart] }),
       ...(candidates.length > 1 ? { commanderCandidates: candidates } : {}),
     };
     sink.line({
@@ -1525,6 +1545,7 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
       format,
       ...(side.length > 0 ? { sideboard: side } : {}),
       ...(attractionRows.length > 0 ? { attractions: attractionRows } : {}),
+      ...(sheetRows.length > 0 ? { stickerSheets: sheetRows } : {}),
     });
     sink.end();
   } catch (err) {

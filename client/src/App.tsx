@@ -80,7 +80,9 @@ import { abilitiesBySource as abilitiesBySourceOf, spentForMana } from './game/a
 import type { AbilityAction } from './game/abilityMenu.ts'
 import { useEscape } from './ui/useEscape.ts'
 import { usePhonePage } from './ui/phonePage.ts'
+import { TouchTip } from './ui/TouchTip.tsx'
 import { useTouch } from './ui/touch.ts'
+import { useLongPress } from './ui/useLongPress.ts'
 import { computeBoardEntries } from './game/board.ts'
 import { applyBoardOrder } from './game/boardOrder.ts'
 import { brushTile, clickCounters, clickTile, countersOff, pickedOnTile, timeBadge } from './game/boardPicks.ts'
@@ -2046,6 +2048,8 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
           pinned PhaseTrack/TurnBanner — room code, whose-turn (spelled out),
           the step pips, who's actually waiting to act, and the menu, all in
           one place instead of stacked as separate banners. */}
+      {/* Once the opening hands are kept, whose popup fills a phone. */}
+      {view.turn.number > 0 && shown.tutorial == null && !spectating && replay === undefined ? <TouchTip /> : null}
       <header className="top-strip">
         <span className="ts-room">
           room {game.roomId}
@@ -4255,7 +4259,9 @@ function Table({
    * on a phone it covers the board the spell is aimed at or paid from — but
    * not under a menu of ways to play it, which hangs from the card. A
    * decision's picks from the hand (a discard) toggle at once, as a click
-   * does: nothing there is lost by a tap. */
+   * does, and grow nothing: the card picked first, grown, covered the next
+   * one, and the tap meant for that unpicked it (pbToast's report,
+   * 2026-12-25). Holding a card grows it, to be read, in either. */
   const tapHandCard = useCallback(
     (id: ObjectId) => {
       if (!touch || mode === 'mulligan') {
@@ -4263,7 +4269,7 @@ function Table({
         return
       }
       if (mode !== 'priority') {
-        setHandPick(id)
+        setHandPick(null)
         clickHandCard(id)
         return
       }
@@ -4280,6 +4286,7 @@ function Table({
     },
     [touch, mode, handPick, clickHandCard, playFacesByCard, setHandPick, setHandRaised, opensHandMenu],
   )
+  const holdHandCard = useLongPress(setHandPick)
 
   /** The decision that picks several permanents off the board, as one record
    * (game/boardPicks.ts): what a tile's click, its count and its light, and a
@@ -9047,6 +9054,7 @@ function Table({
                   : undefined
               }
               onMouseLeave={mode === 'priority' && !touch ? () => hoverPay(null) : undefined}
+              {...(touch && mode !== 'mulligan' ? holdHandCard(id) : {})}
             >
               {/* Over the card as it's raised: casting it would tap a
                   permanent the player protects from the auto-payer. */}

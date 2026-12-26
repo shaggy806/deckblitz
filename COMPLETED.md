@@ -4470,6 +4470,8 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Client / UI
 
+- **Picking several hand cards by touch, and a tip that says a card can be held** (2026-12-25, pbToast's report): `tapHandCard`, `ui/useLongPress.ts`, `ui/TouchTip.tsx`.
+- **A deck names its own sticker sheets** (2026-12-25, the same report; rule 123.2a): an import reads a list's Stickers section, or a sheet named anywhere in it; the deck builder shows, adds and removes them; `WireDeck.stickerSheets` carries them to the game, which deals three of those.
 - **A phone shows the whole board** (2026-12-25): the game laid out as wide as a desktop's and drawn small, every seat at once, with the top bar, menus, opening hand, zone viewers and stack at a finger's size; a long press opens a permanent's own menu, and a picked hand card shows what pays for it. `client/src/ui/phonePage.ts`, `ui/touch.css`, `e2e/touch-phone.spec.ts`.
 - **Save a game with friends and load it later** (2026-12-25): anyone seated saves it in their own browser; opening it makes a waiting room of its seats on the server (`create-room`'s `saved`), and it starts as a table dealt from the save, a stand-in bot in the seat of anyone missing. `docs/plans/replicated-rooms.md`, "Saving a game to play on later".
 - **Save a solo game and load it later** (2026-12-25): the Game menu's "Save game", the home page's "Saved games" (play, download as a file, delete, open a file). `server/src/saved-game.ts`, `LocalRoomHost.saveGame` / `loadGame`, `client/src/local/savedGames.ts`, `lobby/SavedGames.tsx`.

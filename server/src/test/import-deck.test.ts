@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { colorIdentityOf, createDefaultRegistry, defineCard, withinIdentity } from "engine";
+import { STICKER_SHEETS, colorIdentityOf, createDefaultRegistry, defineCard, withinIdentity } from "engine";
 import {
   commanderCandidates,
   evaluateDecklist,
@@ -238,6 +238,25 @@ describe("parseDecklistText", () => {
     // The section's lines are no block: the trailing commander is still read.
     expect(parsed.commanders).toEqual(["Azusa, Lost but Seeking"]);
     expect(parseDecklistText(list("Attraction deck", "1 Trash Bin")).attractions).toEqual([{ name: "Trash Bin", count: 1 }]);
+  });
+
+  it("keeps a list's sticker sheets apart, in their section or not, each once (rule 123.2a)", () => {
+    const parsed = parseDecklistText(
+      list(
+        "1 Forest",
+        "1 ancestral hot dog minotaur",
+        "",
+        "Stickers:",
+        "1 Ancestral Hot Dog Minotaur (SUNF) 1",
+        "1 Carnival Elephant Meteor (SUNF) 9",
+        "1 No Such Sheet",
+        "",
+        "1 Azusa, Lost but Seeking",
+      ),
+    );
+    expect(parsed.stickerSheets).toEqual(["Ancestral Hot Dog Minotaur", "Carnival Elephant Meteor", "No Such Sheet"]);
+    expect(parsed.entries.map((e) => e.name)).toEqual(["Forest", "Azusa, Lost but Seeking"]);
+    expect(parsed.commanders).toEqual(["Azusa, Lost but Seeking"]);
   });
 
   it("a blank line ends the Commander section even without a following header", () => {
@@ -1190,6 +1209,31 @@ describe("runImportJob", () => {
     // Two Attractions are short of rule 717.2a's ten.
     expect(last.format.legal).toBe(false);
     expect(last.format.violations.some((v) => /at least 10 cards/.test(v))).toBe(true);
+  });
+
+  it("reports a list's sticker sheets, which are no cards of the deck, and their rule", async () => {
+    const run = async (...sheets: string[]) => {
+      const { out, sink } = recorder();
+      await runImportJob(
+        ["1 Forest", "", "Stickers", ...sheets.map((s) => `1 ${s}`)].join("\n"),
+        { registry, tags: () => null, cardData: () => null },
+        sink,
+      );
+      return out.lines.at(-1) as {
+        cards: { name: string }[];
+        stickerSheets?: { name: string; known: boolean }[];
+        format: { violations: string[] };
+      };
+    };
+    const few = await run("Ancestral Hot Dog Minotaur", "No Such Sheet");
+    expect(few.cards.map((c) => c.name)).toEqual(["Forest"]);
+    expect(few.stickerSheets).toEqual([
+      { name: "Ancestral Hot Dog Minotaur", known: true },
+      { name: "No Such Sheet", known: false },
+    ]);
+    expect(few.format.violations.some((v) => v.includes("at least 10 sticker sheets"))).toBe(true);
+    const ten = await run(...STICKER_SHEETS.slice(0, 10).map((s) => s.name));
+    expect(ten.format.violations.some((v) => v.includes("sticker"))).toBe(false);
   });
 
   it("refuses a list it can't read before any line, and reports a later failure in-band", async () => {

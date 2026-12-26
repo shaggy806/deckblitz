@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import type { CardDefinition, Color } from 'engine/client'
 import {
+  STICKER_SHEETS,
   attractionDeckProblems,
   canCommandAlone,
   canCommandByHouseRule,
@@ -15,6 +16,7 @@ import {
   fitsDeckIdentity,
   rulebreakersOf,
   settleCommanderColors,
+  stickerSheetProblems,
   validateCommanderDeck,
   withinIdentity,
 } from 'engine/client'
@@ -306,6 +308,13 @@ export function DeckEditor({
   const totalCount = deck.cards.length + deck.commanders.length
 
   const attractions = useMemo(() => deck.attractions ?? [], [deck.attractions])
+  const stickerSheets = useMemo(() => deck.stickerSheets ?? [], [deck.stickerSheets])
+  // Offered to a deck with a card that says "sticker": the pool here is a
+  // catalog, with no effects to ask `putsStickers` of.
+  const hasStickerCard = useMemo(
+    () => [...deck.commanders, ...deck.cards].some((name) => /\bstickers?\b/i.test(cardNamed(name)?.text ?? '')),
+    [deck.commanders, deck.cards],
+  )
 
   const legality = useMemo(() => {
     const result = validateCommanderDeck(
@@ -319,10 +328,12 @@ export function DeckEditor({
     )
     // The Attraction deck's own rules (717.2a) beside the 99's.
     const attractionIssues = attractionDeckProblems(attractions.map(attractionName), cardPool().registry)
-    return attractionIssues.length === 0
+    // And its sticker sheets' (123.2a), if it names any.
+    const issues = [...attractionIssues, ...(stickerSheets.length === 0 ? [] : stickerSheetProblems(stickerSheets))]
+    return issues.length === 0
       ? result
-      : { ...result, legal: false, violations: [...result.violations, ...attractionIssues] }
-  }, [deck.commanders, deck.cards, deck.commanderColors, attractions])
+      : { ...result, legal: false, violations: [...result.violations, ...issues] }
+  }, [deck.commanders, deck.cards, deck.commanderColors, attractions, stickerSheets])
   /** What a real Commander table refuses but this site plays: banned and
    * playtest cards, and house-rule commanders. */
   const notLegal = legality.banned.length + legality.playtest.length + legality.houseRules.length
@@ -345,6 +356,8 @@ export function DeckEditor({
         }),
       ),
     )
+  const setStickerSheets = (next: readonly string[]) =>
+    change({ ...deck, stickerSheets: next.length === 0 ? undefined : next })
   const attractionCounts = useMemo(() => {
     const n = new Map<string, number>()
     for (const entry of attractions) n.set(attractionName(entry), (n.get(attractionName(entry)) ?? 0) + 1)
@@ -1208,6 +1221,54 @@ export function DeckEditor({
                   )
                 })}
               </ul>
+            </div>
+          )}
+
+          {/* The sticker sheets (rule 123.2a), which aren't cards: named here
+              or by an import, for a deck with a card that puts stickers. */}
+          {stickerSheets.length === 0 && (!hasStickerCard || readOnly) ? null : (
+            <div className="db-sideboard db-stickers" data-testid="db-stickers">
+              <div className="db-deck-group-head muted">Sticker sheets · {stickerSheets.length}</div>
+              <p className="db-commander-hint muted">
+                {stickerSheets.length === 0
+                  ? 'None chosen: each game deals you three of every sheet there is. Choose ten or more to play your own.'
+                  : 'Ten or more, all different. Each game deals you three of them.'}
+              </p>
+              <ul>
+                {stickerSheets.map((name) => (
+                  <li key={name}>
+                    <span className="db-card-name">{name}</span>
+                    <span className="db-card-row-spacer" />
+                    {readOnly ? null : (
+                      <button
+                        type="button"
+                        title="Remove"
+                        aria-label={`Remove ${name}`}
+                        onClick={() => setStickerSheets(stickerSheets.filter((n) => n !== name))}
+                      >
+                        −
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {readOnly ? null : (
+                <select
+                  className="db-sticker-add"
+                  aria-label="Add a sticker sheet"
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value !== '') setStickerSheets([...stickerSheets, e.target.value])
+                  }}
+                >
+                  <option value="">+ Add a sheet…</option>
+                  {STICKER_SHEETS.filter((s) => !stickerSheets.includes(s.name)).map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
         </section>

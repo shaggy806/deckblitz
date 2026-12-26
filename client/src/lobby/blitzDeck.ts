@@ -90,6 +90,7 @@ export function wireDeck(deck: DeckContents): WireDeck {
     ...(deck.printings !== undefined && Object.keys(deck.printings).length > 0 ? { printings: deck.printings } : {}),
     ...(sideboard !== undefined ? { sideboard } : {}),
     ...(deck.attractions !== undefined && deck.attractions.length > 0 ? { attractions: deck.attractions } : {}),
+    ...(deck.stickerSheets !== undefined && deck.stickerSheets.length > 0 ? { stickerSheets: deck.stickerSheets } : {}),
   }
 }
 
