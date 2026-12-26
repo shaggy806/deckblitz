@@ -48,8 +48,8 @@ async function inStores<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) 
 
 /** What the list shows of the save `text`. */
 export function summaryOf(text: string): SavedGameSummary {
-  const { id, savedAt, turn, round, players } = JSON.parse(text) as SavedGameSummary
-  return { id, savedAt, turn, round, players }
+  const { id, savedAt, turn, round, players, me } = JSON.parse(text) as SavedGameSummary
+  return { id, savedAt, turn, round, players, me }
 }
 
 /** Keeps `text`, over an earlier save of the same game. False if the browser

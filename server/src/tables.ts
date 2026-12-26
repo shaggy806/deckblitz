@@ -26,6 +26,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+import { MAX_STATE_CHARS } from "./room-code.js";
 
 import type { PlayerId } from "engine";
 import type { ClientMessage, ServerMessage, TableEntry, TableRecipe } from "protocol";
@@ -51,6 +52,9 @@ export interface TableOpening {
   readonly watchers: readonly ConnId[];
   /** The seat of whoever created the room, if they sat down. */
   readonly creator: PlayerId | null;
+  /** The game to begin from, as text (`stateToJson`), where it isn't the
+   * recipe's deal: a saved one. */
+  readonly state?: string;
 }
 
 export interface TableSummary {
@@ -93,7 +97,7 @@ const STATE_WAIT_MS = 3_000;
 /** The longest a state's text may be: a late four-player game's is under a
  * megabyte (most of it the event log), so this is room to spare and still a
  * bound on what one device can have the server pass on. */
-export const MAX_STATE_CHARS = 16 * 1024 * 1024;
+export { MAX_STATE_CHARS };
 /** How many of the latest places the devices' fingerprints are kept for. */
 const DIGESTS_KEPT = 8;
 /**
@@ -151,6 +155,9 @@ interface Table {
   /** When this game was dealt (a rematch deals another). */
   startedAt: number;
   recipe: TableRecipe;
+  /** What the log is played on from: a saved game's state, or `null` for
+   * the recipe's deal. A rematch is dealt from the recipe. */
+  base: string | null;
   log: TableEntry[];
   readonly seats: Map<PlayerId, Seat>;
   /** The tokens seats were held by before another device took them over
@@ -217,6 +224,7 @@ export class Tables {
       id: opening.id,
       startedAt: Date.now(),
       recipe: opening.recipe,
+      base: opening.state ?? null,
       log: [],
       seats: new Map(opening.people.map((p) => [p.player, { token: p.token, conn: p.conn }])),
       retired: new Map(),
@@ -328,7 +336,9 @@ export class Tables {
    * seat handed to a bot mid-game still reads as its person's. Never throws.
    */
   private keepRecord(table: Table): void {
-    if (this.keep === null || this.keep === undefined || table.log.length < MIN_KEPT_INPUTS) return;
+    // A record is played again from its deal, which a saved game's inputs
+    // don't start from.
+    if (this.keep === null || this.keep === undefined || table.base !== null || table.log.length < MIN_KEPT_INPUTS) return;
     try {
       const bots = new Set(table.recipe.seats.filter((s) => s.bot).map((s) => s.player));
       const now = Date.now();
@@ -409,6 +419,7 @@ export class Tables {
       host: table.host,
       from,
       log: table.log.slice(from),
+      ...(from === 0 && table.base !== null ? { state: table.base } : {}),
       online: this.online(table),
       ...(table.standIns.size > 0 ? { standIns: [...table.standIns] } : {}),
     };
@@ -724,7 +735,8 @@ export class Tables {
       return;
     }
     this.keepRecord(table);
-    const { recipe } = table;
+    const { saveId: _saved, ...recipe } = table.recipe;
+    table.base = null;
     const people = recipe.seats.map((s) => s.player);
     table.recipe = {
       ...recipe,

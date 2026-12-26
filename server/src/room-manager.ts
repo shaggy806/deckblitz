@@ -11,6 +11,7 @@ import { BuilderSession } from "./builder.js";
 import { TutorialSession } from "./tutorial-session.js";
 import { lessonById } from "./tutorials/index.js";
 import { HostRole } from "./host.js";
+import type { SavedTable } from "protocol";
 import { allocateRoomCode } from "./room-code.js";
 import type { RoomKind } from "./room-host.js";
 
@@ -119,9 +120,15 @@ export class RoomManager {
    * whoever claims it connects (see `PendingRoom`'s own comment). Call
    * `promote` once `get(id).isReady()` (a `PendingRoom` only) to actually
    * build the `Game` and turn it into a real `Room`. */
-  createPending(players: number, config: PendingGameConfig, hostToken?: string, roomId?: string): PendingRoom {
+  createPending(
+    players: number,
+    config: PendingGameConfig,
+    hostToken?: string,
+    roomId?: string,
+    saved?: SavedTable,
+  ): PendingRoom {
     const id = this.claimCode(roomId, "lobby");
-    const room = this.build(id, () => new PendingRoom(id, players, { idSalt: freshIdSalt(), ...config }, hostToken));
+    const room = this.build(id, () => new PendingRoom(id, players, { idSalt: freshIdSalt(), ...config }, hostToken, saved));
     this.rooms.set(id, room);
     this.created += 1;
     this.added(id);

@@ -78,7 +78,10 @@ export function SeatBoard({
   const nextSeat = nextSeatIndex === -1 ? null : game.seats[nextSeatIndex]
   // The seat this device either already holds, or would claim on "Ready" —
   // `null` once every seat is spoken for and I'm not one of them.
-  const mySeatPlayer = game.spectating ? null : joined ? game.seat : nextSeat?.player ?? null
+  // A saved game's waiting room: each person says which seat was theirs, and
+  // that is all there is to choose.
+  const saved = game.savedGame
+  const mySeatPlayer = game.spectating ? null : joined ? game.seat : saved !== null ? null : nextSeat?.player ?? null
   const mySeatStatus = joined ? game.seats.find((s) => s.player === game.seat) : undefined
   const amReady = mySeatStatus?.ready ?? false
 
@@ -98,10 +101,10 @@ export function SeatBoard({
   const tookSeat = useRef(false)
   const { takeSeat, roomPending, spectating } = game
   useEffect(() => {
-    if (joined || !roomPending || spectating || tookSeat.current) return
+    if (joined || !roomPending || spectating || saved !== null || tookSeat.current) return
     tookSeat.current = true
     takeSeat(undefined, myDeck ? wireDeck(myDeck) : undefined)
-  }, [joined, roomPending, spectating, takeSeat, myDeck])
+  }, [joined, roomPending, spectating, saved, takeSeat, myDeck])
 
   const readyUp = () => {
     if (mySeatPlayer === null) return
@@ -128,7 +131,7 @@ export function SeatBoard({
    * took one out, and the table has room again (an open seat, or fewer than
    * four, which the server adds to for a newcomer). A watcher's page takes
    * no seat by itself, and had no way to but reloading (2026-12-10). */
-  const roomToSit = nextSeat !== null || game.seats.length < MAX_SEATS
+  const roomToSit = saved === null && (nextSeat !== null || game.seats.length < MAX_SEATS)
   const sitDown = () => {
     if (!roomToSit) return
     takeSeat(name.trim() || undefined, myDeck ? wireDeck(myDeck) : undefined, true)
@@ -153,7 +156,7 @@ export function SeatBoard({
     setPickerSeat(null)
   }
 
-  const allReady = game.seats.every((s) => s.ready)
+  const allReady = saved !== null ? joined : game.seats.every((s) => s.ready)
   // The seats of a game already started, shown to someone who came by its
   // link: nothing here is being set up any more (a started room calls every
   // seat ready, and names the deck each is playing).
@@ -173,7 +176,7 @@ export function SeatBoard({
   // right while rendering, which React re-renders from at once).
   if (takingOver !== null && confirmingSeat === null) setTakingOver(null)
   const host = game.isHost
-  const canAddSeat = host && game.seats.length < MAX_SEATS
+  const canAddSeat = saved === null && host && game.seats.length < MAX_SEATS
   const hostSeat = game.seats.find((s) => s.isHost)
   // Nobody is sitting here, and dropping it wouldn't take the table below
   // two — or it is a bot's, which at two seats takes the bot out and leaves
@@ -189,9 +192,9 @@ export function SeatBoard({
   const isRemovable = (s: (typeof game.seats)[number]) =>
     host &&
     !underWay &&
-    ((!s.claimed && s.player !== mySeatPlayer && (game.seats.length > MIN_SEATS || s.isBot)) || isGoneFrom(s))
+    ((saved === null && !s.claimed && s.player !== mySeatPlayer && (game.seats.length > MIN_SEATS || s.isBot)) || isGoneFrom(s))
   const seatLabel = (s: (typeof game.seats)[number]) =>
-    s.claimed || s.isBot
+    s.claimed || s.isBot || saved !== null
       ? playerLabel(s.player, game.seats)
       : `Player ${game.seats.indexOf(s) + 1}`
   // How many bots "Fill with bots" would seat: one in every seat nobody
@@ -227,7 +230,7 @@ export function SeatBoard({
               // the room names it (the user, 2026-12-10: every seat was a
               // blank box there): never the deck this browser has picked,
               // and nothing about it is still to choose.
-              const dealt = underWay ? s.deck : null
+              const dealt = underWay || saved !== null ? s.deck : null
               // Readied with no deck of my own, I play the starter deck the
               // room gave the seat (`PendingRoom.claimSeat`'s fallback), and
               // my slot says so as everyone else's page does: it read "No
@@ -240,7 +243,7 @@ export function SeatBoard({
               // still-open or bot-filled seat is editable by anyone at any time
               // (a bot has no ready state of its own to gate on); a human's
               // seat other than mine is never editable.
-              const deckEditable = dealt === null && (isMySeat ? !amReady : host && !s.claimed)
+              const deckEditable = dealt === null && saved === null && (isMySeat ? !amReady : host && !s.claimed)
               const removable = isRemovable(s)
               // "Commander-legal decks only": what this seat's deck breaks,
               // the server's reason.
@@ -347,7 +350,9 @@ export function SeatBoard({
                       ✓ Ready
                     </button>
                     {isMySeat ? (
-                      amReady ? (
+                      saved !== null ? (
+                        <span className="seat-panel-status ready">✓ Your seat</span>
+                      ) : amReady ? (
                         <button
                           type="button"
                           className={`seat-panel-ready-btn active${pending('ready')}`}
@@ -409,6 +414,16 @@ export function SeatBoard({
                           }}
                         >
                           Take this seat
+                        </button>
+                      )
+                    ) : saved !== null && !s.claimed && !s.isBot ? (
+                      spectating ? null : (
+                        <button
+                          type="button"
+                          className={`seat-panel-ready-btn${joined ? '' : ' next'}${pending('ready')}`}
+                          onClick={() => game.claimSeat(s.player, s.displayName ?? undefined, undefined, true)}
+                        >
+                          {joined ? 'Sit here instead' : 'This was my seat'}
                         </button>
                       )
                     ) : host && !s.claimed && !s.isBot ? (
@@ -476,8 +491,17 @@ export function SeatBoard({
         </div>
 
         <aside className="overlay-box seat-board-side">
-          <RoomSettingsPanel game={game} seatLabel={seatLabel} botSeats={botSeats} />
-          <HouseRulesPanel game={game} />
+          {saved !== null ? (
+            <div className="seat-board-saved">
+              <h2>Saved game</h2>
+              <p>{saved.round !== null && saved.turn > 0 ? `Goes on from round ${saved.round}.` : 'Goes on from the opening hands.'}</p>
+            </div>
+          ) : (
+            <>
+              <RoomSettingsPanel game={game} seatLabel={seatLabel} botSeats={botSeats} />
+              <HouseRulesPanel game={game} />
+            </>
+          )}
 
           <div className="seat-board-footer">
             {host ? (
@@ -507,6 +531,14 @@ export function SeatBoard({
                     : game.seats.some(canTakeOver)
                       ? 'This game is under way. A seat marked Away can be taken over.'
                       : 'This game is under way.'
+                : saved !== null
+                  ? !joined
+                    ? spectating
+                      ? null
+                      : 'Choose the seat you had in this game.'
+                    : host
+                      ? 'Send your friends the link. A bot plays for anyone missing.'
+                      : `Waiting for ${hostSeat ? playerLabel(hostSeat.player, game.seats) : 'the host'} to start the game…`
                 : spectating || mySeatPlayer === null
                   ? null
                   : !amReady

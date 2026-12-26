@@ -34,7 +34,7 @@ import type { CardRegistry, Color, DeckList, GameConfig, PlayerId } from "engine
 import { botNameFits, botNameFor } from "./bot-names.js";
 import type { Connection } from "./room.js";
 import { HostRole } from "./host.js";
-import type { BotSpeed, RoomSettings, SeatStatus, WireDeck } from "protocol";
+import type { BotSpeed, RoomSettings, SavedTable, SeatStatus, WireDeck } from "protocol";
 import { SEATS, UNNAMED_DECK } from "./decks.js";
 
 export type PendingDeck = WireDeck;
@@ -314,8 +314,14 @@ export class PendingRoom {
    * Starting life defaults to the room's rules (40 for Commander). */
   settings: RoomSettings;
 
-  constructor(id: string, players: number, config: PendingGameConfig, hostToken?: string) {
+  /** The saved game this room is for (`create-room`'s `saved`), or `null`:
+   * then the seats, decks and bots are that game's and can't be changed, and
+   * its people only say which of them they are. */
+  readonly saved: SavedTable | null;
+
+  constructor(id: string, players: number, config: PendingGameConfig, hostToken?: string, saved?: SavedTable) {
     this.id = id;
+    this.saved = saved ?? null;
     this.config = config;
     this.settings = {
       startingLife: config.rules?.startingLife ?? 40,
@@ -326,8 +332,35 @@ export class PendingRoom {
       seed: null,
     };
     this.host = new HostRole(hostToken ?? null);
-    this.seats = SEATS.slice(0, players).map((s) => emptySeat(s.id));
+    this.seats =
+      saved === undefined
+        ? SEATS.slice(0, players).map((s) => emptySeat(s.id))
+        : saved.recipe.seats.map((s) => this.openSeat(s.player));
+    if (saved !== undefined) this.botSpeed = saved.recipe.botSpeed;
     this.lastActivityAt = Date.now();
+  }
+
+  /** `player`'s seat with nobody in it: in a saved game, still under the name
+   * and with the deck it was left with. */
+  private openSeat(player: PlayerId): PendingSeat {
+    const was = this.saved?.recipe.seats.find((s) => s.player === player);
+    if (was === undefined) return emptySeat(player);
+    const deck = this.saved?.recipe.config.decks.find((d) => d.player === player);
+    return {
+      ...emptySeat(player),
+      displayName: was.name,
+      isBot: was.bot,
+      deck: {
+        cards: [],
+        commanders: deck?.commanders ?? [],
+        ...(was.deck !== undefined ? { name: was.deck } : {}),
+        ...(deck?.printings !== undefined ? { printings: deck.printings } : {}),
+      },
+    };
+  }
+
+  private assertOpenToChange(): void {
+    if (this.saved !== null) throw new Error("this is a saved game: its seats, decks and settings are as they were");
   }
 
   idleMs(): number {
@@ -395,6 +428,7 @@ export class PendingRoom {
    * life in range, and a first player who is `"random"` or one of this
    * table's seats. Nothing changes if any of it is refused. */
   setSettings(change: Partial<RoomSettings>): void {
+    this.assertOpenToChange();
     const next = { ...this.settings };
     if (change.startingLife !== undefined) {
       const life = change.startingLife;
@@ -522,6 +556,7 @@ export class PendingRoom {
     // Every rejection happens before the first mutation, so a refused claim
     // leaves the seat exactly as it was and the player can try another deck.
     if (deck !== undefined) {
+      this.assertOpenToChange();
       if (seat.ready) throw new Error(`seat ${player} is readied up — un-ready before changing decks`);
       assertDeckIsBuildable(deck);
     }
@@ -567,6 +602,8 @@ export class PendingRoom {
       this.claimSeat(held.player, clientToken, connection, displayName, held.ready ? undefined : deck);
       return held.player;
     }
+    // Whose seat is whose is for its people to say.
+    if (this.saved !== null) throw new Error("this is a saved game: choose the seat that was yours");
     if (deck !== undefined) assertDeckIsBuildable(deck);
     const open = this.seats.find((s) => s.clientToken === null && !s.isBot);
     const player = open?.player ?? (this.seats.length < SEATS.length ? this.addSeat() : null);
@@ -584,6 +621,7 @@ export class PendingRoom {
    * it started from rather than a reshuffled one. Returns the new seat.
    */
   addSeat(): PlayerId {
+    this.assertOpenToChange();
     const taken = new Set(this.seats.map((s) => s.player));
     const next = SEATS.find((s) => !taken.has(s.id));
     if (next === undefined) throw new Error(`a table seats at most ${SEATS.length}`);
@@ -608,10 +646,11 @@ export class PendingRoom {
       // someone else (2026-12-11). Freed, not removed — the chair stays, open,
       // and a second press removes it as any open seat. Their kept token no
       // longer names a seat, so coming back they choose one as anyone does.
-      this.seats[index] = emptySeat(player);
+      this.seats[index] = this.openSeat(player);
       this.lastActivityAt = Date.now();
       return;
     }
+    this.assertOpenToChange();
     if (this.seats.length <= MIN_SEATS) {
       if (!this.seats[index].isBot) throw new Error(`a game needs at least ${MIN_SEATS} seats`);
       this.seats[index] = emptySeat(player);
@@ -641,6 +680,7 @@ export class PendingRoom {
    * deck. `displayName`, when given, is its name (a waiting room's game
    * moved into a tab keeps its bots' names); otherwise one fitting its deck. */
   addBot(player: PlayerId, deck?: PendingDeck, displayName?: string): void {
+    this.assertOpenToChange();
     const seat = this.seatFor(player);
     if (seat.clientToken !== null) throw new Error(`seat ${player} is already claimed`);
     if (seat.isBot) throw new Error(`seat ${player} already has a bot`);
@@ -662,6 +702,7 @@ export class PendingRoom {
    * was. Returns the seats filled.
    */
   fillWithBots(decks: readonly PendingDeck[] = []): PlayerId[] {
+    this.assertOpenToChange();
     const taken = new Set(this.seats.map((s) => s.player));
     // In seating order, as the table will sit once the new seats are in.
     const filling = SEATS.map((s) => s.id).filter((id) => {
@@ -686,6 +727,7 @@ export class PendingRoom {
    * which deck this bot plays" control. Rejects a seat that isn't currently
    * a bot (a human's own deck is only set via `claimSeat`). */
   setBotDeck(player: PlayerId, deck: PendingDeck): void {
+    this.assertOpenToChange();
     const seat = this.seatFor(player);
     if (!seat.isBot) throw new Error(`seat ${player} isn't played by a bot`);
     assertDeckIsBuildable(deck);
@@ -719,7 +761,7 @@ export class PendingRoom {
       const seat = this.seats[i];
       if (seat.player === keep) continue;
       if (seat.connection === connection || (clientToken !== undefined && seat.clientToken === clientToken)) {
-        this.seats[i] = emptySeat(seat.player);
+        this.seats[i] = this.openSeat(seat.player);
       }
     }
   }
@@ -742,7 +784,7 @@ export class PendingRoom {
       const seat = this.seats[i];
       if (seat.connection !== connection) continue;
       if (seat.ready) seat.connection = null;
-      else this.seats[i] = emptySeat(seat.player);
+      else this.seats[i] = this.openSeat(seat.player);
     }
   }
 
@@ -766,6 +808,10 @@ export class PendingRoom {
    * `start-game`. Stricter than `isReady`: a table can be entirely filled
    * and still not start until every human seat says go. */
   allReady(): boolean {
+    // Whoever of a saved game isn't here comes to it once it is under way.
+    if (this.saved !== null) {
+      return this.seats.some((s) => !s.isBot && s.ready) && this.seats.every((s) => s.clientToken === null || s.ready);
+    }
     return this.seats.every(
       (s) =>
         (s.isBot || (s.clientToken !== null && s.ready)) &&

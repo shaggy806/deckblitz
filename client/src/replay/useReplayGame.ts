@@ -238,6 +238,7 @@ export function useReplayGame(data: ReplayData): { readonly game: NetworkGame; r
       tutorial: null,
       createTutorial: noop,
       canSaveGame: false,
+      savedGame: null,
       saveGame: () => Promise.resolve(false),
       loadSavedGame: noop,
       tutorialStarting: false,

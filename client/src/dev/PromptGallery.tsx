@@ -176,6 +176,7 @@ function SnapshotScreen({ snapshot }: { readonly snapshot: PromptSnapshot }) {
       tutorial: null,
       createTutorial: noop,
       canSaveGame: false,
+      savedGame: null,
       saveGame: () => Promise.resolve(false),
       loadSavedGame: noop,
       tutorialStarting: false,

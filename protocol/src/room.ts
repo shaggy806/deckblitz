@@ -223,6 +223,10 @@ export type ClientMessage =
        * this room's host (see `HostRole`). Omitted means nobody is bound as
        * host, and the role falls to the first connected human seat. */
       readonly hostToken?: string;
+      /** A game with other people in it, saved by one of them, to play on:
+       * its waiting room has that game's seats, and starting it deals every
+       * device the saved state. Answered with the seat of whoever saved it. */
+      readonly saved?: SavedTable;
     }
   | {
       readonly type: "join-room";
@@ -812,6 +816,18 @@ export type RoomInput =
     };
 
 /** A seat at a table, as its recipe names it. */
+/** A saved game as its waiting room is made from it (`create-room`'s `saved`). */
+export interface SavedTable {
+  readonly recipe: TableRecipe;
+  /** The game (`stateToJson`), which the server passes on unread. */
+  readonly state: string;
+  /** How far it had got, for the waiting room to say. */
+  readonly turn: number;
+  readonly round: number | null;
+  /** The seat of the player whose save it is. */
+  readonly seat: PlayerId;
+}
+
 export interface TableSeat {
   readonly player: PlayerId;
   readonly name: string | null;
@@ -840,6 +856,9 @@ export interface TableRecipe {
   readonly botSpeed: BotSpeed;
   /** Every seat, in seating order. */
   readonly seats: readonly TableSeat[];
+  /** What this game's saves go by, in one that was opened from a save: saved
+   * again, it replaces that one. */
+  readonly saveId?: string;
 }
 
 /** The engine's `GameConfig` without what isn't data (a registry, controllers). */
@@ -886,6 +905,10 @@ export type ServerMessage =
       /** The seat *this* connection holds, if any — how a `take-seat` learns
        * which seat it was given. */
       readonly seat?: PlayerId | null;
+      /** A saved game's waiting room: its people take the seats they had
+       * (an open one's `SeatStatus.displayName` says whose), nothing else
+       * about it can be changed, and it starts without whoever isn't there. */
+      readonly saved?: { readonly turn: number; readonly round: number | null };
       /** Whether the room is still the waiting room (no `Game` yet). */
       readonly pending?: boolean;
       /** This connection is watching, not seated (`spectate-room`). */

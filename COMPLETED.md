@@ -4470,6 +4470,7 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Client / UI
 
+- **Save a game with friends and load it later** (2026-12-25): anyone seated saves it in their own browser; opening it makes a waiting room of its seats on the server (`create-room`'s `saved`), and it starts as a table dealt from the save, a stand-in bot in the seat of anyone missing. `docs/plans/replicated-rooms.md`, "Saving a game to play on later".
 - **Save a solo game and load it later** (2026-12-25): the Game menu's "Save game", the home page's "Saved games" (play, download as a file, delete, open a file). `server/src/saved-game.ts`, `LocalRoomHost.saveGame` / `loadGame`, `client/src/local/savedGames.ts`, `lobby/SavedGames.tsx`.
 - **A card's colours, on every card** (2026-12-22, the user: "this matters for cards like dino DNA"): a line under the name in the colours it has now (`ui/ColorLine.tsx`), and a note on its hover card where an effect changed them (`VisibleObject.printedColors`).
 - **Planechase on the board, with a room setting** (2026-12-22; `docs/plans/planechase.md` step 3): the plane beside the hand with a button that rolls the planar die (`ui/PlaneDock.tsx`), the die's own faces, the new plane held up over the boards on a planeswalk, `RoomSettings.planechase` (official planes, or the playtest ones too), and planes in the scenario builder. The setting is out of sight on the site until the user has seen it (`offersPlanechase`).

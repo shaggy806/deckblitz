@@ -619,9 +619,10 @@ export class HybridSocket implements RoomSocket {
     this.worker().send(data)
   }
 
-  /** The game in `roomId`, one of the worker's, as a save its player keeps. */
+  /** The game in `roomId`, one of the worker's or a table it holds a copy of,
+   * as a save its player keeps. */
   saveGame(roomId: string): Promise<string | null> {
-    return localRooms.has(roomId) ? this.worker().saveGame(roomId) : Promise.resolve(null)
+    return localRooms.has(roomId) || tableRooms.has(roomId) ? this.worker().saveGame(roomId) : Promise.resolve(null)
   }
 
   /** Opens a save in the worker: the page is sent `room-created` for it, or
@@ -819,7 +820,18 @@ export class HybridSocket implements RoomSocket {
     // it down there is nowhere for it to go, and the page, told of the drop,
     // joins the table again when it is back.
     local.onserver = (data) => {
-      if (this.closed || !this.serverOpen) return
+      if (this.closed) return
+      if (data.includes('"type":"create-room"')) {
+        // A saved game with friends in it: the worker could read it, and its
+        // waiting room is the server's (`LocalRoomHost.loadGame`).
+        this.loading = false
+        if (!this.serverOpen) {
+          const message = "A game with friends needs the server, which can't be reached right now. Try again in a moment."
+          this.onmessage?.({ data: JSON.stringify({ type: 'error', message }) })
+          return
+        }
+      }
+      if (!this.serverOpen) return
       // A table asked for again from where its copy stands, once a
       // connection: a second asking (the worker answering an opening that
       // didn't last) would have the copy send its kept moves twice.

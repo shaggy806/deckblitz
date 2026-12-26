@@ -223,7 +223,7 @@ export function SeatMenu({
               </button>
             </div>
           ) : null}
-          {/* A game against bots, kept to play on another day: on the home
+          {/* Kept to play on another day, by anyone seated: on the home
               page, under Saved games (`lobby/SavedGames.tsx`). Saving again
               replaces it. */}
           {inGame && game.canSaveGame ? (

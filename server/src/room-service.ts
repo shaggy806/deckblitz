@@ -13,7 +13,9 @@
 
 import { COMMANDER_RULES, SPECTATOR } from "engine/local";
 import type { ArtManifestEntry, PlayerId, PlayerView } from "engine/local";
-import type { ClientMessage, SeatStatus, ServerMessage } from "protocol";
+import type { ClientMessage, SavedTable, SeatStatus, ServerMessage } from "protocol";
+import { SEATS } from "./decks.js";
+import { freshIdSalt } from "./room-manager.js";
 import type { RoomManager } from "./room-manager.js";
 import type { Room, Connection } from "./room.js";
 import type { CaptureLog } from "./capture.js";
@@ -21,6 +23,7 @@ import { PendingRoom } from "./pending-room.js";
 import type { BuilderSession } from "./builder.js";
 import type { TutorialSession } from "./tutorial-session.js";
 import type { ConnId, RoomEvent, RoomStage } from "./room-host.js";
+import { MAX_STATE_CHARS } from "./room-code.js";
 import type { TableOpening } from "./tables.js";
 
 /** Where a service's messages go. */
@@ -118,8 +121,41 @@ function roomJoined(
     ...(room instanceof PendingRoom ? { settings: room.settings } : {}),
     ...(room instanceof PendingRoom && spectators > 0 ? { spectators } : {}),
     seat: room.seatOf(connection),
+    ...(room instanceof PendingRoom && room.saved !== null
+      ? { saved: { turn: room.saved.turn, round: room.saved.round } }
+      : {}),
     pending: room instanceof PendingRoom,
   };
+}
+
+/** A save a device asks a waiting room for, as far as the server reads it:
+ * its seats. The game itself is the devices' to read. */
+function checkedSave(saved: SavedTable): SavedTable {
+  const seats = saved?.recipe?.seats;
+  const known = new Set(SEATS.map((s) => s.id));
+  if (
+    typeof saved?.state !== "string" ||
+    saved.state.length > MAX_STATE_CHARS ||
+    !Array.isArray(seats) ||
+    seats.length < 2 ||
+    seats.length > SEATS.length ||
+    new Set(seats.map((s) => s?.player)).size !== seats.length ||
+    !seats.every(
+      (s) =>
+        known.has(s?.player) &&
+        typeof s.bot === "boolean" &&
+        (s.name === null || (typeof s.name === "string" && s.name.length <= 100)) &&
+        (s.deck === undefined || (typeof s.deck === "string" && s.deck.length <= 300)),
+    ) ||
+    !seats.some((s) => s.player === saved.seat && !s.bot) ||
+    !Array.isArray(saved.recipe.config?.decks) ||
+    !["fast", "normal", "slow"].includes(saved.recipe.botSpeed) ||
+    typeof saved.turn !== "number" ||
+    (saved.round !== null && typeof saved.round !== "number")
+  ) {
+    throw new Error("this saved game is damaged and can't be opened");
+  }
+  return saved;
 }
 
 export class RoomService {
@@ -679,10 +715,12 @@ export class RoomService {
    * and the game starts here as a `Room`.
    */
   private tableFor(room: PendingRoom): TableOpening | null {
-    if (!room.isReady()) return null;
+    const { saved } = room;
+    if (saved === null && !room.isReady()) return null;
     const statuses = room.seatStatuses();
     const claims = room.claims();
-    const people = statuses.filter((s) => !s.isBot);
+    // A saved game starts without whoever of it isn't here.
+    const people = statuses.filter((s) => !s.isBot && (saved === null || (s.claimed && s.online)));
     if (people.length === 0 || people.some((s) => !s.claimed || !s.online) || claims.length !== people.length) return null;
     const members = this.membersOf(room);
     const builds = members.map((c) => this.copyBuilds.get(c));
@@ -690,6 +728,7 @@ export class RoomService {
     const ids = members.map((c) => this.connIds.get(c));
     if (ids.some((id) => id === undefined)) return null;
     const idOf = (c: Connection): ConnId => this.connIds.get(c) as ConnId;
+    if (saved !== null) return this.savedTable(room, saved, claims, idOf);
     let config;
     try {
       config = room.toGameConfig();
@@ -713,6 +752,42 @@ export class RoomService {
       people: claims.map((c) => ({ player: c.player, token: c.clientToken, conn: idOf(c.connection) })),
       // A page with no seat watches the table it was looking at: left out, it
       // sat on a waiting room that no longer exists.
+      watchers: [...new Set(this.seatlessIn(room).map(idOf))],
+      creator: claims.find((c) => room.isHost(c.connection))?.player ?? null,
+    };
+  }
+
+  /** `saved`'s game as a table again. Whoever of it isn't here has a seat no
+   * device holds: a stand-in bot plays it until they come by the room's link
+   * and take it (`Tables.takeOver`), or are back with the token of a seat
+   * they had claimed here. */
+  private savedTable(
+    room: PendingRoom,
+    saved: SavedTable,
+    claims: ReturnType<PendingRoom["claims"]>,
+    idOf: (c: Connection) => ConnId,
+  ): TableOpening {
+    const here = new Map(claims.map((c) => [c.player, c]));
+    const away = new Map(room.awayClaims().map((c) => [c.player, c]));
+    const names = new Map(room.seatStatuses().map((s) => [s.player, s.displayName]));
+    return {
+      id: room.id,
+      recipe: {
+        ...saved.recipe,
+        botSpeed: room.botSpeed,
+        seats: saved.recipe.seats.map((s) => ({ ...s, name: names.get(s.player) ?? s.name })),
+      },
+      state: saved.state,
+      people: saved.recipe.seats
+        .filter((s) => !s.bot)
+        .map(({ player }) => {
+          const claim = here.get(player);
+          return {
+            player,
+            token: claim?.clientToken ?? away.get(player)?.clientToken ?? `away-${freshIdSalt()}`,
+            conn: claim === undefined ? null : idOf(claim.connection),
+          };
+        }),
       watchers: [...new Set(this.seatlessIn(room).map(idOf))],
       creator: claims.find((c) => room.isHost(c.connection))?.player ?? null,
     };
@@ -767,6 +842,14 @@ export class RoomService {
       const timer = setTimeout(() => this.releaseStart(room.id, false), this.startHoldMs);
       timer.unref?.();
       this.heldStarts.set(room.id, { by: conn, timer });
+      return;
+    }
+    if (room.saved !== null) {
+      connection.send({
+        type: "error",
+        message:
+          "This saved game is played on each player's own device, and someone's here can't: everyone should reload the page, then start again.",
+      });
       return;
     }
     const activeRoom = this.tryPromote(connection, room);
@@ -840,6 +923,12 @@ export class RoomService {
     const manager = this.manager;
     switch (message.type) {
       case "create-room": {
+        if (message.saved !== undefined) {
+          const saved = checkedSave(message.saved);
+          const room = manager.createPending(saved.recipe.seats.length, {}, message.hostToken, roomId, saved);
+          connection.send({ type: "room-created", roomId: room.id, seat: saved.seat });
+          return;
+        }
         // Two to four seats whatever a client sends: anything that isn't a
         // number counts as the default (`Math.max` made NaN of a string, and
         // a room with no seats of that).

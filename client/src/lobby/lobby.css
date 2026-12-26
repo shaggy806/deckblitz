@@ -836,3 +836,12 @@ button.seat-add-panel:hover {
 :root[data-reduce-motion] .seat-board .pending::after {
   animation: lobby-pending-show 0s linear 150ms both;
 }
+/* A saved game's waiting room (`SeatBoard`): in place of the settings, which
+   are the game's own. */
+.seat-board-saved h2 {
+  margin: 0 0 6px;
+}
+.seat-board-saved p {
+  margin: 0;
+  color: var(--muted);
+}

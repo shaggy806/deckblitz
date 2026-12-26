@@ -23,6 +23,7 @@ export type {
   ServerMessage,
   TableEntry,
   TableGameConfig,
+  SavedTable,
   TableRecipe,
   TableSeat,
   WireDeck,

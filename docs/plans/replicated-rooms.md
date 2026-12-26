@@ -209,7 +209,22 @@ The user (2026-11-18): "We will eventually want the ability to let players save 
 gamestates so they can play one game across multiple sessions." **Built for solo games
 2026-12-25** (`server/src/saved-game.ts`: one text holding the state, its seats, a format number
 and a summary, kept in the browser and as a file; `test/fixtures/saves/` keeps old ones opening).
-A table's save is still to build, and what follows is its shape.
+**A table's the same day**, with less than what follows expected:
+
+- **Anyone seated may save**, since every device holds the game: the copy's settled state
+  (`TableCopy.settledState`), in that player's own browser. Nothing is kept on the server, so no
+  code and no expiry; whoever has a save can open it.
+- **Opening it asks the server for a waiting room of that game** (`create-room`'s `saved`), once
+  the opener's worker has seen that this build can read it. Its seats, decks, bots and settings
+  can't be changed (`PendingRoom.saved`); the opener is host, in the seat they had, and each
+  friend with the link says which seat was theirs, by its name. No token has to outlive a tab.
+- **It starts as a table whose log begins at the save** (`Tables`' `base`, sent wherever the
+  recipe's deal would be). Whoever isn't there has a stand-in bot until they take their seat, as
+  in a rematch dealt without them. It is never played on the server: if a page there can't hold
+  a copy, the start is refused and says so. A rematch is dealt from the recipe as ever.
+- **No record is kept** of a game played on from a save: a record replays from a deal.
+
+What was written before either was built:
 
 **A save is a state, not a log.** Replaying a log only works on the build that made it: any
 change to how a card or a rule behaves, to the order choices are offered in, or to the events

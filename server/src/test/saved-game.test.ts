@@ -4,7 +4,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import type { ServerMessage } from "protocol";
+import { stateFromJson } from "engine";
+import type { ClientMessage, ServerMessage } from "protocol";
 import { ALICE } from "../decks.js";
 import { LocalRoomHost } from "../local-host.js";
 import { SAVE_FORMAT, readSavedGame } from "../saved-game.js";
@@ -124,7 +125,8 @@ describe("a saved game", () => {
   // stops one of these opening strands players' own. Add a migration to
   // `readSavedGame` instead of replacing the file.
   const saves = new URL("fixtures/saves/", import.meta.url);
-  it.each(readdirSync(saves))("still opens %s and plays on", (name) => {
+  const withFriend = "format-1-with-a-friend.save.gz";
+  it.each(readdirSync(saves).filter((name) => name !== withFriend))("still opens %s and plays on", (name) => {
     const text = gunzipSync(readFileSync(new URL(name, saves))).toString("utf8");
     const { open, host, last, received } = page();
     const roomId = open(text);
@@ -136,5 +138,18 @@ describe("a saved game", () => {
       host.message({ type: "dispatch", roomId, action: { type: "pass-priority", player: ALICE } });
     }
     expect(received.filter((m) => m.type === "error")).toEqual([]);
+  });
+
+  it("still opens one with a friend in it, as a waiting room of the server's", () => {
+    const text = gunzipSync(readFileSync(new URL(withFriend, saves))).toString("utf8");
+    const asked: ClientMessage[] = [];
+    const host = new LocalRoomHost(() => {}, { pacing: "immediate", toServer: (m) => asked.push(m) });
+    host.loadGame(text, "t");
+    expect([...host.service.manager.all()]).toEqual([]);
+    expect(asked).toEqual([expect.objectContaining({ type: "create-room", hostToken: "t" })]);
+    const { saved } = asked[0] as Extract<ClientMessage, { type: "create-room" }>;
+    expect(saved?.seat).toBe(ALICE);
+    expect(saved?.recipe.seats.filter((s) => !s.bot).map((s) => s.name)).toEqual([null, "Rob"]);
+    expect(stateFromJson(saved!.state).turn.number).toBe(readSavedGame(text).turn);
   });
 });

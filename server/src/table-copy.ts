@@ -73,7 +73,7 @@
 
 import { Game, stateDigest, stateFromJson, stateToJson } from "engine/local";
 import type { GameState, PlayerId } from "engine/local";
-import type { ClientMessage, RoomInput, ServerMessage } from "protocol";
+import type { ClientMessage, RoomInput, ServerMessage, TableRecipe } from "protocol";
 import { cardRegistry } from "./card-registry.js";
 import { Room } from "./room.js";
 import type { RoomOptions } from "./room.js";
@@ -231,6 +231,8 @@ export class TableCopy {
    * holds that much of it, it plays nothing (`refused`). */
   private behind = 0;
   private readonly gameNumber: number;
+  /** What this game was dealt from: its seats and decks, for a save. */
+  readonly recipe: TableRecipe;
   /** Taking in the table's inputs without making any of its own: while it is
    * dealt and catches up, and in the middle of an undo. */
   private catchingUp = true;
@@ -261,6 +263,7 @@ export class TableCopy {
     this.host = start.host;
     this.online = start.online === undefined ? null : new Set(start.online);
     this.gameNumber = recipe.gameNumber;
+    this.recipe = recipe;
     this.botSeats = new Set(recipe.seats.filter((s) => s.bot).map((s) => s.player));
     const names: Record<string, string> = {};
     // And what each deck is called, which the game itself doesn't say: this
@@ -711,10 +714,9 @@ export class TableCopy {
    * text), and the server asks the next at once.
    */
   private giveState(request: number): void {
-    const sure = this.outOfStep === null && !this.catchingUp && this.room.stopped === null;
     const ahead = this.pending.some((p) => p.applied);
     const text = costed("state", () => {
-      const state = !sure ? null : ahead ? this.base : this.room.game.snapshot();
+      const state = this.settledState();
       return state === null ? "" : stateToJson(state);
     });
     this.options.send({
@@ -725,6 +727,14 @@ export class TableCopy {
       at: ahead ? this.count - this.since.length : this.count,
       state: text,
     });
+  }
+
+  /** The game as of the last input the server has placed, or `null` while
+   * this copy isn't sure of its own. What it gives another device, and what
+   * its player saves. */
+  settledState(): GameState | null {
+    if (this.outOfStep !== null || this.catchingUp || this.room.stopped !== null) return null;
+    return this.pending.some((p) => p.applied) ? this.base : this.room.game.snapshot();
   }
 
   /** Lets go of the room: its timers, and the bots' with them. */

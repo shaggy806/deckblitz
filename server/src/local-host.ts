@@ -25,11 +25,11 @@ import { cardRegistry } from "./card-registry.js";
 import { Room } from "./room.js";
 import type { GameRecipe } from "./room.js";
 import type { GameRecordPart, RecordSoFar } from "./game-record.js";
-import { RoomManager } from "./room-manager.js";
+import { RoomManager, freshIdSalt } from "./room-manager.js";
 import type { ConnId } from "./room-host.js";
 import { allocateRoomCode } from "./room-code.js";
 import { RoomService } from "./room-service.js";
-import { SavedGameError, readSavedGame, writeSavedGame } from "./saved-game.js";
+import { SavedGameError, readSavedGame, roomOfTable, tableOfSave, writeSavedGame } from "./saved-game.js";
 import { TableCopy } from "./table-copy.js";
 import type { TableCopyOptions, TableStart } from "./table-copy.js";
 
@@ -422,12 +422,20 @@ export class LocalRoomHost {
   /**
    * The game in `roomId` as a save its player keeps (`saved-game.ts`), to
    * play on another day; `null` where there is none to save (a game over, a
-   * lesson, a table played with other people).
+   * lesson). Anyone seated at a table may: each device there holds the game.
    */
   saveGame(roomId: string, build: string | null): string | null {
     const room = this.service.manager.get(roomId);
+    const copy = this.copies.get(roomId);
+    if (copy !== undefined) {
+      const state = copy.settledState();
+      if (state === null || copy.seat === null || state.result.over) return null;
+      const id = this.saveIds.get(gameKey(copy.room)) ?? copy.recipe.saveId ?? freshIdSalt();
+      this.saveIds.set(gameKey(copy.room), id);
+      return writeSavedGame(roomOfTable(roomId, copy.recipe, state, copy.seat), { id, savedAt: Date.now(), build });
+    }
     if (!this.worthKeeping(room) || room.humanClaims().length === 0) return null;
-    const id = this.saveIds.get(gameKey(room)) ?? globalThis.crypto.randomUUID();
+    const id = this.saveIds.get(gameKey(room)) ?? freshIdSalt();
     this.saveIds.set(gameKey(room), id);
     return writeSavedGame(this.saved(room), { id, savedAt: Date.now(), build });
   }
@@ -438,6 +446,10 @@ export class LocalRoomHost {
    * made (`room-created`, naming the seat), joins it, and takes the seat.
    * Until then the game waits as it was saved. Throws a `SavedGameError`
    * for a save that can't be played here; no room is left behind.
+   *
+   * A game with other people in it is opened here only to see that it can be,
+   * and then asked of the server as a waiting room for them (`create-room`'s
+   * `saved`, `clientToken` its host's): that answers `room-created` too.
    */
   loadGame(text: string, clientToken: string): void {
     const file = readSavedGame(text);
@@ -456,18 +468,23 @@ export class LocalRoomHost {
           saveId: file.id,
           record: null,
           humans: [{ ...player, clientToken, toBot: false }],
-          // A save is one person's: anyone else in it is played by a bot.
-          bots: [...file.room.bots.filter((bot) => bot.player !== player.player), ...others.map(({ player: seat, displayName }) => ({ player: seat, displayName }))],
+          bots: file.room.bots.filter((bot) => bot.player !== player.player),
         });
         // A state this build can't read shows it here, not on the board.
         room.game.viewFor(player.player);
         room.game.legalActions(player.player);
+        if (others.length > 0) {
+          this.forget(room);
+          this.toServer({ type: "create-room", hostToken: clientToken, saved: tableOfSave(file) });
+          return;
+        }
       }
     } catch (error) {
       console.error("local rooms: couldn't open a saved game", error);
       this.asleep.delete(roomId);
       this.saveIds.delete(`${roomId}#${file.room.gameNumber}`);
       manager.remove(roomId);
+      if (error instanceof SavedGameError) throw error;
       throw new SavedGameError("This game was saved by an older version of the site and can't be opened any more.");
     }
     if (missing.size > 0) {
@@ -509,6 +526,13 @@ export class LocalRoomHost {
       }
     }
     return restored;
+  }
+
+  /** Lets go of a room made only to look at. */
+  private forget(room: Room): void {
+    this.asleep.delete(room.id);
+    this.saveIds.delete(gameKey(room));
+    this.service.manager.remove(room.id);
   }
 
   /** One saved game seated again under its own code, waiting as it was. */

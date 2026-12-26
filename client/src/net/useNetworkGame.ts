@@ -583,9 +583,13 @@ export interface NetworkGame {
    * into the game, no seat board. */
   createTutorial: (lesson: string) => void
   /** Whether the game on screen can be saved to play on another day
-   * (`local/savedGames.ts`): one played in this tab, against bots, and not a
-   * lesson. */
+   * (`local/savedGames.ts`): one this tab plays or holds a copy of, from a
+   * seat, and not a lesson. */
   readonly canSaveGame: boolean
+  /** In the waiting room of a saved game with other people in it: how far it
+   * had got. Its seats, decks and settings can't be changed; each person
+   * says which seat was theirs (`SeatBoard`). */
+  readonly savedGame: { readonly turn: number; readonly round: number | null } | null
   /** Saves it, over any earlier save of the same game. False if it couldn't. */
   saveGame: () => Promise<boolean>
   /** Opens a save (the text `saveGame` kept, or a file of one) and sits this
@@ -812,6 +816,7 @@ export function useNetworkGame(): NetworkGame {
   const [canRematch, setCanRematch] = useState(false)
   const [restarted, setRestarted] = useState(false)
   const [tutorial, setTutorial] = useState<TutorialInfo | null>(null)
+  const [savedGame, setSavedGame] = useState<NetworkGame['savedGame']>(null)
   // Already on its way when the page loads at `?tutorial=` (`lessonUrl`):
   // the lesson's room is asked for once the connection opens, and the page
   // says so from its first paint rather than after the wait for that.
@@ -999,7 +1004,10 @@ export function useNetworkGame(): NetworkGame {
           if (pendingLoadRef.current !== null) {
             // A saved game, opened: its seat is held by this token already,
             // so the page comes to the room as after a reload.
+            // One with friends in it is a waiting room on the server, this
+            // tab its host by the same token.
             if (message.seat !== undefined) storeSeat(message.roomId, message.seat, pendingLoadRef.current)
+            storeHostToken(message.roomId, pendingLoadRef.current)
             pendingLoadRef.current = null
           }
           if (pendingHostTokenRef.current !== null) {
@@ -1045,6 +1053,7 @@ export function useNetworkGame(): NetworkGame {
           setBotSpeedState(message.botSpeed)
           setRoomSettingsState(message.settings ?? null)
           setRoomPending(message.pending === true)
+          setSavedGame(message.pending === true ? (message.saved ?? null) : null)
           roomPendingRef.current = message.pending === true
           setRoomSpectators(message.spectators ?? 0)
           // Watching, not seated: the seat board as it changes, no seat.
@@ -1206,8 +1215,27 @@ export function useNetworkGame(): NetworkGame {
             // seat was held for it; not readied, it was let go and is taken
             // again. Once a join: a page whose seat went to another tab with
             // its token stays out of it (`mayTakeSeatRef`).
+            //
+            // A saved game's waiting room gives no seat but one asked for by
+            // name: this tab's own there (the opener's from the start, or
+            // one chosen before a reload), unless someone else is in it.
+            const own = message.saved !== undefined ? loadStoredSeat(message.roomId) : null
+            const there = own === null ? undefined : message.seats.find((s) => s.player === own.seat)
+            if (mayTakeSeatRef.current && own !== null && there !== undefined && !(there.claimed && there.online)) {
+              mayTakeSeatRef.current = false
+              pendingClaimRef.current = { seat: own.seat, clientToken: own.clientToken }
+              send({
+                type: 'claim-seat',
+                roomId: message.roomId,
+                seat: own.seat,
+                clientToken: own.clientToken,
+                ...(there.displayName !== null ? { displayName: there.displayName } : {}),
+                ready: true,
+              })
+              return
+            }
             const last = lastSeatAskRef.current
-            if (mayTakeSeatRef.current && last !== null && last.roomId === message.roomId) {
+            if (message.saved === undefined && mayTakeSeatRef.current && last !== null && last.roomId === message.roomId) {
               mayTakeSeatRef.current = false
               askForSeat(message.roomId, last.displayName, last.deck)
               return
@@ -1964,6 +1992,7 @@ export function useNetworkGame(): NetworkGame {
     seatsRef.current = []
     setSeat(null)
     setRoomPending(false)
+    setSavedGame(null)
     roomPendingRef.current = false
     setSpectating(false)
     setIsHost(false)
@@ -2344,7 +2373,8 @@ export function useNetworkGame(): NetworkGame {
     builderSeat,
     tutorial,
     createTutorial,
-    canSaveGame: isLocalRoom(roomId) && tutorial === null,
+    canSaveGame: (isLocalRoom(roomId) || isTableRoom(roomId)) && !spectating && tutorial === null,
+    savedGame,
     saveGame,
     loadSavedGame,
     tutorialStarting,

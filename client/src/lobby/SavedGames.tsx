@@ -11,8 +11,11 @@ const FILE_MOST = 30_000_000
 
 /** "Teval, the Balanced Scale vs. Karador, Narset": the player's commander,
  * or their name in a game without one, and who they're playing. */
+/** Whoever saved it. */
+const meOf = (save: SavedGameSummary) => save.players[save.me] ?? save.players.find((p) => !p.bot)
+
 function titleOf(save: SavedGameSummary): string {
-  const me = save.players.find((p) => !p.bot) ?? save.players[0]
+  const me = meOf(save)
   const mine = me === undefined ? 'Game' : me.commanders.join(' & ') || me.name
   const others = save.players.filter((p) => p !== me).map((p) => p.name)
   return others.length === 0 ? mine : `${mine} vs. ${others.join(', ')}`
@@ -23,9 +26,10 @@ const progressOf = (save: SavedGameSummary): string =>
   save.turn === 0 ? 'Opening hands' : save.round != null ? `Round ${save.round}` : `Turn ${save.turn}`
 
 function detailsOf(save: SavedGameSummary): string {
-  const me = save.players.find((p) => !p.bot)
+  const me = meOf(save)
+  const friends = save.players.filter((p) => p !== me && !p.bot).length
   const when = new Date(save.savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  return [progressOf(save), ...(me === undefined ? [] : [`${me.life} life`]), when].join(' · ')
+  return [progressOf(save), ...(me === undefined ? [] : [`${me.life} life`]), ...(friends > 0 ? ['With friends'] : []), when].join(' · ')
 }
 
 function fileNameOf(save: SavedGameSummary): string {
@@ -115,7 +119,7 @@ function SavedGames({
         ) : null}
         {saves.length === 0 ? (
           <p className="saved-games-empty">
-            None yet. In a game against bots, choose <strong>Game › Save game</strong> to play on another day.
+            None yet. In a game, choose <strong>Game › Save game</strong> to play on another day.
           </p>
         ) : (
           <ul className="saved-games-list">
