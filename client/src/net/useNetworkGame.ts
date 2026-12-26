@@ -61,6 +61,7 @@ import { localMode } from '../local/localMode.ts'
 import { localStart } from '../lobby/localStart.ts'
 import { createDeckFromImport, listDecks, listPickableDecks } from '../deck-builder/decks.ts'
 import { HybridSocket, isLocalRoom, isTableRoom } from '../local/localSocket.ts'
+import { keepSavedGame } from '../local/savedGames.ts'
 import { tablesMode } from '../local/tablesMode.ts'
 import type { RoomSocket } from '../local/localSocket.ts'
 import {
@@ -581,6 +582,15 @@ export interface NetworkGame {
    * scripted opponent, and takes the seat it keeps for this tab — straight
    * into the game, no seat board. */
   createTutorial: (lesson: string) => void
+  /** Whether the game on screen can be saved to play on another day
+   * (`local/savedGames.ts`): one played in this tab, against bots, and not a
+   * lesson. */
+  readonly canSaveGame: boolean
+  /** Saves it, over any earlier save of the same game. False if it couldn't. */
+  saveGame: () => Promise<boolean>
+  /** Opens a save (the text `saveGame` kept, or a file of one) and sits this
+   * tab down in it. `error` says why, if it won't open. */
+  loadSavedGame: (text: string) => void
   /** Between `createTutorial` and the lesson's first frame. */
   readonly tutorialStarting: boolean
   /** Next, on the coach card `step` (host only — the tab that opened it). */
@@ -677,6 +687,9 @@ export function useNetworkGame(): NetworkGame {
   /** Set by `createTutorial` until its seat is claimed: the seat the tutorial
    * room keeps for this tab, once `room-created` names it. */
   const pendingTutorialRef = useRef<{ seat: PlayerId | null } | null>(null)
+  /** The token a saved game being opened will hold its seat by, until it is
+   * open (`loadSavedGame`). */
+  const pendingLoadRef = useRef<string | null>(null)
   /** `createTutorial`, for the socket's `onopen` (a `?tutorial=` URL), which
    * is built before it. */
   const startTutorialRef = useRef<(lesson: string) => void>(() => {})
@@ -983,6 +996,12 @@ export function useNetworkGame(): NetworkGame {
       switch (message.type) {
         case 'room-created': {
           creatingRef.current = 0
+          if (pendingLoadRef.current !== null) {
+            // A saved game, opened: its seat is held by this token already,
+            // so the page comes to the room as after a reload.
+            if (message.seat !== undefined) storeSeat(message.roomId, message.seat, pendingLoadRef.current)
+            pendingLoadRef.current = null
+          }
           if (pendingHostTokenRef.current !== null) {
             storeHostToken(message.roomId, pendingHostTokenRef.current)
             pendingHostTokenRef.current = null
@@ -1406,6 +1425,7 @@ export function useNetworkGame(): NetworkGame {
           if (left !== null && message.code === undefined && message.message.includes(`room ${left} `)) return
           endLobbyRequest()
           creatingRef.current = 0
+          pendingLoadRef.current = null
           const slowDown = message.code === 'slow-down'
           if (slowDown) {
             // This address sent the server more than it takes in a few
@@ -1633,6 +1653,26 @@ export function useNetworkGame(): NetworkGame {
     },
     [sendSolo],
   )
+  const saveGame = useCallback(async (): Promise<boolean> => {
+    const ws = wsRef.current
+    const id = roomIdRef.current
+    if (id === null || !(ws instanceof HybridSocket)) return false
+    const text = await ws.saveGame(id)
+    return text !== null && (await keepSavedGame(text))
+  }, [])
+
+  const loadSavedGame = useCallback((text: string) => {
+    const ws = wsRef.current
+    const token = newClientToken()
+    pendingLoadRef.current = token
+    setBlitzReport(null)
+    setError(null)
+    if (ws instanceof HybridSocket && ws.loadGame(text, token)) return
+    pendingLoadRef.current = null
+    setError("Saved games can't be opened in this browser: they're played on your own device, which isn't working here.")
+    setErrorSeq((n) => n + 1)
+  }, [])
+
   useEffect(() => {
     startTutorialRef.current = createTutorial
   }, [createTutorial])
@@ -2304,6 +2344,9 @@ export function useNetworkGame(): NetworkGame {
     builderSeat,
     tutorial,
     createTutorial,
+    canSaveGame: isLocalRoom(roomId) && tutorial === null,
+    saveGame,
+    loadSavedGame,
     tutorialStarting,
     tutorialNext,
     tutorialRetry,

@@ -10,6 +10,7 @@ import { CornerToolbar } from '../ui/CornerToolbar.tsx'
 import { BlitzPanel } from './BlitzPanel.tsx'
 import { DevRoomsMenu } from './DevRoomsMenu.tsx'
 import { MenuBackdrop } from './MenuBackdrop.tsx'
+import { SavedGamesButton } from './SavedGames.tsx'
 import './landing.css'
 
 /** Room codes are five characters from a deliberately unambiguous alphabet —
@@ -242,7 +243,10 @@ export function LandingScreen({
 
       <div className="landing-actions">
         <section className="landing-card">
-          <h2>Start a game</h2>
+          <div className="landing-card-head">
+            <h2>Start a game</h2>
+            <SavedGamesButton game={game} />
+          </div>
           <button type="button" className="landing-cta quiet" data-tour="landing-create" onClick={() => game.createRoom()}>
             Create a game
           </button>

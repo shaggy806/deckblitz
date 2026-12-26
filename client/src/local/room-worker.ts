@@ -259,6 +259,23 @@ self.onmessage = async (event: MessageEvent<ToRoomWorker>) => {
       // A test's hook, in a dev build only.
       if (import.meta.env.DEV) host?.corruptTable(message.roomId)
       return
+    case 'save-game': {
+      let text: string | null = null
+      try {
+        text = host?.saveGame(message.roomId, __PAGE_COMMIT__) ?? null
+      } catch (error) {
+        console.error("local rooms: couldn't save the game", error)
+      }
+      post({ kind: 'saved-game', id: message.id, text })
+      return
+    }
+    case 'load-game':
+      try {
+        host?.loadGame(message.text, message.token)
+      } catch (error) {
+        deliver({ type: 'error', message: error instanceof Error ? error.message : String(error) })
+      }
+      return
     case 'close':
       host?.close()
       return

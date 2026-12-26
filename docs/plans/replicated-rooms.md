@@ -206,8 +206,10 @@ same build of the page); otherwise it is promoted to a server `Room`, the path t
 ## Saving a game to play on later
 
 The user (2026-11-18): "We will eventually want the ability to let players save and load
-gamestates so they can play one game across multiple sessions." Not built, and not part of the
-rollout below until asked for, but it shapes three things now, so it is written down here.
+gamestates so they can play one game across multiple sessions." **Built for solo games
+2026-12-25** (`server/src/saved-game.ts`: one text holding the state, its seats, a format number
+and a summary, kept in the browser and as a file; `test/fixtures/saves/` keeps old ones opening).
+A table's save is still to build, and what follows is its shape.
 
 **A save is a state, not a log.** Replaying a log only works on the build that made it: any
 change to how a card or a rule behaves, to the order choices are offered in, or to the events

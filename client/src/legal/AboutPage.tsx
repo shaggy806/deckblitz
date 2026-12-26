@@ -175,8 +175,8 @@ export function AboutPage() {
           worked out from it. The same browser always gives the same code, and nothing leads back from the code to
           the number, your browser or you. It goes with kept games and problem reports and nothing else, and clearing
           this site&apos;s data makes a new one. A problem report you send from a game&apos;s menu is kept as you wrote
-          it, with which game it was about, the turn, the size of your screen and that code. Your saved decks and
-          settings stay in your browser.
+          it, with which game it was about, the turn, the size of your screen and that code. Your saved
+          decks, saved games and settings stay in your browser.
         </p>
       </section>
 

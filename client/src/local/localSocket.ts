@@ -33,6 +33,11 @@ export type ToRoomWorker =
   | { readonly kind: 'stats'; readonly id: number }
   | { readonly kind: 'send'; readonly data: string }
   | { readonly kind: 'close' }
+  /** Writes `roomId`'s game out as a save (`savedGames.ts`); answered by `saved-game`. */
+  | { readonly kind: 'save-game'; readonly id: number; readonly roomId: string }
+  /** Opens a save as a room of its own, its seat held by `token`: answered as
+   * a create is (`room-created`), or by an `error` saying why it won't open. */
+  | { readonly kind: 'load-game'; readonly text: string; readonly token: string }
   /** The tab is hidden or closing: each game's record, as far as it hasn't
    * been sent, goes to the room server now (`LocalRoomHost.handOverRecords`). */
   | { readonly kind: 'records' }
@@ -72,6 +77,8 @@ export type FromRoomWorker =
    * game as JSON (the server's `GameRecordPart`), about once a second: the
    * page sends them itself as its tab closes (`sendTailsNow`). */
   | { readonly kind: 'tails'; readonly tails: readonly string[] }
+  /** The answer to `save-game`: the save, or null where there was none to make. */
+  | { readonly kind: 'saved-game'; readonly id: number; readonly text: string | null }
 
 /** The worker's numbers, for measuring local games on a slower machine
  * (`docs/plans/local-rooms.md`, step 6): `deckblitzLocal.stats()` in the
@@ -126,6 +133,8 @@ export class LocalSocket implements RoomSocket {
   private worker: Worker | null
   private nextStats = 0
   private readonly waitingStats = new Map<number, (stats: LocalStats) => void>()
+  private nextSave = 0
+  private readonly waitingSaves = new Map<number, (text: string | null) => void>()
 
   constructor() {
     this.worker = new Worker(new URL('./room-worker.ts', import.meta.url), { type: 'module' })
@@ -139,6 +148,9 @@ export class LocalSocket implements RoomSocket {
       else if (message.kind === 'stats') {
         this.waitingStats.get(message.id)?.(message.stats)
         this.waitingStats.delete(message.id)
+      } else if (message.kind === 'saved-game') {
+        this.waitingSaves.get(message.id)?.(message.text)
+        this.waitingSaves.delete(message.id)
       } else if (message.kind === 'tails') this.tails = message.tails
       else this.fail(message.message)
     }
@@ -206,6 +218,21 @@ export class LocalSocket implements RoomSocket {
     this.post({ kind: 'table-corrupt', roomId })
   }
 
+  /** `roomId`'s game as a save, or null if there is none to make. */
+  saveGame(roomId: string): Promise<string | null> {
+    if (this.worker === null) return Promise.resolve(null)
+    const id = (this.nextSave += 1)
+    return new Promise((resolve) => {
+      this.waitingSaves.set(id, resolve)
+      this.post({ kind: 'save-game', id, roomId })
+    })
+  }
+
+  /** Opens a save here (`ToRoomWorker`'s `load-game`). */
+  loadGame(text: string, token: string): void {
+    this.post({ kind: 'load-game', text, token })
+  }
+
   /** The worker's numbers (`LocalStats`). */
   stats(): Promise<LocalStats> {
     const id = (this.nextStats += 1)
@@ -243,6 +270,8 @@ export class LocalSocket implements RoomSocket {
     console.error(`local rooms: ${reason}`)
     this.worker?.terminate()
     this.worker = null
+    for (const answer of this.waitingSaves.values()) answer(null)
+    this.waitingSaves.clear()
     this.onerror?.()
     this.onclose?.()
   }
@@ -393,6 +422,8 @@ export class HybridSocket implements RoomSocket {
    * then is the server told what the tab can hold. A solo game says nothing
    * to the server, the worker being up or not. */
   private lobbySeen = false
+  /** A save was asked for (`loadGame`) and the worker hasn't answered. */
+  private loading = false
   /** The page's `join-room` or `spectate-room` for a table, kept while the
    * server is asked for the table: answered by the worker once its copy is
    * dealt. By room. */
@@ -586,6 +617,20 @@ export class HybridSocket implements RoomSocket {
     }
     this.unanswered.push(data)
     this.worker().send(data)
+  }
+
+  /** The game in `roomId`, one of the worker's, as a save its player keeps. */
+  saveGame(roomId: string): Promise<string | null> {
+    return localRooms.has(roomId) ? this.worker().saveGame(roomId) : Promise.resolve(null)
+  }
+
+  /** Opens a save in the worker: the page is sent `room-created` for it, or
+   * an `error`. False where this tab has no worker to play it in. */
+  loadGame(text: string, token: string): boolean {
+    if (workerFailed) return false
+    this.loading = true
+    this.worker().loadGame(text, token)
+    return true
   }
 
   close(): void {
@@ -791,6 +836,7 @@ export class HybridSocket implements RoomSocket {
     local.onmessage = (event) => {
       if (this.closed) return
       const data = event.data as string
+      if (this.loading && (data.includes('"room-created"') || data.includes('"type":"error"'))) this.loading = false
       if (data.includes('"room-created"')) {
         const message = JSON.parse(data) as { type?: string; roomId?: string }
         if (message.type === 'room-created' && typeof message.roomId === 'string') {
@@ -815,6 +861,13 @@ export class HybridSocket implements RoomSocket {
       // starts as a game it holds itself.
       tableRooms.clear()
       if (this.saidCapable && this.serverOpen) this.server.send(JSON.stringify({ type: 'table-capable', build: '' }))
+      // A save can't go to the server instead: its player is told.
+      if (this.loading) {
+        this.loading = false
+        const message = "The saved game couldn't be opened: the game didn't load in this browser. Reload the page and try again."
+        this.onmessage?.({ data: JSON.stringify({ type: 'error', message }) })
+        return
+      }
       const unanswered = this.unanswered
       this.unanswered = []
       if (unanswered.length > 0) for (const data of unanswered) this.server.send(data)

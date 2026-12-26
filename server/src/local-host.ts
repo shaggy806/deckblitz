@@ -27,7 +27,9 @@ import type { GameRecipe } from "./room.js";
 import type { GameRecordPart, RecordSoFar } from "./game-record.js";
 import { RoomManager } from "./room-manager.js";
 import type { ConnId } from "./room-host.js";
+import { allocateRoomCode } from "./room-code.js";
 import { RoomService } from "./room-service.js";
+import { SavedGameError, readSavedGame, writeSavedGame } from "./saved-game.js";
 import { TableCopy } from "./table-copy.js";
 import type { TableCopyOptions, TableStart } from "./table-copy.js";
 
@@ -60,6 +62,9 @@ export interface SavedLocalRoom {
   /** The game's record so far (`game-record.ts`), so a reload doesn't cut it
    * in two. Absent in a save from before records, or where none is kept. */
   readonly record?: RecordSoFar | null;
+  /** What the player's own saves of this game go by (`saved-game.ts`), once
+   * there is one: a later save replaces it. */
+  readonly saveId?: string;
 }
 
 /** The page: the one connection a local host has. */
@@ -101,6 +106,9 @@ export class LocalRoomHost {
   /** The games this host has a hand in the saves of: each that `save` has
    * returned, or that was picked up from a save. */
   private readonly saves = new Set<string>();
+  /** What each game's saves go by (`SavedLocalRoom.saveId`), by its room and
+   * which of the room's games it is: a rematch is another game. */
+  private readonly saveIds = new Map<string, string>();
   /** The last game the page left whose record wasn't all handed over (the room
    * server couldn't be reached): kept for that alone, until it is. */
   private leftUnsent: Room | null = null;
@@ -369,36 +377,103 @@ export class LocalRoomHost {
    * on, and goes by it, and one another tab is playing is that tab's to save.
    */
   save(): SavedLocalRoom[] {
-    const manager = this.service.manager;
     const out: SavedLocalRoom[] = [];
-    for (const room of manager.all()) {
-      if (!(room instanceof Room)) continue;
-      // A table's copy is dealt again from the table's log, not from here.
-      if (room.isCopy) continue;
-      const kind = manager.kindOf(room.id);
-      if (kind !== "lobby" && kind !== "adopted") continue;
-      if (room.game.state.result.over || this.asleep.has(room.id)) continue;
+    for (const room of this.service.manager.all()) {
+      if (!this.worthKeeping(room)) continue;
       this.saves.add(room.id);
-      out.push({
-        id: room.id,
-        gameNumber: room.gameNumber,
-        frameSeq: room.frameSeq,
-        state: room.game.snapshot(),
-        recipe: room.recipe,
-        botSpeed: room.botSpeed,
-        botsPaused: room.botsPaused,
-        firstPlayerChosen: room.firstPlayerChosen,
-        bots: room.botSeats(),
-        humans: room.humanClaims().map(({ player, clientToken, displayName }) => ({
-          player,
-          clientToken,
-          displayName,
-          toBot: room.isBotSeat(player) && !room.hasStandIn(player),
-        })),
-        record: room.recordSoFar(),
-      });
+      out.push(this.saved(room));
     }
     return out;
+  }
+
+  /** Whether `room` is one of the games `save` is for. */
+  private worthKeeping(room: unknown): room is Room {
+    if (!(room instanceof Room)) return false;
+    // A table's copy is dealt again from the table's log, not from here.
+    if (room.isCopy) return false;
+    const kind = this.service.manager.kindOf(room.id);
+    if (kind !== "lobby" && kind !== "adopted") return false;
+    return !room.game.state.result.over && !this.asleep.has(room.id);
+  }
+
+  private saved(room: Room): SavedLocalRoom {
+    const saveId = this.saveIds.get(gameKey(room));
+    return {
+      id: room.id,
+      gameNumber: room.gameNumber,
+      frameSeq: room.frameSeq,
+      state: room.game.snapshot(),
+      recipe: room.recipe,
+      botSpeed: room.botSpeed,
+      botsPaused: room.botsPaused,
+      firstPlayerChosen: room.firstPlayerChosen,
+      bots: room.botSeats(),
+      humans: room.humanClaims().map(({ player, clientToken, displayName }) => ({
+        player,
+        clientToken,
+        displayName,
+        toBot: room.isBotSeat(player) && !room.hasStandIn(player),
+      })),
+      record: room.recordSoFar(),
+      ...(saveId !== undefined ? { saveId } : {}),
+    };
+  }
+
+  /**
+   * The game in `roomId` as a save its player keeps (`saved-game.ts`), to
+   * play on another day; `null` where there is none to save (a game over, a
+   * lesson, a table played with other people).
+   */
+  saveGame(roomId: string, build: string | null): string | null {
+    const room = this.service.manager.get(roomId);
+    if (!this.worthKeeping(room) || room.humanClaims().length === 0) return null;
+    const id = this.saveIds.get(gameKey(room)) ?? globalThis.crypto.randomUUID();
+    this.saveIds.set(gameKey(room), id);
+    return writeSavedGame(this.saved(room), { id, savedAt: Date.now(), build });
+  }
+
+  /**
+   * Opens a save as a room of its own, under a new code, its player's seat
+   * held by `clientToken`: the page is told of the room as of one it had
+   * made (`room-created`, naming the seat), joins it, and takes the seat.
+   * Until then the game waits as it was saved. Throws a `SavedGameError`
+   * for a save that can't be played here; no room is left behind.
+   */
+  loadGame(text: string, clientToken: string): void {
+    const file = readSavedGame(text);
+    const manager = this.service.manager;
+    const roomId = allocateRoomCode((code) => manager.get(code) !== undefined);
+    const [player, ...others] = file.room.humans;
+    const missing = new Set<string>();
+    try {
+      for (const { cardName } of Object.values(file.room.state.objects)) {
+        if (!cardRegistry().has(cardName)) missing.add(cardName);
+      }
+      if (missing.size === 0) {
+        const room = this.seat({
+          ...file.room,
+          id: roomId,
+          saveId: file.id,
+          record: null,
+          humans: [{ ...player, clientToken, toBot: false }],
+          // A save is one person's: anyone else in it is played by a bot.
+          bots: [...file.room.bots.filter((bot) => bot.player !== player.player), ...others.map(({ player: seat, displayName }) => ({ player: seat, displayName }))],
+        });
+        // A state this build can't read shows it here, not on the board.
+        room.game.viewFor(player.player);
+        room.game.legalActions(player.player);
+      }
+    } catch (error) {
+      console.error("local rooms: couldn't open a saved game", error);
+      this.asleep.delete(roomId);
+      this.saveIds.delete(`${roomId}#${file.room.gameNumber}`);
+      manager.remove(roomId);
+      throw new SavedGameError("This game was saved by an older version of the site and can't be opened any more.");
+    }
+    if (missing.size > 0) {
+      throw new SavedGameError(`This saved game uses cards this version of the site doesn't have: ${[...missing].slice(0, 3).join(", ")}.`);
+    }
+    this.send({ type: "room-created", roomId, seat: player.player });
   }
 
   /** The games saved from here, or picked up from a save, that are over or
@@ -425,26 +500,9 @@ export class LocalRoomHost {
     for (const s of saved) {
       if (manager.get(s.id) !== undefined) continue;
       try {
-        const game = Game.fromSnapshot(s.state, { registry: cardRegistry() });
-        const room = new Room(s.id, game, {
-          gameNumber: s.gameNumber,
-          startSeq: s.frameSeq,
-          botSpeed: s.botSpeed,
-          firstPlayerChosen: s.firstPlayerChosen,
-          ...(s.recipe !== null ? { recipe: s.recipe } : {}),
-          ...(s.record != null ? { dealt: s.record } : {}),
-          guide: { holds: () => this.asleep.has(s.id), offers: (_room, _player, legal) => legal, refuses: () => null },
-        });
-        this.asleep.add(s.id);
-        room.setBotsPaused(s.botsPaused === true);
-        for (const human of s.humans) room.reserveSeat(human.player, human.clientToken, human.displayName, human.toBot);
-        manager.adopt(room);
-        // As a rematch seats them: bots last, once every human is bound.
-        for (const { player, displayName } of s.bots) room.addBot(player, undefined, displayName ?? undefined);
-        room.start();
         // A game picked up after a reload: whatever of it was never handed
         // over (the tab closed mid-game) goes now.
-        room.handOverRecordSoFar();
+        this.seat(s).handOverRecordSoFar();
         restored.push(s.id);
       } catch (error) {
         console.error(`local rooms: couldn't restore ${s.id}`, error);
@@ -452,4 +510,30 @@ export class LocalRoomHost {
     }
     return restored;
   }
+
+  /** One saved game seated again under its own code, waiting as it was. */
+  private seat(s: SavedLocalRoom): Room {
+    const game = Game.fromSnapshot(s.state, { registry: cardRegistry() });
+    const room = new Room(s.id, game, {
+      gameNumber: s.gameNumber,
+      startSeq: s.frameSeq,
+      botSpeed: s.botSpeed,
+      firstPlayerChosen: s.firstPlayerChosen,
+      ...(s.recipe !== null ? { recipe: s.recipe } : {}),
+      ...(s.record != null ? { dealt: s.record } : {}),
+      guide: { holds: () => this.asleep.has(s.id), offers: (_room, _player, legal) => legal, refuses: () => null },
+    });
+    this.asleep.add(s.id);
+    if (s.saveId !== undefined) this.saveIds.set(gameKey(room), s.saveId);
+    room.setBotsPaused(s.botsPaused === true);
+    for (const human of s.humans) room.reserveSeat(human.player, human.clientToken, human.displayName, human.toBot);
+    this.service.manager.adopt(room);
+    // As a rematch seats them: bots last, once every human is bound.
+    for (const { player, displayName } of s.bots) room.addBot(player, undefined, displayName ?? undefined);
+    room.start();
+    return room;
+  }
 }
+
+/** Which game a room is on: a rematch in it is another. */
+const gameKey = (room: Room): string => `${room.id}#${room.gameNumber}`;

@@ -35,6 +35,7 @@ export function SeatMenu({
   const [confirmingLeave, setConfirmingLeave] = useState(false)
   const [confirmingTakeBack, setConfirmingTakeBack] = useState(false)
   const [savedHere, setSavedHere] = useState(false)
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const boxRef = useRef<HTMLDivElement>(null)
   // A newer build than this page's is out: said here, where it covers
   // nothing of the board, with a dot on the button until it's read.
@@ -96,6 +97,7 @@ export function SeatMenu({
           setConfirmingLeave(false)
           setConfirmingTakeBack(false)
           setSavedHere(false)
+          setSaving('idle')
           setOpen((o) => !o)
         }}
       >
@@ -220,6 +222,22 @@ export function SeatMenu({
                 Concede…
               </button>
             </div>
+          ) : null}
+          {/* A game against bots, kept to play on another day: on the home
+              page, under Saved games (`lobby/SavedGames.tsx`). Saving again
+              replaces it. */}
+          {inGame && game.canSaveGame ? (
+            <button
+              type="button"
+              disabled={saving === 'saving'}
+              title="Keep this game to play on later: it's under Saved games on the home page"
+              onClick={() => {
+                setSaving('saving')
+                void game.saveGame().then((kept) => setSaving(kept ? 'saved' : 'failed'))
+              }}
+            >
+              {saving === 'saved' ? 'Game saved ✓' : saving === 'failed' ? "Couldn't save. Try again" : 'Save game'}
+            </button>
           ) : null}
           {/* Gone once saved, but for the ✓ while the menu it was saved
               from is still open. */}

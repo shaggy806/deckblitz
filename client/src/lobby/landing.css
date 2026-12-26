@@ -285,6 +285,106 @@
 .landing-card > :last-child {
   margin-top: auto;
 }
+.landing-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+/* "Saved games", a quiet word beside the heading: no filled button to weigh
+   against the page's own, and nothing moves for it. */
+.landing-card button.landing-saved {
+  flex: none;
+  /* Room for a finger, taken back from the layout. */
+  margin: -10px;
+  padding: 10px;
+  font-size: clamp(14px, 1.1vw, 17px);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.landing-card button.landing-saved:hover {
+  color: var(--accent);
+  background: none;
+}
+/* Its list (`SavedGames.tsx`), in the zone viewer's box over the page. */
+.zone-viewer-box.saved-games {
+  width: min(760px, 94vw);
+  text-align: left;
+}
+.saved-games-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.saved-games-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-soft);
+}
+.saved-games-about {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.saved-games-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.saved-games-details,
+.saved-games-empty,
+.saved-games-foot {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.saved-games-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.saved-games-danger,
+.saved-games-problem {
+  color: var(--bad, #e07a6a);
+}
+.saved-games-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+.saved-games-file {
+  padding: 6px 12px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.saved-games-file:hover,
+.saved-games-file:focus-within {
+  border-color: var(--accent);
+}
+.saved-games-file.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.saved-games-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
 .landing-card h2 {
   font-size: clamp(20px, 2vw, 26px);
 }
