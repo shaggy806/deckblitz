@@ -418,6 +418,39 @@ describe("v1 holds a one-for-one spell for a target worth the card", () => {
   });
 });
 
+describe("v1 holds an X spell whose X of 0 does nothing", () => {
+  /** Alice on 6 life, where she takes whatever there is, with `spell` in hand. */
+  function lowOnLife(spell: string, land: string, count: number): { game: Game; card: ObjectId } {
+    let card: ObjectId = "" as ObjectId;
+    const game = mainPhase((g) => {
+      lands(g, land, count);
+      g.state.players[A].life = 6;
+      card = g.debugSpawn(spell, A, "hand");
+    });
+    return { game, card };
+  }
+
+  it("keeps Walking Ballista with no mana, and casts it for one", () => {
+    const none = lowOnLife("Walking Ballista", "Forest", 0);
+    expect(none.game.controllerView(A).legalActions().some((o) => o.kind === "cast-spell" && o.card === none.card)).toBe(true);
+    expect(casts(v1(none.game), none.card)).toBe(false);
+    const one = lowOnLife("Walking Ballista", "Forest", 2);
+    expect(casts(v1(one.game), one.card)).toBe(true);
+  });
+
+  it("keeps Torment of Hailfire on two Swamps, and casts it for one", () => {
+    const none = lowOnLife("Torment of Hailfire", "Swamp", 2);
+    expect(casts(v1(none.game), none.card)).toBe(false);
+    const one = lowOnLife("Torment of Hailfire", "Swamp", 3);
+    expect(casts(v1(one.game), one.card)).toBe(true);
+  });
+
+  it("still casts a creature that is a body at X = 0", () => {
+    const { game, card } = lowOnLife("Mockingbird", "Island", 1);
+    expect(casts(v1(game), card)).toBe(true);
+  });
+});
+
 describe("v1 holds a counterspell for a spell worth the card", () => {
   /** Bob, in his main phase with eight Forests, casts `spell`; Alice holds
    * priority over it with two Islands and a Counterspell. */
