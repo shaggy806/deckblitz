@@ -180,7 +180,8 @@ import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDi
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { rankFinds } from "./find-card.js";
 import { aimedAtPlayer, finish, usualEnd } from "./finishing.js";
-import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
+import { losesAtExtraTurnEnd } from "./extra-turn-loss.js";
+import { winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
 import { bouncesALand } from "./mulligan.js";
 import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";

@@ -20,53 +20,21 @@
  * across two turns, which is what the card is for.
  *
  * Only v2 asks (`EvalBotController`), once a decision: the stand-ins inside
- * its rollouts play as v1 does, so a playout never starts inside another.
+ * its rollouts play as v1 does, which holds the cast off the card alone
+ * (`extra-turn-loss.ts`), so a playout never starts inside another.
  */
 
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import type { CardDefinition } from "../cards/define.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { PlayingRolloutController, simulateAction } from "./simulate.js";
-
-const memo = new WeakMap<CardDefinition, boolean>();
-
-/** Whether `value` (an effect tree, walked as plain data) holds a
- * `take-extra-turn` for its caster whose turn ends in the caster's loss. */
-function holdsLosingExtraTurn(value: unknown): boolean {
-  if (value === null || typeof value !== "object") return false;
-  if (Array.isArray(value)) return value.some(holdsLosingExtraTurn);
-  const record = value as Record<string, unknown>;
-  if (record.kind === "take-extra-turn") {
-    const that = record.thatTurn as { atEndStep?: { effect?: { kind?: string; who?: unknown } } } | undefined;
-    const loss = that?.atEndStep?.effect;
-    return (
-      record.target === undefined &&
-      record.who === undefined &&
-      loss?.kind === "lose-game" &&
-      (loss.who === undefined || loss.who === "you")
-    );
-  }
-  return Object.values(record).some(holdsLosingExtraTurn);
-}
-
-/** Whether casting `def` the usual way gives its caster an extra turn they
- * lose at the end of. */
-export function losesAtExtraTurnEnd(def: CardDefinition): boolean {
-  let known = memo.get(def);
-  if (known === undefined) {
-    known = holdsLosingExtraTurn(def.effect);
-    memo.set(def, known);
-  }
-  return known;
-}
 
 /** A playout under way: one inside it never starts another. */
 let searching = false;
 
 /**
- * Whether `cast` (a `cast-spell` of a card {@link losesAtExtraTurnEnd} reads)
+ * Whether `cast` (a `cast-spell` of a card `losesAtExtraTurnEnd` reads)
  * ends with `me` winning by the end of the extra turn it gives. `false` when
  * the playout fell over: the cast is then held, as one that loses.
  */

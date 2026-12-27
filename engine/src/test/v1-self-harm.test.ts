@@ -9,8 +9,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Action } from "../actions.js";
+import { EvalBotController } from "../bot/eval-bot.js";
 import { createDefaultRegistry } from "../cards.js";
 import { HeuristicBotController } from "../controller.js";
+import type { ControllerView } from "../controller.js";
 import { effectWorth } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { Game } from "../game.js";
@@ -250,6 +252,57 @@ describe("v1 keeps the mana a spell needs from an optional payment", () => {
     game.state.zones.perPlayer[A].hand = [];
     const second = bot.act(game.controllerView(A));
     expect(second.type === "choose-modes" ? second.modes : [-1]).toEqual([0]);
+  });
+});
+
+/** What a "you may cast" offers. */
+type Offer = Parameters<HeuristicBotController["chooseCastNow"]>[1];
+
+describe("v1 holds an extra turn it loses at the end of", () => {
+  /** Alice's main phase with the mana for `spell`, and bob far from dead. */
+  function holding(spell: string, land: string, count: number): { game: Game; card: ObjectId } {
+    let card: ObjectId = "" as ObjectId;
+    const game = mainPhase((g) => {
+      lands(g, land, count);
+      onBoard(g, "Grizzly Bears");
+      card = g.debugSpawn(spell, A, "hand");
+    });
+    return { game, card };
+  }
+
+  it("keeps every card whose extra turn ends in its caster's loss", () => {
+    for (const [spell, land, count] of [["Final Fortune", "Mountain", 2], ["Last Chance", "Mountain", 2], ["Warrior's Oath", "Mountain", 2]] as const) {
+      const { game, card } = holding(spell, land, count);
+      expect(game.controllerView(A).legalActions().some((o) => o.kind === "cast-spell" && o.card === card), spell).toBe(true);
+      expect(casts(v1(game), card), spell).toBe(false);
+    }
+  });
+
+  it("still casts one that costs nothing more", () => {
+    const { game, card } = holding("Time Warp", "Island", 5);
+    expect(casts(v1(game), card)).toBe(true);
+  });
+
+  it("is what a v2 whose clock ran out plays", () => {
+    const { game, card } = holding("Last Chance", "Mountain", 2);
+    let reads = 0;
+    const late = new EvalBotController(A, registry, { timeBudgetMs: 1000, now: () => ((reads += 1) <= 3 ? 0 : 5000) });
+    expect(casts(late.act(game.controllerView(A)), card)).toBe(false);
+  });
+
+  it("is turned down as a free cast, by v1 and by v2", () => {
+    const { game, card } = holding("Last Chance", "Mountain", 2);
+    const legal = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === card);
+    // The offer Etali, Primal Conqueror makes, with this one spell in it.
+    const offered = (mustCast: boolean) =>
+      ({ kind: "cast-now", source: card, cards: [card], casts: [legal], mustCast }) as unknown as Offer;
+    for (const bot of [new HeuristicBotController(A, registry), new EvalBotController(A, registry)]) {
+      const answers = bot as unknown as { castNowAnswers: (view: ControllerView, offer: Offer) => unknown[] };
+      const view = game.controllerView(A);
+      expect(bot.chooseCastNow(view, offered(false))).toBeNull();
+      expect(answers.castNowAnswers(view, offered(false))).toEqual([null]);
+      expect(bot.chooseCastNow(view, offered(true))).not.toBeNull();
+    }
   });
 });
 
