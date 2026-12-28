@@ -3988,6 +3988,7 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Bots
 
+- **A landfall permanent goes before the land in a planned turn too** (2026-12-28; `planLines` in `bot/eval-bot.ts`; scenario "casts Nissa, Resurgent Animist before the fetch land it will crack"; `docs/bot-misplays.md`): the planner's simulations could run out on the land-first order. 8 of 208 kept turns change, each the same turn reordered.
 - **A land that takes one back is laid after the spell** (2026-12-24; `bounceLandWaits` in `bot/eval-bot.ts`; `bot-plain-slips.test.ts`; the evening's hunt, `docs/bot-misplays.md`): Rakdos Carnarium enters tapped and took back an untapped land. 1.1 ± 0.9 points at the 15 of 30 kept positions it changes.
 - **Out of time, a bot doesn't pay for a cast with the attackers of a kill** (2026-12-24; `paysWithTheKill` in `bot/eval-bot.ts`; `bot-plain-slips.test.ts`; found by the misplay hunt, `docs/bot-misplays.md`): the attack goes first and the cast after it. Searched casts mostly keep the kill already.
 - **An answer in our own turn is weighed by the turn it leaves us** (2026-12-24; `keepsTheTurn` in `bot/eval-bot.ts`; `bot-upkeep-mana.test.ts`; found by the misplay hunt, `docs/bot-misplays.md`): three mana saved one creature in the upkeep, and the spell that wins the game couldn't be cast. 3.5 ± 1.7 points of win chance at the 22 saved windows it changes.

@@ -9407,6 +9407,48 @@ export class EvalBotController extends HeuristicBotController {
         }
       }
     }
+    // **A landfall permanent ahead of the lands, when that costs nothing.**
+    // One the line casts after a land drop or a fetch is moved to just before
+    // the first of them, on the same "no worse" as a payoff: the line may stop
+    // short of the land it would see next, so the two orders can tie. The
+    // simulations ran out on Windswept Heath, then Nissa, Resurgent Animist,
+    // before any line had cast her and cracked the Heath too, and she saw one
+    // land of two (YUBYH-1 turn 15, 2026-12-28). Where the land pays for her,
+    // the engine refuses the other order and the line stands.
+    if (this.lastPayoffAhead === null && !outOfTime(budget)) {
+      const landAt = chosen.steps.findIndex((step, i) => {
+        const board = chosen.before[i];
+        if (step === "combat" || board === undefined) return false;
+        return step.type === "play-land" || (step.type === "activate-ability" && this.isFreeFetch(board, step.source, step.abilityIndex));
+      });
+      const castAt = chosen.steps.findIndex(
+        (step, i) =>
+          i > landAt &&
+          step !== "combat" &&
+          step.type === "cast-spell" &&
+          step.face === undefined &&
+          isLandfallPermanent(this.cards, state.objects[step.card]?.cardName ?? ""),
+      );
+      const step = chosen.steps[castAt];
+      const over = chosen.steps[landAt];
+      if (step !== undefined && step !== "combat" && over !== undefined && over !== "combat") {
+        const steps = [
+          ...chosen.steps.slice(0, landAt),
+          step,
+          ...chosen.steps.slice(landAt, castAt),
+          ...chosen.steps.slice(castAt + 1),
+        ];
+        const moved = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
+        if (moved !== null) {
+          const same = sameKnownEnd(moved.end, chosen.end, me);
+          if ((same || moved.value >= chosen.value - TIE) && this.lineSafe(moved, budget)) {
+            this.trace?.(step, moved.end);
+            this.lastPayoffAhead = { action: step, over, same };
+            chosen = moved;
+          }
+        }
+      }
+    }
     // **The draw first, when that costs nothing.** What a draw turns up is a
     // land still to play or a better use for the mana, and the line that
     // draws before the rest of it can use it; but a plan never knows what it

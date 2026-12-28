@@ -4,6 +4,19 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — A fetch land played before the Nissa it would have triggered twice
+
+Status: **fixed**. Kept game YUBYH-1 turn 15 (the user: "the bot decided to play a land before a nissa at one point, why?"). Korvold's seat, four lands
+untapped, played Windswept Heath, cast Nissa, Resurgent Animist and cracked the Heath: one landfall, where Nissa first makes two and the second finds an Elf or Elemental card.
+
+- **Why**: the land did wait for the search, and Nissa was scored first (`isLandfallPermanent`). The planner's 48 simulations then ran out with Heath, Nissa, Exploration Broodship
+  three moves long at -39.08 and the best line with Nissa first only two, at -42.03. Given 78 it finds Nissa first at -34.19; the best tried by hand is -31.34.
+- **Fix**: `planLines` moves a landfall permanent the chosen line casts to just before the line's first land drop or fetch and plays the line again, kept if it scores
+  no worse, as it does a cast payoff. The two orders of that line tie at -39.08. One replay, and only where a line lays a land and then casts such a permanent.
+- **Scenario**: "casts Nissa, Resurgent Animist before the fetch land it will crack", which depends on the hand's order (another reaches the line in time).
+- **Measured**: at the 208 turns of the kept games that replay on this build with a landfall permanent castable and a land to play, 8 change, each the same
+  turn with the permanent first: Tifa Lockhart four times, Hedron Crab three, Nissa here.
+
 ## 2026-12-24, evening — Eight fresh games: one small fault fixed, three losses that were no pattern
 
 Status: **closed**. A hunt the user asked for: five tables of EDHREC's average decks the day's first hunt hadn't used and `random:601` to `random:612`, at

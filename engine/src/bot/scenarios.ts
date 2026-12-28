@@ -6329,6 +6329,34 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "casts Nissa, Resurgent Animist before the fetch land it will crack",
+    rule: "A landfall creature castable without the land drop goes first, however long the turn's plan is.",
+    position(registry) {
+      // Reported from a live game (2026-12-28, kept game YUBYH-1 turn 15):
+      // Korvold's seat played Windswept Heath, cast Nissa and cracked the
+      // Heath, one landfall where Nissa first makes two, and the second finds
+      // an Elf or Elemental card. The planner's simulations ran out before any
+      // line that cast her first had gone past the land, and the land-first
+      // line stood (`planLines`, "a landfall permanent ahead of the lands").
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 13;
+      for (const land of ["Cinder Glade", "Sulfurous Springs", "Ziatora's Proving Ground", "Swamp"])
+        game.state.objects[onBoard(game, land, A)].tapped = false; // two of them enter tapped
+      // The hand in its order in that game: another found the line in time.
+      for (const name of ["Springbloom Druid", "Multani, Yavimaya's Avatar", "Exploration Broodship"]) game.debugSpawn(name, A, "hand");
+      const nissa = game.debugSpawn("Nissa, Resurgent Animist", A, "hand");
+      for (const name of ["Blasphemous Act", "Windswept Heath", "Dryad of the Ilysian Grove"]) game.debugSpawn(name, A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === nissa,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "fetches two different basics when every colour is covered",
     rule: "A search for two basic lands takes two colours, not two of one.",
     position(registry) {
