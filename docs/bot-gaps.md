@@ -101,7 +101,6 @@ short line each; when one lands, delete it here and move its `BACKLOG.md` line t
 ## Combos
 
 - **Combo lines past the third step** (2026-11-28; `docs/plans/combo-lines.md` "What's next"): (a) built 2026-12-16 as a worth in the evaluation for a combo with every piece ready (`bot/combo-worth.ts`), no gate scenario for the attack or the block yet; (b) an opponent's combo one piece short, once there's a better signal than a guess; (c) loop shortcuts across steps or turns, nested, or of several players' choices, and a bot that shortens another's to respond (`docs/plans/loop-shortcuts.md` "Not built").
-- **Combos that need an outlet** (2026-12-16; `docs/plans/bot-card-census.md`, "Leads"): 43 of the hundred average decks hold one (infinite mana, enters, storm). The search closes the loop and scores the turn played on with what it made (`spendOut`, v1 spending it), but of 80 set up with `bot:combos -- --rest` it began 16 and won with one. The outlet is usually the commander (Kinnan, Kenrith) or a card in hand, and v1 uses an ability thirty times at most.
 - **The combo census's misses** (2026-12-16; `npm run bot:combos -w engine -- --report FILE` lists them): Nim Deathmantle with Ashnod's Altar (two sacrifices held on the stack for one payment), Tifa Lockhart's land drop made before Scale Up, the Sensei's Divining Top loops, Walking Ballista with Gatta and Luzzu.
 
 ## Decks

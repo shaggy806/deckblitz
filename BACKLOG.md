@@ -124,7 +124,6 @@ Hidden information
 
 Combos
 - **Combo lines past the third step** (`docs/plans/combo-lines.md`, "What's next")
-- **Combos that need an outlet**: infinite mana with something to spend it on (`docs/plans/bot-card-census.md`)
 - **The combo census's misses** (`bot:combos`)
 
 Decks
