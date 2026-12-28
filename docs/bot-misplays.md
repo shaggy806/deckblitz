@@ -6,29 +6,37 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-28 — The older games' turns, down to the slight misplays
 
-Status: **listed for the user to pick from; one fixed** (the equip where attacking wins, in the entry below). The user: "run this deeper exam workflow on the older games where we only checked clear bot misplays".
+Status: **six behaviours fixed the same day (13, 15, 16, 17, 19, 21), Feldon (14) tried and taken out, three left (18, 20, 22)**; and the equip where attacking wins, in the entry below. The user: "run this deeper exam workflow
+on the older games where we only checked clear bot misplays", then "fix all the worth fixing ones, including Feldon".
 The 1,105 turns people took in 195 games of 2026-11-22 to 12-21, played by that day's bot at the live clock: 668 differ in their moves. Blind judges found the bot's better in 358 (51 of them serious), the
 person's in 227 (132 slight, 76 clear, 19 serious) and 83 even. All that favoured the person, and the turns the bot's own score did, were played on both ways over 8 shared deals, two of the player's rounds:
 of 235 the person's was really better in 55, really worse in 28, and level in the rest; 1.2 ± 0.7 points of win chance over them all. The numbers below are the person's turn less the bot's.
 
-- **13. A wipe and the combat around it are planned apart.** With one held for after combat, removal still goes on creatures it will kill and creatures it will kill stay home (CD82Z-2 turn 37, 45.7 ± 11.8;
+- **13. Fixed: a wipe and the combat around it were planned apart.** With one held for after combat, removal still goes on creatures it will kill and creatures it will kill stay home (CD82Z-2 turn 37, 45.7 ± 11.8;
   E8TXS-1 turn 26, 23 ± 17; BWGSE-1 turn 25, 5.8 ± 3.1). And one cast through another card isn't seen as a wipe: Feldon copied Impulsivity to cast Sunfall before Etali had attacked (ZHEK9-1 turn 27, 10.4 ± 5.5).
-- **14. Feldon of the Third Path's graveyard is left empty**: the fat creature he would copy isn't discarded, or a worse one is copied (TB95X-1 turn 14, 4.5 ± 1.2; NHUCG-1 turn 24, 7.8 ± 3.3; 2M6ZR-1 turn 17,
-  5.3 ± 2.9; AES6Q-1 turn 21, 12.8 ± 5.8; nothing in it at ZHEK9-1 turn 20 and 7EBWH-1 turn 16).
-- **15. The blocks a look-ahead makes don't know first or double strike** (`blockersFor` in `controller.ts`). Our own stand-in blocks Tonberry (first strike and deathtouch on its own turn) with whatever was just
+  Until it is cast every score counts it now (`heldWipe`), and an ability that sweeps is held as well (Elspeth, Sun's Champion took our own Dreadmaw first). The first three are 52, 2 and 45 points better than they were. Left: a
+  wipe another card casts, as Impulsivity's (`BACKLOG.md`).
+- **14. Tried and taken out: Feldon of the Third Path's graveyard is left empty**: the fat creature he would copy isn't discarded, or a worse one is copied (TB95X-1 turn 14, 4.5 ± 1.2; NHUCG-1 turn 24, 7.8 ± 3.3; 2M6ZR-1 turn 17,
+  5.3 ± 2.9; AES6Q-1 turn 21, 12.8 ± 5.8; nothing in it at ZHEK9-1 turn 20 and 7EBWH-1 turn 16). Counting his best card in the evaluation changed 11 of his 91 turns for -1.1 ± 1.0; without it, discards that pick the
+  card and a plan from the discard to the copy changed none (`docs/bot-methods.md`, "Tried"). TB95X-1's gain was a lucky draw.
+- **15. Fixed: the blocks a look-ahead makes didn't know first or double strike** (`blockersFor` in `controller.ts`). Our own stand-in blocked Tonberry (first strike and deathtouch on its own turn) with whatever was just
   cast, so casting anything read as losing it: three lands open, two creatures in hand, and it passed (R5UWA-14 turn 5, 3.5 ± 0.6). The same in reverse sent Heroic Intervention out for an attack twice (R5UWA-16
-  turns 9 and 11, 4.2 ± 1.1 and 12.5 ± 2.0) and showed a win that wasn't there (2A3WT-1 turn 24). Tried in memory with the bots' own duel arithmetic (`killsAlone`): 15 of 1,406 turns change, over 16 deals seven
-  clearly better and one clearly worse, 0.2 ± 3.6 over them all. The worse one (ZN2K6-5 turn 16) had been right by accident: the false loss hid that an extra combat is worth too little.
-- **16. Two wins missed.** The Wind Crystal opened a win and the mana for Propaganda then went on Adelbert Steiner (745Q7-1 turn 24); Invigorate wasn't cast before the land that doubles Tifa Lockhart (H6UYP-1
-  turn 9: `beforeTheLand` leaves pump spells out; such a board is up on 12 of 1,406 turns).
-- **17. Mana paid by hand goes to the first card it makes castable** (`handManaLine`): Jeweled Amulet's paid for Chaos Warp on a Fellwar Stone, with the commander there to cast (PGPXN-1 turn 7, 11.7 ± 4.5).
+  turns 9 and 11, 4.2 ± 1.1 and 12.5 ± 2.0) and showed a win that wasn't there (2A3WT-1 turn 24). 15 of 1,406 turns change by it, over 24 deals six clearly better and two clearly worse, -1.0 ± 3.6 over them all: right, and worth little by itself. One of
+  the two (ZN2K6-5 turn 16) had been right by accident: the false loss hid that an extra combat every turn counts for nothing (`BACKLOG.md`). The other was dead on the board both ways (2N8R6-1 turn 29).
+- **16. Fixed: two wins missed.** The Wind Crystal opened a win and the mana for Propaganda then went on Adelbert Steiner (745Q7-1 turn 24): with a cast payoff out the rollouts cast the hand before they attack, so passing
+  no longer looked like winning (`straightToCombat`, which found a third, GKZ5Q-1 turn 22). Invigorate wasn't cast before the land that doubles Tifa Lockhart (H6UYP-1 turn 9; `pumpBeforeTheLand`, only for a kill).
+- **17. Fixed: mana paid by hand went to the first card it made castable** (`handManaLine`): Jeweled Amulet's paid for Chaos Warp on a Fellwar Stone, with the commander there to cast (PGPXN-1 turn 7, 11.7 ± 4.5). It goes to
+  the spell whose turn is worth the most now (`pickByHand`).
 - **18. What a card discards isn't picked for what reads it** (Ill-Timed Explosion; 18 cards; noted and left 2026-12-21): E8TXS-1 turn 26, and of the newer games MXAKN-1 turn 22 (11 ± 6) and VDC63-1 turn 16.
-- **19. A weak one-drop on turn one before the land that enters tapped** (7B4CR-1 turn 3, 2.3 ± 0.2; K2C24-1 turn 2, 1.7 ± 0.5).
+- **19. Fixed: a weak one-drop on turn one before the land that enters tapped** (7B4CR-1 turn 3, 2.3 ± 0.2; K2C24-1 turn 2, 1.7 ± 0.5): `tappedLandsFirst`, and two more turns like them gain 2.5 ± 0.6 and 1.3 ± 0.3.
 - **20. A creature type that does nothing**: Arcane Adaptation, Leyline of Transformation and Xenograft name the commonest type, not one a payoff counts, and Cavern of Souls named Elemental in a Sliver deck
   (six turns; 3.9 ± 1.1 and 1.6 ± 0.5 at best, nothing in the others). 11 cards.
-- **21. Being dead scores better than living beside a 10,000-power attacker**: dave at 17 life let Jumbo Cactuar through with a chump to hand (NWKWH-1 turn 27). `threat` came to 11,797, and `DEAD` is 10,000.
-  Rare: in the kept games the bots chumped all seven they could.
+- **21. Fixed: being dead scored better than living beside a 10,000-power attacker**: dave at 17 life let Jumbo Cactuar through with a chump to hand (NWKWH-1 turn 27). `threat` came to 11,797, and `DEAD` is 10,000 (`living`
+  in `bot/evaluate.ts`). Rare: in the kept games the bots chumped all seven they could.
 - **22. One card or one board each**: Sin, Unending Cataclysm's counters aren't in the look-ahead (R5UWA-12 turn 17, 8.6 ± 2.3); an opponent's Burgeoning trigger blinds the choice of a land (MFUCG-1 turn 10, 2.5 ± 0.9).
+
+**All 1,406 turns on the bot before and after: 38 change**, 22 scoring better and 11 lower, three of them wins it had missed. Played on from both ends over eight shared deals the changed turns are 3.9 ± 3.2 points of win chance
+better each, with 69 of 299 lines won by then against 63 and 18 lost against 22.
 
 **Looked bad, and isn't.** Turning a kill down to hit the leader: of four turns two were better with the kill and one worse, against 13.6 ± 4.0 for the rule over December's 64. An attack into blockers that gang up:
 12, 40, 2, -4 and -38. Staying home for fear of the swing back. A new basic left unused beside a land that enters tapped (the item of that name in the entry below): people do it more often than the bot, 36 times in

@@ -14,7 +14,7 @@ import { worthLater } from "../bot/exiled-for-later.js";
 import { isRemoval, playerFeatures, removalKinds } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
 import { aimedAt } from "../bot/interaction.js";
-import { doublesOnLand } from "../bot/opens.js";
+import { doublersOnLand } from "../bot/opens.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
 import { textsOf } from "../cast-text.js";
@@ -617,10 +617,10 @@ describe("a permanent is what it is now, not its card's front", () => {
     lands(game, "Island", 2);
     spawn(game, "Tifa Lockhart", B);
     const image = toHand(game, "Phantasmal Image");
-    expect(doublesOnLand(game.state, game.registry, A)).toBe(false);
+    expect(doublersOnLand(game.state, game.registry, A)).toEqual([]);
     cast(game, image);
     expect(rulesTextName(game.state.objects[image])).toBe("Tifa Lockhart");
-    expect(doublesOnLand(game.state, game.registry, A)).toBe(true);
+    expect(doublersOnLand(game.state, game.registry, A)).toHaveLength(1);
   });
 
   it("a copy of Young Pyromancer is a reason to cast our spells", () => {

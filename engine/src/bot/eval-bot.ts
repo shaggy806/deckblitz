@@ -35,7 +35,7 @@ import { isCardFlow } from "../card-flow.js";
 import { actionTexts } from "../cast-text.js";
 import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor } from "../controller.js";
-import type { ControllerView, PlayerController } from "../controller.js";
+import type { ByHandPlay, ControllerView, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, permanentCount, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
@@ -191,7 +191,7 @@ import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
 import { bouncesALand } from "./mulligan.js";
 import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";
-import { doublesOnLand, opensTapAbility, untapsNothing } from "./opens.js";
+import { doublersOnLand, opensTapAbility, untapsNothing } from "./opens.js";
 import { sellsOursForALand } from "./own-for-a-land.js";
 import type { EffectSpec } from "../effects.js";
 import {
@@ -2174,6 +2174,7 @@ function onlyHelpsAttack(effect: EffectSpec | null | undefined): boolean {
   return power >= 0 && toughness >= 0 && power + toughness > 0;
 }
 
+
 /** What an attack declaration is decided on: each player's life, poison and
  * commander damage taken, and every creature as combat reads it (power,
  * toughness, damage, keywords, tapped, able to attack and block). Two boards
@@ -2324,6 +2325,65 @@ class AnsweringController extends CombatRolloutController {
     );
     this.cast = true;
     return at ?? casts[0] ?? super.act(view);
+  }
+}
+
+/**
+ * Our own seat with a wipe held for after this turn's combat
+ * (`EvalBotController.heldWipe`): v1's rollout stand-in, but the wipe is cast
+ * as the second main phase begins, where it still can be.
+ */
+class HeldWipeController extends CombatRolloutController {
+  private readonly pool: CardRegistry;
+  private readonly wipe: Action;
+  /** Whether the wipe was cast. */
+  made = false;
+
+  constructor(playerId: PlayerId, cards: CardRegistry, wipe: Action) {
+    super(playerId, cards);
+    this.pool = cards;
+    this.wipe = wipe;
+  }
+
+  /** The wipe as it can be made now: as it was chosen, or another way where
+   * what it was to be paid with is gone since (an artifact Organic Extinction
+   * would have tapped); `null` when it can't. */
+  private wipeNow(view: ControllerView): Action | null {
+    const { wipe } = this;
+    const legal = (action: Action): boolean => view.legalActionsAfter?.(action) != null;
+    if (legal(wipe)) return wipe;
+    const offer = view
+      .legalActions()
+      .find((o) =>
+        wipe.type === "cast-spell"
+          ? o.kind === "cast-spell" && o.card === wipe.card && (o.overload === true) === (wipe.overload === true)
+          : wipe.type === "activate-ability" &&
+            o.kind === "activate-ability" &&
+            o.source === wipe.source &&
+            o.abilityIndex === wipe.abilityIndex,
+      );
+    if (offer === undefined) return null;
+    const chosen = (action: Action): string => ("modes" in action ? JSON.stringify(action.modes) : "");
+    const ways = candidateActions(aimOffer(view.state, this.pool, this.playerId, offer), this.playerId);
+    return ways.filter((way) => chosen(way) === chosen(wipe)).find(legal) ?? null;
+  }
+
+  act(view: ControllerView): Action {
+    const { awaiting, turn, zones } = view.state;
+    if (
+      !this.made &&
+      awaiting === null &&
+      turn.step === "postcombat-main" &&
+      zones.shared.stack.length === 0 &&
+      activePlayerOf(view.state) === this.playerId
+    ) {
+      const wipe = this.wipeNow(view);
+      if (wipe !== null) {
+        this.made = true;
+        return wipe;
+      }
+    }
+    return super.act(view);
   }
 }
 
@@ -3640,12 +3700,16 @@ export class EvalBotController extends HeuristicBotController {
     // spell itself as soon as its mana is there: searched, a pass could win
     // with the card already exiled.
     const goal = this.handManaGoal;
+    let owed: Action | null = null;
     if (goal !== null && goal.turn === view.state.turn.number) {
       if (inherited.type === "cast-spell" && inherited.card === goal.card) {
         this.handManaGoal = null;
         this.lastDecision = audit("priority", null, "hand mana");
         return inherited;
       }
+      // Where v1 would do something else first, the search says what, and only
+      // where it would pass is the spell cast for its mana.
+      owed = this.castForByHand(view, goal.card);
     } else {
       this.handManaGoal = null;
     }
@@ -3877,7 +3941,11 @@ export class EvalBotController extends HeuristicBotController {
       // never was dropped for the one in hand (2026-12-23).
       const nameOf = (land: Action): string =>
         land.type === "play-land" ? (view.state.objects[land.card]?.cardName ?? land.card) : "";
-      const reach = lands.map((land) => ({ land, reach: this.castableAfterPlay(view, land) }));
+      // The game's first land, where it should be one that enters tapped.
+      const offers = view.legalActions().filter((l): l is Extract<LegalAction, { kind: "play-land" }> => l.kind === "play-land" && l.face === undefined);
+      const opening = new Set(this.tappedLandsFirst(view, offers).map((l) => l.card));
+      const choices = opening.size === 0 ? lands : lands.filter((l) => l.type === "play-land" && opening.has(l.card));
+      const reach = choices.map((land) => ({ land, reach: this.castableAfterPlay(view, land) }));
       const most = reach.reduce((a, b) => (compareReach(b.reach, a.reach) > 0 ? b : a)).reach;
       const reaching = reach.filter((r) => compareReach(r.reach, most) === 0).map((r) => r.land);
       // Nor is a land that gives no mana searched against one that does
@@ -3970,6 +4038,10 @@ export class EvalBotController extends HeuristicBotController {
     // baseline" rather than letting it veto every alternative.
     budget.left -= 1;
     let bestScore = this.score(view, pass, budget) ?? -Infinity;
+    // Or passed with nothing more cast than the attack asks for, where that
+    // kills somebody the rest of our turn as v1 plays it doesn't.
+    const straight = this.straightToCombat(view, pass, bestScore, budget);
+    if (straight !== null) bestScore = straight;
     const passScore = bestScore;
     // **The play that opens a kill** is looked for ahead of the rest
     // (`killOpened`), while there is time for it and mana for the attack.
@@ -4059,7 +4131,7 @@ export class EvalBotController extends HeuristicBotController {
     // rollouts. Where it plays on (`tiesAct`), passing wins by what it does
     // later, so the search still looks for the first of those moves.
     const won = (): boolean =>
-      wonThisTurn(bestScore, view.state.turn.number) && (best.type !== "pass-priority" || !tiesAct);
+      wonThisTurn(bestScore, view.state.turn.number) && (best.type !== "pass-priority" || !tiesAct || straight !== null);
     // Each move's own score, for the turn plan's first moves (`planLines`).
     const scored = new Map<Action, number>();
     // What the best move's board was worth before the swing back.
@@ -4456,6 +4528,7 @@ export class EvalBotController extends HeuristicBotController {
       const poor = this.equips(view.state, cantrip) && (scored.get(cantrip) ?? passScore) < passScore - EQUIP_DUE_WITHIN;
       if (followed !== null || poor || wonThisTurn(passScore, view.state.turn.number)) cantrip = null;
     }
+    if (best.type === "pass-priority" && owed !== null && !wonThisTurn(passScore, view.state.turn.number)) cantrip = owed;
     this.lastPassFallback = cantrip;
     if (best.type === "pass-priority" && cantrip !== null) best = cantrip;
     this.activated =
@@ -6218,6 +6291,43 @@ export class EvalBotController extends HeuristicBotController {
     return this.turnLeftBy(state);
   }
 
+  /** The spell a by-hand line's mana was made for, as v1 would cast it, once it
+   * can be. */
+  private castForByHand(view: ControllerView, card: ObjectId): Action | null {
+    if (view.state.zones.shared.stack.length > 0) return null;
+    const offer = view.legalActions().find((o): o is Extract<LegalAction, { kind: "cast-spell" }> => o.kind === "cast-spell" && o.card === card);
+    return offer === undefined ? null : this.toCastSpell(view.state, offer);
+  }
+
+  /**
+   * **Where by-hand mana would pay for one of several spells, the one whose
+   * turn is worth the most** (`turnLeftBy`), each cast as v1 would aim it. The
+   * first listed got it, and a hand is listed before the command zone: Jeweled
+   * Amulet's stored mana paid for Chaos Warp on a Fellwar Stone on turn two
+   * with Slicer, Hired Muscle there to cast, 12 points of win chance worse
+   * (kept game PGPXN-1 turn 7, 2026-12-28).
+   */
+  protected override pickByHand(view: ControllerView, plays: Iterable<ByHandPlay>): ByHandPlay | null {
+    const ways = new Map<ObjectId, ByHandPlay>();
+    for (const play of plays) if (!ways.has(play.cast.card)) ways.set(play.cast.card, play);
+    let best: ByHandPlay | null = null;
+    if (ways.size < 2 || view.viewAfter === undefined) return ways.values().next().value ?? null;
+    let bestValue = -Infinity;
+    const budget = this.budget();
+    for (const play of ways.values()) {
+      best ??= play;
+      if (spent(budget)) break;
+      budget.left -= 1;
+      const after = view.viewAfter(play.steps);
+      if (after === null) continue;
+      const value = this.turnLeftBy(after.state)(this.toCastSpell(after.state, play.cast), budget);
+      if (value === null || value === undefined || value <= bestValue + TIE) continue;
+      best = play;
+      bestValue = value;
+    }
+    return best;
+  }
+
   /** What our turn is worth after an action, once it and the stack over it
    * have resolved: the best line planned from there (`restOfTurnValue`).
    * `null` out of time, `undefined` where it can't be told. */
@@ -6286,6 +6396,8 @@ export class EvalBotController extends HeuristicBotController {
     if (isDeepHorizon(this.horizon) && this.rollout === "playing") {
       return new DeepRolloutController(this.playerId, this.cards, this.weights, state.turn.number);
     }
+    const wipe = state.turn.step === "precombat-main" || state.turn.step === "postcombat-main" ? null : this.heldWipe(state);
+    if (wipe !== null) return new HeldWipeController(this.playerId, this.cards, wipe);
     if (this.blocksToCome(state)) return new RealBlocksController(this.playerId, this.cards, this.weights);
     return this.rolloutAttacks !== "v1" && this.attackToCome(state)
       ? new RealAttacksController(this.playerId, this.cards, this.weights, this.attackMemo)
@@ -6444,6 +6556,44 @@ export class EvalBotController extends HeuristicBotController {
 
   // --- combat -------------------------------------------------------------
 
+  /**
+   * The wipe held for after this turn's combat, `null` with none: until it is
+   * cast every score of ours counts it (`HeldWipeController`,
+   * `afterTheWipe`).
+   *
+   * Nothing between the choice to wait and the second main phase knew it was
+   * coming. The creatures it would take stayed home for fear of the ones it
+   * would take with them: Scarlet Witch, whose attack finds two cards, beside
+   * Blasphemous Act (BWGSE-1 turn 25). And Path to Exile went at Dragonlord
+   * Dromoka on the way to Sunscour (CD82Z-2 turn 37), Snapback at Kangee, Sky
+   * Warden (E8TXS-1 turn 26): kept games, 2026-12-28, 6, 46 and 23 points of
+   * win chance.
+   */
+  private heldWipe(state: GameState): Action | null {
+    const held = this.heldPlay;
+    if (held === null || held.turn !== state.turn.number) return null;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== this.playerId) return null;
+    const { action } = held;
+    const effects =
+      action.type === "cast-spell"
+        ? actionTexts(state, this.cards, action).map((text) => text.effect)
+        : action.type === "activate-ability"
+          ? [textOf(this.cards, state.objects[action.source])?.activated[action.abilityIndex]?.effect ?? null]
+          : [];
+    return effects.some((effect) => effect !== null && effect !== undefined && sweepsOf(effect).length > 0) ? action : null;
+  }
+
+  /** `board`, the end of a combat of ours, as our turn ends once the wipe held
+   * for after it is cast; `board` itself with none held, or none castable
+   * there. */
+  private afterTheWipe(board: GameState): GameState {
+    const wipe = board.result.over ? null : this.heldWipe(board);
+    if (wipe === null) return board;
+    const seat = new HeldWipeController(this.playerId, this.cards, wipe);
+    const end = simulateAction(board, this.cards, { type: "pass-priority", player: this.playerId }, "turn", "combat", seat);
+    return end !== null && seat.made ? end : board;
+  }
+
   declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
     return this.onClock(view.state, () => withTrackRecordEvidence(view.state, () => this.declareAttackersSearched(view)));
   }
@@ -6474,8 +6624,10 @@ export class EvalBotController extends HeuristicBotController {
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
     if (legal === undefined || legal.eligible.length === 0 || legal.defenders.length === 0) return this.attackersSearched(view);
     this.swings = new WeakMap();
-    const declared = (attackers: readonly AttackerDeclaration[]): GameState | null =>
-      simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: withRequiredAttackers(attackers, legal) });
+    const declared = (attackers: readonly AttackerDeclaration[]): GameState | null => {
+      const board = simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: withRequiredAttackers(attackers, legal) });
+      return board === null ? null : this.afterTheWipe(board);
+    };
     const held = declared([]);
     const livesHeld =
       held !== null &&
@@ -6823,11 +6975,14 @@ export class EvalBotController extends HeuristicBotController {
     // (found watching the tooling precons, 2026-11-16; `onLastPoints` below
     // is the rest of that game).
     const forced = withRequiredAttackers([], legal);
-    const held =
-      forced.length === 0
+    const wiped = this.heldWipe(state) !== null;
+    const fought =
+      forced.length === 0 && !wiped
         ? state
         : (timed(budget, () => simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: forced })) ??
           state);
+    // With a wipe to come, what each attack leaves is what the wipe leaves.
+    const held = wiped && fought !== state ? this.afterTheWipe(fought) : fought;
 
     // If the crackback kills us even when we hold everything back, holding
     // back buys nothing: drop the constraint and race. Read on the board as
@@ -7049,24 +7204,25 @@ export class EvalBotController extends HeuristicBotController {
       attackers: readonly AttackerDeclaration[],
       seatFor?: (player: PlayerId) => PlayerController | undefined,
     ): number | null => {
-      const after = simulateCombat(
+      const fought = simulateCombat(
         state,
         this.cards,
         { type: "declare-attackers", player: me, attackers: withRequiredAttackers(attackers, legal) },
         seatFor,
       );
-      if (after === null) return null;
+      if (fought === null) return null;
+      const after = wiped ? this.afterTheWipe(fought) : fought;
       const players = new Set(attackers.map((d) => defendingPlayer(d.defender)));
       // What the end step brings back is on no board yet as the combat ends
       // (`endsWithReturns`): Norin the Wary, whom any attack sends away.
-      const ends = endsWithReturns(after, this.cards, me);
+      const ends = after === fought ? endsWithReturns(after, this.cards, me) : null;
       let value =
         evaluateState(after, this.cards, me, w) +
         (ends === null ? 0 : evaluateState(ends.back, this.cards, me, w) - evaluateState(ends.gone, this.cards, me, w)) +
         SPREAD_BONUS * w.life * Math.max(0, players.size - 1) +
         (after.result.over ? 0 : ambush(after) + attackers.reduce((sum, d) => sum + (luck.get(d.attacker) ?? 0), 0));
       if (after.result.over) return value;
-      if (seatFor !== undefined) value += secondMain(after);
+      if (seatFor !== undefined && after === fought) value += secondMain(after);
       if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
       if (deadAnyway) return loses(after) ? UNSAFE + value : value;
       const lethal = (board: GameState): boolean => this.crackbackLethal(board, grown, undefined, undefined, cautious);
@@ -8720,6 +8876,34 @@ export class EvalBotController extends HeuristicBotController {
     return value;
   }
 
+  /**
+   * What passing on to combat is worth with nothing cast first, where the
+   * rollouts play the rest of our turn (`"acting"`) and the board already kills
+   * somebody by attacking (`killsByAttack`): `null` where that is worth no more
+   * than passing as they play it.
+   *
+   * v1 casts the hand before it attacks, and the attack tax's mana went with
+   * it: The Wind Crystal had just made the attack that wins, and passing, 120
+   * points in the rollouts, lost to casting Adelbert Steiner with the two for
+   * Propaganda (kept game 745Q7-1 turn 24, 2026-12-28).
+   */
+  private straightToCombat(view: ControllerView, pass: Action, acting: number, budget: SearchBudget): number | null {
+    const state = view.state;
+    if (this.decisionRollout !== "acting" || wonThisTurn(acting, state.turn.number) || outOfTime(budget)) return null;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== this.playerId || !OUR_ATTACK_TO_COME.has(state.turn.step)) return null;
+    if (state.zones.shared.stack.length > 0 || killsByAttack(state, this.cards, this.playerId).length === 0) return null;
+    const { passOutcome, passSwing, passBefore, passEndsOpen, lastAfter } = this;
+    this.decisionRollout = "combat";
+    budget.left -= 1;
+    const value = this.score(view, pass, budget);
+    this.decisionRollout = "acting";
+    // Its end is no line of the plan's, which plays our turn on.
+    this.lastEnds.delete(pass);
+    if (value !== null && value > acting + TIE) return value;
+    Object.assign(this, { passOutcome, passSwing, passBefore, passEndsOpen, lastAfter });
+    return null;
+  }
+
   /** What {@link score} says of a move, before anyone is told. */
   private scoreMove(
     view: ControllerView,
@@ -9169,7 +9353,7 @@ export class EvalBotController extends HeuristicBotController {
 
   /**
    * What to do before `land` where a permanent of ours doubles something as a
-   * land enters (`doublesOnLand`: Tifa Lockhart's power): the turn is planned
+   * land enters (`doublersOnLand`: Tifa Lockhart's power): the turn is planned
    * from the land on, and its best lines tried again with the land after
    * their moves, as late before combat as they can still be paid for. `null`
    * where the land may as well go first.
@@ -9178,7 +9362,8 @@ export class EvalBotController extends HeuristicBotController {
    * with Tifa out already Wrecking Ball Arm's 7 power was put on her after
    * the Forest had doubled 1 (THSZZ-1 turn 17, 2026-12-22). Of those
    * permanents alone: every land waiting for the search was worse as often
-   * as better, and the same asked of any landfall permanent only worse.
+   * as better, and the same asked of any landfall permanent only worse. And a
+   * pump spell first, where that kills (`pumpBeforeTheLand`).
    */
   private beforeTheLand(view: ControllerView, land: Action): Action | null {
     const state = view.state;
@@ -9186,7 +9371,8 @@ export class EvalBotController extends HeuristicBotController {
     if (land.type !== "play-land" || this.planMode === null || state.zones.shared.stack.length > 0) return null;
     // As for any plan (`planLines`): an instant kept back keeps its mana.
     if (this.instantHeld !== null && this.instantHeld.turn === state.turn.number) return null;
-    if (!doublesOnLand(state, this.cards, me)) return null;
+    const doublers = doublersOnLand(state, this.cards, me);
+    if (doublers.length === 0) return null;
     const budget = this.budget();
     const hooks = this.planHooks(budget);
     // These lines are valued plainly: there is no pass yet to hold an
@@ -9203,22 +9389,23 @@ export class EvalBotController extends HeuristicBotController {
       const id = a.type === "cast-spell" ? a.card : a.type === "activate-ability" ? a.source : undefined;
       return id === undefined || !unknown.has(id);
     });
-    if (firsts.length === 0) return null;
     // What the turn comes to with the land first, whatever else is done in it,
     // nothing included.
     let least: number | null = null;
     let best: PlannedLine | null = null;
+    let usual: GameState | null = null;
     let tried = 0;
     const seen = new Set<string>();
-    for (const planned of planTurn(played.state, this.cards, me, firsts, hooks, limits, unknown)) {
+    for (const planned of firsts.length === 0 ? [] : planTurn(played.state, this.cards, me, firsts, hooks, limits, unknown)) {
       if (!this.killsAsListed(planned)) continue;
       const { steps, value, end } = planned;
+      usual ??= end;
       // The best of them leaves us dead to the swing back: which way out there
       // is, if any, is for the whole search and the attack's own to find, and
       // they start from the land. B5YUH-2 turn 16 returned a land for a kicked
       // Chocobo Kick, 4 points the better of two losing turns, where Tifa grown
       // by two Forests killed the player it was dying to.
-      if (least === null && openToCrackback(end, this.cards, me, this.weights)) return null;
+      if (least === null && openToCrackback(end, this.cards, me, this.weights)) break;
       least ??= Math.max(value, timed(budget, () => passLine(played.state, this.cards, me, hooks))?.value ?? -Infinity);
       const fight = steps.indexOf("combat");
       const before = fight < 0 ? steps.length : fight;
@@ -9237,10 +9424,66 @@ export class EvalBotController extends HeuristicBotController {
         break;
       }
     }
-    const first = best?.steps[0];
+    const pumped = this.pumpBeforeTheLand(view, land, doublers, best?.steps ?? null, best?.end ?? usual, hooks, budget);
+    const [first, ...rest] = (pumped ?? best)?.steps ?? [];
     if (first === undefined || first === "combat") return null;
+    // A kill is played out as it was found: the pump is the last thing before
+    // the land.
+    if (pumped !== null) this.turnPlan = { turn: state.turn.number, steps: [...rest], boards: pumped.boards.slice(1), covered: true, hurried: null };
     this.lastDecision = audit("priority", budget, "before the land");
     return first;
+  }
+
+  /**
+   * The turn's line with a pump spell on one of `doublers` just before `land`,
+   * where that kills a player the turn leaves alive without it (`usual`, how it
+   * ends); `null` for none.
+   *
+   * A pump waits for blocks (`listCandidates` leaves it out of our own main
+   * phase), but one made before the land is doubled with the rest. Tifa
+   * Lockhart at 8 with Buster Sword, a Forest and Invigorate in hand was the
+   * game at 37 life; the Forest went first and 25 were left (kept game H6UYP-1
+   * turn 9, 2026-12-28).
+   */
+  private pumpBeforeTheLand(
+    view: ControllerView,
+    land: Action,
+    doublers: readonly ObjectId[],
+    steps: readonly PlanStep[] | null,
+    usual: GameState | null,
+    hooks: TurnPlanHooks,
+    budget: SearchBudget,
+  ): PlannedLine | null {
+    const state = view.state;
+    const me = this.playerId;
+    const pumps = view.legalActions().flatMap((offer) => {
+      if (offer.kind !== "cast-spell") return [];
+      return candidateActions(aimOffer(state, this.cards, me, offer), me).filter(
+        (cast) =>
+          cast.type === "cast-spell" &&
+          actionTexts(state, this.cards, cast).every((text) => onlyHelpsAttack(text.effect)) &&
+          ((cast.targets ?? []).length === 0 ||
+            (cast.targets ?? []).some((target) => target?.kind === "object" && doublers.includes(target.object))),
+      );
+    });
+    if (pumps.length === 0) return null;
+    const fallen = (end: GameState): number => end.turnOrder.filter((p) => p !== me && end.players[p].hasLost).length;
+    const passed = usual ?? timed(budget, () => replayLine(state, this.cards, me, [land], hooks))?.end;
+    if (passed === undefined || passed.result.over) return null;
+    let best: PlannedLine | null = null;
+    // Into the best line there is, then with nothing else cast.
+    for (const base of steps === null ? [[land]] : [steps, [land]]) {
+      const at = base.indexOf(land);
+      if (at < 0) continue;
+      for (const pump of pumps.slice(0, LAND_TRIES)) {
+        if (outOfTime(budget)) return best;
+        const line = timed(budget, () => replayLine(state, this.cards, me, [...base.slice(0, at), pump, ...base.slice(at)], hooks));
+        if (line === null || fallen(line.end) <= fallen(passed) || !this.lineSafe(line, budget)) continue;
+        if (best === null || line.value > best.value + TIE) best = line;
+      }
+      if (best !== null) break;
+    }
+    return best;
   }
 
   /**
@@ -9904,6 +10147,7 @@ export class EvalBotController extends HeuristicBotController {
       })
       .slice(0, MOST_ENABLERS);
   }
+
 
   /** Whether casting `cast` pays off a `payoffName` of ours already out: what
    * it is, cast or entering (`paysOffFor`), or what its entering causes

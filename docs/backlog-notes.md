@@ -9,6 +9,8 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **Two faults seen once, left** (2026-12-28, `docs/bot-misplays.md`): Sin, Unending Cataclysm is undervalued because the look-ahead takes no counters off to put on it (R5UWA-12 turn 17, 8.6 ± 2.3 points of win chance),
+  and an opponent's Burgeoning trigger, waiting on the stack as our land enters, makes every land look the same (MFUCG-1 turn 10, 2.5 ± 0.9).
 - **A basic laid and nothing cast, with a land that enters tapped in hand: not a misplay** (2026-12-28; it stood in the backlog for a day). The bot did it on 27 of 1,203 land drops of kept turns and people on 36,
   mostly where the tapped land is one of Final Fantasy's with a spell on its other half. Keeping the land untapped for a spell it then doesn't cast (`castableAfterPlay` counts an X spell at X = 0 and an instant it
   means to hold; `castsWeWouldMake` knows better) costs 0.1 points of win chance a time.

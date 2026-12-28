@@ -89,17 +89,17 @@ function givesHaste(state: GameState, registry: CardRegistry, source: ObjectId):
   });
 }
 
-/** Whether a permanent of `me`'s doubles something each time a land of theirs
- * enters (Tifa Lockhart, Mossborn Hydra), and so is worth more the more there
+/** The permanents of `me`'s that double something each time a land of theirs
+ * enters (Tifa Lockhart, Mossborn Hydra), and so are worth more the more there
  * is to double as the land comes. */
-export function doublesOnLand(state: GameState, registry: CardRegistry, me: PlayerId): boolean {
+export function doublersOnLand(state: GameState, registry: CardRegistry, me: PlayerId): ObjectId[] {
   const doubles = (effect: unknown): boolean => {
     if (effect === null || typeof effect !== "object") return false;
     const { doubling, kind } = effect as { readonly doubling?: unknown; readonly kind?: unknown };
     if (doubling === true || kind === "double-counters") return true;
     return Object.values(effect).some((part) => (Array.isArray(part) ? part.some(doubles) : doubles(part)));
   };
-  return state.zones.shared.battlefield.some((id) => {
+  return state.zones.shared.battlefield.filter((id) => {
     const object = state.objects[id];
     const def = object?.controller === me ? textOf(registry, object) : undefined;
     if (def === undefined || !isLandfallPermanent(registry, def.name)) return false;

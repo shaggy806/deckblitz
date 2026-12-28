@@ -111,7 +111,7 @@ import {
   temporaryEffectCanMatter,
   worthUnaimed,
 } from "./effect-worth.js";
-import type { Color, ManaType } from "./mana.js";
+import type { Color, ManaCost, ManaType } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { compareNames } from "./primitives.js";
 import type { StickerRef } from "./stickers.js";
@@ -2516,6 +2516,13 @@ export function compareReach(a: LandReach, b: LandReach): number {
 }
 
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
+
+/** A spell that mana paid by hand would cast, and the steps that make the mana
+ * (`HeuristicBotController.handManaLine`). */
+export interface ByHandPlay {
+  readonly steps: readonly Action[];
+  readonly cast: CastSpellLegal;
+}
 type CastNowOffer = Extract<LegalAction, { kind: "cast-now" }>;
 type CastSpellAction = Extract<Action, { type: "cast-spell" }>;
 type PlayLandAction = Extract<Action, { type: "play-land" }>;
@@ -3171,7 +3178,9 @@ export class HeuristicBotController extends AutomaticController {
    * land that enters untapped now and wouldn't once the other lands in hand
    * are down (`untappedEntryLapses`: a fast land, a reveal land).
    */
-  private bestLand(view: ControllerView, lands: readonly PlayLandLegal[]): PlayLandLegal {
+  private bestLand(view: ControllerView, offered: readonly PlayLandLegal[]): PlayLandLegal {
+    const first = this.tappedLandsFirst(view, offered);
+    const lands = first.length > 0 ? first : offered;
     if (lands.length === 1) return lands[0];
     const state = view.state;
     const me = this.playerId;
@@ -3310,6 +3319,39 @@ export class HeuristicBotController extends AutomaticController {
       const name = landed.state.objects[id]?.cardName;
       return name !== undefined && this.registry.has(name) && this.registry.get(name).types.includes("land");
     });
+  }
+
+  /**
+   * The lands that enter tapped, where the game's first land should be one of
+   * them; empty where what each casts this turn says it (`castableAfter`).
+   *
+   * With one untapped land in hand, spending turn one's mana costs turn two's:
+   * the land that enters tapped comes down then, and the two-drop waits. That
+   * is worth it for a card that works from turn one, and not for one that does
+   * nothing by itself yet (`waitsForOthers`). Hardened Scales before a Temple
+   * with Farseek in hand was 2.3 ± 0.2 points of win chance worse, Peter
+   * Parker's Camera before a Bridge with two Signets 1.7 ± 0.5 (kept games
+   * 7B4CR-1 turn 3 and K2C24-1 turn 2, 2026-12-28).
+   */
+  protected tappedLandsFirst(view: ControllerView, lands: readonly PlayLandLegal[]): readonly PlayLandLegal[] {
+    const state = view.state;
+    const me = this.playerId;
+    if (lands.length < 2 || state.zones.shared.battlefield.some((id) => state.objects[id]?.controller === me)) return [];
+    const tapped = lands.filter((l) => this.entersTapped(state, l.card, l.cardName) || this.fetchesTapped(l.cardName));
+    const [quick, another] = lands.filter((l) => !tapped.includes(l));
+    if (quick === undefined || another !== undefined || !this.landMakesMana(quick.cardName)) return [];
+    const identity = state.players[me]?.commanderIdentity ?? [];
+    const makes = (l: PlayLandLegal): readonly Color[] => this.colorsInHand(l.cardName, identity);
+    const cards = [...state.zones.perPlayer[me].hand, ...state.zones.shared.command.filter((id) => state.objects[id]?.owner === me)].flatMap(
+      (id) => {
+        const name = state.objects[id]?.cardName;
+        const def = name !== undefined && this.registry.has(name) ? this.registry.get(name) : undefined;
+        return def === undefined || def.manaCost === null || def.types.includes("land") ? [] : [{ def, cost: parseManaCost(def.manaCost) }];
+      },
+    );
+    if (cards.some(({ def, cost }) => paidBy(cost, [makes(quick)]) && !waitsForOthers(def))) return [];
+    const next = cards.filter(({ def, cost }) => manaValue(cost) === 2 && developsBoard(def));
+    return tapped.filter((l) => next.some(({ cost }) => paidBy(cost, [makes(quick), makes(l)])));
   }
 
   /** Whether `cardName` sacrifices itself to put a land onto the battlefield
@@ -5931,9 +5973,15 @@ export class HeuristicBotController extends AutomaticController {
    * blockers first is the point of it. The search can't see this — its
    * rollouts never cast the held wipe later in the turn. `x` is the X the
    * cast names: Earthquake for two clears the Bears and not our Craw Wurms.
+   * An ability is a wipe as well: Elspeth, Sun's Champion took our own
+   * Colossal Dreadmaw before it had attacked (a probe, 2026-12-28).
    */
   protected holdsWipeForCombat(state: GameState, offer: LegalAction, x?: number): boolean {
-    if (offer.kind !== "cast-spell") return false;
+    const made =
+      offer.kind === "activate-ability"
+        ? (textOf(this.registry, state.objects[offer.source])?.activated[offer.abilityIndex]?.effect ?? null)
+        : null;
+    if (offer.kind !== "cast-spell" && made === null) return false;
     if (state.zones.shared.stack.length > 0) return false;
     if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== this.playerId) return false;
     const me = this.playerId;
@@ -5942,7 +5990,7 @@ export class HeuristicBotController extends AutomaticController {
       offer,
       (effect) =>
         this.sweepTakesOurs(state, effect, (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null), x),
-      this.entersWith(offer),
+      made === null ? this.entersWith(offer) : [made],
     );
   }
 
@@ -9676,11 +9724,30 @@ export class HeuristicBotController extends AutomaticController {
    * of that line; the next window finds the rest.
    */
   protected handManaLine(view: ControllerView): Action | null {
+    // Asked twice of one window by v2, once by way of `propose`.
+    if (this.byHandAsked?.view !== view) this.byHandAsked = { view, play: this.pickByHand(view, this.byHandPlays(view)) };
+    const play = this.byHandAsked.play;
+    if (play === null) return null;
+    this.handManaGoal = { turn: view.state.turn.number, card: play.cast.card };
+    return play.steps[0] ?? null;
+  }
+
+  private byHandAsked: { readonly view: ControllerView; readonly play: ByHandPlay | null } | null = null;
+
+  /** Which of the spells by-hand mana would pay for gets it: here the first
+   * one come to, the shortest line's. */
+  protected pickByHand(_view: ControllerView, plays: Iterable<ByHandPlay>): ByHandPlay | null {
+    for (const play of plays) return play;
+    return null;
+  }
+
+  /** Every spell by-hand mana makes castable, line by line (`handManaLine`). */
+  private *byHandPlays(view: ControllerView): Generator<ByHandPlay, void> {
     const state = view.state;
     const me = this.playerId;
-    if (view.legalActionsAfter === undefined || state.awaiting !== null) return null;
-    if (state.zones.shared.stack.length > 0 || activePlayerOf(state) !== me) return null;
-    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
+    if (view.legalActionsAfter === undefined || state.awaiting !== null) return;
+    if (state.zones.shared.stack.length > 0 || activePlayerOf(state) !== me) return;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return;
     const now = view.legalActions();
     // And **mana stored as counters** on a permanent of ours (Jeweled
     // Amulet's "{T}, Remove a charge counter: Add one mana of its last noted
@@ -9690,7 +9757,7 @@ export class HeuristicBotController extends AutomaticController {
     // seventh mana, against an opponent it would have killed that turn (a
     // kept live game, 2026-11-22).
     const fromHand = this.byHandMana(state, now);
-    if (fromHand.length === 0) return null;
+    if (fromHand.length === 0) return;
     const rocks = now.filter((o): o is CastSpellLegal => {
       if (o.kind !== "cast-spell" || o.face !== undefined || o.castModal !== undefined) return false;
       if (state.objects[o.card]?.zone !== "hand" || !this.registry.has(o.cardName)) return false;
@@ -9738,8 +9805,8 @@ export class HeuristicBotController extends AutomaticController {
       const steps = [...rockSteps, ...line];
       const after = view.legalActionsAfter(steps);
       if (after === null || after === undefined) continue;
-      const gained = after.find(
-        (a): a is CastSpellLegal =>
+      for (const a of after) {
+        if (
           a.kind === "cast-spell" &&
           !castable.has(a.card) &&
           !spent.has(a.card) &&
@@ -9748,13 +9815,12 @@ export class HeuristicBotController extends AutomaticController {
           // back face has no cost of its own).
           this.manaValueOf(state.objects[a.card]?.cardName ?? a.cardName) >= HAND_MANA_FLOOR &&
           (!sacrifices || this.manaValueOf(state.objects[a.card]?.cardName ?? a.cardName) > biggestCastable()) &&
-          this.wouldCast(state, a),
-      );
-      if (gained === undefined) continue;
-      this.handManaGoal = { turn: state.turn.number, card: gained.card };
-      return steps[0];
+          this.wouldCast(state, a)
+        ) {
+          yield { steps, cast: a };
+        }
+      }
     }
-    return null;
   }
 
   /**
@@ -10410,6 +10476,22 @@ export class HeuristicBotController extends AutomaticController {
     const lethal = (id: ObjectId, by: ObjectId): number =>
       damageToKill(state, this.registry, id, { asCounters: dealsCounters(computeCharacteristics(state, this.registry, by)) });
     const damageProofHere = (id: ObjectId): boolean => damageToKill(state, this.registry, id) === Infinity;
+    const has = (id: ObjectId, keyword: Keyword): boolean => computeCharacteristics(state, this.registry, id).keywords.has(keyword);
+    // Which of two that fight dies (`killsAlone`, on the arithmetic above):
+    // one that strikes first deals first (rule 510.4), and what it kills deals
+    // nothing back; a double striker deals twice. Read without the strikes, a
+    // creature dead before it hit was a trade. This stands in for our own seat
+    // in the opponents' next turn, so whatever a bot thought of casting
+    // blocked Tonberry there and died, and it passed with three lands open and
+    // two creatures in hand (kept game R5UWA-14 turn 5, 2026-12-28).
+    const strikesFirst = (id: ObjectId): boolean => has(id, "first-strike") || has(id, "double-strike");
+    const deadly = (from: ObjectId, dealt: number, to: ObjectId): boolean =>
+      dealt >= lethal(to, from) || (dealt > 0 && has(from, "deathtouch") && !damageProofHere(to));
+    const kills = (x: ObjectId, y: ObjectId): boolean => {
+      const struck = strikesFirst(y) && deadly(y, power(y), x);
+      if (struck && !strikesFirst(x)) return false;
+      return deadly(x, has(x, "double-strike") && !struck ? 2 * power(x) : power(x), y);
+    };
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -10441,17 +10523,13 @@ export class HeuristicBotController extends AutomaticController {
       }
     }
 
-    // A favorable trade: this blocker kills the attacker and survives.
-    // Doesn't account for deathtouch/first strike — a simplification, not
-    // a correctness bug (the engine still resolves the real combat math).
+    // A favorable trade: this blocker kills the attacker and survives. Not one
+    // already blocked — the Mardu autopsy found v2 attacking with a deathtouch
+    // Snake expecting this block, at −1.9 against −32.6 once real blockers
+    // answered.
     for (const entry of units) {
       if (used.has(entry)) continue;
-      // Not a deathtouch attacker (it kills any blocker it touches, unless a
-      // first striker kills it first), nor one already blocked — the Mardu
-      // autopsy found v2 attacking with a deathtouch Snake expecting this
-      // block, at −1.9 against −32.6 once real blockers answered.
       const taken = new Set(chosen.values());
-      const firstStrike = computeCharacteristics(state, this.registry, entry.blocker).keywords.has("first-strike");
       const favorable = entry.canBlock.find(
         (a) =>
           !taken.has(a) &&
@@ -10459,11 +10537,8 @@ export class HeuristicBotController extends AutomaticController {
           // 702.111b), and taken here it was dropped at the end, the blocker
           // spent on nothing. The gang blocks below pair it up.
           !legal.menaceAttackers.includes(a) &&
-          power(entry.blocker) >= lethal(a, entry.blocker) &&
-          lethal(entry.blocker, a) > power(a) &&
-          (firstStrike ||
-            damageProofHere(entry.blocker) ||
-            !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
+          kills(entry.blocker, a) &&
+          !kills(a, entry.blocker),
       );
       if (favorable !== undefined) {
         chosen.set(entry,favorable);
@@ -10478,9 +10553,17 @@ export class HeuristicBotController extends AutomaticController {
     // coming: Gisa died on 32 of her 120 attacks, each time recast at +2 tax.
     // A creature's worth is `blockWorth`.
     const worth = (id: ObjectId): number => blockWorth(state, this.registry, id);
-    const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y, x) || (deathtouch(x) && !damageProofHere(y));
     const blocked = () => new Set(chosen.values());
+    // The most damage two blockers can still deal an attacker that strikes
+    // first, once it has killed what it can of them before they strike.
+    const dealtBy = (x: ObjectId, y: ObjectId, attacker: ObjectId): number => {
+      const both = power(x) + power(y);
+      if (!strikesFirst(attacker)) return both;
+      const early = [x, y].filter((b) => !strikesFirst(b) && deadly(attacker, power(attacker), b));
+      const each = has(attacker, "deathtouch") ? 2 : lethal(x, attacker) + lethal(y, attacker);
+      if (early.length === 2 && each <= power(attacker)) return 0;
+      return both - Math.max(0, ...early.map(power));
+    };
     // A blocker that kills the attacker and dies to it, for an attacker
     // worth clearly more (`tradeMargin`).
     for (const entry of units) {
@@ -10525,7 +10608,7 @@ export class HeuristicBotController extends AutomaticController {
           if (tried.has(pairing)) continue;
           tried.add(pairing);
           const needed = Math.max(lethal(attacker, x), lethal(attacker, y));
-          if (power(x) + power(y) < needed && !kills(x, attacker) && !kills(y, attacker)) continue;
+          if (dealtBy(x, y, attacker) < needed && !kills(x, attacker) && !kills(y, attacker)) continue;
           const loss = gangLoss(state, this.registry, attacker, x, y);
           if (worth(attacker) > loss + 1 && (best === null || loss < best.loss)) best = { pair: [able[i], able[j]], loss };
         }
@@ -10551,11 +10634,7 @@ export class HeuristicBotController extends AutomaticController {
       const safe = entry.canBlock
         .filter(
           (a) =>
-            !taken.has(a) &&
-            !legal.menaceAttackers.includes(a) &&
-            power(a) > 0 &&
-            lethal(entry.blocker, a) > power(a) &&
-            (damageProofHere(entry.blocker) || !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
+            !taken.has(a) && !legal.menaceAttackers.includes(a) && power(a) > 0 && !kills(a, entry.blocker),
         )
         .sort((a, b) => power(b) - power(a))[0];
       if (safe !== undefined) {
@@ -10674,6 +10753,34 @@ export class HeuristicBotController extends AutomaticController {
   }
 }
 
+/** Whether one mana from each of `sources` (the colours each makes) pays
+ * `cost`: no {X}, and no pip that asks for colorless or snow mana. */
+function paidBy(cost: ManaCost, sources: readonly (readonly Color[])[]): boolean {
+  if (manaValue(cost) > sources.length || cost.x > 0 || cost.colorless > 0 || cost.snow > 0) return false;
+  const pips = Object.entries(cost.colored).flatMap(([color, n]) => Array<Color>(n).fill(color as Color));
+  const pay = (at: number, left: readonly (readonly Color[])[]): boolean =>
+    at === pips.length || left.some((made, i) => made.includes(pips[at]!) && pay(at + 1, left.filter((_, j) => j !== i)));
+  return pay(0, sources);
+}
+
+/** Whether `def` does nothing for us until something else is there (Hardened
+ * Scales, Peter Parker's Camera, an Equipment): a permanent, no creature, that
+ * makes no mana, triggers on nothing but its own entering, and says nothing of
+ * other players. An instant waits too. */
+function waitsForOthers(def: CardDefinition): boolean {
+  if (def.types.includes("instant")) return true;
+  if (def.types.includes("sorcery") || def.types.includes("creature") || def.types.includes("planeswalker")) return false;
+  const others = (def.triggered ?? []).some((t) => !(t.trigger.on === "enters-battlefield" && (t.trigger as { who?: unknown }).who === "self"));
+  return !others && manaPerTurn(def) === 0 && !/opponent|player/i.test(def.text);
+}
+
+/** Whether `def` is what a second turn is for: a permanent, or a sorcery that
+ * puts a land onto the battlefield (Farseek). */
+function developsBoard(def: CardDefinition): boolean {
+  if (def.types.includes("instant") || def.subtypes.includes("Aura")) return false;
+  return !def.types.includes("sorcery") || /land.*onto the battlefield|(?:plains|island|swamp|mountain|forest).*onto the battlefield/i.test(def.text);
+}
+
 /** What a creature is worth to v1's blocks and attacks — v2's evaluation in
  * small (`creatures` 2.5, `power` and `toughness` 0.5 each, doubled): five
  * for the body, plus the damage it deals and its toughness, and a commander
@@ -10742,7 +10849,7 @@ function worthiestKills(state: GameState, registry: CardRegistry, a: DamageAssig
  * can kill of them — the defender's worst case. */
 function gangLoss(state: GameState, registry: CardRegistry, attacker: ObjectId, x: ObjectId, y: ObjectId): number {
   const it = computeCharacteristics(state, registry, attacker);
-  const damage = combatDamageOf(it);
+  const damage = combatDamageOf(it) * (it.keywords.has("double-strike") ? 2 : 1);
   // One no damage kills (`damageToKill`) is lost to nothing; deathtouch
   // makes 1 enough for any other.
   const needs = (b: ObjectId): number =>
@@ -10812,6 +10919,7 @@ const USUAL_SPELL_COSTS: readonly (readonly [number, number])[] = [
 /** The life `lifeToSpend` keeps whatever the board: what the opponents'
  * creatures hit for together, or this if it is more. */
 const SPENT_LIFE_FLOOR = 8;
+
 /** The most lines of by-hand mana one question looks down (`byHandLines`):
  * a Gemstone Mine alone is five, a colour each. */
 const HAND_MANA_LOOKS = 8;
