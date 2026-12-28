@@ -4449,10 +4449,12 @@ export class EvalBotController extends HeuristicBotController {
     // Basilisk Collar went on Norin the Wary as he left to pay for Ephara
     // (P966V-1 turn 13). Nor an equip the search put well below passing: the
     // two creatures The Wind Crystal had just given flying were tapped for one,
-    // and nobody attacked (H3FH7-1 turn 15, 2026-12-28).
+    // and nobody attacked (H3FH7-1 turn 15, 2026-12-28). Nor anything where
+    // passing on to combat wins the game: {7} went on Ultima Weapon, and none
+    // was left for Propaganda's two (745Q7-1 turn 26).
     if (cantrip !== null) {
       const poor = this.equips(view.state, cantrip) && (scored.get(cantrip) ?? passScore) < passScore - EQUIP_DUE_WITHIN;
-      if (followed !== null || poor) cantrip = null;
+      if (followed !== null || poor || wonThisTurn(passScore, view.state.turn.number)) cantrip = null;
     }
     this.lastPassFallback = cantrip;
     if (best.type === "pass-priority" && cantrip !== null) best = cantrip;

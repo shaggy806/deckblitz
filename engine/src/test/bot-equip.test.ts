@@ -158,4 +158,21 @@ describe("an equip that is due", () => {
   it("is made with creatures that would do nothing else", () => {
     expect(turn(0)).toContain("Basilisk Collar");
   });
+
+  it("isn't where the attack wins the game with its mana", () => {
+    // Propaganda asks {2} for the Dreadmaw, and there are two Forests. The
+    // search stopped at passing, which won, and the equip was due all the same
+    // (745Q7-1 turn 26).
+    const game = main();
+    game.state.players[B].life = 6;
+    game.debugSpawn("Propaganda", B, "battlefield");
+    for (const name of ["Forest", "Forest", "Colossal Dreadmaw", "Basilisk Collar"]) creature(game, name);
+    const bot = new EvalBotController(A, registry, { maxSimulations: 60 });
+    for (let i = 0; i < 60; i += 1) {
+      game.advanceUntil((s) => s.result.over || s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
+      if (game.state.result.over || game.state.turn.number > 1) break;
+      game.dispatch(bot.act(game.controllerView(A)));
+    }
+    expect(game.state.result).toMatchObject({ over: true, winner: A });
+  });
 });

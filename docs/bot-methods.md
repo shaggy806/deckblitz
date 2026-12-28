@@ -38,6 +38,15 @@ things measured and left are in `docs/backlog-notes.md`.
   four times the clock and played on over shared deals (2026-12-28): of 39 clear or serious calls 17 were a fault, of 39 slight
   ones four, one free point of damage each time. Read the slight ones for a cause that comes twice, not one by one. And drop
   what a person took back from their turn first (a record's `take-back`), or a turn half undone is judged as played.
+  The older games the same day said the same at five times the size: of 235 turns judged better the person's way, played on
+  over eight deals, 55 were, 28 were worse and the rest level. A judge's word is a place to look; only the deals are a finding.
+- **Set what a look-ahead imagines beside what happens.** Every attack the bot made on 1,105 turns, played out once with the
+  blocks its stand-ins make and once with those the real seats do (2026-12-28, 432 attacks, ten minutes): the gaps sorted
+  themselves into first strikers, chumps and one card, and one of them the other way up was a seat that chose to die.
+- **Try a cause in memory before proposing its fix.** Node's `registerHooks` hands `engine/dist/controller.js` over with a few
+  lines changed, no build and nothing on disk, and every saved turn is played again in minutes (2026-12-28). It said which
+  judged turns a cause really explains (three gang blocks blamed on it weren't), how many others it moves, and that one
+  convincing idea is worth nothing (the chumps, in "Tried").
 - **Count what people and bots do in the same spot, over every kept game.** A record's `end` names the winner, so
   what people win is read in seconds: 30 of the 46 games they finished against three bots in December 2026, where an
   even seat wins one in four. A bot in the same seat with the same deck won 34% ± 4 of 198 games at 62 of those
@@ -300,6 +309,8 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 | The certain kill on the weaker of two, over the attack at the leader | 55 kept positions where the rule turned it down, to the end: 15.6 ± 4.4 worse; where the leader's attack is feeble, -1.4 ± 8.8 (2026-12-24) | `docs/bot-misplays.md`, evening |
 | All attackers at a player on 12 or less who must chump | 11 positions, -0.5 ± 4.9 (2026-12-24) | same |
 | A commander kept out of a block it dies in at a healthy life total | 49 positions, 0.4 ± 1.4 (2026-12-24) | same |
+| Imagined defenders that chump whenever the hit costs more than the creature, not only when it kills | Far closer to the real blocks: attacks flattered by three points or more fell from 31 to 13 of 217. It changed 53 of 1,105 turns, 40 points better on one (S9HYT-1 turn 22) and 15 to 20 worse on several, for -0.3 ± 1.8 of win chance a turn over eight deals each (2026-12-28) | `docs/bot-misplays.md`, the older games |
+| Imagined defenders that gang up three or more on an attacker, or put a second chump before a trampler | None of the four turns it was meant for changed, and the imagined blocks came no closer (2026-12-28) | same |
 | Finishing the combos that need an outlet (infinite mana, enters, storm, and a second card to win with it) | Next to never up. 661 kept games replayed on one build (2026-12-28; 256 stop early where the engine has changed, so 80% of the inputs): 661 of 2,425 decks hold such a combo, but of 13,055 bot turns 37 had every piece and the mana for them, in 18 games. The loop runs on 11 of those, in 6 games; in nearly all the rest a piece had just been cast and couldn't tap, or it made too little mana. Today's bot wins on 4 of the 11 and puts two players out on a fifth. Four are one game, against a last opponent behind Sphere of Safety, Windborn Muse and Blind Obedience, where v2 doesn't win with 60 red floating either. **The last two are the one chance missed**, in one game the seat lost: Smothering Tithe, Underworld Breach and Wheel of Fortune, a loop the search doesn't find; its Wheels cast by hand leave a hundred Treasures and most of the library drawn, and v2 handed that after three or six Wheels doesn't win with it. The 80 boards of `bot:combos -- --rest` are set up by hand, and its 1 win of 80 says nothing of games. Ask again if people's decks change (`.scratch/probe/rest-count.mjs`, main PC) | `plans/bot-card-census.md`, "Leads" |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge

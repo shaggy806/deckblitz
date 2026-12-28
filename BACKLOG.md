@@ -96,7 +96,6 @@ Evaluation and choices
 - **A card drawn with the land drop or mana still to use is only a card in hand**
 - **A creature with decayed counts as a whole one**: it can't block and dies attacking, so it stays home.
 - **An engine counts in full while its "if" isn't met**
-- **A basic laid and nothing cast, with a land that enters tapped in hand**
 - **A cost reducer is worth mana in a deck with nothing to reduce**
 - **What a permanent has to run on is read only in part**
 - **Looting is worth a tie**

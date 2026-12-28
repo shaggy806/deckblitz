@@ -4,6 +4,40 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — The older games' turns, down to the slight misplays
+
+Status: **listed for the user to pick from; one fixed** (the equip where attacking wins, in the entry below). The user: "run this deeper exam workflow on the older games where we only checked clear bot misplays".
+The 1,105 turns people took in 195 games of 2026-11-22 to 12-21, played by that day's bot at the live clock: 668 differ in their moves. Blind judges found the bot's better in 358 (51 of them serious), the
+person's in 227 (132 slight, 76 clear, 19 serious) and 83 even. All that favoured the person, and the turns the bot's own score did, were played on both ways over 8 shared deals, two of the player's rounds:
+of 235 the person's was really better in 55, really worse in 28, and level in the rest; 1.2 ± 0.7 points of win chance over them all. The numbers below are the person's turn less the bot's.
+
+- **13. A wipe and the combat around it are planned apart.** With one held for after combat, removal still goes on creatures it will kill and creatures it will kill stay home (CD82Z-2 turn 37, 45.7 ± 11.8;
+  E8TXS-1 turn 26, 23 ± 17; BWGSE-1 turn 25, 5.8 ± 3.1). And one cast through another card isn't seen as a wipe: Feldon copied Impulsivity to cast Sunfall before Etali had attacked (ZHEK9-1 turn 27, 10.4 ± 5.5).
+- **14. Feldon of the Third Path's graveyard is left empty**: the fat creature he would copy isn't discarded, or a worse one is copied (TB95X-1 turn 14, 4.5 ± 1.2; NHUCG-1 turn 24, 7.8 ± 3.3; 2M6ZR-1 turn 17,
+  5.3 ± 2.9; AES6Q-1 turn 21, 12.8 ± 5.8; nothing in it at ZHEK9-1 turn 20 and 7EBWH-1 turn 16).
+- **15. The blocks a look-ahead makes don't know first or double strike** (`blockersFor` in `controller.ts`). Our own stand-in blocks Tonberry (first strike and deathtouch on its own turn) with whatever was just
+  cast, so casting anything read as losing it: three lands open, two creatures in hand, and it passed (R5UWA-14 turn 5, 3.5 ± 0.6). The same in reverse sent Heroic Intervention out for an attack twice (R5UWA-16
+  turns 9 and 11, 4.2 ± 1.1 and 12.5 ± 2.0) and showed a win that wasn't there (2A3WT-1 turn 24). Tried in memory with the bots' own duel arithmetic (`killsAlone`): 15 of 1,406 turns change, over 16 deals seven
+  clearly better and one clearly worse, 0.2 ± 3.6 over them all. The worse one (ZN2K6-5 turn 16) had been right by accident: the false loss hid that an extra combat is worth too little.
+- **16. Two wins missed.** The Wind Crystal opened a win and the mana for Propaganda then went on Adelbert Steiner (745Q7-1 turn 24); Invigorate wasn't cast before the land that doubles Tifa Lockhart (H6UYP-1
+  turn 9: `beforeTheLand` leaves pump spells out; such a board is up on 12 of 1,406 turns).
+- **17. Mana paid by hand goes to the first card it makes castable** (`handManaLine`): Jeweled Amulet's paid for Chaos Warp on a Fellwar Stone, with the commander there to cast (PGPXN-1 turn 7, 11.7 ± 4.5).
+- **18. What a card discards isn't picked for what reads it** (Ill-Timed Explosion; 18 cards; noted and left 2026-12-21): E8TXS-1 turn 26, and of the newer games MXAKN-1 turn 22 (11 ± 6) and VDC63-1 turn 16.
+- **19. A weak one-drop on turn one before the land that enters tapped** (7B4CR-1 turn 3, 2.3 ± 0.2; K2C24-1 turn 2, 1.7 ± 0.5).
+- **20. A creature type that does nothing**: Arcane Adaptation, Leyline of Transformation and Xenograft name the commonest type, not one a payoff counts, and Cavern of Souls named Elemental in a Sliver deck
+  (six turns; 3.9 ± 1.1 and 1.6 ± 0.5 at best, nothing in the others). 11 cards.
+- **21. Being dead scores better than living beside a 10,000-power attacker**: dave at 17 life let Jumbo Cactuar through with a chump to hand (NWKWH-1 turn 27). `threat` came to 11,797, and `DEAD` is 10,000.
+  Rare: in the kept games the bots chumped all seven they could.
+- **22. One card or one board each**: Sin, Unending Cataclysm's counters aren't in the look-ahead (R5UWA-12 turn 17, 8.6 ± 2.3); an opponent's Burgeoning trigger blinds the choice of a land (MFUCG-1 turn 10, 2.5 ± 0.9).
+
+**Looked bad, and isn't.** Turning a kill down to hit the leader: of four turns two were better with the kill and one worse, against 13.6 ± 4.0 for the rule over December's 64. An attack into blockers that gang up:
+12, 40, 2, -4 and -38. Staying home for fear of the swing back. A new basic left unused beside a land that enters tapped (the item of that name in the entry below): people do it more often than the bot, 36 times in
+1,203 land drops against 27. An equip with no attack after it: 9 people, 6 bots. On the same 1,343 boards the bot wastes less mana than people, casts more, removes more and kills more players.
+
+**A truer picture that didn't play better.** At 432 of the bot's attacks the blocks it had imagined were set beside those the real defender made: 101 differ, and in 58 the imagined ones flatter the attack by three points or more,
+mostly because v1's blocks chump only a lethal hit. Letting them chump whenever the hit costs more than the creature cut that by more than half (31 to 13 of 217), and gave S9HYT-1 turn 22 the person's play, 40 points
+better. But it changed 53 of 1,105 turns, some much for the worse, for -0.3 ± 1.8 a turn. Not built (`docs/bot-methods.md`, "Tried").
+
 ## 2026-12-28 — People's turns of 2026-12-22 to 28, down to the slight misplays
 
 Status: **seven behaviours fixed, five left** (below). The user: "Look at every even slight misplay, then list which behaviors are actually bad, then I'll approve fixes". 301 turns people took
@@ -23,7 +57,8 @@ differed only in a land or an order, was asked again with four times the clock a
   1.0 ± 0.5 of win chance, Zur the Enchanter arriving with haste past the flier that had dealt it, so that turn stays as it was.
 - **Fixed: its own creature sold for a land** (MXAKN-1 turn 6, Erode; DF6RY-1 turn 14, Path to Exile): `own-for-a-land.ts`. Not one that is lost to it anyway.
 - **Fixed: an equip made after the search said no** (H3FH7-1 turn 15): `isEquipDue` plays one where the search would pass, and tapped the two creatures about to attack. Not two points below passing, nor
-  ahead of a plan that casts after combat.
+  ahead of a plan that casts after combat; nor, found in the older games the same day, where attacking now wins the game (745Q7-1 turn 26: {7} went on Ultima Weapon, and none was left for
+  Propaganda's two).
 - **Fixed on the way: a plan made as the clock ran out was followed to its end.** Its next step is searched again now, with the rest of the plan to beat (`turnPlan.hurried`). MXAKN-1 turn 30 wins
   the game by it, and DGXWV-1 turn 29 and P966V-1 turn 25, which nobody had flagged, score 18 and 24 better.
 - **Left** (`BACKLOG.md`, `docs/bot-gaps.md`): an attack picked as its combat ends, not as the turn does (6 of 139 attacks besides Norin's); one imagined unseen card believed; a basic
