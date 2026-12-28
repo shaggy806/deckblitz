@@ -190,16 +190,19 @@ for (const file of files) {
   let record; try { record = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")); } catch { continue; }
   const tag = basename(file).split("-").slice(0, 2).join("-"); const names = Object.fromEntries(record.config.decks.map((d) => [d.player, `${(d.commanders ?? []).join("+") || d.player} (${d.player})`]));
   if (record.seats.every((s) => s.bot)) continue;
-  let open = null, turns = 0, kept = 0; const t0 = Date.now();
+  let open = null, turns = 0, kept = 0; const t0 = Date.now(), wrote = new Map();
   const close = (s) => { const o = open; open = null; if (o === null) return; turns += 1; if (o.did.length === 0) { /* an empty turn counts: the bot may do something */ }
     const seats = Object.fromEntries(o.state.turnOrder.map((p) => [p, seatBot(E, p, reg, clockOf(E, "work:700"))])); const did = [], keys = []; const act = seats[o.me].act.bind(seats[o.me]); seats[o.me].act = (v) => { const x = act(v); if (v.state.turn.number === o.turn && !quiet(v.state, x)) { did.push(words(v.state, x)); const k = keyOf(v.state, x); if (k) keys.push(k); } return x; };
     let end; try { const g = E.Game.fromSnapshot(structuredClone(o.state), { registry: reg, controllers: seats }); g.advanceUntil((z) => z.result.over || z.turn.number > o.turn); end = g.state; } catch { return; }
     const a = new Set(o.keys.filter((k) => !k.startsWith("play-land"))), b = new Set(keys.filter((k) => !k.startsWith("play-land"))); if (a.size === b.size && [...a].every((k) => b.has(k))) return;
-    const person = score(s, o.me), bot = score(end, o.me); const id = `${tag}-t${o.turn}`; kept += 1;
+    const person = score(s, o.me), bot = score(end, o.me); const id = `${tag}-t${o.turn}`; kept += 1; wrote.set(o.turn, `${OUT}/${id}.json`);
     writeFileSync(`${OUT}/${id}.json`, E.jsonKeepingBlanks({ id, file, day: basename(dirname(file)), me: o.me, turn: o.turn, round: Math.ceil(o.turn / o.state.turnOrder.length), names, state: o.state, text: board(o.state, o.me, names), person: o.did, bot: did, personKeys: [...a], botKeys: [...b], personScore: person, botScore: bot, build: record.build })); };
   let replay; try { replay = replayRecord(record, reg, { stop: (game, applied) => {
-    const s = game.state; if (open !== null && (s.turn.number > open.turn || s.result.over)) close(s);
-    const next = record.inputs[applied]; if (next?.by !== "person") return false; const a = actionOf(next), me = a?.player; if (me === undefined || s.turnOrder[s.turn.activePlayerIndex] !== me) return false;
+    const s = game.state;
+    // What a person took back, they didn't play (2026-12-28: a turn half undone was judged with the abandoned half in it).
+    if (record.inputs[applied - 1]?.input?.kind === "take-back") { open = null; for (const [turn, path] of wrote) if (turn >= s.turn.number) { rmSync(path, { force: true }); wrote.delete(turn); kept -= 1; } }
+    if (open !== null && (s.turn.number > open.turn || s.result.over)) close(s);
+    const next = record.inputs[applied]; if (next?.by !== "person" || next.input?.kind === "take-back") return false; const a = actionOf(next), me = a?.player; if (me === undefined || s.turnOrder[s.turn.activePlayerIndex] !== me) return false;
     if (open === null) { if (s.turn.step !== "precombat-main" || s.awaiting !== null || s.zones.shared.stack.length > 0) return false; open = { me, turn: s.turn.number, state: structuredClone({ ...s, eventLog: [] }), did: [], keys: [] }; }
     if (open.me === me && a.type !== undefined && !quiet(s, a)) { open.did.push(words(s, a)); const k = keyOf(s, a); if (k) open.keys.push(k); } return false; } }); } catch (e) { console.log(`${tag} threw ${String(e).slice(0, 120)}`); continue; }
   console.log(`== ${tag}: ${replay.applied}/${record.inputs.length}${replay.refused ? ` refused: ${replay.refused.why.slice(0, 80)}` : ""}; ${turns} turns, ${kept} differ, ${Math.round((Date.now() - t0) / 1000)} s`);
