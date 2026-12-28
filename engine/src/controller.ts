@@ -72,6 +72,7 @@ import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answ
 import { endsThisTurn } from "./duration.js";
 import type { PlayFrom } from "./play-permission.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
+import { grownAttackers, pendingGrowth } from "./bot/growth-aim.js";
 import { refills, sweepsOf, takesEveryones } from "./bot/wipes.js";
 import type { Sweep } from "./bot/wipes.js";
 import { landsOut, textOf } from "./bot/permanents.js";
@@ -5727,7 +5728,8 @@ export class HeuristicBotController extends AutomaticController {
     const def = this.registry.get(offer.cardName);
     const permanent = !def.types.includes("instant") && !def.types.includes("sorcery");
     const effects = offerTexts(this.registry, offer).map((text) => text.effect);
-    let loss = forcedLibraryLoss(effects) + (permanent ? entersLibraryLoss(def) : 0) + this.drawnAsCast(state, offer.card);
+    const asCast = this.drawnAsCast(state, offer.card);
+    let loss = forcedLibraryLoss(effects) + (permanent ? entersLibraryLoss(def) : 0) + asCast;
     if (effects.some(returnsWholeGraveyard)) {
       for (const id of zones.graveyard) {
         const card = state.objects[id];
@@ -5736,7 +5738,10 @@ export class HeuristicBotController extends AutomaticController {
         if (returning.types.includes("creature")) loss += entersLibraryLoss(returning);
       }
     }
-    return loss > 0 && loss >= library;
+    // A permanent of ours that draws for every spell stops a few cards sooner:
+    // under The Endstone a hand of forty went on being cast to an empty
+    // library (kept game DF6RY-1 turn 55, 2026-12-28).
+    return loss > 0 && loss >= library - (asCast > 0 ? LIBRARY_KEPT_CASTING : 0);
   }
 
   /**
@@ -8133,6 +8138,11 @@ export class HeuristicBotController extends AutomaticController {
             return others.length > 0 ? others : slot;
           });
     const able = copied === null ? withoutIdleCounters(state, this.registry, clear) : clear;
+    // One that makes a creature bigger for the turn, before blocks in our own:
+    // to an attacker nobody can block, where there is one (`growth-aim.ts`).
+    const growth = copied === null && legalOptions.length === 1 ? pendingGrowth(state, this.registry) : null;
+    const through = growth === null ? undefined : grownAttackers(state, this.registry, this.playerId, able[0] ?? [], growth)[0];
+    if (through?.open === true) return [{ kind: "object", object: through.id }];
     const chosen = this.aimedTargets(state, able, specs, polarities, damages, value);
     // An amount divided among them (Inferno Titan's 3): the opponents'
     // creatures it kills between them, where the even split an answer without
@@ -8967,6 +8977,7 @@ export class HeuristicBotController extends AutomaticController {
       ...(awaiting.lastKnownRefs?.player !== undefined
         ? { triggerPlayer: awaiting.lastKnownRefs.player }
         : {}),
+      ...(awaiting.triggerValue !== undefined ? { triggerValue: awaiting.triggerValue } : {}),
     };
     const cost = costWorth(state, this.playerId, {
       ...(awaiting.cost !== undefined ? { mana: awaiting.cost } : {}),
@@ -10834,6 +10845,9 @@ const TAKE_ANYTHING_AT = 10;
 /** The library size at or below which a cast is asked whether it would run
  * the library out (`runsLibraryOut`): `effect-worth.ts`'s reserve. */
 const LIBRARY_RUNS_OUT_AT = 15;
+/** The cards left in it by a cast that draws through a permanent of ours
+ * (`drawnAsCast`), each cast drawing the next. */
+const LIBRARY_KEPT_CASTING = 5;
 /** The least an opponent's creature is worth (`targetValue`: a Grizzly Bears
  * is 6, a vanilla 3/3 for three 9, a 4/4 for five 12) for a removal spell to
  * be spent on it (`removesTooLittle`). A 4/4 for five since 2026-12-19, where

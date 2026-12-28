@@ -85,6 +85,8 @@ export interface WorthContext {
   readonly triggerObject?: ObjectId;
   /** "That player" of the trigger, if it names one. */
   readonly triggerPlayer?: PlayerId;
+  /** The trigger's "that many", where the question carries it. */
+  readonly triggerValue?: number;
   /** The card registry, where a worth reads characteristics — a protection
    * grant's colour against what threatens the creature. Without it those
    * read as nothing. */
@@ -205,10 +207,13 @@ function sizeOf(amount: EffectAmount | undefined, fallback = 1): number {
 
 /** {@link sizeOf}, reading the amounts a question can already answer: a card
  * in a target slot's mana value — "damage to that player equal to that card's
- * mana value" (Sin Prodder), where the yes can be lethal — and the power,
+ * mana value" (Sin Prodder), where the yes can be lethal — the trigger's "that
+ * many" (Starwinder's "you may draw that many cards", read as one: an eight at a
+ * library of sixteen, kept game 6EWMJ-1 turn 33, 2026-12-28), and the power,
  * toughness or mana value of what the effect has just had its controller
  * sacrifice (`WorthContext.gaveUp`). */
 function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: WorthContext): number {
+  if (typeof amount === "object" && "triggerValue" in amount && ctx.triggerValue !== undefined) return Math.max(0, ctx.triggerValue);
   if (typeof amount === "object" && "manaValueOf" in amount && typeof amount.manaValueOf === "number") {
     const target = ctx.targets[amount.manaValueOf];
     const object = target?.kind === "object" ? ctx.state.objects[target.object] : undefined;

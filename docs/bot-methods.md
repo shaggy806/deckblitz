@@ -34,6 +34,10 @@ things measured and left are in `docs/backlog-notes.md`.
   through every turn a person took in a kept game; agents read the two turns without knowing whose is whose. It sees
   what the bots misvalue, which their own playouts can't, for no playouts at all. Its strong calls are leads: about one
   in ten was a fault (2026-12-17). Play out only what stands up to reading.
+- **The slight calls mostly wash out.** Every turn judged better the person's way, down to the slightest, asked again with
+  four times the clock and played on over shared deals (2026-12-28): of 39 clear or serious calls 17 were a fault, of 39 slight
+  ones four, one free point of damage each time. Read the slight ones for a cause that comes twice, not one by one. And drop
+  what a person took back from their turn first (a record's `take-back`), or a turn half undone is judged as played.
 - **Count what people and bots do in the same spot, over every kept game.** A record's `end` names the winner, so
   what people win is read in seconds: 30 of the 46 games they finished against three bots in December 2026, where an
   even seat wins one in four. A bot in the same seat with the same deck won 34% ± 4 of 198 games at 62 of those
@@ -223,6 +227,10 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
   hand and draws, a count for a clock: a turn the change doesn't touch comes out the same to the last digit, so what
   moved is the change. It found and priced the tapped land, which `bot:judge` over six games would have met once or
   twice. It sees a turn's end by the bot's own score, so it can't judge a change to the weights.
+- **Play every saved turn again after the last fix, not each fix's own board** (2026-12-28): seven fixes, each right where it
+  was made, between them gave away a win (a better first plan, then followed to its end without another look) and a spell (a
+  plan that attacks first kept the mana of its first cast alone). Both showed in three minutes over 301 turns, and mending
+  them was worth more than some of the seven.
 - **A change to the evaluation is judged by the evaluation it replaces** (2026-12-21): `games:turns -- onward REF`
   plays the saved turns on both builds and the ones they play differently on from both ends, two of the player's
   rounds over eight reshuffled deals, by REF's bots and score, as a chance of winning. The creature rates

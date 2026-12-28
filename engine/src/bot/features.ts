@@ -172,7 +172,7 @@ const SUBTRACTED: ReadonlySet<string> = new Set([
  * 15 of Commander's 40, i.e. the point at which one more good attack is
  * plausibly lethal.
  */
-const LIFE_DANGER_AT = 15;
+export const LIFE_DANGER_AT = 15;
 
 /** Where anything on the table that pings is the game: the last points, which
  * `lifeBrink` prices again on top of `lifeDanger`. */
@@ -2961,6 +2961,25 @@ function deterringBlockers(state: GameState, registry: CardRegistry, player: Pla
   }
   for (const blocker of most) deter(blocker);
   return out;
+}
+
+/** Whether `player`'s untapped creatures that would hold off an attack next
+ * turn (`deterringBlockers`) are more than any one opponent could attack them
+ * with: one for each, and one to spare for what they may still cast. With none
+ * to spare a point of damage cost 1.7 ± 0.6 points of win chance (GKZ5Q-1 turn
+ * 8, 2026-12-28): Zur the Enchanter came down with haste past the flier that
+ * had dealt it. */
+export function coversEveryAttacker(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
+  return withComputedCache(() => {
+    const guards = [...deterringBlockers(state, registry, player).values()].reduce((sum, n) => sum + n, 0);
+    return state.turnOrder.every((q) => {
+      if (q === player || state.players[q].hasLost) return true;
+      const attackers = combatCreatures(state, registry, q, false).filter(
+        (a) => a.canAttack && playersAttackableNextTurn(state, registry, a.id).includes(player),
+      );
+      return attackers.length < guards;
+    });
+  }, state);
 }
 
 /** The life a rad counter counts as already lost: less than the one it will

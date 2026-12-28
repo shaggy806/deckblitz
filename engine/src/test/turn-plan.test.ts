@@ -104,6 +104,7 @@ describe("replaying a plan's step", () => {
       turn: game.state.turn.number,
       steps: [step],
       boards: [boardKey(game.state, A)],
+      hurried: null,
     };
     return bot;
   };

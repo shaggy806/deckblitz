@@ -53,6 +53,32 @@ describe("what the stack is already taking off our library", () => {
     expect(worthOf(game, MAY_DRAW)).toBeLessThan(0);
   });
 
+  // Starwinder's "you may draw that many cards" was read as one card whatever
+  // hit: yes at libraries of 39, 35, 27, 20 and 16, and the game lost to an
+  // empty one (kept game 6EWMJ-1 turn 33, 2026-12-28).
+  it("counts the trigger's \"that many\"", () => {
+    const thatMany = { kind: "draw", amount: { triggerValue: true } } as unknown as EffectSpec;
+    const drawing = (library: number, many: number): number =>
+      effectWorth(thatMany, { state: board(library).state, me: A, controller: A, targets: [], cards: registry, triggerValue: many });
+    expect(drawing(40, 7)).toBeGreaterThan(drawing(40, 1));
+    expect(drawing(16, 1)).toBeGreaterThan(0);
+    expect(drawing(16, 7)).toBeLessThan(0);
+    expect(drawing(7, 8)).toBe(-100);
+  });
+
+  it("turns down a hit's seven cards from a library of sixteen, as the trigger asks", () => {
+    for (const [library, taken] of [[40, [0]], [16, []]] as const) {
+      const game = board(library, "Starwinder");
+      const starwinder = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].cardName === "Starwinder")!;
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+      game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: starwinder, defender: B }] });
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-modes" || s.turn.number > 1);
+      if (game.state.awaiting?.kind !== "choose-modes") throw new Error("Starwinder asked nothing");
+      const action = new HeuristicBotController(A, registry).act(game.controllerView(A));
+      expect(action.type === "choose-modes" ? action.modes : action.type).toEqual(taken);
+    }
+  });
+
   it("keeps an explored card on top of a library inside its reserve", () => {
     for (const [library, bins] of [[40, true], [12, false]] as const) {
       const game = board(library, "Grizzly Bears");
@@ -111,5 +137,26 @@ describe("a free cast of a board wipe", () => {
 
   it("isn't where it takes more of ours, free or not", () => {
     expect(offered(5, 1)).toBe(false);
+  });
+});
+
+// The Endstone: "Whenever you play a land or cast a spell, draw a card." With
+// the clock spent v1 cast a hand of forty, each card it drew the next to go,
+// to an empty library (kept game DF6RY-1 turn 55, 2026-12-28).
+describe("a spell cast under a permanent that draws for each", () => {
+  const cast = (library: number): string => {
+    const game = board(library, "The Endstone", "Forest", "Forest");
+    game.state.zones.perPlayer[A].hand = [];
+    game.debugSpawn("Grizzly Bears", A, "hand");
+    invalidateComputedCache();
+    return new HeuristicBotController(A, registry).act(game.controllerView(A)).type;
+  };
+
+  it("is cast with a library to draw from", () => {
+    expect(cast(12)).toBe("cast-spell");
+  });
+
+  it("isn't with the last few cards left in it", () => {
+    expect(cast(5)).toBe("pass-priority");
   });
 });

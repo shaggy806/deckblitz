@@ -4,6 +4,37 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — People's turns of 2026-12-22 to 28, down to the slight misplays
+
+Status: **seven behaviours fixed, five left** (below). The user: "Look at every even slight misplay, then list which behaviors are actually bad, then I'll approve fixes". 301 turns people took
+in 45 games, played by the bot at the live clock: 208 differ, six blind judges (the person's better in 78, 39 of them slight; the bot's in 111; 19 even). Each of the 78, and each turn that
+differed only in a land or an order, was asked again with four times the clock and played on both ways over up to 12 shared deals: 14 bad, 7 small, 9 one of a kind, 3 known, 45 no fault at all.
+
+- **Fixed: an attack with Norin the Wary counted as losing him** (BK9AY-1 turn 12, QVD6L-1 turn 12, P966V-1 turns 9 and 13, 296KR-1 turn 20): any attack exiles him until the end step, and an
+  attack is scored as its combat ends. `back-at-end-step.ts` plays the turn to its end with and without what comes back. And a spell cast first sent him away before he could attack for
+  Guild Artisan's Treasures: the plan now goes on from an attack that makes mana (`attack-mana.ts`), and keeps the mana of all it cast after it, not the first spell's alone (`heldPlay.then`).
+- **Fixed: "becomes 8/8" aimed at an 8/8** (HZGLH-2 turn 15, a win missed). `growth-aim.ts`: to a creature nobody can block, scored against the blocks they would really make.
+- **Fixed: the card that makes creatures cast before the payoff for them** (P966V-1 turn 29, a win missed). On a crowded board the single moves took all the time. The payoffs for the best move so far
+  are now tried once half the time is gone, and where the mana doesn't reach both, the same card another way (Call the Coppercoats at two players, not three).
+- **Fixed: a library drawn empty** (6EWMJ-1 turn 33; in the game itself, DF6RY-1 turns 55 and 57): Starwinder's "you may draw that many cards" was read as one card, and a hand cast under The Endstone
+  to the last card of the library. `WorthContext.triggerValue`, `LIBRARY_KEPT_CASTING`.
+- **Fixed: free damage left at home** (GKZ5Q-1 turn 12, HZGLH-2 turns 9 and 13): a point of damage in a duel scores what a creature that could hold off an attack does, however few there are to
+  hold off. A tie goes to the attack where those left at home are one more than the opponent could attack with (`coversEveryAttacker`). With none to spare it isn't free: on GKZ5Q-1 turn 8 the point cost
+  1.0 ± 0.5 of win chance, Zur the Enchanter arriving with haste past the flier that had dealt it, so that turn stays as it was.
+- **Fixed: its own creature sold for a land** (MXAKN-1 turn 6, Erode; DF6RY-1 turn 14, Path to Exile): `own-for-a-land.ts`. Not one that is lost to it anyway.
+- **Fixed: an equip made after the search said no** (H3FH7-1 turn 15): `isEquipDue` plays one where the search would pass, and tapped the two creatures about to attack. Not two points below passing, nor
+  ahead of a plan that casts after combat.
+- **Fixed on the way: a plan made as the clock ran out was followed to its end.** Its next step is searched again now, with the rest of the plan to beat (`turnPlan.hurried`). MXAKN-1 turn 30 wins
+  the game by it, and DGXWV-1 turn 29 and P966V-1 turn 25, which nobody had flagged, score 18 and 24 better.
+- **Left** (`BACKLOG.md`, `docs/bot-gaps.md`): an attack picked as its combat ends, not as the turn does (6 of 139 attacks besides Norin's); one imagined unseen card believed; a basic
+  played and nothing cast while a tapped land waits (19 of 2,546 bot turns); card values that misread an "if" or a cost reducer; an instant kept for later that blocks a cast its lands didn't need to.
+
+**All 301 turns on the bot before and after: 29 change**, 16 scoring better and four lower, two of those a flash creature and a Path to Exile kept for the others' turns. Played on from both ends
+over the same eight deals, two of the player's rounds, the changed turns are **4.3 ± 1.2 points of win chance better each**; 50 of the 207 lines are won by then against 40. Work a turn is up 11%.
+
+**Most slight calls came to nothing.** Of the 39 turns judged a little better the person's way four were a fault at all, the same free point of damage each time. The judges were wrong outright on two
+clear ones (a double striker's trade, a loss to a card nobody could see).
+
 ## 2026-12-28 — A fetch land played before the Nissa it would have triggered twice
 
 Status: **fixed**. Kept game YUBYH-1 turn 15 (the user: "the bot decided to play a land before a nissa at one point, why?"). Korvold's seat, four lands
