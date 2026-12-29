@@ -1248,12 +1248,22 @@ function planManaPaymentAs(
   // less life is taken only if it spends nothing more for it: Boromir's {2}{W}
   // paying its {W} from the Treasure already paying its {2} (a bug report,
   // 2026-11-03).
+  // Nor is it worth two lands: Chaos Warp's {2}{R} off Shivan Reef, seven more
+  // lands and Baxter Building tapped four of them into the Building's four
+  // mana of any colour, and lost one, for the 1 damage the Reef deals (kept
+  // game CHU9L-1 turn 32, 2026-12-28).
   const plan = weighingLife();
   if (plan === null) return lifeLast();
   if (planToll(plan) === 0) return plan;
   const spared = lifeLast();
-  return spared !== null && planToll(spared) < planToll(plan) && planSpends(spared) <= planSpends(plan) ? spared : plan;
+  if (spared === null || planToll(spared) >= planToll(plan) || planSpends(spared) > planSpends(plan)) return plan;
+  const kept = manaLeftAfter(view, plan, exclude).mana - manaLeftAfter(view, spared, exclude).mana;
+  return kept >= MANA_FOR_A_LIFE * (planToll(plan) - planToll(spared)) ? plan : spared;
 }
+
+/** The mana left untapped that a point of life isn't worth, above a quarter of
+ * the starting life. One isn't enough: the life may be all it is for. */
+const MANA_FOR_A_LIFE = 2;
 
 /** The life a plan's mana costs. */
 const planToll = (steps: readonly ManaPlanStep[]): number => steps.reduce((n, s) => n + s.pain + s.lifeCost, 0);
