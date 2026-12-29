@@ -40,6 +40,10 @@ every reading of lethal damage through one helper, and why lethal by power is at
 card census, the combo census, what a card, a land or a turn measures as worth, and the average decks
 the bots win least with, watched; what each found, what was built for it, and the leads left.
 
+`threat-plus-minus` (**proposed**, 2026-12-28): whether the bots' own games can say what is a threat, by a
+basketball plus-minus for permanents: what a pilot on the saved turns found (the plain number measures the
+deck and its player, not the card), and four steps, each with what would stop it.
+
 `combo-lines` (**in progress**, 2026-11-28): the bots play a combo Commander Spellbook lists, found by a search for a cycle among its pieces' moves and repeated to the win; why Spellbook rather than EDHREC, the 66-combo probe that showed what v2 missed and why, and what's next (lines that win later, piece worth and tutors, opponents' combos, a rule-732.2a shortcut).
 
 `upgraded-decks` (**shipped, second pass 2026-11-11**) records how every precon's upgrade was built by hand (one strong mana base, spells chosen for what the bots play well, EDHREC as a source of candidates only), the bench that measured them, and what's open.

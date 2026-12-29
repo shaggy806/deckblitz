@@ -101,6 +101,7 @@ Evaluation and choices
 - **A creature type that does nothing is named**: Arcane Adaptation, Cavern of Souls.
 - **A wipe another card casts goes off before our own attack**: Feldon copying Impulsivity.
 - **Looting is worth a tie**
+- **Lightning Greaves isn't moved off a creature to equip it**: off, the equip, and back, weighed as one play.
 - **A kill three casts deep**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
