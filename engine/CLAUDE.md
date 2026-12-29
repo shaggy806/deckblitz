@@ -369,6 +369,11 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   never uses, whatever deck it is in. Not used there is a lead: give it a board of its own (`bot:probe`) before calling it refused.
 - `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
   of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
+- `bot:strength -- --ranks 586-1171|--pool FILE|--decks DIR --minutes 120 --dir NAME [--player light|work:25] [--spells 150-300]` / `-- --report --dir NAME [--top 40] [--card "A|B"]`
+  (2026-12-29, `docs/plans/card-strength.md`): how much each card of a pool adds to its player's chance of winning, by the shuffle alone:
+  random decks, quick bots, the seats dealt it early against the rest, and the same card gone as soon as it has arrived. A card below the
+  Blank Page is one the bots hurt themselves with, and so is one whose casters win less than those who held it (the report's last list): a
+  lead for `bot:probe`. ±2.4 points on 460 cards in 21,000 games, about two hours on this PC; a run carries on where its folder left off.
 - `bot:regret -- --decks "A,B,C,D[;…]" [--seeds 1-2] [--each 20] [--deals 8] [--confirm 24] [--kinds move,attack] [--against JSON] [--dist DIR] [--only FILE]` (2026-12-17):
   decisions sampled from whole games, the bot's answer and the next-best ones each played on over the same reshuffled deals,
   and those another answer beats, by how much win chance. No rule about what a misplay looks like, so it finds kinds no screen

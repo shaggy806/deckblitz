@@ -1,8 +1,9 @@
 # A +/- for permanents: can games tell the bots what is a threat?
 
 Status: **step 1 run, step 2 built** (2026-12-28 and 29). Step 1 says a threat number for a removal's aim
-wouldn't win games worth having ("What step 1 found"). Steps 3 and 4 wait for the user, who wants the
-idea taken up later as a bonus in the evaluation ("For the bonus on strong creatures").
+wouldn't win games worth having ("What step 1 found"). The bonus in the evaluation the user wanted taken
+up later was tried the next night, on what cards were measured to be worth another way, and won nothing to
+see: `card-strength.md`, "Telling the bots".
 
 ## The question
 

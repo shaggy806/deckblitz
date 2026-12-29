@@ -90,7 +90,8 @@ Holding and timing
 Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
-- **A threat score as an evaluation bonus for strong creatures**: the user's idea, for later; needs many long runs (`docs/plans/threat-plus-minus.md`).
+- **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
+- **The format's best engines are worth a blank card to the bots**: Necropotence, The One Ring, Mana Vault, Bolas's Citadel, Black Market Connections.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**

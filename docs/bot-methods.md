@@ -76,6 +76,11 @@ things measured and left are in `docs/backlog-notes.md`.
 - **Count a lead before building it.** A play seen once in a game read by eye is a lead, not a rate. Ten left over from
   sixteen games were counted over the 564 kept ones in an afternoon (2026-12-22), and most dissolved: the bot did it
   rightly nearly every time, or the right play won no more often ("Tried", below).
+- **Deal a card at random and see who wins.** `bot:strength` plays quick bots with random decks and sets the seats the
+  shuffle dealt a card early against the rest: 21,000 games of four seconds put ±2.4 points on each of 460 cards
+  (2026-12-29, `docs/plans/card-strength.md`). A card worth less than one nobody can cast is one the bots hurt themselves
+  with, whatever deck it is in, and no screen had flagged any: One with Nothing cast with six cards in hand. Never count
+  the wins of whoever *cast* a card: they had lived to, and by that every seven-drop is a bomb.
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 
@@ -84,6 +89,10 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A rule that holds a card back asks what it could do later, and not whether there is a later** (2026-12-29). Removal's floor, an
   instant's wait for the attack and a wipe kept for a fuller board each lost the game to Felidar Sovereign with the answer in hand. A
   new one asks `decidesTheGame` first, and what is about to lose us the game belongs with `doomed` in `outcomeOf`, not in a weight.
+- **What v1 can't read is worth nothing, so a cost it can't read is free** (`effect-worth.ts`, `activationWorth`), and what is
+  worth nothing it does. A discarded hand, two permanents sacrificed at once, and a creature for one damage counted as a card's
+  worth were all paid for no gain (2026-12-29). v1 plays every seat in v2's look-aheads and v2's own when its clock runs out. A new
+  effect or cost that can hurt its own player needs its case there.
 - **Mana spent before the main phase looks free**: a rollout passes our own seat for the rest of the
   turn. The fixes are v1 look-aheads that v2 keeps. Letting the rollout play our turn on as v1 was
   built three ways and dropped (`docs/plans/bot-effect-knowledge.md`, "What a declined payment costs").
@@ -275,6 +284,7 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 |---|---|---|
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns. Nothing else read EDHREC's salt scores, so their table and its generator were deleted (2026-12-23) | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
+| A bonus in the evaluation for what a card was measured to be worth (the user's threat score, as a bonus), 2026-12-29 | Two real bots told, two not, random decks full of the measured cards: 50.0% ± 2.9 of 707 games with the 74 strongest, 50.5% ± 2.6 of 1,059 with all 305 corrected (even is 50). They did take the strong card where the others took the big one: of four players, the other opponents gain two thirds of what a removal takes, and a strong card in hand is cast whatever it scores | `docs/plans/card-strength.md` |
 | A threat score for a removal's aim, fitted to what removing each creature was worth (size, cost, kind, whose, tapped, attacked last turn, attacked us), 2026-12-29 | Asked of games it wasn't fitted to, -0.8 to +0.3 points of win chance against the bot's own pick over 376 turns. The most expensive, the commander or the best engine first: 1.6 to 2.6 worse. The whole turn played out after each target: +0.7 ± 2.2 where it differs, hindsight included | `plans/threat-plus-minus.md` |
 | Attacks refused as too dangerous, allowed or priced (2026-12-17) | 135 games, the 84 attacks refused as dangerous played on over 16 deals each. Dead on the board as it stands: attacking is 7.4% ± 2.6 of win chance worse (22). Dead only by the cautious count or with growth: +3.3 ± 2.1 in the games it was found in, −2.6 ± 2.9 in fresh ones, −0.2 ± 1.9 together, and worst in a duel. A single refusal that loses the game (Caesar's, Syr Konrad's) is real and is not the rule | `growthPrice`, `openPrice`, both off (deleted 2026-12-24); `bot:regret --against` |
 | v1's attack keeping blockers home from a lethal swing back, for v2's own seat in its look-aheads (so a play isn't set up for an attack v2 then refuses) | Of people's 675 turns 20 changed, six better and eight worse, and a win was lost: Isshin's kill over two combats, which the guard kept home. On every seat it failed the gate (opponents holding back made tapping out look safe). The refused attack it was built for was right to make Ormendahl anyway, as a blocker (2026-12-17) | `docs/bot-misplays.md` |
