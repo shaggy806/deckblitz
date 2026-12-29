@@ -13,10 +13,11 @@ import { performance } from "node:perf_hooks";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   HeuristicBotController,
   createDefaultRegistry,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { tableFor } from "./bot-seating.mjs";
 
 // One registry for the life of the worker: it's immutable card data, and
@@ -61,7 +62,7 @@ parentPort.on("message", ({ seed, weights, players, horizon, rollout, botOptions
 
   const startedAt = performance.now();
   try {
-    const game = Game.create({
+    const game = keepGame(engineLib, "bot:tune", {
       seed,
       registry,
       controllers,
@@ -74,13 +75,15 @@ parentPort.on("message", ({ seed, weights, players, horizon, rollout, botOptions
       })),
     });
     game.advance();
+    const ms = performance.now() - startedAt;
+    finishGame();
     const winner = game.winner;
     parentPort.postMessage({
       seed,
       outcome: winner === null ? "draw" : winner === candidateSeat ? "win" : "loss",
       candidateDeck: decks[seats.indexOf(candidateSeat)].name,
       turns: game.state.turn.number,
-      ms: performance.now() - startedAt,
+      ms,
       decisions,
       decisionMs,
       maxDecisionMs,

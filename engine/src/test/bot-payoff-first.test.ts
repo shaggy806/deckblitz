@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { HeuristicBotController, type PlayerController } from "../controller.js";
 import type { Game } from "../game.js";
-import { A, spawn, table, toHand } from "./harness.js";
+import { workClock } from "../work-meter.js";
+import { A, B, C, D, lands, spawn, table, toHand } from "./harness.js";
 
 const SEATS: Readonly<Record<string, (game: Game) => PlayerController>> = {
   v1: (game) => new HeuristicBotController(A, game.registry),
@@ -59,5 +60,32 @@ describe("a payoff with a question on the way to what follows", () => {
     for (const cast of Object.values(order(LANDS, ["Hill Giant", "Impact Tremors"], "Norin the Wary"))) {
       expect(cast).toEqual(["Impact Tremors", "Hill Giant"]);
     }
+  });
+});
+
+describe("a payoff for what a spell makes", () => {
+  it("goes first, with the spell at the players it can still pay for", () => {
+    // Call the Coppercoats at three players is twelve Soldiers and all seven
+    // mana; at two, behind Weftstalker Ardent for its warp {R}, it is eight
+    // Soldiers, each a damage to every opponent, and all three are at 8. The
+    // bot made the Soldiers first and cast the Ardent after them, or never
+    // (kept game P966V-1 turn 29, 2026-12-28).
+    const { game } = table({ players: 4, life: 40, openingHandSize: 0 });
+    for (const id of [...game.state.zones.perPlayer[A].hand]) game.debugMove(id, "library");
+    lands(game, "Plains", 5);
+    lands(game, "Mountain", 2);
+    for (const p of [B, C, D]) {
+      for (const name of ["Grizzly Bears", "Hill Giant", "Craw Wurm", "Wind Drake"]) spawn(game, name, p);
+      game.state.players[p].life = 8;
+    }
+    toHand(game, "Call the Coppercoats");
+    toHand(game, "Weftstalker Ardent");
+    const bot = new EvalBotController(A, game.registry, { timeBudgetMs: 640, now: workClock });
+    for (let i = 0; i < 60; i++) {
+      game.advanceUntil((s) => s.result.over || s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
+      if (game.state.result.over || game.state.turn.step !== "precombat-main") break;
+      game.dispatch(bot.act(game.controllerView(A)));
+    }
+    expect(game.state.result).toMatchObject({ over: true, winner: A });
   });
 });

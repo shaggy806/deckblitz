@@ -30,6 +30,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { clockOf } from "./bot-clock.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { runEach } from "./process-pool.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -106,7 +107,7 @@ async function playOne({ decks, seed, dist, options, budget, maxTurns, minutes }
   const limit = minutes * 60_000;
   let stopped = false;
   try {
-    game = E.Game.create({
+    game = keepGame(E, "bot:speed", {
       seed,
       registry,
       controllers,

@@ -209,8 +209,7 @@ const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <title>Bot games</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f4f1ea; --tile: #fffdf8; --ink: #1d1b16; --dim: #6b665b; --line: #d9d3c4; --new: #1f6f43; --base: #6b665b; --chip: #ece6d6; --tapped: #b9b3a3; --turn: #b3541e; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #15161a; --tile: #1e2026; --ink: #e8e6df; --dim: #9a968a; --line: #33363f; --new: #6fd39b; --base: #9a968a; --chip: #2a2d36; --tapped: #5a5d68; --turn: #f0a060; } }
+  :root { color-scheme: dark; --bg: #15161a; --tile: #1e2026; --ink: #e8e6df; --dim: #9a968a; --line: #33363f; --new: #6fd39b; --base: #9a968a; --chip: #2a2d36; --tapped: #5a5d68; --turn: #f0a060; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 14px 16px 40px; background: var(--bg); color: var(--ink); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 10px; }

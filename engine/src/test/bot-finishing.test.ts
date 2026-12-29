@@ -36,6 +36,23 @@ function sixToAim(bobsLife: number): Game {
   return game;
 }
 
+/** Alice's second player, Bob, on `life` behind two Craw Wurms, with Thor, God
+ * of Thunder out ("whenever you cast a noncreature spell, Thor deals damage
+ * equal to that spell's mana value to any target"), a Serra Angel beside him,
+ * `mana` Mountains and `hand`. Carol has two Serra Angels. */
+function underThor(life: number, mana: number, hand: readonly string[], { attacks = false } = {}): Game {
+  const { game } = table({ players: 3, deck: "Forest" });
+  for (const name of ["Thor, God of Thunder", "Serra Angel"]) spawn(game, name, A, { sick: !attacks });
+  lands(game, "Mountain", mana);
+  for (let i = 0; i < 2; i += 1) spawn(game, "Craw Wurm", B);
+  for (let i = 0; i < 2; i += 1) spawn(game, "Serra Angel", C);
+  game.state.players[B].life = life;
+  game.state.players[C].life = 40;
+  game.state.zones.perPlayer[A].hand = [];
+  for (const card of hand) toHand(game, card);
+  return game;
+}
+
 /** What the six damage goes at: a player, or a card's name. */
 function aimedAt(game: Game, action: Action): string {
   if (action.type !== "choose-targets") return action.type;
@@ -78,6 +95,33 @@ describe("a kill made by this turn's triggers and its attack together", () => {
     const game = sixToAim(22);
     spawn(game, "Serra Angel", B);
     expect(playedOut(game).dead).toEqual([]);
+  });
+
+  it("is made by the cards in hand too, two artifacts under Thor", () => {
+    // Hedron Archive is four of it and Mind Stone two; each alone is worth
+    // more at a Craw Wurm.
+    expect(playedOut(underThor(6, 6, ["Hedron Archive", "Mind Stone"])).dead).toEqual([B]);
+  });
+
+  it("isn't begun where the cards fall one short, or the mana does", () => {
+    for (const game of [underThor(7, 6, ["Hedron Archive", "Mind Stone"]), underThor(6, 5, ["Loxodon Warhammer", "Vulshok Morningstar", "Sword of Vengeance"])]) {
+      expect(finish(game.state, game.registry, A, B, { hand: new Set(game.state.zones.perPlayer[A].hand) })).toBeNull();
+      expect(playedOut(game).dead).toEqual([]);
+    }
+  });
+
+  it("is made with them before a wipe that would take our own", () => {
+    // Blasphemous Act is nine at Bob as it is cast, and thirteen at Thor.
+    const game = underThor(6, 7, ["Blasphemous Act", "Hedron Archive", "Mind Stone"]);
+    for (let i = 0; i < 2; i += 1) spawn(game, "Air Elemental", A, { sick: true });
+    expect(playedOut(game).dead).toEqual([B]);
+    const ours = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]!).filter((o) => o.controller === A);
+    expect(ours.map((o) => o.cardName)).toEqual(expect.arrayContaining(["Thor, God of Thunder", "Serra Angel", "Air Elemental"]));
+  });
+
+  it("is made by the attack and then the cards", () => {
+    // Nine in the air and six by the cards; neither is fifteen alone.
+    expect(playedOut(underThor(15, 6, ["Hedron Archive", "Mind Stone"], { attacks: true })).dead).toEqual([B]);
   });
 
   it("spends nothing on a player who dies to the attack anyway", () => {

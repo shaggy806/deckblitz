@@ -169,7 +169,8 @@ exploit): a piece is swapped for anything else the sacrifice may take. The probe
 - ~~Pieces in combat and on the stack~~: built 2026-12-16 as a worth in the evaluation
   (`bot/combo-worth.ts`) for a combo with every piece ready, handed to the deciding seat's
   evaluation alone, as its deck plan is.
-- **Combos that need an outlet, and the census's misses** (`bot-card-census.md`, "Combos"). The
+- **The census's misses** (`bot-card-census.md`, "Combos"; the combos that need an outlet were
+  counted on 2026-12-28 and dropped: `docs/bot-methods.md`, "Tried"). The
   search itself was rewritten there: best first, past the first opponent out.
 - **The opponents' combos one piece short.** The last piece is usually in a hand we can't see,
   and with 27,000 decisive combos, many built on staples, firing removal on a guess would spend

@@ -119,3 +119,60 @@ describe("v1 and Equipment", () => {
     expect(move(game)).toBe("pass-priority");
   });
 });
+
+/**
+ * An equip of loose Equipment is played where the search would pass
+ * (`isEquipDue`), for what the evaluation can't price. Not where it saw the
+ * attackers tapped to pay for it: the two creatures The Wind Crystal had just
+ * given flying paid for Conqueror's Flail and nobody attacked (kept game
+ * H3FH7-1 turn 15, 2026-12-28).
+ */
+describe("an equip that is due", () => {
+  const turn = (hitters: number): readonly string[] => {
+    const game = main();
+    game.state.players[B].life = 12;
+    for (let i = 0; i < 2; i += 1) {
+      const birds = creature(game, "Birds of Paradise");
+      game.state.objects[birds].counters = { "+1/+1": hitters };
+    }
+    creature(game, "Basilisk Collar");
+    game.debugSpawn("Hill Giant", B, "battlefield", { summoningSick: false });
+    const bot = new EvalBotController(A, registry, { maxSimulations: 60 });
+    const did: string[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      game.advanceUntil((s) => s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
+      if (game.state.turn.number > 1) break;
+      const action = bot.act(game.controllerView(A));
+      if (action.type === "activate-ability") did.push(game.state.objects[action.source].cardName);
+      if (action.type === "declare-attackers" && action.attackers.length > 0) did.push(`attack x${action.attackers.length}`);
+      game.dispatch(action);
+    }
+    return did;
+  };
+
+  it("doesn't tap the creatures that would attack", () => {
+    // Birds of Paradise, 3/4 fliers each, and the only mana there is.
+    expect(turn(3)).toEqual(["attack x2"]);
+  });
+
+  it("is made with creatures that would do nothing else", () => {
+    expect(turn(0)).toContain("Basilisk Collar");
+  });
+
+  it("isn't where the attack wins the game with its mana", () => {
+    // Propaganda asks {2} for the Dreadmaw, and there are two Forests. The
+    // search stopped at passing, which won, and the equip was due all the same
+    // (745Q7-1 turn 26).
+    const game = main();
+    game.state.players[B].life = 6;
+    game.debugSpawn("Propaganda", B, "battlefield");
+    for (const name of ["Forest", "Forest", "Colossal Dreadmaw", "Basilisk Collar"]) creature(game, name);
+    const bot = new EvalBotController(A, registry, { maxSimulations: 60 });
+    for (let i = 0; i < 60; i += 1) {
+      game.advanceUntil((s) => s.result.over || s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
+      if (game.state.result.over || game.state.turn.number > 1) break;
+      game.dispatch(bot.act(game.controllerView(A)));
+    }
+    expect(game.state.result).toMatchObject({ over: true, winner: A });
+  });
+});

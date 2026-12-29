@@ -32,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { clockOf } from "./bot-clock.mjs";
 import { askedAfresh } from "./baseline-build.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { runForks } from "./process-pool.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,7 +58,11 @@ async function worker() {
     if (!builds.has(path)) builds.set(path, await load(path));
     return builds.get(path);
   };
-  process.on("message", async (job) => process.send(await playOne(job, buildAt)));
+  process.on("message", async (job) => {
+    const row = await playOne(job, buildAt);
+    finishGame();
+    process.send(row);
+  });
 }
 
 async function playOne(job, buildAt) {
@@ -170,7 +175,7 @@ async function playOne(job, buildAt) {
   let error = null;
   let stopped = false;
   try {
-    game = E.Game.create({
+    game = keepGame(E, "bot:field", {
       seed,
       registry,
       controllers,

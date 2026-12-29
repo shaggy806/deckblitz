@@ -241,8 +241,9 @@ a permanent (Sterling Grove), and one ability setting up another (Arcane Lightho
 
 ## Leads, not built
 
-- **Combos that need an outlet** (infinite mana, 43 decks): the search scores the turn played on with
-  what the loop made (`spendOut`), but v1 plays it on, and few of them are begun.
+- ~~Combos that need an outlet~~ (infinite mana, 43 decks): counted over the kept games on 2026-12-28 and
+  not worth building. A bot had a loop it could run on 11 turns of 13,055, and
+  one game held a chance it missed (`docs/bot-methods.md`, "Tried").
 - **The combo census's misses**: Nim Deathmantle with Ashnod's Altar (two sacrifices held on the
   stack), Tifa Lockhart's land drop before Scale Up, Sensei's Divining Top loops.
 - **Looting is worth little more than a tie.** Faithless Looting is cast with spare lands to throw away

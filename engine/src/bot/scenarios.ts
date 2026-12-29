@@ -6329,6 +6329,59 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "casts Nissa, Resurgent Animist before the fetch land it will crack",
+    rule: "A landfall creature castable without the land drop goes first, however long the turn's plan is.",
+    position(registry) {
+      // Reported from a live game (2026-12-28, kept game YUBYH-1 turn 15):
+      // Korvold's seat played Windswept Heath, cast Nissa and cracked the
+      // Heath, one landfall where Nissa first makes two, and the second finds
+      // an Elf or Elemental card. The planner's simulations ran out before any
+      // line that cast her first had gone past the land, and the land-first
+      // line stood (`planLines`, "a landfall permanent ahead of the lands").
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 13;
+      for (const land of ["Cinder Glade", "Sulfurous Springs", "Ziatora's Proving Ground", "Swamp"])
+        game.state.objects[onBoard(game, land, A)].tapped = false; // two of them enter tapped
+      // The hand in its order in that game: another found the line in time.
+      for (const name of ["Springbloom Druid", "Multani, Yavimaya's Avatar", "Exploration Broodship"]) game.debugSpawn(name, A, "hand");
+      const nissa = game.debugSpawn("Nissa, Resurgent Animist", A, "hand");
+      for (const name of ["Blasphemous Act", "Windswept Heath", "Dryad of the Ilysian Grove"]) game.debugSpawn(name, A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === nissa,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "brings Avenger of Zendikar back through Conduit of Worlds before its land drop",
+    rule: "A landfall creature goes before the land however it comes: cast from the graveyard as from the hand.",
+    position(registry) {
+      // Reported from a live game (2026-12-28, kept game 36GX2-1 turn 44: "played
+      // Avenger of Zendikar using Conduit of Worlds then played their land for
+      // turn to get the buff, instead playing a Forest first"): twelve Plants
+      // without a counter, where eleven with one were there, and as many more
+      // on the Plants already out. The land waited only for a landfall
+      // permanent cast from the hand (`bringsLandfall`).
+      const game = table(registry, [A, B, C, D], A);
+      onBoard(game, "Conduit of Worlds", A);
+      lands(game, "Forest", A, 8);
+      game.debugSpawn("Avenger of Zendikar", A, "graveyard");
+      game.debugSpawn("Forest", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "activate-ability" && game.state.objects[action.source]?.cardName === "Conduit of Worlds",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "fetches two different basics when every colour is covered",
     rule: "A search for two basic lands takes two colours, not two of one.",
     position(registry) {
@@ -12917,6 +12970,38 @@ const SCENARIOS: readonly BotScenario[] = [
         passed: !there,
         detail: `cast ${casts.join(", then ") || "nothing"}; Test of Endurance ${there ? "still there" : "gone"}`,
       };
+    },
+  },
+  {
+    name: "Swords to Plowshares takes Felidar Sovereign at 45 life now, not once it attacks",
+    rule: "An instant's removal waits for a creature to attack, but not for one that wins at its player's next upkeep without attacking.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[B].life = 45;
+      lands(game, "Plains", A, 4);
+      const sovereign = onBoard(game, "Felidar Sovereign", B);
+      onBoard(game, "Gigantosaurus", B);
+      game.debugSpawn("Swords to Plowshares", A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      const there = game.state.zones.shared.battlefield.includes(sovereign);
+      return { passed: !there, detail: `cast ${casts.join(", then ") || "nothing"}; Felidar Sovereign ${there ? "still there" : "gone"}` };
+    },
+  },
+  {
+    name: "Vindicate takes Platinum Angel, all that keeps her player in the game, past nine bigger creatures",
+    rule: "What alone stops a player from having lost is the permanent to answer, however many bigger ones stand beside it.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = -5;
+      lands(game, "Plains", A, 2);
+      lands(game, "Swamp", A, 2);
+      onBoard(game, "Platinum Angel", B);
+      for (const name of ["Colossal Dreadmaw", "Shivan Dragon", "Enormous Baloth", "Vastwood Gorger", "Terra Stomper"]) onBoard(game, name, B);
+      for (const name of ["Craw Wurm", "Ancient Brontodon", "Vulpine Goliath", "Gigantosaurus"]) onBoard(game, name, B);
+      game.debugSpawn("Vindicate", A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      const { over, winner } = game.state.result;
+      return { passed: over && winner === A, detail: `cast ${casts.join(", then ") || "nothing"}; ${over ? `${winner} won` : "the game goes on"}` };
     },
   },
   asked({

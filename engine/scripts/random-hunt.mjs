@@ -37,6 +37,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { HEARTBEAT_MARK, heartbeat } from "./hunt-heartbeat.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,7 +61,8 @@ else await hunt();
 
 /** The idle screen: one game, its findings as a `@@hunt` line. */
 async function playOne() {
-  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, describeMove, workClock } = await import("../dist/index.js");
+  const engine = await import("../dist/index.js");
+  const { COMMANDER_RULES, EvalBotController, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, describeMove, workClock } = engine;
   const { findDeck } = await import("./tool-decks.mjs");
   const decks = flag("decks", "").split(",").map(findDeck);
   const seed = Number(flag("seed", "1"));
@@ -140,7 +142,7 @@ async function playOne() {
   let lastTurn = -1;
   let lastActive = null;
   try {
-    game = Game.create({
+    game = keepGame(engine, "bot:hunt", {
       seed,
       registry,
       controllers,

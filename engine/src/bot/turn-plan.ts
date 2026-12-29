@@ -42,6 +42,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { ownLibraryTopSeen } from "../view.js";
 import { poolSize } from "../mana.js";
+import { openManaSources } from "./features.js";
 import { knownEnds } from "./seat-memory.js";
 import {
   CombatRolloutController,
@@ -98,6 +99,11 @@ export interface TurnPlanHooks {
    * permanent of ours with a {T} ability, or haste for one that has just come
    * (`EvalBotController.opensTapAbility`). */
   opens?(state: GameState, move: Action): boolean;
+  /** Who makes our attack where it makes mana whatever is blocked
+   * (`attackMakesMana`), `null` for any other board: a line that begins with
+   * that attack is gone on from whatever it scores with nothing cast after it,
+   * and the attack is the bot's own, v1's going at whom it would. */
+  attackThatPays?(state: GameState): PlayerController | null;
   /** The land to lay on `view`'s board, a drop left and one in hand that isn't
    * `unknown`; `null` for none. Lands are laid before a turn's search, so no
    * line has them among its moves, and an answer priced by the turn it leaves
@@ -232,12 +238,14 @@ function combatSeats(state: GameState, registry: CardRegistry, me?: PlayerId): R
 
 const CEILING = 2_000;
 
-/** From our first main phase, pass on through combat — our attack as v1's —
- * to our second, with priority back and nothing on the stack; `null` if the
- * turn ends first. */
-function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId): Game | null {
+/** From our first main phase, pass on through combat — our attack as v1's, or
+ * as `seat` makes it — to our second, with priority back and nothing on the
+ * stack; `null` if the turn ends first. */
+function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId, seat: PlayerController | null = null): Game | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
+    const seats = combatSeats(state, registry, me);
+    if (seat !== null) seats[me] = seat;
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
     const turn = state.turn.number;
     sim.dispatch({ type: "pass-priority", player: me });
     let steps = 0;
@@ -508,9 +516,9 @@ export function planTurn(
    * the caller's own "pass", and with nothing to attack with, a move after
    * combat is the same move before it.
    */
-  const combat = (node: Node, board: string): Node | null => {
+  const combat = (node: Node, board: string, seat: PlayerController | null = null): Node | null => {
     if (node.combatDone || out() || !hooks.mayAttack(node.game.state)) return null;
-    const fought = spend(() => throughCombat(node.game.state, registry, me));
+    const fought = spend(() => throughCombat(node.game.state, registry, me, seat));
     if (fought === null) return null;
     const child = after(node, "combat", board, fought, true);
     return movesOf(child).length > 0 ? child : null;
@@ -604,7 +612,8 @@ export function planTurn(
     pending.push(child);
     if (allGiven && !ahead.includes(move) && goesOn(child)) open += 1;
   }
-  const fought = combat(root, rootBoard);
+  const paying = root.combatDone ? null : (hooks.attackThatPays?.(state) ?? null);
+  const fought = combat(root, rootBoard, paying);
   if (fought !== null) pending.push(fought);
   // A first move that could be paid the other way may chain where none does
   // as usually paid (`spared`, tried once the first moves are scored).
@@ -661,6 +670,16 @@ export function planTurn(
       const node = children.find((c) => c.node.steps[0] === move)?.node;
       if (node !== undefined && !frontier.includes(node) && goesOn(node)) frontier.push(node);
     }
+    // And the attack that made mana, for what it pays for.
+    if (
+      paying !== null &&
+      fought !== null &&
+      !frontier.includes(fought) &&
+      openManaSources(fought.game.state, registry, me) > openManaSources(state, registry, me) &&
+      goesOn(fought)
+    ) {
+      frontier.push(fought);
+    }
     // And a move paid the other way, whatever the beam: it is there only for
     // the move it opens.
     frontier.push(...others);
@@ -710,9 +729,10 @@ export function planTurn(
  * `steps` played in order from `state` as `planTurn` plays a line — each move
  * resolved, `"combat"` passed through — then the turn passed out and scored:
  * the line those steps make. `null` when the engine refuses one of them
- * there, one never comes back to us, or the game ends on the way. For an
- * order of a line's moves `planTurn` never tried: its beam starts from the
- * best few first moves, and a payoff alone is seldom one of them
+ * there, one never comes back to us, or the game ends on the way; a last step
+ * that wins it is a finished line, as `planTurn` keeps one. For an order of a
+ * line's moves `planTurn` never tried: its beam starts from the best few first
+ * moves, and a payoff alone is seldom one of them
  * (`EvalBotController.planLines` moves it to the front).
  */
 export function replayLine(
@@ -729,8 +749,15 @@ export function replayLine(
     boards.push(boardKey(game.state, me));
     before.push(game.state);
     const next =
-      step === "combat" ? throughCombat(game.state, registry, me) : simulateSettled(game.state, registry, me, step);
-    if (next === null || next.state.result.over) return null;
+      step === "combat"
+        ? throughCombat(game.state, registry, me, hooks.attackThatPays?.(game.state) ?? null)
+        : simulateSettled(game.state, registry, me, step);
+    if (next === null || next.state.result.over) {
+      if (step === "combat" || boards.length < steps.length) return null;
+      const won = simulateAction(game.state, registry, step, "stack", "combat");
+      if (won?.result.over !== true || won.result.winner !== me) return null;
+      return { steps, boards, before, value: hooks.value(won, { steps, before }), end: won };
+    }
     game = next;
   }
   const end = passOut(game.state, registry, me);
