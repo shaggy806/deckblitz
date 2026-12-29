@@ -979,6 +979,12 @@ interface PayoffLine {
   readonly offer: Action;
   readonly line: PlannedLine;
 }
+/** The most moves at a creature of ours tried with our own shroud taken off it
+ * (`pastOurShroud`), the dearest cards first: a replayed line each. */
+const SHROUD_TRIES = 4;
+/** Whether one of `action`'s targets is `id`. */
+const aimsAt = (action: Extract<Action, { type: "cast-spell" | "activate-ability" }>, id: ObjectId): boolean =>
+  (action.targets ?? []).some((target) => target?.kind === "object" && target.object === id);
 /** The better of two such lines, the first at a tie. */
 const betterLed = (a: PayoffLine | null, b: PayoffLine | null): PayoffLine | null =>
   a === null || (b !== null && b.line.value > a.line.value + TIE) ? b : a;
@@ -9760,6 +9766,7 @@ export class EvalBotController extends HeuristicBotController {
     }
     const counted = wins ? null : this.countedLast(state, firsts, hooks, budget);
     if (counted !== null && (lead === null || counted.line.value > lead.line.value + TIE)) lead = counted;
+    if (!wins) lead = betterLed(lead, this.pastOurShroud(state, candidates, firsts, scored, hooks, budget));
     const planned = planTurn(
       state,
       this.cards,
@@ -10147,6 +10154,85 @@ export class EvalBotController extends HeuristicBotController {
       best = { offer: ahead[0]!, line };
       // All of them fit: fewer count less.
       if (ahead === first) break;
+    }
+    return best;
+  }
+
+  /** Whether `action` moves an Equipment that gives shroud (Lightning Greaves)
+   * off a creature of ours, for nothing. Whispersilk Cloak's {2} there and {2}
+   * back was no better than leaving it (0.7 ± 5.1 points of win chance,
+   * URAJ2-2 turn 28). */
+  private takesOurShroudOff(state: GameState, action: Action): action is Extract<Action, { type: "activate-ability" }> {
+    if (action.type !== "activate-ability" || !this.equips(state, action) || this.equipsWhereItIs(state, action)) return false;
+    const source = state.objects[action.source];
+    if (source === undefined || source.attachedTo === null || state.objects[source.attachedTo]?.controller !== this.playerId) return false;
+    const def = this.cards.get(rulesTextName(source));
+    const ability = def.activated[action.abilityIndex];
+    return (
+      ability !== undefined &&
+      isFreeCost(ability.cost) &&
+      def.static.some((s) => s.affects?.scope === "attached" && s.grantKeywords?.includes("shroud") === true)
+    );
+  }
+
+  /**
+   * A move at a creature of ours that only our own Equipment's shroud keeps it
+   * from (rule 702.18a; Lightning Greaves), as one line: the Equipment onto
+   * another creature, the move, the Equipment back, and one move more where
+   * the mana reaches it. The best such line, or `null`.
+   *
+   * The Equipment moved away does nothing alone, and the planner's lines start
+   * from the best few first moves, so with other plays to make none began with
+   * it: with the Greaves on Cloud, Midgar Mercenary, Buster Sword went on
+   * Foundry Inspector, 10.6 ± 2.3 points of win chance worse than on Cloud
+   * (JNAZY-1 turn 11, 2026-12-28).
+   */
+  private pastOurShroud(
+    state: GameState,
+    candidates: readonly Action[],
+    firsts: readonly Action[],
+    scored: ReadonlyMap<Action, number>,
+    hooks: TurnPlanHooks,
+    budget: SearchBudget,
+  ): PayoffLine | null {
+    const me = this.playerId;
+    const looked = new Set<ObjectId>();
+    let best: PayoffLine | null = null;
+    for (const off of candidates) {
+      // Where it waits meanwhile makes no difference: the first creature will do.
+      if (!this.takesOurShroudOff(state, off) || looked.has(off.source) || outOfTime(budget)) continue;
+      looked.add(off.source);
+      const wearer = state.objects[off.source]!.attachedTo!;
+      const back: Action = { ...off, targets: [{ kind: "object", object: wearer }] };
+      const moved = timed(budget, () => simulateSettled(state, this.cards, me, off));
+      if (moved === null) continue;
+      const cost = (a: Action): number =>
+        this.manaValueOf(state.objects[a.type === "cast-spell" ? a.card : a.type === "activate-ability" ? a.source : wearer]?.cardName ?? "");
+      const plays = hooks
+        .moves(Game.fromSnapshot(moved.state, { registry: this.cards }).controllerView(me))
+        .filter((a) => (a.type === "cast-spell" || (a.type === "activate-ability" && a.source !== off.source)) && aimsAt(a, wearer))
+        .sort((a, b) => cost(b) - cost(a))
+        .slice(0, SHROUD_TRIES);
+      let line: PlannedLine | null = null;
+      let play: Action | undefined;
+      for (const made of plays) {
+        if (outOfTime(budget)) break;
+        const tried = timed(budget, () => replayLine(state, this.cards, me, [off, made, back], hooks));
+        if (tried === null || (line !== null && tried.value <= line.value + TIE)) continue;
+        line = tried;
+        play = made;
+      }
+      if (line === null || play === undefined) continue;
+      const used = new Set([off.source, play.type === "cast-spell" ? play.card : play.type === "activate-ability" ? play.source : wearer]);
+      const other = firsts
+        .filter((a) => (a.type === "cast-spell" ? !used.has(a.card) : a.type === "activate-ability" && !used.has(a.source)))
+        .sort((a, b) => (scored.get(b) ?? -Infinity) - (scored.get(a) ?? -Infinity))[0];
+      if (other !== undefined && !outOfTime(budget)) {
+        const three = line;
+        const longer = timed(budget, () => replayLine(state, this.cards, me, [...three.steps, other], hooks));
+        if (longer !== null && longer.value > line.value + TIE) line = longer;
+      }
+      if ((best === null || line.value > best.line.value + TIE) && this.lineSafe(line, budget)) best = { offer: off, line };
     }
     return best;
   }
