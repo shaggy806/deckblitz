@@ -175,6 +175,9 @@ fix was right and changed nothing there; the attack had another cause (2026-12-2
 **A gain on the board that showed it is not a fault yet.** Ask the same choice of every saved position like it before calling it worth
 fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to nothing or worse that way (`docs/bot-misplays.md`, evening).
 
+- **Test games are for four players** (the user, 2026-12-29). Two are done in half the time and are another game: cards that feed on
+  every opponent lose half their worth or all of it, and whom to attack and whose creature to answer never come up
+  (`docs/plans/card-strength.md`, "Two players against four"). Of the games kept from the live site 85% have four seats.
 - **To tune an order of search, score everything once and try the orders offline.** Every set on 49 boards
   took ten minutes; after that each order took milliseconds, and the weights could be read on boards
   they weren't tuned on. The first weights, guessed, had hidden that the table was worth having.

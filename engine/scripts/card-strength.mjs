@@ -39,7 +39,7 @@
 // That is how One with Nothing cast with a full hand came up (2026-12-29); a
 // board wipe is there for being cast from behind.
 //
-// Flags: --parallel N (14), --player light|v1|work:MS (light, the quick
+// Flags: --parallel N (14), --players 2-4 (4), --player light|v1|work:MS (light, the quick
 // stand-in the search plays games out with; work:25 is the real bot on a short
 // clock, about ten times slower, and out of time it plays v1's pick), --spells
 // N or A-B (150: the most played instants and sorceries in a --ranks pool, so
@@ -48,6 +48,7 @@
 // scripts/card-strength.mjs …`. Its games aren't kept as other tools' are
 // (`keep-game.mjs`): cards made for the test can't be played again from a record.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { constants, setPriority } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -81,6 +82,7 @@ const FLEETING = "~";
 const FLEETING_SHARE = 0.25;
 const DECK = { cards: 61, lands: ["Plains", "Island", "Swamp", "Mountain", "Forest"], landCount: 37 };
 const SEATS = ["alice", "bob", "carol", "dave"];
+const PLAYERS = Number(flag("players", "4"));
 /** Games a process is given at a time, and where one is stopped: a turn, and seconds. */
 const BATCH = 8;
 const LAST_TURN = 72;
@@ -154,7 +156,7 @@ async function main() {
   if (!existsSync(RUN)) {
     const decks = flag("decks", null);
     const engine = await engineOf();
-    const run = { player: PLAYER, began: new Date().toISOString() };
+    const run = { player: PLAYER, players: PLAYERS, began: new Date().toISOString() };
     if (decks !== null) {
       const { registry } = cardsOf(engine);
       run.decks = resolve(ROOT, decks);
@@ -169,6 +171,7 @@ async function main() {
   }
   const run = JSON.parse(readFileSync(RUN, "utf8"));
   if (run.player !== PLAYER) throw new Error(`${DIR} was played by ${run.player}: give --player ${run.player}, or another --dir`);
+  if ((run.players ?? 4) !== PLAYERS) throw new Error(`${DIR} is of ${run.players ?? 4}-player games: give --players ${run.players ?? 4}, or another --dir`);
   const rows = readRows();
   const next = rows.reduce((most, row) => Math.max(most, row.g + 1), 0);
   const until = has("minutes") ? Date.now() + Number(flag("minutes")) * 60_000 : null;
@@ -200,13 +203,19 @@ function decksIn(dir) {
 }
 
 async function worker() {
+  // It runs for hours beside whatever else the machine is for.
+  try {
+    setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // at the usual one, then
+  }
   const engine = await engineOf();
   const { E, S } = engine;
   const { registry, generic, fleeting, isPermanent } = cardsOf(engine);
   const run = JSON.parse(readFileSync(RUN, "utf8"));
   const decks = run.decks === undefined ? null : decksIn(run.decks);
   const place = new Map(run.entries.map((name, i) => [decks !== null ? name : name === BLANK ? generic(BLANK) : name.endsWith(FLEETING) ? fleeting(name.slice(0, -1)) : generic(name), i]));
-  const seats = SEATS.map(E.asPlayerId);
+  const seats = SEATS.slice(0, PLAYERS).map(E.asPlayerId);
   const seat = (player) =>
     PLAYER === "light" ? new S.LightActingController(player, registry)
       : PLAYER === "v1" ? new E.HeuristicBotController(player, registry)
@@ -238,7 +247,7 @@ async function worker() {
     const began = Date.now();
     const roll = rng(g * 15485863 + 11);
     for (let i = 0; i < 5; i += 1) roll();
-    const four = decks === null ? null : draw(decks.map((_, i) => i), 4, roll);
+    const four = decks === null ? null : draw(decks.map((_, i) => i), PLAYERS, roll);
     const game = E.Game.create({
       seed: g + 1, registry, mulligans: true, rules: E.COMMANDER_RULES,
       controllers: Object.fromEntries(seats.map((player) => [player, seat(player)])),
@@ -306,7 +315,7 @@ function readRows() {
 }
 
 function report() {
-  const { entries, decks } = JSON.parse(readFileSync(RUN, "utf8"));
+  const { entries, decks, players = 4 } = JSON.parse(readFileSync(RUN, "utf8"));
   const all = readRows();
   const rows = all.filter((row) => row.error === undefined && row.unfinished === undefined);
   const card = (name) => !name.endsWith(FLEETING);
@@ -333,7 +342,7 @@ function report() {
     return;
   }
   const top = Number(flag("top", "30"));
-  console.log("\npoints of win chance: once cast, over a card that does nothing; and for being dealt it early, which favours the cheap ones (even is 25%)");
+  console.log(`\npoints of win chance: once cast, over a card that does nothing; and for being dealt it early, which favours the cheap ones (even is ${Math.round(100 / players)}%)`);
   for (const x of cards.filter((c) => c.cast !== null).sort((a, b) => b.cast - a.cast).slice(0, top)) console.log(line(x));
   console.log("  the worst to be dealt:");
   for (const x of cards.slice(Math.max(0, cards.length - Math.ceil(top / 2)))) console.log(line(x));

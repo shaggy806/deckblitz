@@ -369,7 +369,7 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   never uses, whatever deck it is in. Not used there is a lead: give it a board of its own (`bot:probe`) before calling it refused.
 - `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
   of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
-- `bot:strength -- --ranks 586-1171|--pool FILE|--decks DIR --minutes 120 --dir NAME [--player light|work:25] [--spells 150-300]` / `-- --report --dir NAME [--top 40] [--card "A|B"]`
+- `bot:strength -- --ranks 586-1171|--pool FILE|--decks DIR --minutes 120 --dir NAME [--player light|work:25] [--players 2] [--spells 150-300]` / `-- --report --dir NAME [--top 40] [--card "A|B"]`
   (2026-12-29, `docs/plans/card-strength.md`): how much each card of a pool adds to its player's chance of winning, by the shuffle alone:
   random decks, quick bots, the seats dealt it early against the rest, and the same card gone as soon as it has arrived. A card below the
   Blank Page is one the bots hurt themselves with, and so is one whose casters win less than those who held it (the report's last list): a
