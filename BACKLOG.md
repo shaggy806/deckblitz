@@ -98,7 +98,6 @@ Evaluation and choices
 - **An engine counts in full while its "if" isn't met**
 - **A cost reducer is worth mana in a deck with nothing to reduce**
 - **What a permanent has to run on is read only in part**
-- **An extra combat every turn counts for nothing**: Aurelia, the Warleader.
 - **A creature type that does nothing is named**: Arcane Adaptation, Cavern of Souls.
 - **A wipe another card casts goes off before our own attack**: Feldon copying Impulsivity.
 - **Looting is worth a tie**

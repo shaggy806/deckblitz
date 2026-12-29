@@ -29,6 +29,7 @@
  */
 
 import { ableNow } from "./able-now.js";
+import { attacksAgain, damageAgainBy } from "./attack-again.js";
 import { broughtByAttack } from "./brings-in.js";
 import { CASH_IN_SHARE, cashesIn, cashesInRock } from "./cash-in.js";
 import { costLosesSource, isManaAbility } from "../abilities.js";
@@ -1844,6 +1845,10 @@ const VALUE_RATE_CAP = 1.5;
 /** ... and one paid by the creatures entering, whose number is read off the
  * game ({@link arrivalsUnder}): as many as a draw engine. */
 const COUNTED_RATE_CAP = DRAW_RATE_CAP;
+/** ... and the damage a combat more each turn deals again (`attacksAgain`),
+ * which is as much as the team: over 40 kept boards it was worth 13 points
+ * beside 8 power, 22 beside 13 and 19 beside 23. */
+const AGAIN_CAP = 5;
 
 /**
  * The most `leaf` reads off any one instruction of a firing of `effect`.
@@ -2834,6 +2839,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
     // wait a turn of it out. Not a tap ability's: a mana creature stays a
     // body to removal (the removal review, 2026-12-19).
     turnTriggerMana(def) / MANA_PER_ENGINE_CARD +
+    Math.min(AGAIN_CAP, damageAgainBy(state, registry, id) / LIFE_PER_CARD) +
     trackRecordOf(state, registry, id, opponents)
   );
 }
@@ -3051,6 +3057,10 @@ function playerFeaturesUncached(
   let drawEngines = 0;
   let tokenEngines = 0;
   let valueEngines = 0;
+  /** How many times more each of ours attacks in a turn of ours, and the
+   * damage that deals again (`bot/attack-again.ts`). */
+  const again = attacksAgain(state, registry, player);
+  let dealtAgain = 0;
   /** The nearest of our standing "you win the game" triggers (`winAheadOf`). */
   let winAhead = 0;
   let standingEffects = 0;
@@ -3107,6 +3117,7 @@ function playerFeaturesUncached(
       // Doran, the Siege Tower and the like — what these two terms measure.
       const damage = combatDamageOf(c);
       power += damage * n;
+      if (again !== null) dealtAgain += Math.max(0, damage) * (again.get(id) ?? 0) * n;
       // Capped: a wall's toughness past anything on the table that could
       // hit it blocks no better. Uncapped, Tree of Redemption's swap of 40
       // life for a 0/40 scored as a gain (a live capture, 2026-10-04). What
@@ -3244,6 +3255,8 @@ function playerFeaturesUncached(
     }
   }
 
+  valueEngines += Math.min(AGAIN_CAP, dealtAgain / LIFE_PER_CARD);
+
   // Subtracted: the combat damage opponents' creatures could turn on us —
   // each counted in full when its controller attacked us within the last
   // round (`PlayerState.lastAttackedBy`), else split across the players it
@@ -3325,7 +3338,7 @@ function playerFeaturesUncached(
         THREAT_LIFE / Math.max(1, Math.min(life, commanderLeft)),
       );
       // Doubled where a damage multiplier doubles it (`damageTimes`).
-      const each = combatDamageOf(c) * share * (goneByNextCombat(state, registry, object) ? 0 : 1 - heldFromAttacking(state, registry, object));
+      const each = combatDamageOf(c) * (1 + (attacksAgain(state, registry, side)?.get(id) ?? 0)) * share * (goneByNextCombat(state, registry, object) ? 0 : 1 - heldFromAttacking(state, registry, object));
       const over = times(object.controller, player);
       const count = object.stackCount ?? 1;
       if (tax > 0) {

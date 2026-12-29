@@ -54,6 +54,7 @@ import { creatureManaColors } from "../land-colors.js";
 import { playerCantGetCounters, playerCantLoseGame, playerCantLoseLife, playerLosesNoLifeToDamage } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goadersOf } from "../goad.js";
+import { attacksAgain } from "./attack-again.js";
 import { playerDamageProof } from "./damage-proof.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
@@ -1365,6 +1366,45 @@ function swingBack(
   return { blockers, attackersOf };
 }
 
+/** An extra combat that comes on this share of its controller's turns is one
+ * to be ready for: a Combat Celebrant that can be exerted, a Port Razer that
+ * has to connect. */
+const COMES_AGAIN = 0.5;
+
+/**
+ * What `attackers`, all of `opponent`'s swing, get through `blockers` in a
+ * whole turn: {@link damageThrough}, and once more for those that attack again
+ * in each combat its permanents add (`attacksAgain`), past the blockers the
+ * combats before leave alive. Added to `dying`, those that aren't.
+ *
+ * Counted as one combat, Aurelia, the Warleader's team of 12 power was no
+ * danger at 18 life: the bot sent both its Craw Wurms and was dead to the
+ * second (2026-12-28). Not one the opponent has to pay for: with Najeela's
+ * five mana read as spent on us, an attack that killed a player was given up
+ * as unsafe, 31 ± 5 points of win chance worse over 16 deals (4H47Q-4 turn 17).
+ */
+function throughInATurn(
+  state: GameState,
+  registry: CardRegistry,
+  opponent: PlayerId,
+  attackers: readonly CombatCreature[],
+  blockers: readonly CombatCreature[],
+  dying?: Set<number>,
+): DamageThrough {
+  const again = attacksAgain(state, registry, opponent, true);
+  if (again === null) return damageThrough(attackers, blockers, dying);
+  const gone = dying ?? new Set<number>();
+  let all = damageThrough(attackers, blockers, gone);
+  for (let more = 0; ; more += 1) {
+    const next = attackers.filter((c) => (again.get(c.id) ?? 0) >= more + COMES_AGAIN);
+    if (next.length === 0) return all;
+    const home = [...blockers.keys()].filter((b) => !gone.has(b));
+    const lost = new Set<number>();
+    all = addedTo(all, damageThrough(next, home.map((b) => blockers[b]), lost));
+    for (const b of lost) gone.add(home[b]);
+  }
+}
+
 /**
  * Crackback: before `me` untaps again, every living opponent gets a turn. If
  * each swings every creature able to attack into the blockers `me` has
@@ -1559,7 +1599,7 @@ function crackbackByOpponent(
       fogs === 0
         ? []
         : opponents
-            .map((opponent) => ({ opponent, hit: damageThrough(attackersOf(opponent), blockers).damage }))
+            .map((opponent) => ({ opponent, hit: throughInATurn(state, registry, opponent, attackersOf(opponent), blockers).damage }))
             .filter(({ hit }) => hit > 0)
             .sort((a, b) => b.hit - a.hit)
             .slice(0, fogs)
@@ -1568,7 +1608,8 @@ function crackbackByOpponent(
     for (const [i, opponent] of opponents.entries()) {
       if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
         const dying = cautious ? new Set<number>() : undefined;
-        const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying), harmless);
+        const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers, dying);
+        const through = withActivatedReach(state, registry, opponent, swing, harmless);
         // A later swing is a kill shot at the life the earlier ones leave, as
         // they are counted: three swings in a row that kill only together
         // still end with the last one lethal (a random-deck hunt, 2026-12-09:
@@ -1878,7 +1919,8 @@ export function swingFrom(
 ): DamageThrough {
   return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-    return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
+    const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers);
+    return withActivatedReach(state, registry, opponent, swing, damageCantKill(state, registry, me));
   });
 }
 
@@ -1903,9 +1945,10 @@ export function opponentsLethalAlone(
   return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
     const harmless = damageCantKill(state, registry, me);
-    return opponentsToAct(state, me).filter((opponent) =>
-      isLethal(state, registry, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
-    );
+    return opponentsToAct(state, me).filter((opponent) => {
+      const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers);
+      return isLethal(state, registry, me, withActivatedReach(state, registry, opponent, swing, harmless), margin);
+    });
   });
 }
 
