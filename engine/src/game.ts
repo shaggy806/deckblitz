@@ -21699,6 +21699,12 @@ export class Game {
     // that enters under another player's control instead (Gather Specimens)
     // has that player choose.
     chooser = this.enteringUnder(id, chooser);
+    // `moveObject` puts nothing onto the battlefield that a player who has left
+    // the game owns, nor under one (rules 800.4a, 800.4b), so nobody is asked.
+    // Realmwalker, exiled by a Grasp of Fate, was asked of its owner turns
+    // after they had lost, as the Grasp's player lost too, and the game
+    // stopped on a choice no one could make (2026-12-29).
+    if ([object.owner, chooser].some((player) => this.state.players[player]?.hasLost === true)) return false;
     if (this.enterAsCopyAsked(id, chooser)) return true;
     for (let next = this.nextEnterChoice(id, chooser); next !== null; next = this.nextEnterChoice(id, chooser)) {
       // Exiled instead (Containment Priest), once what it copies is chosen
