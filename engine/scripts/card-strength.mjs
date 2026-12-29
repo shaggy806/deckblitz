@@ -87,8 +87,8 @@ const PLAYERS = Number(flag("players", "4"));
 const BATCH = 8;
 const LAST_TURN = 72;
 const LONGEST = PLAYER === "light" || PLAYER === "v1" ? 25 : 240;
-/** What a card nobody can cast came to in the first runs, for one with too few of them. */
-const USUAL_BLANK = -4.2;
+/** What a card nobody can cast came to, dealt 9,000 times (-2.1 ± 0.8), for a run with too few of them. */
+const USUAL_BLANK = -2.1;
 /** Costs past this are left out of a pool: a random deck never casts them. */
 const DEAREST = 12;
 

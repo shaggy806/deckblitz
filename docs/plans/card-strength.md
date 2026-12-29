@@ -50,6 +50,12 @@ Asked first of 20 cards known to be bombs and 16 known duds, as the user suggest
   -2.6 ± 1.0. Sol Ring, in every deck, adds 4.6 ± 1.3; Smothering Tithe +9.2 ± 3.2 in 25 of them, Propaganda +9.1 ±
   4.4 in 12, Skullclamp -3.8 ± 2.6 in 27. A real deck is better all through, and has its commander whatever is dealt.
 
+- **It comes out the same again.** Twelve cards of the first batch played in the second came out 0.5 ± 1.1 points lower on
+  average, none far off: Sheoldred +23.9 and +22.5, Soul's Attendant +17.1 and +16.0, Hill Giant +1.0 and -0.1.
+- **A blank card is worth -2.1 ± 0.8**, dealt 9,000 times in the second batch (each deck holds one), and so about -1.6 in the
+  first, where it was too rare to measure and was put at -4.2. What a card adds once cast is read from it; the first batch's
+  numbers were given 3 to 6 points too high for a morning.
+
 The bombs that come out as duds are the finding, not a fault: see "Cards that lose games".
 
 **Being dealt a card favours the cheap ones** (the user, 2026-12-29). One of six mana or more was cast 59% of the
@@ -63,8 +69,8 @@ times it was dealt early, one of three or less 79%. The strong cards by when the
 
 So there are two lists. What a card adds *when it's drawn* is which card to want. What it adds *once it's cast* (over a
 blank card, shared over the times it was cast, a card never cast taken for a blank) is which card changes a game: Elesh
-Norn +35 and Toxrill +34 come up to Sheoldred's +36, Koma and Etali, Primal Conqueror to Authority of the Consuls' +30,
-and of the top 25, nine cost six or more where the first list had five. What the bots were told ("Telling the bots") was
+Norn +30 and Toxrill +29 come close to Sheoldred's +33, Koma and Etali, Primal Conqueror to Authority of the Consuls' +27,
+and of the top 25, seven cost six or more where the first list had five. What the bots were told ("Telling the bots") was
 on neither: a scale fitted by mana value on vanilla creatures.
 
 ## The strongest
@@ -75,26 +81,48 @@ real bots, whose pool is stronger all round, so that everything stands out less 
 
 | Card | Cost | Once cast | Dealt early | Leaves at once | Real bots |
 |---|---|---|---|---|---|
-| Sheoldred, the Apocalypse | 4 | +35.9 ± 3.7 | +23.9 ± 2.9 | -2.0 | +13.6 ± 3.6 |
-| Elesh Norn, Grand Cenobite | 7 | +34.6 ± 5.0 | +15.8 ± 2.9 | -1.0 | +9.1 ± 3.7 |
-| Toxrill, the Corrosive | 7 | +33.9 ± 5.0 | +14.9 ± 2.8 | -2.1 | +15.1 ± 3.7 |
-| Authority of the Consuls | 1 | +30.2 ± 3.3 | +21.2 ± 2.7 | -3.6 | +16.1 ± 3.4 |
-| Etali, Primal Conqueror | 7 | +29.9 ± 6.1 | +9.1 ± 2.7 | -1.9 | +2.5 ± 3.4 |
-| Koma, Cosmos Serpent | 7 | +29.3 ± 4.9 | +12.5 ± 2.8 | -4.3 | +6.2 ± 3.4 |
-| Exquisite Blood | 5 | +27.2 ± 3.8 | +16.0 ± 2.8 | -6.1 | +13.9 ± 3.6 |
-| Y'shtola, Night's Blessed | 4 | +26.5 ± 3.6 | +16.4 ± 2.8 | -4.2 | +9.6 ± 3.5 |
-| Soul's Attendant | 1 | +25.1 ± 3.3 | +17.1 ± 2.8 | -8.1 | +12.1 ± 3.5 |
-| Sunscorch Regent | 5 | +24.6 ± 3.8 | +14.2 ± 2.8 | -2.8 | +16.8 ± 3.8 |
-| Adeline, Resplendent Cathar | 3 | +24.2 ± 3.3 | +15.3 ± 2.7 | -1.2 | +4.2 ± 3.3 |
-| Felidar Retreat | 4 | +23.8 ± 3.5 | +14.6 ± 2.8 | -2.6 | +9.0 ± 3.5 |
-| Soul Warden | 1 | +23.4 ± 3.3 | +15.5 ± 2.8 | +0.5 | +8.2 ± 3.3 |
-| Blind Obedience | 2 | +22.2 ± 3.3 | +14.4 ± 2.8 | -1.4 | +5.3 ± 3.2 |
+| Sheoldred, the Apocalypse | 4 | +32.5 ± 3.7 | +23.9 ± 2.9 | -2.0 | +13.6 ± 3.6 |
+| Elesh Norn, Grand Cenobite | 7 | +30.0 ± 5.0 | +15.8 ± 2.9 | -1.0 | +9.1 ± 3.7 |
+| Toxrill, the Corrosive | 7 | +29.2 ± 5.0 | +14.9 ± 2.8 | -2.1 | +15.1 ± 3.7 |
+| Authority of the Consuls | 1 | +27.0 ± 3.3 | +21.2 ± 2.7 | -3.6 | +16.1 ± 3.4 |
+| Koma, Cosmos Serpent | 7 | +24.6 ± 4.9 | +12.5 ± 2.8 | -4.3 | +6.2 ± 3.4 |
+| Etali, Primal Conqueror | 7 | +24.0 ± 6.1 | +9.1 ± 2.7 | -1.9 | +2.5 ± 3.4 |
+| Exquisite Blood | 5 | +23.6 ± 3.8 | +16.0 ± 2.8 | -6.1 | +13.9 ± 3.6 |
+| Y'shtola, Night's Blessed | 4 | +23.1 ± 3.6 | +16.4 ± 2.8 | -4.2 | +9.6 ± 3.5 |
+| Soul's Attendant | 1 | +22.0 ± 3.3 | +17.1 ± 2.8 | -8.1 | +12.1 ± 3.5 |
+| Sunscorch Regent | 5 | +21.1 ± 3.8 | +14.2 ± 2.8 | -2.8 | +16.8 ± 3.8 |
+| Adeline, Resplendent Cathar | 3 | +20.9 ± 3.3 | +15.3 ± 2.7 | -1.2 | +4.2 ± 3.3 |
+| Felidar Retreat | 4 | +20.5 ± 3.5 | +14.6 ± 2.8 | -2.6 | +9.0 ± 3.5 |
+| Soul Warden | 1 | +20.3 ± 3.3 | +15.5 ± 2.8 | +0.5 | +8.2 ± 3.3 |
+| Blind Obedience | 2 | +19.0 ± 3.3 | +14.4 ± 2.8 | -1.4 | +5.3 ± 3.2 |
 
 - **They win by staying.** None of the strongest keeps its strength when it leaves at once, so all of
   them are worth a removal spell. A single fleeting copy is only known to ±4, too rough yet to name the
   cards that do their work on arrival.
 - **Small life gain, again and again, is stronger than it looks** in a four-player game of eleven rounds
   with creatures entering all round the table.
+- **The second batch** (2026-12-29: 20,719 games of the 344 permanents at EDHREC ranks 586 to 1,171, the next 150 spells
+  and 15 cards of the first batch, `bot:strength --ranks 586-1171 --spells 150-300`):
+
+  | Card | Cost | Once cast | Dealt early | Leaves at once |
+  |---|---|---|---|---|
+  | Gisela, Blade of Goldnight | 7 | +33.6 ± 5.2 | +18.1 ± 3.1 | -4.4 |
+  | Inkshield | 5 | +31.5 ± 9.0 | +6.7 ± 2.5 |  |
+  | Bloodthirsty Conqueror | 5 | +31.4 ± 3.9 | +23.2 ± 3.1 | -6.2 |
+  | Avacyn, Angel of Hope | 8 | +30.0 ± 6.0 | +13.2 ± 3.1 | -3.7 |
+  | Charismatic Conqueror | 2 | +27.7 ± 3.6 | +21.0 ± 3.0 | +0.0 |
+  | Sheoldred, Whispering One | 7 | +27.0 ± 5.3 | +13.1 ± 3.0 | -2.6 |
+  | Archon of Cruelty | 8 | +25.9 ± 6.2 | +10.4 ± 3.0 | -2.9 |
+  | Serra Ascendant | 1 | +25.3 ± 3.4 | +19.7 ± 3.0 | -3.6 |
+  | Bloodchief Ascension | 1 | +23.0 ± 3.3 | +18.3 ± 2.9 | -4.7 |
+  | Lumra, Bellow of the Woods | 6 | +21.8 ± 4.5 | +12.8 ± 3.1 | -2.7 |
+  | Summon: Bahamut | 9 | +21.5 ± 7.5 | +6.4 ± 3.0 | +0.3 |
+  | Ocelot Pride | 1 | +21.1 ± 3.4 | +16.4 ± 3.0 | -4.8 |
+  | Portal to Phyrexia | 9 | +20.2 ± 7.9 | +5.4 ± 2.9 | -1.5 |
+  | Kalonian Hydra | 5 | +19.1 ± 3.8 | +12.9 ± 3.0 | -6.6 |
+  | Aurelia, the Warleader | 6 | +19.1 ± 4.4 | +11.1 ± 3.0 | -7.7 |
+  | Anim Pakal, Thousandth Moon | 3 | +19.0 ± 3.6 | +13.4 ± 2.9 | -2.4 |
+
 - **Popularity says nothing of it**: over the 600 most played cards, played more and stronger go
   together at -0.07.
 
@@ -153,7 +181,7 @@ measurements against threat assessment being where the bots lose their games.
 
 ## Cards that lose games
 
-A card worth less than one nobody can cast (about -4) loses games in its player's hands. For the quick
+A card worth less than one nobody can cast (about -2) loses games in its player's hands. For the quick
 bots: Goblin Bombardment (-16.9 ± 1.6), One with Nothing (-13.1), Necropotence (-12.1), Mondrak, Glory
 Dominus (-11.3), Bolas's Citadel (-10.1), Redirect Lightning (-8.1), Ripples of Undeath (-7.6), Imperial
 Seal (-7.3), Mana Vault (-7.0), Black Market Connections (-6.3). Among them are cards people count with
@@ -183,6 +211,18 @@ the format's best. Two causes are the bots' own; a third is the test's.
 below a blank (-9.1 ± 2.2, the blank -4.1 ± 3.2). Goblin Bombardment (-5.9), Necropotence (-5.4), Mana Vault
 (-3.0), The One Ring (-2.4), Black Market Connections (-2.2) and Bolas's Citadel (-1.8) are about a blank card
 to them, where Sol Ring is +7.6 and Rhystic Study +4.6.
+
+**The second batch's** (dealt early, by the quick bots): Spellskite -19.6 ± 1.4, Sylvan Safekeeper -19.4 ± 1.4, Plumb the
+Forbidden -11.5, Reconnaissance -9.3, Demonic Consultation -8.2, Peer into the Abyss -7.9, Skrelv, Defector Mite -7.5. Each
+of these showed itself on a small board in one turn and the opponent's next, and none is fixed:
+
+- Sylvan Safekeeper: all six lands sacrificed, for shroud on a Grizzly Bears nothing was aimed at.
+- Spellskite: used four times a turn on whatever is on the stack, 16 life in one go round, since a Phyrexian mana symbol paid
+  in life isn't counted as life. Skrelv is the same.
+- Reconnaissance: its own Craw Wurm taken out of combat, four times, and no damage dealt.
+- Plumb the Forbidden: every creature sacrificed for a card each.
+
+They are one fault again: v1 does whatever reads as worth nothing or more, and the cost, or the harm, isn't read.
 
 v1 is the real bot's stand-in for every player in its look-aheads, and its own pick when a search runs out
 of time. Given One with Nothing on real boards, v2 cast it on eight of ten on the short clock, twice with
