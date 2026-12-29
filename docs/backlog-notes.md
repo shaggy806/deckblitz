@@ -9,6 +9,10 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **The bots' own board given to a wipe: not a pattern** (2026-12-28; it stood in the backlog for an evening, from CHU9L-1 turn 32). Of 1,406 kept turns 47 cast a wipe and five lost two or more creatures of ours with 4 power without
+  winning on the spot, for 7 to 23 of theirs. Played again without the wipe they came out 1.7 ± 2.9 points of win chance worse each; one was a mistake, 8.3 ± 3.9 (E95ZQ-1 turn 26, Kindred Judgment, 6 deals won of 8 without it against none).
+- **A creature grown into next turn's kill scores below a wider board** (2026-12-28, 2N8R6-1 turn 32, one opponent left on 16 with two creatures): thirteen activations of Lion Sash score 107.7 and win 18 of 20 deals within two rounds; five of them, then
+  Ophiomancer, Queen Marchesa and an equip, score 128.4 and win 7. The bots' own score has it the wrong way round by twenty points. One turn, not counted over others: the place to look for wins that come a turn or two late.
 - **Two faults seen once, left** (2026-12-28, `docs/bot-misplays.md`): Sin, Unending Cataclysm is undervalued because the look-ahead takes no counters off to put on it (R5UWA-12 turn 17, 8.6 ± 2.3 points of win chance),
   and an opponent's Burgeoning trigger, waiting on the stack as our land enters, makes every land look the same (MFUCG-1 turn 10, 2.5 ± 0.9).
 - **A basic laid and nothing cast, with a land that enters tapped in hand: not a misplay** (2026-12-28; it stood in the backlog for a day). The bot did it on 27 of 1,203 land drops of kept turns and people on 36,
