@@ -3888,15 +3888,11 @@ export class EvalBotController extends HeuristicBotController {
     // Not played here either (Q7: Jaddi Offshoot took the Forest Murder
     // needed): with one to cast, the land drop and the fetch wait for the
     // search, which scores it first, the land beside it.
-    const landfall =
-      lands.length > 0 || fetches.length > 0
-        ? candidates.find(
-            (a) =>
-              a.type === "cast-spell" &&
-              a.face === undefined &&
-              isLandfallPermanent(this.cards, view.state.objects[a.card]?.cardName ?? ""),
-          )
-        : undefined;
+    //
+    // However it comes (`bringsLandfall`): Conduit of Worlds cast Avenger of
+    // Zendikar from the graveyard after the Forest, and twelve Plants went
+    // without a counter (36GX2-1 turn 44, 2026-12-28).
+    const landfall = lands.length > 0 || fetches.length > 0 ? candidates.find((a) => this.bringsLandfall(view.state, a)) : undefined;
     // A land that takes one back waits for the search the same way, and after
     // it if it passed (`bounceLandWaits`).
     const landLater = landfall !== undefined || this.bounceLandWaits(view.state, lands, candidates);
@@ -9375,6 +9371,39 @@ export class EvalBotController extends HeuristicBotController {
     );
   }
 
+  /** Whether `action` casts a landfall permanent of ours (`isLandfallPermanent`). */
+  private castsLandfall(state: GameState, action: Action): boolean {
+    return action.type === "cast-spell" && action.face === undefined && isLandfallPermanent(this.cards, state.objects[action.card]?.cardName ?? "");
+  }
+
+  /** Whether `after` has a landfall permanent of ours that `before` hasn't. */
+  private landfallArrived(before: GameState, after: GameState): boolean {
+    const there = new Set(before.zones.shared.battlefield);
+    return after.zones.shared.battlefield.some((id) => {
+      const object = after.objects[id];
+      return object?.controller === this.playerId && !there.has(id) && isLandfallPermanent(this.cards, rulesTextName(object));
+    });
+  }
+
+  /**
+   * Whether `action` puts a landfall permanent onto the battlefield for us,
+   * for the land drop to wait for: casts one, or is aimed at a card that is
+   * one (Conduit of Worlds and Avenger of Zendikar in our graveyard, a
+   * Reanimate) and played out has it arrive, the mana for it there without the
+   * land. One found by a search isn't known before it is made.
+   */
+  private bringsLandfall(state: GameState, action: Action): boolean {
+    if (this.castsLandfall(state, action)) return true;
+    if (action.type !== "cast-spell" && action.type !== "activate-ability") return false;
+    const aimed = (action.targets ?? []).some((target) => {
+      const card = target?.kind === "object" ? state.objects[target.object] : undefined;
+      return card !== undefined && card.zone !== "battlefield" && card.zone !== "stack" && isLandfallPermanent(this.cards, card.cardName);
+    });
+    if (!aimed) return false;
+    const after = simulateSettled(state, this.cards, this.playerId, action);
+    return after !== null && this.landfallArrived(state, after.state);
+  }
+
   /** The hooks `turn-plan.ts` plans with: the moves the search would list on
    * a board, and the evaluation. */
   private planHooks(budget?: SearchBudget): TurnPlanHooks {
@@ -10000,14 +10029,12 @@ export class EvalBotController extends HeuristicBotController {
         if (step === "combat" || board === undefined) return false;
         return step.type === "play-land" || (step.type === "activate-ability" && this.isFreeFetch(board, step.source, step.abilityIndex));
       });
-      const castAt = chosen.steps.findIndex(
-        (step, i) =>
-          i > landAt &&
-          step !== "combat" &&
-          step.type === "cast-spell" &&
-          step.face === undefined &&
-          isLandfallPermanent(this.cards, state.objects[step.card]?.cardName ?? ""),
-      );
+      const boardsAfter = [...chosen.before.slice(1), ...(chosen.last === undefined ? [] : [chosen.last])];
+      const castAt = chosen.steps.findIndex((step, i) => {
+        const [before, after] = [chosen.before[i], boardsAfter[i]];
+        if (i <= landAt || step === "combat" || before === undefined) return false;
+        return this.castsLandfall(before, step) || (after !== undefined && this.landfallArrived(before, after));
+      });
       const step = chosen.steps[castAt];
       const over = chosen.steps[landAt];
       if (step !== undefined && step !== "combat" && over !== undefined && over !== "combat") {

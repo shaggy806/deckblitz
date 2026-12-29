@@ -6357,6 +6357,31 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "brings Avenger of Zendikar back through Conduit of Worlds before its land drop",
+    rule: "A landfall creature goes before the land however it comes: cast from the graveyard as from the hand.",
+    position(registry) {
+      // Reported from a live game (2026-12-28, kept game 36GX2-1 turn 44: "played
+      // Avenger of Zendikar using Conduit of Worlds then played their land for
+      // turn to get the buff, instead playing a Forest first"): twelve Plants
+      // without a counter, where eleven with one were there, and as many more
+      // on the Plants already out. The land waited only for a landfall
+      // permanent cast from the hand (`bringsLandfall`).
+      const game = table(registry, [A, B, C, D], A);
+      onBoard(game, "Conduit of Worlds", A);
+      lands(game, "Forest", A, 8);
+      game.debugSpawn("Avenger of Zendikar", A, "graveyard");
+      game.debugSpawn("Forest", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "activate-ability" && game.state.objects[action.source]?.cardName === "Conduit of Worlds",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "fetches two different basics when every colour is covered",
     rule: "A search for two basic lands takes two colours, not two of one.",
     position(registry) {

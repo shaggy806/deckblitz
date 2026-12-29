@@ -4,6 +4,18 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — A Forest played before Avenger of Zendikar came back through Conduit of Worlds
+
+Status: **fixed**. Kept game 36GX2-1 turn 44, Tasigur's seat (Teval), on the live build of that evening. The user: "tasigur missed the line where they played avenger of zendikar using conduit of worlds then played their land for turn to
+get the buff, instead playing a forest first and missing out on a large number of +1/+1 counters". Twelve 0/1 Plants, where Avenger first makes eleven and the Forest puts a counter on each, and on the ten already out.
+
+- **Why**: the land drop waits for the search where a landfall permanent can be cast, and only a cast from the hand was looked for. The morning's fix for Nissa and Windswept Heath (below) read the same: its siblings were never probed, as the
+  `bot-misplay` skill says to.
+- **Fix**: `bringsLandfall`: a spell or an ability aimed at a card that is one counts too (Conduit, Reanimate), where played out it does arrive, so not where the land is what pays for it. And a planned line moves whichever step brings one in
+  ahead of its first land, read off the boards it was played on. The turn ends at 123 and not 74, dave on 3 life and not 13.
+- **Scenario**: "brings Avenger of Zendikar back through Conduit of Worlds before its land drop". Left: one a search finds (Natural Order), which isn't known until it is made.
+- **Measured**: none of the 305 kept turns with a landfall permanent to bring in comes out otherwise. Rare, and worth fifty points of score where it comes.
+
 ## 2026-12-28 — CHU9L: the bot in the user's seat, a whole game turn by turn
 
 Status: **23, 24 and 27 fixed the same evening, and what gave our own board to a wipe on turn 32; 25 tried again and left; 26 open**. The user: "there were a lot of misplays this game from the bot in my seat ... a lot of missed lethals in the endgame"; "analyze the whole game in detail". Nick Fury, Agent of S.H.I.E.L.D.
