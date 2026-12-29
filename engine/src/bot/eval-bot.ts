@@ -141,6 +141,7 @@ import {
   answersAPermanent,
   commanderDamageCost,
   drawsPerFiring,
+  decidesTheGame,
   engineScore,
   isAnswer,
   isRemoval,
@@ -1807,17 +1808,21 @@ function bestDecision(
  * The search, not this, chooses between them; this only has to put an engine
  * among the combinations it plays out. */
 const RANK_ENGINE = 6;
+/** And what the game turning on it (`decidesTheGame`) adds: past any body. */
+const RANK_DECIDES = 60;
 
 /**
  * How v2 prices a target when ranking an offer: {@link targetValue}'s stats,
  * plus how much of an engine a permanent is (`engineScore`: its printed draw
  * and token rates and its track record). By stats alone an Archivist that has
  * drawn three cards ranked below a vanilla Grizzly Bears, and on a wide board
- * fell outside the combinations the search ever plays out.
+ * fell outside the combinations the search ever plays out. So did Platinum
+ * Angel behind eight bigger creatures, all that kept her player in the game.
  */
 function rankValue(state: GameState, cards: CardRegistry, ref: TargetRef): number {
   const stats = targetValue(state, cards, ref);
-  return ref.kind === "object" ? stats + RANK_ENGINE * engineScore(state, cards, ref.object) : stats;
+  if (ref.kind !== "object") return stats;
+  return stats + RANK_ENGINE * engineScore(state, cards, ref.object) + RANK_DECIDES * decidesTheGame(state, cards, ref.object);
 }
 
 /** How much of an engine (`engineScore`: cards, and tokens at half, a round)

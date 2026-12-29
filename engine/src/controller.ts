@@ -78,7 +78,7 @@ import type { Sweep } from "./bot/wipes.js";
 import { landsOut, textOf } from "./bot/permanents.js";
 import { printedAbilityOf, printedEffectOf } from "./bot/printed-ability.js";
 import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
-import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
+import { decidesTheGame, engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { legendWouldGo } from "./bot/copy-targets.js";
@@ -6289,6 +6289,9 @@ export class HeuristicBotController extends AutomaticController {
         const power = hitsFor(state, this.registry, id);
         const swept = this.sweptAway(state, sweeps, id, x, dealer);
         if (object.controller !== me) {
+          // Not from what the game turns on, whatever else is out: Felidar
+          // Sovereign alone, its player on 70 life (`decidesTheGame`).
+          if (swept && decidesTheGame(state, this.registry, id) >= DECIDES_NOW) return false;
           if (swept) taken += power;
         } else if (swept) lost += power;
         else spared += power;
@@ -7444,6 +7447,9 @@ export class HeuristicBotController extends AutomaticController {
     ): boolean | { readonly worth: number; readonly floor: number } => {
       if (target === null || target === undefined || target.kind !== "object") return false;
       const object = state.objects[target.object];
+      // Whatever the game turns on is worth the card, a spell on its way too:
+      // Triskaidekaphile is a 1/3 for two, and wins at the next upkeep.
+      if (object?.controller !== me && decidesTheGame(state, this.registry, target.object) >= DECIDES_NOW) return false;
       // A counterspell at a spell below `COUNTER_FLOOR`: Negate went at an
       // Arcane Signet and Counterspell at a two-mana creature (watched in a
       // bot game, 2026-11-14). Not at a commander, nor at a spell aimed at
@@ -7629,6 +7635,8 @@ export class HeuristicBotController extends AutomaticController {
       if (object.blocking !== null && state.objects[object.blocking]?.controller === me) return false;
       if (onStack(target.object)) return false;
       if (atOnce(state, this.registry, target)) return false;
+      // Felidar Sovereign wins without attacking (`decidesTheGame`).
+      if (decidesTheGame(state, this.registry, target.object) >= DECIDES_NOW) return false;
       aims += 1;
     }
     return aims > 0;
@@ -10975,6 +10983,10 @@ const MASS_X_FLOOR = 6;
  * nothing for what the next player cast (a player's report, 2026-11-25).
  * For a creature that is only a body until 2026-12-19, for any since. */
 const INSTANT_REMOVAL_FLOOR = 15;
+/** How far the game has to turn on a permanent (`decidesTheGame`) for removal
+ * not to be kept from it, whatever its size, nor to wait: 43 life of the 50
+ * Test of Endurance asks for. */
+const DECIDES_NOW = 0.5;
 /** The least a creature spell that is only a body is worth
  * (`plainBodyWorth`) for a counterspell to be spent on it: a 4/4 for five. */
 const COUNTER_BODY_FLOOR = 12;

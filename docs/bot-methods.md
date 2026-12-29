@@ -81,6 +81,9 @@ things measured and left are in `docs/backlog-notes.md`.
 
 ## Causes that keep coming back
 
+- **A rule that holds a card back asks what it could do later, and not whether there is a later** (2026-12-29). Removal's floor, an
+  instant's wait for the attack and a wipe kept for a fuller board each lost the game to Felidar Sovereign with the answer in hand. A
+  new one asks `decidesTheGame` first, and what is about to lose us the game belongs with `doomed` in `outcomeOf`, not in a weight.
 - **Mana spent before the main phase looks free**: a rollout passes our own seat for the rest of the
   turn. The fixes are v1 look-aheads that v2 keeps. Letting the rollout play our turn on as v1 was
   built three ways and dropped (`docs/plans/bot-effect-knowledge.md`, "What a declined payment costs").

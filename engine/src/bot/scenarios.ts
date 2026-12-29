@@ -12972,6 +12972,38 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "Swords to Plowshares takes Felidar Sovereign at 45 life now, not once it attacks",
+    rule: "An instant's removal waits for a creature to attack, but not for one that wins at its player's next upkeep without attacking.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[B].life = 45;
+      lands(game, "Plains", A, 4);
+      const sovereign = onBoard(game, "Felidar Sovereign", B);
+      onBoard(game, "Gigantosaurus", B);
+      game.debugSpawn("Swords to Plowshares", A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      const there = game.state.zones.shared.battlefield.includes(sovereign);
+      return { passed: !there, detail: `cast ${casts.join(", then ") || "nothing"}; Felidar Sovereign ${there ? "still there" : "gone"}` };
+    },
+  },
+  {
+    name: "Vindicate takes Platinum Angel, all that keeps her player in the game, past nine bigger creatures",
+    rule: "What alone stops a player from having lost is the permanent to answer, however many bigger ones stand beside it.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = -5;
+      lands(game, "Plains", A, 2);
+      lands(game, "Swamp", A, 2);
+      onBoard(game, "Platinum Angel", B);
+      for (const name of ["Colossal Dreadmaw", "Shivan Dragon", "Enormous Baloth", "Vastwood Gorger", "Terra Stomper"]) onBoard(game, name, B);
+      for (const name of ["Craw Wurm", "Ancient Brontodon", "Vulpine Goliath", "Gigantosaurus"]) onBoard(game, name, B);
+      game.debugSpawn("Vindicate", A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      const { over, winner } = game.state.result;
+      return { passed: over && winner === A, detail: `cast ${casts.join(", then ") || "nothing"}; ${over ? `${winner} won` : "the game goes on"}` };
+    },
+  },
   asked({
     name: "casts Herald's Horn before King T'Challa with a full hand and three lands",
     rule: "A draw that waits for a player's second card of the turn comes less than once a round: what makes a hand of Heroes cheaper goes first.",

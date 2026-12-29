@@ -38,7 +38,7 @@ import { phasedOutIds } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
 import { suspendComputedCache } from "../characteristics.js";
 import { comboWorth } from "./combo-worth.js";
-import { FEATURE_KEYS, featureSign, playerFeatures, roundOf } from "./features.js";
+import { FEATURE_KEYS, featureSign, playerFeatures, roundOf, theyWinFirst } from "./features.js";
 import type { PlayerFeatures } from "./features.js";
 import { losesByNextUpkeep, losesToNextDraw } from "./next-upkeep.js";
 
@@ -698,7 +698,8 @@ export interface EvalOutcome {
   /** `null` once `me` has lost in a game that goes on without them. */
   readonly mine: PlayerFeatures | null;
   /** Set where `me` is still in the game and loses it by their next draw
-   * step as things stand (`next-upkeep.ts`). */
+   * step as things stand (`next-upkeep.ts`), or an opponent wins it by then
+   * (`theyWinFirst`). */
   readonly doomed?: true;
   /** Weights `me`'s deck scores its own features with instead of the shared
    * ones (`deck-bias.ts`): Teval's graveyard is worth more to Teval. */
@@ -789,9 +790,13 @@ export function outcomeOf(
   const own = state.players[me];
   const mine =
     own === undefined || own.hasLost ? null : playerFeatures(state, registry, me, true, landCap);
-  const doomed = mine !== null && (losesByNextUpkeep(state, registry, me) || losesToNextDraw(state, registry, me));
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);
   const theirs = players.map((player) => playerFeatures(state, registry, player, false, landCap));
+  const doomed =
+    mine !== null &&
+    (losesByNextUpkeep(state, registry, me) ||
+      losesToNextDraw(state, registry, me) ||
+      (theirs.some(({ winAhead }) => winAhead >= 1) && theyWinFirst(state, registry, me)));
   const bias = deckBias(state, me);
   const base: EvalOutcome = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}), ...(doomed ? { doomed } : {}) };
   const ownCards = mine === null ? 0 : (bias === null ? 0 : ownCardWorth(state, me)) + comboWorth(state, registry, me);

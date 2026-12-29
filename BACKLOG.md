@@ -90,7 +90,6 @@ Holding and timing
 Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
-- **A permanent that decides the game isn't what a removal takes**: Platinum Angel, Angel of Destiny.
 - **A threat score as an evaluation bonus for strong creatures**: the user's idea, for later; needs many long runs (`docs/plans/threat-plus-minus.md`).
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**

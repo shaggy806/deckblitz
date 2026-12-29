@@ -109,7 +109,8 @@ same deals, 14 a creature on average. 384 turns of 157 games.
 - **No kind of turn stands out**: opponents left, how late it is, ahead or behind, found by the search or
   a step of a plan, a commander, an engine or a token taken.
 - **What it did find** is two permanents that decide the game by themselves, Platinum Angel and Angel of
-  Destiny (`docs/bot-gaps.md`, "A permanent that decides the game").
+  Destiny, and through them three rules that held an answer back while the game was being lost (fixed the
+  same day: `COMPLETED.md`, "A permanent the game turns on").
 
 It asks only what a removal takes on the bot's own turn, not when to fire one (the free exile was kept in
 hand on 153 of 661 turns), nor what to attack or block. And one mistake to avoid again: v1 finishing the
