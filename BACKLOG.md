@@ -45,6 +45,7 @@ Detail: `docs/engine-gaps.md`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
 - **What the card check left**: what its fixers saw beside their faults, none proven yet (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
+- **The automatic payment spends two lands to save a point of life**: Baxter Building beside a painland.
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
 - **A cost "reduced by {N}" doesn't reach {X}**: The Meathook Massacre as Aminatou, Veil Piercer's miracle.
 - **A granted foretell refuses a card with no mana cost**: Dream Devourer and Ancestral Vision.
@@ -69,6 +70,7 @@ Speed and budgets
 Combat
 - **Mana spent on its own turn with a block tax coming**
 - **An attack is picked as its combat ends, not as the turn does**: 6 of 139 kept attacks come out otherwise.
+- **An attack that beats only the blocks it imagined leaves attackers home**: 12 of 103 kept attacks.
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
 - **What step 1 left**: the attack climb scored against real blocks; a gate scenario for the attack check.
 - **Neither the block arithmetic nor the played-out blocks use a creature that blocks any number of attackers**
@@ -79,6 +81,7 @@ Combat
 Holding and timing
 - **A batch of one ability outbids a cheap spell**
 - **An instant kept for later blocks a cast that could be paid without its lands**
+- **A commander's return is feared with the answer in hand**: Mystical Dispute held against Felothar.
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
@@ -102,6 +105,7 @@ Evaluation and choices
 - **A wipe another card casts goes off before our own attack**: Feldon copying Impulsivity.
 - **Looting is worth a tie**
 - **A kill three casts deep**
+- **Our own board goes to a wipe where two cheap spells would do**: Thor's triggers before Blasphemous Act.
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
 - **Cards that repeat a process for a price, what is left**

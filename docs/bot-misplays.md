@@ -4,6 +4,30 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — CHU9L: the bot in the user's seat, a whole game turn by turn
+
+Status: **open; five faults named, none fixed**. The user: "there were a lot of misplays this game from the bot in my seat ... a lot of missed lethals in the endgame"; "analyze the whole game in detail". Nick Fury, Agent of S.H.I.E.L.D.
+(alice) against Felothar (bob), Atarka and Eshki (dave), four bots on `861bac25c`, before that day's fixes; won on turn 40 (`npm run game:replay -- games/2026-12-29/CHU9L-1-865715901.json.gz`). Each of its 13 turns was played again on
+`e99cb9534`, on the live clock and with every limit lifted (no clock, 6,000 simulations a plan, ten plays deep, twelve lines wide), and searched for kills against every way to block. **Turns 2 to 22 come out move for move the same with
+no limits**, and two early plays that looked wrong aren't: Mjolnir spent on Eshki (keeping it 0.7 ± 1.5 over three rounds, 32 deals) and Captain America traded for a wall on turn 19 (level, 8 deals). Two wins were missed:
+
+- **Turn 32, the whole game.** Chaos Warp's Thor trigger put 3 damage on a 2/10, and Relic of Legends and Training Grounds were cast after Blasphemous Act had killed Thor. Aimed at bob and cast before it, the same cards kill both
+  opponents that turn (played out in the engine). Short of that, Relic and Origin of the Avengers finish dave at 5 life with all five of our creatures alive; the wipe took them.
+- **Turn 38, from 54 life.** Black Panther, Miles Morales, King T'Challa, Nick Fury and Captain Marvel, all the counters on Captain America, everyone attacks: dead whatever is blocked in 40 of 40 deals, on cards in hand and the
+  command zone. The bot held Miles and T'Challa, kept Black Widow home and left bob at 16. No limit lifted finds it.
+
+The faults:
+
+- **23. An attack that beats only the blocks it imagined leaves attackers home** (turn 38). The climb scores against v1's blocks; four attackers already read as a win, so Black Widow added nothing. Against the real blocks it was no win, and
+  what is tried against those is the attack with somebody taken out, never with somebody more: 285 with her, 269 without. Over 1,406 kept turns 103 attacks left an able creature home; in 12 sending more scores 2 to 58 points better
+  against the real blocks, and in all four that read as won and weren't.
+- **24. A commander's return is feared with the answer in hand** (turns 36 and 38). With Felothar castable every attack but Daredevil's read unsafe (15 to 27 at 21 life); without him 4 to 7. Mystical Dispute was in hand and did counter him
+  a turn later, and Beast Within the turn after. As played the game was won on the next turn in 1 of 12 deals and lost in one; with everyone sent, or as `e99cb9534` plays it, 11 or 12 of 12 and none.
+- **25. The turn plan is five plays deep and three lines wide**, whatever the clock. Turn 38 takes seven before the attack; on turn 34 Daredevil, who has haste, was cast after combat with Quinjet uncrewed and bob at 7 (cast first 6.7 ± 2.1
+  better).
+- **26. An attack decided out of time** (turn 29). With time: Mjolnir and Arcane Signet before combat, Thor's triggers kill Eshki, and bob goes to 11 instead of 19: 15.4 ± 8.2 better after a round over 11 deals, 8 won against 4.
+- **27. The automatic payment spends two lands to save a point of life** (turn 32; players' payments too): Chaos Warp's {2}{R} tapped four lands into Baxter Building and lost a mana, with Shivan Reef untapped.
+
 ## 2026-12-28 — The older games' turns, down to the slight misplays
 
 Status: **six behaviours fixed the same day (13, 15, 16, 17, 19, 21), Feldon (14) tried and taken out, three left (18, 20, 22)**; and the equip where attacking wins, in the entry below. The user: "run this deeper exam workflow
