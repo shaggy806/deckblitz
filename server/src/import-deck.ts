@@ -214,12 +214,14 @@ function splitCategories(rest: string): { rest: string; place: "commander" | "si
 // Splits a trailing "(SET) collector-number [*F*|*E*|...]" printing suffix,
 // if present, off the remainder of a decklist line. Collector numbers vary
 // in shape ("160", "CMM-997", "105p") so it's matched as one non-whitespace
-// token rather than digits-only.
-const PRINTING_SUFFIX_PATTERN = /^(.*?)\s+\(([A-Za-z0-9]{2,6})\)\s+(\S+)(?:\s+\*[A-Za-z]+\*)?$/;
+// token rather than digits-only. Some lists give the set alone ("Brainstorm
+// (trc)"): it comes off the name too, but names no one printing.
+const PRINTING_SUFFIX_PATTERN = /^(.*?)\s+\(([A-Za-z0-9]{2,6})\)(?:\s+([^\s*]\S*))?(?:\s+\*[A-Za-z]+\*)?$/;
 
 function splitPrintingSuffix(rest: string): { name: string; printing?: PrintingRef } {
   const match = PRINTING_SUFFIX_PATTERN.exec(rest);
   if (match === null) return { name: rest };
+  if (match[3] === undefined) return { name: match[1].trim() };
   return {
     name: match[1].trim(),
     printing: { set: match[2].toLowerCase(), collectorNumber: match[3] },
@@ -264,12 +266,14 @@ export function poolNameOf(written: string, registry?: CardRegistry): string {
 
 const spellings = new WeakMap<CardRegistry, Map<string, string>>();
 
-/** Each pool card's name by its lower-case form, built once a registry. */
+/** Each pool card's name by its lower-case form, its separator written as
+ * {@link poolNameOf} writes one (a card's own name can hold a bare "//":
+ * "SP//dr, Piloted by Peni"), built once a registry. */
 function poolSpelling(registry: CardRegistry): Map<string, string> {
   let byLower = spellings.get(registry);
   if (byLower === undefined) {
     byLower = new Map();
-    for (const def of registry.definitions()) byLower.set(def.name.toLowerCase(), def.name);
+    for (const def of registry.definitions()) byLower.set(def.name.replace(FACE_SEPARATOR, " // ").toLowerCase(), def.name);
     spellings.set(registry, byLower);
   }
   return byLower;
