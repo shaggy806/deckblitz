@@ -387,6 +387,17 @@ function onPlayers(players: readonly PlayerId[] | null, worth: number, ctx: Wort
   return total;
 }
 
+/** The cards `player` would lose by discarding all of their hand that
+ * `filter` takes: the spell being cast is out of it by then, and of a hand we
+ * can't see, half are taken to match. */
+function cardsThrown(filter: CardFilter | undefined, player: PlayerId, ctx: WorthContext): number {
+  const hand = (ctx.state.zones.perPlayer[player]?.hand ?? []).filter((id) => id !== ctx.source);
+  const { cards } = ctx;
+  if (filter === undefined) return hand.length;
+  if (player !== ctx.me || cards === undefined) return hand.length / 2;
+  return hand.filter((id) => matchesFilter(ctx.state, cards, id, filter, { you: ctx.controller })).length;
+}
+
 /** A player losing `amount` life, as a (negative) worth to them. */
 function lifeLoss(state: GameState, player: PlayerId, amount: number): number {
   const life = state.players[player]?.life ?? 0;
@@ -808,6 +819,14 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "discard":
       if (typeof effect.target !== "string") return 0;
       return onPlayers(playersIn(effect.target, ctx), -CARD * sizeOf(effect.amount), ctx);
+    // A whole hand is a card for each in it. Unread, One with Nothing was cast
+    // for nothing with six cards in hand, and a Wheel's seven were seven gained
+    // whatever was thrown away for them (`bot:strength`, 2026-12-29).
+    case "discard-hand": {
+      if (typeof effect.who === "number") return 0;
+      const players = playersIn(effect.who, ctx) ?? [];
+      return players.reduce((sum, p) => sum + onPlayers([p], -CARD * cardsThrown(effect.filter, p, ctx), ctx), 0);
+    }
     case "sacrifice": {
       if (effect.who === "target") return 0;
       const players = playersIn(effect.who, ctx);

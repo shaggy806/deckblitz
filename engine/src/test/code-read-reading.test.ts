@@ -503,9 +503,14 @@ describe("what another player does by our effect is theirs", () => {
     expect(worth(game, theirs, [], B)).toBe(2);
   });
 
-  it("Wheel and Deal's seven cards are the opponent's", () => {
+  it("Wheel and Deal's seven cards are the opponent's, and so is the hand that goes for them", () => {
     const { game } = table({ life: 40 });
-    expect(worth(game, game.registry.get("Wheel and Deal").effect, [B])).toBeLessThan(0);
+    const { effect } = game.registry.get("Wheel and Deal");
+    // Seven for their seven, and the card we draw.
+    expect(game.state.zones.perPlayer[B].hand).toHaveLength(7);
+    expect(worth(game, effect, [B])).toBe(2);
+    game.state.zones.perPlayer[B].hand = [];
+    expect(worth(game, effect, [B])).toBe(-12);
   });
 
   it("v1 names the opponent it costs the most, not the first", () => {

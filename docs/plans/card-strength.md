@@ -98,6 +98,22 @@ real bots, whose pool is stronger all round, so that everything stands out less 
 - **Popularity says nothing of it**: over the 600 most played cards, played more and stronger go
   together at -0.07.
 
+## Two players against four
+
+The user asked what testing with two would lose (2026-12-29). The same cards in 11,384 two-player games of quick bots
+(`--players 2`; 24 turns each, where four take 43), even now being 50%:
+
+- **The list changes.** It goes with the four-player one at 0.71, 0.83 but for the luck in both.
+- **What feeds on every opponent is worth half**: 20 such cards add +11.3 ± 0.6 at four and +5.8 ± 1.2 at two, though
+  most cards count for more at two (11 plain creatures +2.9 and +3.9). Authority of the Consuls falls from +21 to +3,
+  Soul's Attendant from +17 to +2, Exquisite Blood from +16 to +1. Sheoldred hardly moves (+24, +20).
+- **Removal is worth a little more** (17 one-for-one spells, -1.6 ± 0.5 and 0.0 ± 1.2), counterspells no more (-2.0, -1.9).
+- **A bot's own mistakes show more**: Goblin Bombardment goes from -17 to -41 ± 3 and Necropotence from -12 to -28.
+
+So two players do for finding cards a bot misuses, in half the time, and not for ranking cards: of the 669 games kept from
+the live site 571 had four seats. Whom to attack and whose creature to answer don't come up in a duel at all. The user,
+on seeing it: test games stay at four players.
+
 ## What the bots' score misses
 
 `evaluate.ts`'s own worth of each of 305 permanents, exiled from some 60 real mid-game boards, against what its
@@ -151,6 +167,12 @@ the format's best. Two causes are the bots' own; a third is the test's.
     single point; and any creature for any other, Oracle of Mul Daya for Norin the Wary.
   - *Several permanents sacrificed at once were free* (78 cards): Mondrak took two a turn for an
     indestructible counter it already had.
+
+  All three were priced the same day, with everything given up where it finishes a player. In decks with four
+  sacrifice outlets each, the quick bot with the prices won 53.0% ± 1.0 of 3,116 games against itself without
+  them, where even is 50, and the real bot on a short clock 50.2% ± 1.2 of 882: no worse and no better. On its
+  full search it hardly turns on them: 17 of 12,098 decisions in six games of sacrifice decks, 14 of them a
+  creature no longer given to Goblin Bombardment.
 - **Life paid every turn** (Black Market Connections, Ripples of Undeath, The One Ring, Mana Vault) adds
   up over eleven rounds.
 - **Cards it can't use.** The quick bots hold three or four cards all game for want of mana, so two more
