@@ -8,7 +8,6 @@ import {
   COMMANDER_RULES,
   DEFAULT_WEIGHTS,
   EvalBotController,
-  Game,
   HeuristicBotController,
   activePlayerOf,
   createDefaultRegistry,
@@ -19,6 +18,8 @@ import {
   sideOf,
   specSide,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { tableFor } from "./bot-seating.mjs";
 
 const registry = createDefaultRegistry();
@@ -208,7 +209,7 @@ parentPort.on("message", ({ seed, players, bot, budget, weights }) => {
   }
   const started = performance.now();
   try {
-    const game = Game.create({
+    const game = keepGame(engineLib, "bot:behaviour", {
       seed,
       registry,
       controllers,
@@ -217,7 +218,9 @@ parentPort.on("message", ({ seed, players, bot, budget, weights }) => {
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
     game.advance();
-    parentPort.postMessage({ seed, turns: game.state.turn.number, ms: performance.now() - started, stats });
+    const ms = performance.now() - started;
+    finishGame();
+    parentPort.postMessage({ seed, turns: game.state.turn.number, ms, stats });
   } catch (error) {
     parentPort.postMessage({ seed, error: String(error?.stack ?? error) });
   }

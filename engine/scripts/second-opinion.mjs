@@ -34,6 +34,7 @@ import * as E from "../dist/index.js";
 import { describeAnswer } from "./describe-answer.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -121,7 +122,7 @@ for (const seat of seats) {
 const started = Date.now();
 let ended = "the turn cap";
 try {
-  const game = E.Game.create({
+  const game = keepGame(E, "bot:second", {
     seed,
     registry,
     controllers,

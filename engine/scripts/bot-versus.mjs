@@ -29,6 +29,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { keyOf, serveProgress, thinking, winShare } from "./versus-page.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { runEach } from "./process-pool.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -67,7 +68,7 @@ async function playOne({ decks, seed, tested, dist, sides, maxTurns, minutes }) 
   let error = null;
   let stopped = false;
   try {
-    game = E.Game.create({
+    game = keepGame(E, "bot:versus", {
       seed,
       registry,
       controllers,

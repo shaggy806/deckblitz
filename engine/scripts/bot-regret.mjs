@@ -24,6 +24,7 @@ import { clockOf } from "./bot-clock.mjs";
 // The deals and the win-chance reading, shared with `bot:judge --deals`.
 import { chanceOf, redeal, rng } from "./redeal.mjs";
 import { seatBot } from "./combo-table.mjs";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { seedsOf } from "./seeds.mjs";
 import { runForks } from "./process-pool.mjs";
 
@@ -132,7 +133,7 @@ async function worker() {
       };
       return [seat, bot];
     }));
-    const game = E.Game.create({
+    const game = keepGame(E, "bot:regret", {
       seed, registry, controllers, mulligans: true, rules: E.COMMANDER_RULES,
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
@@ -174,6 +175,7 @@ async function worker() {
   process.on("message", (job) => {
     let answer;
     try { answer = job.kind === "play" ? play(job) : follow(job); } catch (e) { answer = { error: String(e.stack ?? e).slice(0, 300) }; }
+    finishGame();
     process.send(answer);
   });
 }

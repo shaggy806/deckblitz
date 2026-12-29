@@ -7,6 +7,7 @@ import { parentPort, workerData } from "node:worker_threads";
 
 import { importBuild } from "./baseline-build.mjs";
 import { tableFor } from "./bot-seating.mjs";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { seatBot } from "./combo-table.mjs";
 
@@ -79,7 +80,7 @@ function play(seed) {
   }
 
   try {
-    const game = W.Game.create({
+    const game = keepGame(W, "bot:diff", {
       seed,
       registry: regW,
       controllers,
@@ -88,6 +89,7 @@ function play(seed) {
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
     game.advance();
+    finishGame();
     parentPort.postMessage({ type: "done", seed, decisions, diffs, turn: game.state.turn.number });
   } catch (error) {
     parentPort.postMessage({ type: "error", seed, error: String(error?.message ?? error) });

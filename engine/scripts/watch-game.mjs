@@ -31,7 +31,6 @@ import { fileURLToPath } from "node:url";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   asPlayerId,
   computeCharacteristics,
   createDefaultRegistry,
@@ -43,6 +42,7 @@ import * as E from "../dist/index.js";
 import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { describeAnswer } from "./describe-answer.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
@@ -145,7 +145,7 @@ function summary(state) {
 }
 
 console.log(`watch-game: seed ${seed}, ${budgetWords(counted ? null : budget)}${toTurn === Infinity ? "" : `, turns ${fromTurn}-${toTurn}`} —${seats.map((s) => `${s} = ${decks[seats.indexOf(s)].name}`).join("; ")}`);
-game = Game.create({
+game = keepGame(E, "bot:watch", {
   seed,
   registry,
   controllers,

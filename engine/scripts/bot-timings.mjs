@@ -206,7 +206,8 @@ if (isMainThread) {
 } else {
   const { dist, budget, slowMs, gameCapMs, seed, snaps, passMemo, out } = workerData;
   const engine = await import(dist);
-  const { COMMANDER_RULES, EvalBotController, HeuristicBotController, Game, createDefaultRegistry } = engine;
+  const { COMMANDER_RULES, EvalBotController, HeuristicBotController, createDefaultRegistry } = engine;
+  const { finishGame, keepGame } = await import("./keep-game.mjs");
   // The seatings come from this checkout's build; `--dist` swaps the bots and
   // the engine under them, not the decks.
   const { tableFor } = await import("./bot-seating.mjs");
@@ -317,7 +318,7 @@ if (isMainThread) {
   let error = null;
   let game = null;
   try {
-    game = Game.create({
+    game = keepGame(engine, "bot:timings", {
       seed,
       registry,
       controllers,
@@ -330,12 +331,14 @@ if (isMainThread) {
     error = String(e?.message ?? e);
   }
   appendFileSync(join(out, "decisions.ndjson"), rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
+  const wallS = Math.round((performance.now() - started) / 1000);
+  finishGame();
   parentPort.postMessage({
     seed,
     decks: decks.map((d) => d.name),
     over: game?.state.result.over ?? false,
     turns: game?.state.turn.number ?? null,
-    wallS: Math.round((performance.now() - started) / 1000),
+    wallS,
     searched,
     trivial,
     over1s,

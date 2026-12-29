@@ -29,7 +29,6 @@ import { fileURLToPath } from "node:url";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   asPlayerId,
   castsWipe,
   combatCreatures,
@@ -37,6 +36,8 @@ import {
   damageThrough,
   isLethal,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { keepGame } from "./keep-game.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 import { seedsOf } from "./seeds.mjs";
@@ -177,7 +178,7 @@ for (const seat of seats) {
   controllers[seat] = bot;
 }
 
-const game = Game.create({
+const game = keepGame(engineLib, "bot:outs", {
   seed,
   registry,
   controllers,

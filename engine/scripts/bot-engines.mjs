@@ -31,7 +31,6 @@ import { fileURLToPath } from "node:url";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   STRONG_DECKS,
   UPGRADED_DECKS,
   asPlayerId,
@@ -42,6 +41,8 @@ import {
   removalKinds,
   textsOf,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { keepGame } from "./keep-game.mjs";
 import { report } from "./bot-engines-report.mjs";
 import { seatBot } from "./combo-table.mjs";
 import { runEach } from "./process-pool.mjs";
@@ -207,7 +208,7 @@ if (!args.includes("--one")) {
     };
     controllers[seat] = bot;
   }
-  game = Game.create({
+  game = keepGame(engineLib, "bot:engines", {
     seed,
     registry,
     controllers,

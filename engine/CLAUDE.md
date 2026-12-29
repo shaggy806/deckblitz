@@ -380,6 +380,9 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`
   is the search's own counts, as `bot:judge`, `bot:outs` and `bot:bench` play); `bot:watch`, `bot:replay`, `bot:decks`,
   `bot:ab`, `bot:speed`, `bot:versus` and `bot:scenarios` take it.
+- **Every whole game these tools play is kept** (`scripts/keep-game.mjs`, 2026-12-28): the live site's own record, which
+  `game:replay` plays, with a row a turn (each seat's score and what it has in play), in `.scratch/bot-games/<day>/`. A new
+  tool that plays whole games creates them with `keepGame`; `KEEP_GAMES=0` keeps none.
 - `bot:captures`: the positions captured from live games (`captures/`), open and resolved, with
   v2's answer today; `-- resolve <name> --note "…"` moves a fixed one to `captures/resolved/`,
   where it gates.
