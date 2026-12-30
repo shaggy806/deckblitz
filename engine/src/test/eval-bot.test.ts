@@ -234,6 +234,30 @@ describe("the decision time budget", () => {
     const { bot, game } = firstSimulationOutlastsTheBudget();
     expect(bot.act(viewOf(game)).type).toBe("cast-spell");
   });
+
+  // Sink into Stupor was cast so with two Gods tapped for it, an army of
+  // Elves across the table and the search having marked it unsafe a window
+  // earlier (`bot:own-scores` game 3178, 2026-12-30).
+  it("but not one whose payment taps the blocker that keeps it alive", () => {
+    const casts = (life: number): boolean => {
+      const game = Game.create({ seed: 3, registry, decks: seatsFor([A, B]) });
+      game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+      game.state.zones.perPlayer[A].hand = [];
+      game.state.players[A].life = life;
+      for (const name of ["Island", "Island", "Silver Myr"]) game.debugSpawn(name, A, "battlefield", { summoningSick: false });
+      game.debugSpawn("Craw Wurm", B, "battlefield", { summoningSick: false });
+      game.debugSpawn("Divination", A, "hand");
+      let clock = 0;
+      const bot = new EvalBotController(A, registry, { timeBudgetMs: 1000, now: () => clock, trace: () => (clock += 2000) });
+      expect(new HeuristicBotController(A, registry).act(viewOf(game)).type).toBe("cast-spell");
+      const { type } = bot.act(viewOf(game));
+      expect(bot.lastDecision?.expired).toBe(true);
+      return type === "cast-spell";
+    };
+    // At 6 in front of a Craw Wurm the Myr is the block; at 40 it may go.
+    expect(casts(6)).toBe(false);
+    expect(casts(40)).toBe(true);
+  });
 });
 
 describe("what a decision costs", () => {

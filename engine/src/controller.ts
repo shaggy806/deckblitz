@@ -6684,6 +6684,12 @@ export class HeuristicBotController extends AutomaticController {
    * (2026-12-22) went off in our own main phase or in another player's upkeep,
    * and the board they cleared was half rebuilt when our turn came. One that
    * clears the way to a kill this turn is the caller's to let through.
+   *
+   * Never one that takes what is attacking (Aetherize): this attack is its
+   * moment, whoever it is at. Held for an attack on us it let one player's
+   * five best creatures kill another, 65 points by v2's own reckoning, and
+   * died in hand with its seat (`bot:own-scores` games 3065 and 3129,
+   * 2026-12-30).
    */
   protected bounceWaits(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cast-spell" || !this.registry.has(offer.cardName) || this.neverOnTheirTurn(state, offer)) return false;
@@ -6691,6 +6697,7 @@ export class HeuristicBotController extends AutomaticController {
     if (!def.types.includes("instant") && !def.keywords.includes("flash")) return false;
     const sweeps = this.wipeEffectsOf(offer).flatMap(sweepsOf);
     if (sweeps.length === 0 || !sweeps.every((sweep) => sweep.kind === "return-to-hand-all")) return false;
+    if (sweeps.some(({ filter }) => filter.attacking === true || filter.blocking === true)) return false;
     if (this.isEndOfTurnBeforeOurs(state)) return false;
     return 4 * this.attackComing(state) < (state.players[this.playerId]?.life ?? 0);
   }

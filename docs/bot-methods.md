@@ -114,6 +114,12 @@ things measured and left are in `docs/backlog-notes.md`.
   new one asks `decidesTheGame` first, and what is about to lose us the game belongs with `doomed` in `outcomeOf`, not in a weight.
   The next night an overloaded Cyclonic Rift was found held the same way through a turn that lost the game, its cast scored
   126 and the pass as the loss, so v2 asks it of every play that waits (`nowOrNever`), whatever rule made it wait.
+- **A pass is a play to come, and something takes it for nothing to do** (2026-12-30). "Pass" was the best answer because the wipe,
+  the raid creature or the removal was to come after the attack or in an opponent's turn, and then a rule that does something
+  whenever the search passes did it with that play's mana: a suspend, a land that takes one back, an attack trigger's "you may
+  pay", a cycle. Whatever acts on a pass, answers a question for mana or falls back when the clock runs out asks what is held
+  (`heldPlay`, `instantHeld`: each says what it is worth) and whether it can still be made as it was chosen (`stillOffers`).
+  And a check cut off by the clock isn't a no.
 - **What v1 can't read is worth nothing, so a cost it can't read is free** (`effect-worth.ts`, `activationWorth`), and what is
   worth nothing it does. A discarded hand, two permanents sacrificed at once, and a creature for one damage counted as a card's
   worth were all paid for no gain (2026-12-29). v1 plays every seat in v2's look-aheads and v2's own when its clock runs out. A new
@@ -310,7 +316,7 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 
 | Idea | What happened | Record |
 |---|---|---|
-| A planned line held to being a way out where the one best move is (`ESCAPES`: the turn ends no longer dead to the swing back; the planner has no such mark, and played Ezuri's Predation for Avacyn, Angel of Hope, dead a turn later), 2026-12-30 | It changed nine of eleven such turns of the full bots' card-strength games; played on two rounds over four deals each, -4.5 ± 9.2 points of win chance (29 pairs). Most of those boards are lost either way, and the lines passed over were often the better ones | here |
+| A planned line held to being a way out where the one best move is (`ESCAPES`: the turn ends no longer dead to the swing back; the planner has no such mark, and played Ezuri's Predation for Avacyn, Angel of Hope, dead a turn later), 2026-12-30 | It changed nine of eleven such turns of the full bots' card-strength games; played on two rounds over four deals each, -4.5 ± 9.2 points of win chance (29 pairs). Most of those boards are lost either way, and the lines passed over were often the better ones. The same with the swing back's mark: two turns in 288 games with real decks, one seat dead the next turn and one that won | here |
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns. Nothing else read EDHREC's salt scores, so their table and its generator were deleted (2026-12-23) | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
 | A bonus in the evaluation for what a card was measured to be worth (the user's threat score, as a bonus), 2026-12-29 | Two real bots told, two not, random decks full of the measured cards: 50.0% ± 2.9 of 707 games with the 74 strongest, 50.5% ± 2.6 of 1,059 with all 305 corrected (even is 50). They did take the strong card where the others took the big one: of four players, the other opponents gain two thirds of what a removal takes, and a strong card in hand is cast whatever it scores | `docs/plans/card-strength.md` |

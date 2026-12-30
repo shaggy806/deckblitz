@@ -8883,6 +8883,123 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "casts Aetherize at Bob's five attackers though it is Carol they attack",
+    rule: "What returns only attacking creatures has no later than an attack: it doesn't wait for the end of the turn, nor for one at us.",
+    position(registry) {
+      // Read as any mass bounce, it was held for the end of the turn before
+      // ours, with nothing attacking by then: Carol was dead of the attack,
+      // and Alice three turns on (`bot:own-scores` game 3065, 2026-12-30).
+      const game = table(registry, [A, B, C, D], B);
+      for (const p of [A, B, C, D]) lands(game, p === A ? "Island" : "Swamp", p, 6);
+      game.state.players[C].life = 20;
+      const attackers = [...Array(4).fill("Craw Wurm"), "Grave Titan"].map((name: string) => onBoard(game, name, B));
+      holding(game, [B, C, D], 3);
+      const aetherize = game.debugSpawn("Aetherize", A, "hand");
+      game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === B) || s.result.over);
+      if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "bob was never asked to attack" };
+      game.dispatch({ type: "declare-attackers", player: B, attackers: attackers.map((attacker) => ({ attacker, defender: C })) });
+      game.advanceUntil((s) => (s.awaiting === null && s.priority.holder === A) || s.result.over);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === aetherize,
+          detail: `in ${game.state.turn.step}, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Boros Garrison for after the attack and the Mardu Heart-Piercer cast after it",
+    rule: "A land that takes one back is laid once the others have paid for the turn, and a pass to combat isn't the end of it.",
+    position(registry) {
+      // Four Mountains and a raid creature for four: the search passed on to
+      // the attack, the land was laid because it had passed, and it took back
+      // a Mountain. Azorius Chancery cost its seat a turn so, 50 points by its
+      // own reckoning (`bot:own-scores` game 3071, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 30;
+      lands(game, "Mountain", A, 4);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Goblin Piker", A);
+      onBoard(game, "Goblin Piker", A);
+      onBoard(game, "Llanowar Elves", B);
+      onBoard(game, "Prodigal Pyromancer", C);
+      game.debugSpawn("Mardu Heart-Piercer", A, "hand");
+      game.debugSpawn("Boros Garrison", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts the wipe before the attack where that attack then wins the game",
+    rule: "A wipe that takes an attacker of ours waits for after combat, but not one the game is won through.",
+    position(registry) {
+      // Bob, the last opponent, at 12: Pyroclasm takes his three blockers and
+      // a Bears of ours, and the two Wurms are lethal. Crippling Fear read as
+      // that win and was held for after the attack, which didn't kill, and the
+      // game went on two turns more (`bot:own-scores` game 3054, 2026-12-30): a
+      // move that kills was told by the players out, and a game won counts none.
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = 12;
+      lands(game, "Mountain", A, 2);
+      lands(game, "Forest", B, 4);
+      onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Grizzly Bears", A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);
+      const wipe = game.debugSpawn("Pyroclasm", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === wipe,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...(
+    [
+      ["keeps the mana of the Magmaquake it holds for five rather than cast Hill Giant with it", 7, "Hill Giant", ["Craw Wurm", "Siege Mastodon"], false],
+      ["casts Mind Stone beside the Magmaquake it holds for three", 9, "Mind Stone", ["Hill Giant", "Hill Giant"], true],
+    ] as const
+  ).map(([name, mountains, other, theirs, cast]) =>
+    asked({
+      name,
+      rule: cast
+        ? "What is kept is kept the mana it needs, and no more."
+        : "What is kept keeps its mana at the X it was chosen for: the card can still be cast for one, and does nothing.",
+      position(registry) {
+        // Magmaquake at X=6 was held, and Garruk's Uprising cast over it, with
+        // four left (`bot:own-scores`, 2026-12-30).
+        const game = table(registry, [A, B, C, D], A);
+        game.state.players[A].life = 40;
+        lands(game, "Mountain", A, mountains);
+        for (const p of [B, C, D]) {
+          lands(game, "Swamp", p, 6);
+          for (const creature of theirs) onBoard(game, creature, p);
+        }
+        game.debugSpawn("Magmaquake", A, "hand");
+        const beside = game.debugSpawn(other, A, "hand");
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: cast ? action.type === "cast-spell" && action.card === beside : action.type === "pass-priority",
+            detail: `chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
+  asked({
     name: "keeps its mana for the removal it holds in its graveyard",
     rule: "What is kept keeps its mana wherever it is cast from.",
     position(registry) {

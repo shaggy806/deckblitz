@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { Action } from "../actions.js";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
-import { A, B, C, lands, spawn, table, toHand } from "./harness.js";
+import type { ObjectId } from "../primitives.js";
+import { A, B, C, lands, spawn, table, toGraveyard, toHand } from "./harness.js";
 
 /**
  * A wipe that takes creatures of ours able to attack waits for the second main
@@ -90,4 +92,62 @@ describe("a wipe the quick bot holds for after combat", () => {
   it("keeps the creatures that pay for it home", () => {
     expect(quick(["Wrath of God", "Serra Angel"], 3, 12, ["Avacyn's Pilgrim", "Grizzly Bears"])).toEqual([`attack ${C}`, "Wrath of God"]);
   });
+});
+
+/** Decree of Pain, the best play of its first main phase, was held for after
+ * combat and cycled in the damage step for its -2/-2: a cycle was neither the
+ * cast nor the activation the guard asked about (`bot:own-scores` game 3096,
+ * 2026-12-30). */
+it("a wipe held for after combat isn't cycled in it, nor its mana spent cycling another card", () => {
+  const { game } = table({ life: 40, players: 3 });
+  lands(game, "Swamp", 8);
+  spawn(game, "Serra Angel");
+  for (const player of [B, C]) spawn(game, "Craw Wurm", player);
+  const [decree, other] = ["Decree of Pain", "Street Wraith"].map((name) => toHand(game, name));
+  const swampcycler = toHand(game, "Twisted Abomination");
+  const asked = new EvalBotController(A, game.registry) as unknown as {
+    heldPlay: unknown;
+    spendsHeldMana(state: Game["state"], action: Action): unknown;
+  };
+  const cast: Action = { type: "cast-spell", player: A, card: decree!, targets: [] };
+  asked.heldPlay = { turn: game.state.turn.number, action: cast };
+  game.advanceUntil((s) => s.turn.step === "begin-combat" && s.priority.holder === A);
+  const spends = (card: ObjectId): unknown => asked.spendsHeldMana(game.state, { type: "cycle", player: A, card });
+  expect(spends(decree!)).toBe("drop");
+  // {2} of the eight Swamps the Decree needs; Street Wraith's costs life.
+  expect(spends(swampcycler)).toBe("drop");
+  expect(spends(other!)).toBe("ok");
+});
+
+/** The Thing attacked, and its trigger's {R}{G}{W}{U} was paid, for four points,
+ * with the mana Raise the Palisade was held for, sixty (`bot:own-scores` game
+ * 3162, 2026-12-30). */
+it("a wipe held for after combat isn't given up to pay for an attack trigger worth less", () => {
+  /** What the bot says to Alesha's {W/B}{W/B} for Karmic Guide, with Wrath of
+   * God in hand held as worth so much more than not casting it. */
+  const says = (worth: number | null, plains = 5): string => {
+    const { game } = table({ life: 40, players: 3 });
+    game.state.zones.perPlayer[A].hand.length = 0;
+    lands(game, "Plains", plains);
+    const alesha = spawn(game, "Alesha, Who Smiles at Death");
+    toGraveyard(game, "Karmic Guide");
+    const wrath = toHand(game, "Wrath of God");
+    const bot = new EvalBotController(A, game.registry);
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: alesha, defender: C }] });
+    const asked = (): string | undefined => game.state.awaiting?.kind;
+    for (let i = 0; i < 20 && asked() !== "choose-modes"; i += 1) {
+      game.advanceUntil((s) => s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A));
+      if (asked() !== "choose-modes") game.dispatch(bot.act(game.controllerView(A)));
+    }
+    const cast: Action = { type: "cast-spell", player: A, card: wrath, targets: [] };
+    if (worth !== null) (bot as unknown as { heldPlay: unknown }).heldPlay = { turn: game.state.turn.number, action: cast, worth };
+    const answer = bot.act(game.controllerView(A));
+    return answer.type !== "choose-modes" ? answer.type : answer.modes.length === 0 ? "declined" : "paid";
+  };
+  expect(says(null)).toBe("paid");
+  expect(says(30)).toBe("declined");
+  // Worth less than the Guide, or with the mana for both, it stops nothing.
+  expect(says(0.5)).toBe("paid");
+  expect(says(30, 6)).toBe("paid");
 });

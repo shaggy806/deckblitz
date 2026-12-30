@@ -95,7 +95,6 @@ Evaluation and choices
 - **Necropotence and Black Market Connections are worth little more than a blank card to the bots**: the engines paid for in life.
 - **The look-ahead that plays our own turn on, with the better quick bot**: benched level when v1 cast the dearest spell (2026-09-28).
 - **A gift for not attacking its giver is always taken**: Zagorka, Mother of Sanctum and The Second Doctor.
-- **A held X spell is kept its mana at any X**: another cast may leave Magmaquake four of its six.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**

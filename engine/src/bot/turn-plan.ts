@@ -139,18 +139,23 @@ export interface PlanClock {
 /** The board a step is played on, as much of it as decides what the step
  * does: whose permanents and cards are where, life totals, our floating
  * mana. A replay that finds another board plans again. `withCards` false
- * leaves our hand and graveyard out, for a line that goes on whatever it
- * draws or mills.
+ * leaves our hand and graveyard and exile out, for a line that goes on
+ * whatever it draws or mills.
  *
  * Our graveyard, for what a line's own mill turns up: a plan is made over
  * cards dealt for it, and in one the mills put three creature cards there and
  * Mausoleum Secrets found a card; at the table they put none, and the step was
  * played all the same and found nothing (the user's Liliana game, 352VY-1
- * turn 21, 2026-12-15). */
+ * turn 21, 2026-12-15).
+ *
+ * Exile, for what we exile to play this turn (Jeska's Will, Light Up the
+ * Stage): Lidless Gaze was cast for the four cards the plan dealt it, and with
+ * four others there the plan went on to Monstrosity of the Lake, 87 points
+ * under Dihada, Binder of Wills (`bot:own-scores`, 2026-12-30). */
 export function boardKey(state: GameState, me: PlayerId, withCards = true): string {
   const battlefield = [...state.zones.shared.battlefield].sort().join(",");
   const mine = state.zones.perPlayer[me];
-  const hand = withCards ? `${[...(mine?.hand ?? [])].sort().join(",")}/${[...(mine?.graveyard ?? [])].sort().join(",")}` : "";
+  const hand = withCards ? [mine?.hand ?? [], mine?.graveyard ?? [], state.zones.shared.exile].map((zone) => [...zone].sort().join(",")).join("/") : "";
   const life = state.turnOrder.map((p) => state.players[p]?.life ?? 0).join(",");
   const pool = poolSize(state.players[me]?.manaPool ?? []);
   return `${state.turn.number}|${state.turn.step}|${battlefield}|${hand}|${life}|${pool}`;
