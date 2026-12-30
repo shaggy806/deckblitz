@@ -1,9 +1,9 @@
 # Which cards unbalance a game
 
-Status: **measured** (the night of 2026-12-28 to 29); the tool is `npm run bot:strength`. Telling the
+Status: **measured** (the nights of 2026-12-28 to 30); the tool is `npm run bot:strength`. Telling the
 bots what the cards are worth didn't make them win more, so no bonus was built. The cards they lose
-with are the useful part ("Cards that lose games"). **Read "The method, reviewed" before running more of it**: it
-is eight times longer than finding the outliers takes.
+with are the useful part ("Cards that lose games"). The first run took eight times longer than finding the
+outliers takes ("The method, reviewed"); the second, by that advice, is **"The wide pass"**: read it first.
 
 ## The question
 
@@ -223,7 +223,8 @@ the format's best. Two causes are the bots' own; a third is the test's.
 **The real bots** do better by them, and still get nothing out of them. One with Nothing is the one clearly
 below a blank (-9.1 ± 2.2, the blank -4.1 ± 3.2). Goblin Bombardment (-5.9), Necropotence (-5.4), Mana Vault
 (-3.0), The One Ring (-2.4), Black Market Connections (-2.2) and Bolas's Citadel (-1.8) are about a blank card
-to them, where Sol Ring is +7.6 and Rhystic Study +4.6.
+to them, where Sol Ring is +7.6 and Rhystic Study +4.6. (That is v2 on a short clock. On its full one most of
+these pay: "The wide pass".)
 
 **The second batch's** (dealt early, by the quick bots): Spellskite -19.6 ± 1.4, Sylvan Safekeeper -19.4 ± 1.4, Plumb the
 Forbidden -11.5, Reconnaissance -9.3, Demonic Consultation -8.2, Peer into the Abyss -7.9, Skrelv, Defector Mite -7.5. Each
@@ -307,3 +308,74 @@ report doesn't.
 
 **What it is for.** Three things so far: faults of the bots', faults of the engine's, and a deck's strength (above, 0.52).
 None of them needs ± 2.4 on a card.
+
+## The wide pass
+
+The night of 2026-12-29 to 30, by the review's own advice: screen wide, then deep on the two ends. 7,418 cards measured in
+all, in some 82,000 games of quick bots, and the 98 at the ends played by the live bots in 836 more.
+
+1. **3,573 cards** up to rank 5,000 that the bots can cast and no batch had dealt, 12,008 games.
+2. **3,000 cards past rank 5,000**, picked by the text fit out of some 27,000, 6,512 games.
+3. **The best 250 and the worst 100 of all of them**, among themselves: 9,000 games on quick bots mended for what the first
+   stage showed, and 9,000 more on fresh deals once they were mended for what these did (`COMPLETED.md`, 2026-12-30). The
+   two agree (0.95 with chance allowed for).
+
+**A card's strength is over what else its mana would have cast.** The third stage was meant to measure the best more finely.
+What it measured was another table. The 74 best cards already known to ± 3 had been worth 11.1 points and came to 2.4; the
+slope of one on the other is 0.3. Where every deck is full of powerhouses one more is a third as much, the first player is
+out on turn 24 where it was 28 to 31, and cheap cards hold up better than dear ones:
+
+| | ordinary decks | strong decks |
+|---|---|---|
+| Sol Ring | +4.0 ± 2.4 | +15.7 ± 2.0 |
+| Soul's Attendant | +16.0 ± 2.9 | +10.4 ± 2.2 |
+| Serra Ascendant | +19.7 ± 3.0 | +12.1 ± 2.2 |
+| Sheoldred, the Apocalypse | +22.5 ± 3.1 | +12.0 ± 2.3 |
+| Baneslayer Angel | +11.1 ± 2.9 | +0.8 ± 2.2 |
+| Craw Wurm | -1.1 ± 2.7 | -4.7 ± 2.0 |
+| Blank Page | -2.0 ± 0.8 | -2.5 ± 0.9 |
+
+So the two are two measures and never averaged, and a stage among the best puts them in order without giving their size.
+Each run in ordinary decks is set beside the second batch by the cards it shares with it (15 to 33 of them), not by its blank
+alone, which hardly moves from table to table.
+
+**What still decides games among strong decks** (points of win chance for a seat dealt it early, ± 2.1): Serra's Emissary +18.1, Sol Ring +15.7, Archfiend of Depravity +15.3, Ouroboroid +15.0, Zagorka, Mother of Sanctum +14.2, The Second Doctor +13.8, Toxrill, the Corrosive +13.4, Authority of the Consuls +12.6, Serra Ascendant +12.1, Sheoldred, the Apocalypse +12.0, Jetmir, Nexus of Revels +11.3, Helga, Skittish Seer +10.9, Soul's Attendant +10.4, Chancellor of the Annex +9.9, Bloodthirsty Conqueror +9.8, Windborn Muse +9.5, Storm, Windrider +8.8, Willie Lumpkin, Postman +8.8, Essence Warden +8.7, Atraxa, Praetors' Voice +8.7.
+37 of the 356 are worth 5 or more there. Of the top 30, 23 are past rank 1,000 and 7 past 5,000.
+Zagorka and The Second Doctor pay each opponent not to attack their owner, and the quick bots take it every time (58 of 58,
+56 of 57): they can't price an attack given up.
+
+**In ordinary decks**: Sheoldred, the Apocalypse +22, Bloodthirsty Conqueror +21, Authority of the Consuls +18, Charismatic Conqueror +18, Serra Ascendant +17, Atraxa, Grand Unifier +16, Gisela, Blade of Goldnight +16, Atraxa, Praetors' Voice +16, Bloodchief Ascension +15, Soul's Attendant +15, Y'shtola, Night's Blessed +15, Ocelot Pride +15, Adeline, Resplendent Cathar +14, Kwia Vigorbloom +14. By the cast instead of the draw, which is fairer to dear cards: Sheoldred, the Apocalypse +30, Gisela, Blade of Goldnight +30, Bloodthirsty Conqueror +29, Avacyn, Angel of Hope +28, Toxrill, the Corrosive +26, Elesh Norn, Grand Cenobite +25, Archon of Cruelty +24, Charismatic Conqueror +24.
+
+**What a trait is worth**, other things the same (a regression on 4,000 cards in ordinary decks): lifelink +6.0 ± 1.2, deathtouch
++4.1 ± 1.3, life gained again and again +3.5 ± 0.8, vigilance +3.3 ± 1.0, punishing what opponents do +3.2 ± 1.0, finding
+lands +3.1 ± 0.9, counters again and again +2.4 ± 0.7, tokens again and again +1.9 ± 0.5, flying +1.3 ± 0.5. Against it: a Vehicle
+-5.3 ± 1.9 (the quick bots' misuse, mended since), needing a sacrifice -2.3 ± 0.7, costing its owner life -2.2 ± 0.9. About
+nothing: haste, menace, trample, counterspells, tutors, one-for-one removal. These are bots at a table of random decks:
+removal is worth a card there, not a win.
+
+**How well the text says it.** A ridge fit on the words, the costs and the sizes puts 28 of the 40 strongest in its best tenth
+and 36 in its best fifth, on cards held out (0.73 with those well measured). It is off by 3.4 points a card.
+
+**The worst are the bots'.** Of the 100 worst, all but a few came to about a blank once the quick bots were mended: Doomsday
+-21 to -3, Sylvan Safekeeper -19 to -1, Putrid Imp -17 to +1, Tyvar, the Pummeler -16 to +5. What stayed down led to more of
+the same, and the second look at the ends says what mending it was worth: Swift Reconfiguration -16 to -1 (an Aura on its own
+caster's best creature), Imposter Mech -13 to -3, Earthcraft -12 to -3, twelve Vehicles -7.8 to -4.4 (crewed for nothing).
+Left, and right to be: Soulgorger Orgg (its owner's life down to 1), Primordial Ooze, Greater Harvester, and Necropotence in
+decks with nothing to do with the cards, which the quick bot moreover never pays for and the live one refills to seven with.
+
+**The live bots with the two ends** (836 games, four full bots each on the work clock, ± 5.0). They agree on the
+order (0.81 with chance allowed for), and a card is worth 42% as much to them: the quick bots' 20 best are +3.1 in
+their hands, the 20 worst -4.8. Best by both together: Sol Ring, Serra's Emissary, Chancellor of the Annex, Breach the Multiverse, Zagorka, Mother of Sanctum, Archfiend of Depravity, The Second Doctor, Sheoldred, the Apocalypse, Soul's Attendant, Toxrill, the Corrosive. A dead card costs them more (Blank Page -7.3 ± 3.9).
+
+**The format's engines do work in their hands**, where v2 on a short clock had made nothing of them the night before (it plays
+v1's pick when its time is out): Rhystic Study +8.7 ± 5.5, Bolas's Citadel +6.5 ± 5.6, Smothering Tithe
++5.8 ± 5.3, The One Ring +5.4 ± 5.3. The two paid for in life do not:
+Black Market Connections -4.2 ± 4.3 and Necropotence -4.4 ± 4.9, little more than a blank. Mana Vault, 0.0 ± 4.4, is an average card to them.
+
+**Screened against their own scores as they played** (moves 6 points short of the best one, or 3 under passing, with no plan
+behind them): nearly all are passes that wait on purpose, and in 317 of 359 seats the card was cast within a round. What was left showed three things. A play held for a better
+moment was held where it won on the spot or was all that stood between the bot and losing, some thirty turns in the first 376
+games: mended the same night (`nowOrNever`), and played on from those moments over four deals each, the seat is 37% to win without it and 47% with it (48 pairs, +10.1 ± 8.4 points). A removal held for
+its moment lost its mana to something worth next to nothing on another player's turn, twice in 53 games with real decks:
+mended too (`spendsInstantMana`). And a planned line now and then replaces the one move that keeps the bot alive: holding lines
+to that gained nothing (`docs/bot-methods.md`, "Tried"). The screen is a tool of its own since, `bot:own-scores`.

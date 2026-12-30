@@ -92,7 +92,7 @@ Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
-- **The format's best engines are worth a blank card to the bots**: Necropotence, The One Ring, Mana Vault, Bolas's Citadel, Black Market Connections.
+- **Necropotence and Black Market Connections are worth little more than a blank card to the bots**: the engines paid for in life.
 - **The look-ahead that plays our own turn on, with the better quick bot**: benched level when v1 cast the dearest spell (2026-09-28).
 - **A gift for not attacking its giver is always taken**: Zagorka, Mother of Sanctum and The Second Doctor.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
