@@ -82,7 +82,8 @@ things measured and left are in `docs/backlog-notes.md`.
   with, whatever deck it is in, and no screen had flagged any: One with Nothing cast with six cards in hand. Never count
   the wins of whoever *cast* a card: they had lived to, and by that every seven-drop is a bomb. Finding the outliers takes
   an eighth of those games: screen wide, then play the two ends among themselves. Of the two dozen cards the quick bots lose
-  with, four are the real bots' too, so check there before fixing.
+  with, few are the live bot's: `work:25` plays v1's pick when its time is out, so ask v2 on its full clock at the moments
+  the card was cast before calling it a fault of the bots (Plumb the Forbidden: refused each time, 2026-12-29).
 - **Read the games a run dropped before what it found.** An error, a draw and a game cut short are each somebody's fault: two
   card-strength batches had three real ones in their own files, one of them drawing a third of the games it touched, under a
   report that said "left out" (2026-12-29). Print every kind of error with its count, not the first few.

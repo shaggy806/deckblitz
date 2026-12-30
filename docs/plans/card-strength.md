@@ -237,8 +237,21 @@ of these showed itself on a small board in one turn and the opponent's next, and
 
 They are one fault again: v1 does whatever reads as worth nothing or more, and the cost, or the harm, isn't read.
 
-**Three of the batch's are the real bots' too** (3,477 games, a blank there being -2.3 ± 2.0): Plumb the Forbidden -10.0 ±
-2.3, Demonic Consultation -8.3 ± 2.3 and Cryptolith Rite -7.8 ± 2.7. The rest are about a blank in their hands: Spellskite
+**Three of the batch's looked like the real bots' too** (3,477 games, a blank there being -2.3 ± 2.0): Plumb the Forbidden
+-10.0 ± 2.3, Demonic Consultation -8.3 ± 2.3 and Cryptolith Rite -7.8 ± 2.7. Watched the same evening, one is:
+
+- *Plumb the Forbidden* is v1's. The short clock (`work:25`) plays v1's pick when its time is out, and v1 gives up every
+  creature, Koma and Sheoldred included, for a card each. v2 on its full clock, asked at four of the moments, refused each
+  time. **So a card `work:25` loses with is not yet one the live bot loses with: ask the full clock.**
+- *Demonic Consultation* is real. About one cast in four ends on an empty library, and v2's full clock still casts it in 5
+  spots of 10. (Some two points of the quick bots' -8.2 are the test's own doing: its copies of two-faced cards can't be
+  found by name, which exiled the whole library in 11 casts of 120.)
+- *Cryptolith Rite* is no misplay. **A card that costs mana and does nothing is worth -4.0 ± 0.5**, the same at every mana
+  value (302 "leaves at once" copies with nothing on arrival; -3.7 ± 1.5 for the real bots' two-drops): that, and not the
+  uncastable blank's -2, is the line for a card that gets cast. The Rite's -5.7 ± 2.4 and -7.8 ± 2.7 are near it. In 11
+  games its creatures were tapped for mana 34 times, 18 of them in one game its seat won.
+
+The rest are about a blank in their hands: Spellskite
 -1.5, Sylvan Safekeeper -4.3, Reconnaissance -1.6, Peer into the Abyss -4.3, Skrelv -3.4, each ± 3. A card the quick bots
 misuse is a lead, not yet a fault anyone meets.
 

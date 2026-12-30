@@ -78,6 +78,16 @@ const flag = (name, otherwise) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : otherwise;
 };
 
+// A flag it doesn't know stops it, where it once began a run of something else (`--help` did, 2026-12-29).
+const FLAGS = ["dir", "games", "minutes", "parallel", "player", "players", "ranks", "spells", "pool", "ends", "best", "worst", "decks", "fleeting", "report", "top", "card"];
+const unknown = args.filter((a) => a.startsWith("--") && !FLAGS.includes(a.slice(2)));
+if (unknown.length > 0) {
+  const about = readFileSync(fileURLToPath(import.meta.url), "utf8").split(/\r?\n/);
+  console.log(about.slice(0, about.findIndex((l) => !l.startsWith("//"))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  if (!has("help")) console.error(`\nno such flag: ${unknown.join(", ")}`);
+  process.exit(has("help") ? 0 : 1);
+}
+
 const RUNS = join(ROOT, ".scratch", "card-strength");
 const DIR = join(RUNS, flag("dir", "run"));
 const RUN = join(DIR, "run.json");

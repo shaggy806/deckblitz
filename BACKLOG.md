@@ -92,9 +92,11 @@ Evaluation and choices
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
 - **The format's best engines are worth a blank card to the bots**: Necropotence, The One Ring, Mana Vault, Bolas's Citadel, Black Market Connections.
-- **The real bots lose with Plumb the Forbidden, Demonic Consultation and Cryptolith Rite**: dealt one early, they win 5 to 8 points less than with a blank card.
+- **A dig by name doesn't count how often it leaves too little**: Demonic Consultation for one card ends about one game in four on an empty library.
+- **"Sacrifice any number of creatures" is offered at its largest only**: Plumb the Forbidden; v1 gives up its whole board, and v2 is offered all or nothing.
+- **An X spell that sacrifices something that makes mana promises an X it can't then pay**: Reshape with a Treasure; the quick bot's game stops.
 - **The quick bot does whatever reads as worth nothing**: Spellskite, Sylvan Safekeeper, Reconnaissance, Skrelv, and never a tap for Charismatic Conqueror.
-- **A wide, shallow screen of the cards past rank 1,171, then its two ends**: how the card-strength runs go on (`docs/plans/card-strength.md`, "The method, reviewed").
+- **A wide, shallow screen of the cards past rank 1,171, then its two ends**: how the card-strength runs go on (`docs/plans/card-strength.md`, "The method, reviewed"); 1,520 of its 18,000 games are played.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
