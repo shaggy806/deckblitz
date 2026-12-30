@@ -235,7 +235,8 @@ of these showed itself on a small board in one turn and the opponent's next, and
 - Reconnaissance: its own Craw Wurm taken out of combat, four times, and no damage dealt.
 - Plumb the Forbidden: every creature sacrificed for a card each.
 
-They are one fault again: v1 does whatever reads as worth nothing or more, and the cost, or the harm, isn't read.
+They are one fault again: v1 does whatever reads as worth nothing or more, and the cost, or the harm, isn't read. All of
+them are priced since 2026-12-30 (`COMPLETED.md`, "The rest of what the quick bot pays with has a price").
 
 **Three of the batch's looked like the real bots' too** (3,477 games, a blank there being -2.3 ± 2.0): Plumb the Forbidden
 -10.0 ± 2.3, Demonic Consultation -8.3 ± 2.3 and Cryptolith Rite -7.8 ± 2.7. Watched the same evening, one is:

@@ -215,7 +215,7 @@ import type { ComboStep, ComboTable, SpellbookCombo } from "./combo-lines.js";
 import { manaPayableNow, openForWard, withEnoughX } from "./enough-x.js";
 import { aimsAtTheirStack } from "./asks-answer.js";
 import { NOT_PAID, bodyWorth, entranceRow, paidFor } from "./entrance-table.js";
-import { relevantXsOn } from "./relevant-x.js";
+import { givesUpX, relevantXsOn } from "./relevant-x.js";
 import { attackStoppers, killInReach, killsByAttack, opensAttack } from "./open-kill.js";
 import { offerMana } from "../ward-price.js";
 import { isNameableAs } from "../card-names.js";
@@ -4956,6 +4956,11 @@ export class EvalBotController extends HeuristicBotController {
             legal,
             ourTop !== undefined && this.memory.placed[player]?.has(ourTop) === true ? ourTop : undefined,
           );
+        // Paid with any number of creatures (Plumb the Forbidden): what is
+        // due is the spare ones, which v1's own cast counts.
+        if (due && cantrip === null && legal.kind === "cast-spell" && givesUpX(this.cards, legal) !== undefined) {
+          cantrip = this.toCastSpell(view.state, legal);
+        }
         // A divided amount's candidates each carry their shares (`withDivisions`).
         const listed = candidateActions(aimOffer(view.state, this.cards, player, legal), player, relevantXsOn(view.state, this.cards, player));
         const aimed = withDivisions(view.state, this.cards, legal, this.oneStartForCopies(legal, listed));

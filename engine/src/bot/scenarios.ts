@@ -2805,6 +2805,32 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "doesn't take Doomsday for a tutor",
+    rule: "Five cards of a library and half our life: not for a card on top of it.",
+    position(registry) {
+      // Scored 41 points under passing, and cast all the same by the rule for
+      // Vampiric Tutor and its like (`isTopTutorDue`): three of ten seats of
+      // the card-strength runs asked on the full clock (2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Grizzly Bears", A);
+      for (const name of ["Shivan Dragon", "Craw Wurm", "Sol Ring", "Serra Angel"]) game.debugSpawn(name, A, "library");
+      for (let i = 0; i < 40; i += 1) game.debugSpawn("Swamp", A, "library");
+      holding(game, [B, C, D], 3);
+      // Nothing else to do: no land to play, and a Wurm three mana away.
+      game.debugSpawn("Craw Wurm", A, "hand");
+      const doomsday = game.debugSpawn("Doomsday", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type !== "cast-spell" || action.card !== doomsday,
+          detail: `holding Doomsday on three Swamps, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "keeps Demonic Consultation where the card it wants is the only one",
     rule: "One copy lies anywhere: a dig for it leaves too little of the library to live on one time in four.",
     position(registry) {
