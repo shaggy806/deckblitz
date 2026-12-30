@@ -137,6 +137,23 @@ describe("card strength, by the shuffle", () => {
     expect(never.cast).toBeNull();
   });
 
+  it("gives a card a few seats had, all of them losers, no error of nothing", () => {
+    // Card 3 dealt to nobody but losers, thirty of them, some past the eighth draw.
+    let left = 30;
+    const rows = dealt(1000, () => 1).map((row) => ({
+      ...row,
+      deal: row.deal.map(({ h, l }, seat) => {
+        const drop = (ids: number[]): number[] => ids.map((at) => (at !== 3 ? at : seat !== row.win && (left -= 1) >= 0 ? at : -1));
+        return { h: drop(h), l: drop(l) };
+      }),
+    }));
+    const lost: { n: number; points: number; error: number } = effects(entries, rows)[3];
+
+    expect(lost.n).toBeGreaterThan(15);
+    expect(lost.points).toBeLessThan(-20);
+    expect(lost.error).toBeGreaterThan(6);
+  });
+
   it("draws in what the error could have made, the more of it the further", () => {
     const [sure, unsure]: { best: number }[] = shrunk([
       { name: "a", n: 1, points: 10, error: 1 },

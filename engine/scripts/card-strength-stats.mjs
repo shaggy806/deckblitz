@@ -7,6 +7,9 @@
 /** A card counts for a seat dealt it in its opening hand or its next eight draws. */
 export const DEEP = 8;
 
+/** The seats of the usual spread counted beside a card's own (`effects`). */
+const SPREAD_PRIOR = 20;
+
 const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 
 /** How a seat did: the win, or nothing. */
@@ -40,6 +43,9 @@ export const placed = (row, seat) => {
  * the other seats of its own deck over the run, not against the table.
  *
  * `n` seats were dealt it, `points` is the effect and `error` its 95% range.
+ * The spread among those seats is taken with {@link SPREAD_PRIOR} more of the
+ * usual kind: thirty-one that all lost have none of their own, and a card so
+ * dealt read as -23.6 ± 1.3 (2026-12-30).
  * `by` is what is counted (`won`, or `placed`).
  */
 export function effects(entries, rows, { deep = DEEP, only = () => true, by = won } = {}) {
@@ -49,12 +55,14 @@ export function effects(entries, rows, { deep = DEEP, only = () => true, by = wo
   const squares = new Float64Array(entries.length);
   const seen = new Float64Array(entries.length);
   let total = 0;
+  let spread = 0;
   let seats = 0;
   for (const row of rows) {
     if (!only(row)) continue;
     row.deal.forEach((dealt, seat) => {
       const over = by(row, seat) - usual(row, seat);
       total += over;
+      spread += over * over;
       seats += 1;
       for (const at of [...dealt.h, ...dealt.l.slice(0, deep)]) {
         if (at < 0) continue;
@@ -70,7 +78,7 @@ export function effects(entries, rows, { deep = DEEP, only = () => true, by = wo
     const with_ = n > 0 ? sum[at] / n : 0;
     // Over real decks the seats without it are its deck's own, and in the gap already.
     const without = rows[0]?.decks !== undefined ? 0 : (total - sum[at]) / Math.max(1, seats - n);
-    const variance = n > 1 ? (squares[at] - n * with_ * with_) / (n - 1) : NaN;
+    const variance = n > 1 ? (squares[at] - n * with_ * with_ + (SPREAD_PRIOR * spread) / seats) / (n - 1 + SPREAD_PRIOR) : NaN;
     return { name, n, points: 100 * (with_ - without), error: 196 * Math.sqrt(variance / Math.max(1, n)) };
   });
 }
