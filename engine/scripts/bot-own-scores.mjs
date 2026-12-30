@@ -1,18 +1,20 @@
 // Where the full bot does other than its own scores say (2026-12-30). Whole games of four full bots with real decks, and
 // at every move the search made, the score of what it did beside the best score it gave. Rules hold a card back, plans
-// are followed, guards refuse: nearly all of it is meant. What isn't shows in four lists:
+// are followed, guards refuse: nearly all of it is meant. What isn't shows in five lists:
 //
 //   a win passed over      its best move won the game on the spot, and it did something else
 //   a way out not taken    what it did loses the game by its own reading, and another move didn't
 //   worse than passing     a move 3 points or more under a pass, with no plan behind it (Doomsday, cast for a tutor)
 //   waited, and never came a pass 12 points or more under a cast that wasn't made within a round either
+//   a lesser play made     the same of another play, with no plan behind it: often the better one's mana
 //
 //   npm run bot:own-scores -w engine -- [--minutes 20] [--parallel 6] [--decks "A,B,C,D[;…]"] [--from 1] [--top 14]
 //     [--budget work] [--out .scratch/own-scores.ndjson] [--read]
 //
-// It found an overloaded Cyclonic Rift held through a turn that lost the game (`nowOrNever` in `eval-bot.ts`). A line is a
-// place to read, not a verdict: `bot:watch` with the game's decks and seed plays it again. The score is the bot's own, so
-// what it values wrongly isn't here. A game takes two or three minutes and 1.3 GB a process.
+// It found an overloaded Cyclonic Rift held through a turn that lost the game (`nowOrNever` in `eval-bot.ts`), and the mana
+// of a held Infernal Grasp spent on next to nothing (`spendsInstantMana`). A line is a place to read, not a verdict:
+// `bot:watch` with the game's decks and seed plays it again. The score is the bot's own, so what it values wrongly isn't
+// here. A game takes two or three minutes and 1.3 GB a process.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,6 +61,7 @@ async function worker() {
       const act = bot.act.bind(bot);
       bot.act = (view) => {
         seen = [];
+        const earlier = bot.turnPlan;
         const did = act(view), s = game.state;
         const scores = did ? seen.filter(([a]) => same(a, did)).map(([, score]) => score) : [];
         if (seen.length < 2 || scores.length === 0) return did;
@@ -67,7 +70,10 @@ async function worker() {
         const passes = seen.filter(([a]) => a.type === "pass-priority").map(([, score]) => score);
         const pass = passes.length === 0 ? null : Math.max(...passes);
         if (best[1] - got < 6 && (did.type === "pass-priority" || pass === null || pass - got < 3)) return did;
-        const plan = bot.turnPlan?.turn === s.turn.number ? bot.turnPlan.steps.length : 0;
+        // The moves of the plan it is on, this one with them. A line of one move leaves none to come, and is a plan all the
+        // same: what says so is that the plan is new.
+        const on = bot.turnPlan?.turn === s.turn.number && (bot.turnPlan !== earlier || bot.turnPlan.steps.length > 0);
+        const plan = on ? bot.turnPlan.steps.length + 1 : 0;
         const words = (action) => describeAnswer(E, s, action, registry).slice(0, 200);
         rows.push({
           g, seat, deck: decks[seat].name, turn: s.turn.number, step: s.turn.step, own: s.turnOrder[s.turn.activePlayerIndex] === me,
@@ -142,11 +148,13 @@ function report(games) {
   list("a win passed over", rows.filter((r) => r.score >= WON && r.got < WON));
   list("a way out not taken", rows.filter((r) => losing(r.got) && r.score > DOOMED && r.score < WON));
   list("worse than passing, with no plan and in time", rows.filter((r) => !r.passed && r.plan === 0 && !r.late && r.pass !== null && r.pass > DOOMED && r.pass - r.got >= 3));
-  const waits = rows.flatMap((r) => {
+  const better = rows.flatMap((r) => {
     const name = /^Cast (.+?)(?: →| \(|$)/.exec(r.best)?.[1];
-    if (!r.passed || name === undefined || r.score - r.got < 12 || r.score > GUARD) return [];
+    if ((!r.passed && r.plan > 0) || name === undefined || r.score - r.got < 12 || r.score > GUARD) return [];
     return [{ ...r, came: r.game.casts.some(([turn, seat, cast]) => seat === r.seat && cast === name && turn >= r.turn && turn <= r.turn + r.game.out.length) }];
   });
+  const waits = better.filter((r) => r.passed);
   console.log(`\n${waits.length} passes on a cast 12 points or more better; it came within a round ${waits.filter((r) => r.came).length} times`);
   list("waited, and never came", waits.filter((r) => !r.came));
+  list("a lesser play made, and the better one never came", better.filter((r) => !r.passed && !r.came));
 }

@@ -899,6 +899,12 @@ const MOST_GROWN = 5;
  * price, a point or so for its mana. */
 const EQUIP_DUE_WITHIN = 2;
 
+/** And how far under it any other play that is due may be (`lastPassFallback`):
+ * the card a suspend puts where the evaluation doesn't look is three points.
+ * Past this it costs the turn something: the mana of what we go on to cast
+ * after a pass, or of an answer kept in hand. */
+const DUE_WITHIN = 8;
+
 /** How many creatures nothing can block are tried in an attack that scores no
  * better for them (`attackClimbed`). */
 const FREE_HITS_TRIED = 8;
@@ -2678,10 +2684,11 @@ export class EvalBotController extends HeuristicBotController {
    * combat steps keep its mana (`spendsHeldMana`). */
   private heldPlay: { readonly turn: number; readonly action: Action; readonly then?: readonly Action[] } | null = null;
   /** An instant whose removal was the best play of a window that wasn't its
-   * moment (`waitsForItsMoment`): kept in hand, and for the rest of the turn
-   * it was kept on, if that turn is ours, nothing spends the mana it needs
-   * (`spendsInstantMana`). */
-  private instantHeld: { readonly turn: number; readonly action: Action } | null = null;
+   * moment (`waitsForItsMoment`): kept where it is, and for the rest of the
+   * turn it was kept on nothing spends the mana it needs
+   * (`spendsInstantMana`). `stint` tells the card from itself once it has been
+   * cast (rule 400.7): it may be played from exile or the graveyard too. */
+  private instantHeld: { readonly turn: number; readonly action: Action; readonly stint: number } | null = null;
   /** Whether `instantHeld` was on offer on a board, read once a board. */
   private instantOffered = new WeakMap<GameState, boolean>();
   /** An instant wipe in hand for the attack it answers (`keepAnswerMana`), and
@@ -4189,7 +4196,16 @@ export class EvalBotController extends HeuristicBotController {
       // below it, once it is the best play again: Captain N'ghathrod waited
       // behind a held Overcharged Amalgam that no longer was (a decision diff,
       // 2026-12-22).
-      if (!this.heldForTheRound(view.state) && this.spendsInstantMana(view.state, action)) continue;
+      // On another player's turn the same goes for all of it: a removal kept
+      // for the attack keeps its mana while it is the best play there is.
+      if (
+        activePlayerOf(view.state) === player &&
+        view.state.zones.shared.stack.length === 0 &&
+        !this.heldForTheRound(view.state) &&
+        this.spendsInstantMana(view.state, action)
+      ) {
+        continue;
+      }
       budget.left -= 1;
       const victim = mustKill.get(action);
       const score = this.score(view, action, budget, victim, bestScore);
@@ -4456,7 +4472,7 @@ export class EvalBotController extends HeuristicBotController {
       !this.nowOrNever(view.state, best, bestScore, passScore, budget) &&
       !this.doesMoreNow(view, best, bestScore, passScore, budget)
     ) {
-      this.instantHeld = { turn: view.state.turn.number, action: best };
+      this.instantHeld = { turn: view.state.turn.number, action: best, stint: stintOf(view.state, best) };
       this.instantOffered = new WeakMap();
       const kept = best;
       // What the kept instant's mana rules out, for the replay.
@@ -4473,7 +4489,10 @@ export class EvalBotController extends HeuristicBotController {
         // v1 plays on to the same end as the pass's.
         const tiesPass = other === pass && Math.abs(score - otherScore) <= TIE;
         if (tiesPass ? !tiesAct || this.lastRefusedTies.includes(action) : !(score > otherScore)) continue;
-        if (this.spendsInstantMana(view.state, action)) {
+        // With something on the stack it may be the answer to it, which has no
+        // later: refused only where it gains less than half as much.
+        const answers = view.state.zones.shared.stack.length > 0 && score - passScore >= (bestScore - passScore) / 2;
+        if (!answers && this.spendsInstantMana(view.state, action)) {
           ruledOut.push(action);
           continue;
         }
@@ -4563,9 +4582,19 @@ export class EvalBotController extends HeuristicBotController {
     // two creatures The Wind Crystal had just given flying were tapped for one,
     // and nobody attacked (H3FH7-1 turn 15, 2026-12-28). Nor anything where
     // passing on to combat wins the game: {7} went on Ultima Weapon, and none
-    // was left for Propaganda's two (745Q7-1 turn 26).
+    // was left for Propaganda's two (745Q7-1 turn 26). Nor anything else well
+    // below passing, or with the mana of an instant just held back: Greater
+    // Gargadon was suspended with one of the six lands Sweet-Gum Recluse was
+    // to be cast with after combat (`bot:own-scores`, 2026-12-30), and a
+    // Murder kept for their turn went uncast for Ancestral Vision.
     if (cantrip !== null) {
-      const poor = this.equips(view.state, cantrip) && (scored.get(cantrip) ?? passScore) < passScore - EQUIP_DUE_WITHIN;
+      const under = passScore - (scored.get(cantrip) ?? passScore);
+      // Held back in this window, or on this turn of ours: on another
+      // player's, what it was held for earlier may have come and gone.
+      const keeping = activePlayerOf(view.state) === player || (this.instantHeld !== null && waiting.has(this.instantHeld.action));
+      const poor =
+        under > (this.equips(view.state, cantrip) ? EQUIP_DUE_WITHIN : DUE_WITHIN) ||
+        (keeping && this.spendsInstantMana(view.state, cantrip));
       if (followed !== null || poor || wonThisTurn(passScore, view.state.turn.number)) cantrip = null;
     }
     if (best.type === "pass-priority" && owed !== null && !wonThisTurn(passScore, view.state.turn.number)) cantrip = owed;
@@ -11435,25 +11464,23 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * Whether `action`, on the turn of ours an instant was kept back on
+   * Whether `action`, on the turn an instant was kept back on
    * (`instantHeld`), spends the mana that instant needs: played out to an
    * empty stack, the instant is no longer on offer (`heldOnOffer`, asked of
-   * the engine, colours and all). Only with nothing on the stack, and only
-   * on our own turn: an answer to something is never refused for it, and on
-   * another player's turn the search has what it had. What waits for the end
-   * of the turn before ours (`heldForTheRound`) is kept its mana through the
-   * others' turns too: a cantrip in the first upkeep left Hullbreaker Horror
-   * uncast.
+   * the engine, colours and all). On the other players' turns as on ours,
+   * since that is where its moment is: a cantrip in the first upkeep left
+   * Hullbreaker Horror uncast. A removal's mana was kept on our own turn alone
+   * until 2026-12-30: the two an Infernal Grasp was held with, 37 points over
+   * passing, went on giving up our own 5/5 for a third of a point. An answer
+   * to what is on the stack is for the caller to let by.
    */
   private spendsInstantMana(state: GameState, action: Action): boolean {
     const held = this.instantHeld;
     const me = this.playerId;
     if (held === null || held.turn !== state.turn.number || held.action.type !== "cast-spell") return false;
-    if (state.zones.shared.stack.length > 0) return false;
-    if (activePlayerOf(state) !== me && !this.heldForTheRound(state)) return false;
-    if (action.type !== "cast-spell" && action.type !== "activate-ability") return false;
+    if (action.type === "pass-priority" || action.type === "play-land") return false;
     if (action.type === "cast-spell" && action.card === held.action.card) return false;
-    if (state.objects[held.action.card]?.zone !== "hand") return false;
+    if (stintOf(state, held.action) !== held.stint) return false;
     let offered = this.instantOffered.get(state);
     if (offered === undefined) {
       offered = heldOnOffer(state, this.cards, me, held.action);
@@ -11732,6 +11759,11 @@ export class EvalBotController extends HeuristicBotController {
     return after;
   }
 }
+
+/** Which stay in its zone the card `action` casts is on (rule 400.7), -1 for
+ * no card. */
+const stintOf = (state: GameState, action: Action): number =>
+  action.type === "cast-spell" ? (state.objects[action.card]?.zoneChangeCount ?? 0) : -1;
 
 /**
  * Whether `held` — a cast or activation put off until our second main phase

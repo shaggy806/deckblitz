@@ -7723,6 +7723,56 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "keeps the mana of the Murder it holds rather than suspend Ancestral Vision with it",
+    rule: "A play made whenever there is nothing better doesn't take the mana of an answer just kept for their turn.",
+    position(registry) {
+      // Murder scored 13 above passing and was held for Bob's Angel, and the
+      // Island went on the suspend (built from `bot:own-scores`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 2);
+      lands(game, "Island", A, 1);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Baneslayer Angel", B);
+      onBoard(game, "Craw Wurm", C);
+      game.debugSpawn("Murder", A, "hand");
+      const vision = game.debugSpawn("Ancestral Vision", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "suspend" && action.card === vision),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps the mana of Settle the Wreckage rather than suspend Rift Bolt with it",
+    rule: "Nor is it made where the search has it well below passing.",
+    position(registry) {
+      // Four lands, and all four are Settle's: the suspend read 25 under
+      // passing and was made all the same.
+      const game = table(registry, [A, B, C, D], A);
+      for (const p of [A, B, C, D]) game.state.players[p].life = 14;
+      lands(game, "Plains", A, 3);
+      lands(game, "Mountain", A, 1);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Baneslayer Angel", B);
+      onBoard(game, "Craw Wurm", B);
+      onBoard(game, "Craw Wurm", C);
+      game.debugSpawn("Settle the Wreckage", A, "hand");
+      const bolt = game.debugSpawn("Rift Bolt", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "suspend" && action.card === bolt),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "suspends Ancestral Vision",
     rule: "A suspend for one mana is three cards later; the evaluation can't see them, the rule can.",
     position(registry) {
@@ -8832,6 +8882,65 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "keeps its mana for the removal it holds in its graveyard",
+    rule: "What is kept keeps its mana wherever it is cast from.",
+    position(registry) {
+      // Putrefy, exiled by Ixhel, Scion of Atraxa for its owner to play, was
+      // held for Multani, and its mana went on Blight Mamba: the guard asked
+      // for a card in hand (`bot:own-scores`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 4);
+      onBoard(game, "Lier, Disciple of the Drowned", A);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Craw Wurm", B);
+      game.debugSpawn("Murder", A, "graveyard");
+      game.debugSpawn("Scathe Zombies", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...([false, true] as const).map((spell) =>
+    asked({
+      name: `keeps the mana of the Murder it holds through Bob's turn rather than draw a card with it${spell ? ", with his Craw Wurm on the stack" : ""}`,
+      rule: "What is kept for a better moment keeps its mana on the other players' turns too, where that moment is.",
+      position(registry) {
+        // Dina, Essence Brewer gave up a 5/5 for a third of a point in an
+        // opponent's upkeep with the last two mana, and Infernal Grasp, held at
+        // 37 for Toralf, couldn't be cast (`bot:own-scores`, 2026-12-30). Kept
+        // in the upkeep alone, the mana went a window later, under a creature
+        // spell the draw was no answer to.
+        const game = table(registry, [A, B, C, D], B);
+        lands(game, "Swamp", A, 2);
+        lands(game, "Island", A, 2);
+        lands(game, "Forest", B, 6);
+        onBoard(game, "Azure Mage", A);
+        onBoard(game, "Baneslayer Angel", B);
+        game.debugSpawn("Murder", A, "hand");
+        holding(game, [B, C, D], 4);
+        if (spell) castAndPassTo(game, B, game.debugSpawn("Craw Wurm", B, "hand"), A);
+        else game.advanceUntil((s) => s.priority.holder === A || s.result.over);
+        if (game.state.turn.step !== "precombat-main" || game.state.priority.holder !== A) {
+          return { passed: false, detail: "alice never held priority in bob's main phase" };
+        }
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: action.type === "pass-priority",
+            detail: `chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
   asked({
     name: "kills the vanilla blocker in the way of an attack that ends its controller",
     rule: "A removal held for a better target still clears the way to a kill this turn.",

@@ -98,8 +98,9 @@ things measured and left are in `docs/backlog-notes.md`.
 - **Where the full bot did other than its own scores said, look whether it did it later.** `bot:own-scores` screens whole games
   for it. Nearly all such moves are passes that wait on purpose: a wipe for after combat, a Cyclonic Rift for the end step
   before its turn. What is left is short enough to read: the first night of it (2026-12-30, 640 games) found a Rift held while
-  the game was lost, by a bot that had scored casting it right at every window. Doomsday cast for a tutor the same day was of
-  the kind, 40 points under passing by the bot's own score.
+  the game was lost, by a bot that had scored casting it right at every window, and in 40 games with real decks the mana of a
+  held Infernal Grasp spent on a third of a point. Doomsday cast for a tutor the same day was of the kind, 40 points under
+  passing by the bot's own score.
 - **Read the games a run dropped before what it found.** An error, a draw and a game cut short are each somebody's fault: two
   card-strength batches had three real ones in their own files, one of them drawing a third of the games it touched, under a
   report that said "left out" (2026-12-29). Print every kind of error with its count, not the first few.
