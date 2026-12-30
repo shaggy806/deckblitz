@@ -54,8 +54,9 @@
 // clock, about ten times slower, and out of time it plays v1's pick), --spells
 // N or A-B (150: the most played instants and sorceries in a --ranks pool, so
 // that things get removed; 150-300 for the next ones).
-// It plays `dist/`; with no build, `npm run quick -w engine -- run
-// scripts/card-strength.mjs …`. Its games aren't kept as other tools' are
+// It plays `dist/`, or with `--frozen` a copy of it (a minute or two to make),
+// so that a run of hours isn't disturbed by a build; with no build, `npm run
+// quick -w engine -- run scripts/card-strength.mjs …`. Its games aren't kept as other tools' are
 // (`keep-game.mjs`): cards made for the test can't be played again from a record.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -63,6 +64,7 @@ import { constants, setPriority } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { workingDist } from "./baseline-build.mjs";
 import { clockOf } from "./bot-clock.mjs";
 import { castAgainstHeld, effects, goesWith, onceCast, placed, repeats, shrunk } from "./card-strength-stats.mjs";
 import { seatBot } from "./combo-table.mjs";
@@ -79,7 +81,7 @@ const flag = (name, otherwise) => {
 };
 
 // A flag it doesn't know stops it, where it once began a run of something else (`--help` did, 2026-12-29).
-const FLAGS = ["dir", "games", "minutes", "parallel", "player", "players", "ranks", "spells", "pool", "ends", "best", "worst", "decks", "fleeting", "report", "top", "card"];
+const FLAGS = ["dir", "games", "minutes", "parallel", "player", "players", "ranks", "spells", "pool", "ends", "best", "worst", "decks", "fleeting", "frozen", "report", "top", "card"];
 const unknown = args.filter((a) => a.startsWith("--") && !FLAGS.includes(a.slice(2)));
 if (unknown.length > 0) {
   const about = readFileSync(fileURLToPath(import.meta.url), "utf8").split(/\r?\n/);
@@ -109,14 +111,14 @@ const PLAYERS = Number(flag("players", "4"));
 /** Games a process is given at a time, and where one is stopped: a turn, and seconds. */
 const BATCH = 8;
 const LAST_TURN = 100;
-const LONGEST = PLAYER === "light" || PLAYER === "v1" ? 40 : 360;
+const LONGEST = PLAYER === "light" || PLAYER === "v1" ? 90 : 360;
 /** What a card nobody can cast came to, dealt 9,000 times (-2.1 ± 0.8), for a run with too few of them. */
 const USUAL_BLANK = -2.1;
 /** Costs past this are left out of a pool: a random deck never casts them. */
 const DEAREST = 12;
 
 const engineOf = async () => {
-  const from = (file) => import(pathToFileURL(join(ENGINE, "dist", file)).href);
+  const from = (file) => import(pathToFileURL(join(process.env.CARD_STRENGTH_DIST ?? join(ENGINE, "dist"), file)).href);
   const E = await from("index.js");
   return { E, S: await from("bot/simulate.js"), define: (await from("cards/define.js")).defineCard, rankOf: (await from("cards/edhrec-rank.js")).edhrecRankOf };
 };
@@ -129,23 +131,33 @@ function cardsOf({ E, define }) {
   for (const n of [2, 4, 6]) plain(`Plain ${n}`, `{${n}}`, n);
   plain(BLANK, "{30}", 1);
   plain(CAPTAIN, "{W}{U}{B}{R}{G}", 5, { colors: ["W", "U", "B", "R", "G"], supertypes: ["legendary"] });
+  const forGeneric = (cost) => {
+    if (cost === null) return null;
+    const value = E.manaValue(E.parseManaCost(cost));
+    const xs = (cost.match(/\{X\}/g) ?? []).length;
+    return "{X}".repeat(xs) + (value > 0 || xs === 0 ? `{${value}}` : "");
+  };
+  /**
+   * `card` with `mark` after its name and every face's, all for generic mana. A card with faces is cast as one
+   * of them, by its own definition: with the first renamed alone, a two-faced card kept its coloured cost and
+   * its old name, was cast one time in five and found by no one who named it (146 cards, until 2026-12-30).
+   */
+  const copied = (card, mark) => {
+    const faces = card.faces?.map((face) => face + mark) ?? null;
+    for (const name of new Set([card.name, ...(card.faces ?? [])])) {
+      const face = registry.get(name);
+      if (!registry.has(name + mark)) registry.register({ ...face, name: name + mark, manaCost: forGeneric(face.manaCost), ...(faces === null ? {} : { faces }) });
+    }
+    return card.name + mark;
+  };
   /** `name` for generic mana, or `null` for one that can't be cast from the hand that way. */
   const generic = (name) => {
-    const as = name + GENERIC;
-    if (registry.has(as)) return as;
+    if (registry.has(name + GENERIC)) return name + GENERIC;
     if (!registry.has(name)) return null;
     const card = registry.get(name);
-    if (card.manaCost === null || card.types.includes("land")) return null;
-    const value = E.manaValue(E.parseManaCost(card.manaCost));
-    const xs = (card.manaCost.match(/\{X\}/g) ?? []).length;
-    registry.register({ ...card, name: as, manaCost: "{X}".repeat(xs) + (value > 0 || xs === 0 ? `{${value}}` : "") });
-    return as;
+    return card.manaCost === null || card.types.includes("land") ? null : copied(card, GENERIC);
   };
-  const fleeting = (name) => {
-    const as = name + GENERIC + FLEETING;
-    if (!registry.has(as)) registry.register({ ...registry.get(generic(name)), name: as });
-    return as;
-  };
+  const fleeting = (name) => (registry.has(name + GENERIC + FLEETING) ? name + GENERIC + FLEETING : copied(registry.get(name), GENERIC + FLEETING));
   const isPermanent = (name) => !["instant", "sorcery"].some((type) => registry.get(name).types.includes(type));
   return { registry, generic, fleeting, isPermanent };
 }
@@ -222,6 +234,7 @@ async function main() {
   const games = until === null ? Number(flag("games", "4000")) : 1_000_000;
   console.log(`${run.decks ? `${decksIn(run.decks).length} decks` : `${run.pool.length} cards`}, ${rows.length} games so far${until === null ? `, ${games} more` : `; to ${new Date(until).toLocaleTimeString("en-US")}`}`);
   const parallel = Number(flag("parallel", "14"));
+  if (has("frozen")) process.env.CARD_STRENGTH_DIST = workingDist().dist;
   // Handed out a few at a time, and none once the time is up.
   const jobs = Array.from({ length: Math.ceil(games / BATCH) }, (_, i) => ({ from: next + i * BATCH, count: BATCH, until }));
   let played = 0;

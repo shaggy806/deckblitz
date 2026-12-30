@@ -289,6 +289,10 @@ cards move by 0.3 of a point.
   gone: put what was mended into the next pool.
 - **No more "leaves at once" copies** unless asked for (`--fleeting`). Of 669, six were better than a blank by more than
   their error, where luck alone gives 17. They took a quarter of every permanent's deals.
+- **A copy of a card with faces is a copy of each face** (2026-12-30). The test's copies were renamed and made generic by
+  their front alone, so a two-faced card was still cast at its coloured cost, one time in five where others were four, and
+  nobody who named one found it. 146 cards, 30 of them in the two batches above (Etali, Primal Conqueror the best known):
+  their numbers there are too low.
 - **Quote the size a card has in a real deck**, about half, and the real bots' beside the quick ones'.
 - **Hours for the real bots go to what decides something**: 3,600 games of theirs take as long as some 27,000 of the quick
   bots'. Which of the misused cards they misuse too is worth that. That they put the strong cards in the same order isn't
