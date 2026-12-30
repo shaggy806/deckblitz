@@ -10010,7 +10010,10 @@ export class HeuristicBotController extends AutomaticController {
     const def = this.registry.get(offer.cardName);
     if (def.additionalCost?.sacrifice === undefined || def.effect === null || def.effect === undefined) return false;
     const fodder = this.cheapestFodder(state, offer.sacrifice.choices);
-    if (fodder === undefined || !computeCharacteristics(state, this.registry, fodder).types.includes("creature") || this.isSpareFodder(state, fodder)) return false;
+    // Offered on a board a look past a land finds (`castsWeWouldMake`), it may
+    // be a token the land makes, and no object of this one: spare enough.
+    if (fodder === undefined || state.objects[fodder] === undefined) return false;
+    if (!computeCharacteristics(state, this.registry, fodder).types.includes("creature") || this.isSpareFodder(state, fodder)) return false;
     const cast = this.toCastSpell(state, offer);
     if (cast.type !== "cast-spell" || finishesAnOpponent(state, def.effect, this.playerId)) return false;
     const worth = effectWorth(def.effect, {

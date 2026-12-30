@@ -12,6 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { EvalBotController } from "../bot/eval-bot.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import { HeuristicBotController, ScriptedController } from "../controller.js";
 import { effectWorth } from "../effect-worth.js";
@@ -326,5 +327,21 @@ describe("what a cost discards or taps", () => {
     const events = played(game);
     expect(events.some((e) => e.type === "spell-cast")).toBe(true);
     expect(events.filter((e) => e.type === "permanent-returned-to-hand")).toEqual([]);
+  });
+
+  // Which land to play is told by what each lets it cast on the board after
+  // it, and the cheapest thing Village Rites could take there was a Beast the
+  // land had just made, no object yet on the board asked about: the look threw,
+  // and stopped the game (`bot:own-scores` game 3025, 2026-12-30).
+  it("looks past a land at a spell paid for with what the land makes", () => {
+    for (const Bot of [HeuristicBotController, EvalBotController]) {
+      const { game } = table({ life: 40 });
+      holding(game, A, 0);
+      lands(game, "Swamp", 2);
+      spawn(game, "Rampaging Baloths");
+      for (const name of ["Swamp", "Forest", "Village Rites", "Sign in Blood"]) toHand(game, name);
+      invalidateComputedCache();
+      expect(new Bot(A, game.registry).act(game.controllerView(A)).type).toBe("play-land");
+    }
   });
 });
