@@ -384,6 +384,10 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   player in v2's look-aheads) falls short of the search: whole games of quick bots with real decks, a sample of their moves
   scored by v2, and the loss summed by what was done and what was better, with the games to look at. `--options` keeps every
   spell it could have cast at a choice between several, with its score: what `bot/cast-order.ts` is fitted to and judged by.
+- `bot:own-scores [-- --minutes 20] [--parallel 6] [--decks "A,B,C,D[;…]"] [--read]` (2026-12-30): where the full bot does other
+  than its own scores say, over whole games with real decks: a win on the spot passed over, a way out of losing not taken, a
+  move under passing with no plan behind it, and a play it waited with that never came. Nearly all it does against its scores
+  is meant; these four lists are the rest. Read the games, then `bot:watch` their turns.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`

@@ -110,7 +110,8 @@
     "bot:field": "node scripts/bot-field.mjs",
     "bot:price": "node scripts/bot-price.mjs",
     "bot:regret": "node scripts/bot-regret.mjs",
-    "bot:shortfall": "node scripts/bot-shortfall.mjs"
+    "bot:shortfall": "node scripts/bot-shortfall.mjs",
+    "bot:own-scores": "node scripts/bot-own-scores.mjs"
   },
   "keywords": [],
   "author": "",
