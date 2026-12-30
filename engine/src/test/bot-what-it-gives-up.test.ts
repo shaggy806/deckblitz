@@ -245,6 +245,17 @@ describe("what a cost discards or taps", () => {
     expect(turn(["Tyvar, the Pummeler", "Craw Wurm"]).life).toBe(31);
   });
 
+  it("keeps its creatures untapped where all Earthcraft gives is a mana it can't use", () => {
+    const { game } = table({ life: 40 });
+    holding(game, A, 1);
+    holding(game, B, 0);
+    lands(game, "Forest", 1);
+    for (const name of ["Earthcraft", "Craw Wurm", "Grizzly Bears"]) spawn(game, name, A, { sick: true });
+    invalidateComputedCache();
+    const creatures = game.state.zones.shared.battlefield.filter((id) => game.state.objects[id]!.summoningSick === true);
+    expect(played(game).filter((e) => e.type === "permanent-tapped" && creatures.includes(e.object))).toEqual([]);
+  });
+
   it("attacks rather than tap for a waterbend", () => {
     expect(turn(["Waterbender Ascension", "Craw Wurm", "Grizzly Bears"], { forests: 2 }).life).toBe(32);
   });
@@ -252,6 +263,56 @@ describe("what a cost discards or taps", () => {
   it("crews a Vehicle with what hits less hard than it does", () => {
     expect(turn(["Smuggler's Copter", "Llanowar Elves"]).life).toBe(37);
     expect(turn(["Smuggler's Copter", "Craw Wurm"]).life).toBe(34);
+    expect(turn(["Peacewalker Colossus", "Grizzly Bears", "Grizzly Bears"], { forests: 0 }).life).toBe(34);
+  });
+
+  it("crews no Vehicle that can't attack or block", () => {
+    /** Alice's Hill Giant attacks Bob's bot, who has two Bears and a 6/6 with crew 4: what it activates, and what blocks. */
+    const defended = (tapped: boolean): { crews: number; blockers: readonly ObjectId[]; colossus: ObjectId } => {
+      const { game, a } = table({ life: 40 });
+      for (const player of [A, B]) holding(game, player, 0);
+      const giant = spawn(game, "Hill Giant");
+      game.state.objects[giant]!.summoningSick = false;
+      const colossus = spawn(game, "Peacewalker Colossus", B, { tapped });
+      for (let i = 0; i < 2; i += 1) spawn(game, "Grizzly Bears", B);
+      invalidateComputedCache();
+      const registry = registryOf(game);
+      a.declareAttackersFn = () => [{ attacker: giant, defender: B }];
+      const on = Game.fromSnapshot(game.snapshot(), { registry, controllers: { [A]: a, [B]: new HeuristicBotController(B, registry) } });
+      on.advanceUntil((s) => s.turn.number > game.state.turn.number);
+      return {
+        crews: on.events.filter((e) => e.type === "ability-activated" && e.player === B).length,
+        blockers: on.events.flatMap((e) => (e.type === "blocker-declared" ? [e.blocker] : [])),
+        colossus,
+      };
+    };
+    const up = defended(false);
+    expect(up.crews).toBe(1);
+    expect(up.blockers).toEqual([up.colossus]);
+    // Left untapped, the two Bears take the Giant between them.
+    const down = defended(true);
+    expect(down.crews).toBe(0);
+    expect(down.blockers).toHaveLength(2);
+    // Nor on its own turn into something that would kill it.
+    const { game } = table({ life: 40 });
+    for (const player of [A, B]) holding(game, player, 0);
+    for (const name of ["Peacewalker Colossus", "Grizzly Bears", "Grizzly Bears"]) game.state.objects[spawn(game, name, A)]!.summoningSick = false;
+    spawn(game, "Colossal Dreadmaw", B);
+    spawn(game, "Colossal Dreadmaw", B);
+    invalidateComputedCache();
+    expect(played(game).some((e) => e.type === "ability-activated")).toBe(false);
+  });
+
+  it("crews no creature an Aura made a Vehicle with a bigger one", () => {
+    const { game } = table({ life: 40 });
+    for (const player of [A, B]) holding(game, player, 0);
+    const bears = spawn(game, "Grizzly Bears", A);
+    spawn(game, "Craw Wurm", A);
+    game.state.objects[spawn(game, "Swift Reconfiguration", B)]!.attachedTo = bears;
+    invalidateComputedCache();
+    const events = played(game);
+    expect(events.some((e) => e.type === "ability-activated")).toBe(false);
+    expect(events.some((e) => e.type === "attackers-declared")).toBe(true);
   });
 
   it("returns nothing of its own to hand for Cloudstone Curio", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EvalBotController } from "../bot/eval-bot.js";
+import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import { A, B, C, lands, spawn, table, toHand } from "./harness.js";
 
@@ -16,6 +17,7 @@ const played = (
   plains: number,
   life = 12,
   mine: readonly string[] = ["Grizzly Bears", "Grizzly Bears"],
+  Bot: typeof EvalBotController | typeof HeuristicBotController = EvalBotController,
 ): { readonly game: Game; readonly did: readonly string[] } => {
   const { game } = table({ life: 40, players: 3 });
   const own = game.state.zones.perPlayer[A];
@@ -27,7 +29,7 @@ const played = (
   for (const name of mine) spawn(game, name);
   for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm"]) spawn(game, name, B);
   for (const name of hand) toHand(game, name);
-  const bot = new EvalBotController(A, game.registry);
+  const bot = new Bot(A, game.registry);
   const did: string[] = [];
   for (let i = 0; i < 80; i += 1) {
     game.advanceUntil((s) => s.result.over || s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
@@ -58,5 +60,34 @@ describe("a wipe held for after combat", () => {
     const { did } = played(["Wrath of God", "Path to Exile"], 5, 6);
     expect(did).not.toContain("Path to Exile");
     expect(did).toContain("Wrath of God");
+  });
+});
+
+/**
+ * The quick bot held the wipe as well, and spent its mana on a creature in the
+ * meantime: of 57 random moments where the search wanted a wipe, in games with
+ * real decks, it did something else, and far worse, in 33 (2026-12-30).
+ */
+describe("a wipe the quick bot holds for after combat", () => {
+  const quick = (hand: readonly string[], plains: number, life?: number, mine?: readonly string[]) =>
+    played(hand, plains, life, mine, HeuristicBotController).did;
+
+  it("has its mana kept, what it takes attacking first", () => {
+    expect(quick(["Wrath of God", "Serra Angel"], 5)).toEqual([`attack ${C} ${C}`, "Wrath of God"]);
+    // With mana for both, the creature comes after it.
+    expect(quick(["Wrath of God", "Serra Angel"], 9)).toEqual([`attack ${C} ${C}`, "Wrath of God", "Serra Angel"]);
+  });
+
+  it("goes first where there is no attack to wait for", () => {
+    expect(quick(["Wrath of God", "Serra Angel"], 5, 12, [])).toEqual(["Wrath of God"]);
+  });
+
+  it("keeps no mana where it isn't due, nor where it would take more of ours", () => {
+    expect(quick(["Wrath of God", "Serra Angel"], 5, 60)).toContain("Serra Angel");
+    expect(quick(["Wrath of God", "Serra Angel"], 5, 12, ["Colossal Dreadmaw", "Colossal Dreadmaw", "Colossal Dreadmaw", "Colossal Dreadmaw"])).toContain("Serra Angel");
+  });
+
+  it("keeps the creatures that pay for it home", () => {
+    expect(quick(["Wrath of God", "Serra Angel"], 3, 12, ["Avacyn's Pilgrim", "Grizzly Bears"])).toEqual([`attack ${C}`, "Wrath of God"]);
   });
 });

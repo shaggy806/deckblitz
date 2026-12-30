@@ -1664,6 +1664,11 @@ export function auraPolarity(def: CardDefinition): Polarity {
     // Lignify): whatever it gets beside, the loss is the point — even a 3/3
     // Elk (Kenrith's Transformation) is a lock on a commander.
     if (ability.loseAllAbilities === true) return "harm";
+    // "Enchanted permanent is a Vehicle artifact with crew 5 and it loses all
+    // other card types" (Swift Reconfiguration), or "a colorless Forest land"
+    // (Song of the Dryads): no creature any more. Read as neither, it went on
+    // its own caster's best one.
+    if (ability.setTypes !== undefined && !ability.setTypes.includes("creature")) return "harm";
     // A Zendikon's "enchanted land is a 3/3 black Ooze creature": a land
     // made a creature fights for its controller, whatever it can't do —
     // Guardian Zendikon's defender is a wall's, not a penalty.

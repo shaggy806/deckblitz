@@ -433,6 +433,14 @@ export function givesUpX(registry: CardRegistry, legal: XOffer): { readonly filt
   return { filter: cost.sacrifice, copies: cost.copyForEachSacrificed === true };
 }
 
+/** What a spell takes to be cheaper, as many as X says (Dargo, the
+ * Shipwrecker; Rottenmouth Viper), which {@link givesUpX} leaves out. */
+export function givesUpToPay(registry: CardRegistry, legal: XOffer): CardFilter | undefined {
+  if (legal.kind !== "cast-spell" || !registry.has(legal.cardName)) return undefined;
+  const cost = registry.get(legal.cardName).additionalCost;
+  return cost?.sacrificeCount === "x" && cost.sacrificeReduces !== undefined ? cost.sacrifice : undefined;
+}
+
 /** What one more X costs, where that isn't mana: the X's at which it starts to
  * cost more, or `undefined` for a price this doesn't weigh (mana; a tap, cards
  * from a graveyard). `last` is the most X that keeps whatever mustn't be

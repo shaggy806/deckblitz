@@ -187,6 +187,7 @@ const MAX_COPIES = 30;
  * a later turn's, and the creature has healed. Vein Ripper, a 6/5 that had
  * taken 4 in the turn's first combat, read as living through 4 more and
  * blocked in its third (the user's Liliana game, 352VY-1 turn 30, 2026-12-15).
+ * `crewed` is a Vehicle to count as the creature a crew would make it.
  */
 export function combatCreatures(
   state: GameState,
@@ -195,10 +196,11 @@ export function combatCreatures(
   untappedOnly: boolean,
   onOwnTurn = false,
   thisTurn = false,
+  crewed?: ObjectId,
 ): CombatCreature[] {
   // A pure read of one state, called outside any other cache region by the
   // combat search: without one, every characteristics fold here was fresh.
-  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn), state);
+  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn, crewed), state);
 }
 
 /**
@@ -228,6 +230,7 @@ function combatCreaturesUncached(
   untappedOnly: boolean,
   onOwnTurn: boolean,
   thisTurn: boolean,
+  crewed: ObjectId | undefined,
 ): CombatCreature[] {
   const out: CombatCreature[] = [];
   const controllerLands = landTypesControlledBy(state, registry, player);
@@ -240,7 +243,7 @@ function combatCreaturesUncached(
     const ready = readyToBlock(state, registry, object);
     if (untappedOnly && !ready) continue;
     const c = computeCharacteristics(state, registry, id);
-    if (!c.types.includes("creature") && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
+    if (!c.types.includes("creature") && id !== crewed && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
     // Nor will it have untapped to attack next turn (`held-tapped.ts`), or be
     // here to (`running-out.ts`).
     const stays = noCombat || untapsMissed(state, registry, object) > 0 || goneByNextCombat(state, registry, object);

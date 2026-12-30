@@ -147,7 +147,7 @@ function effectRamps(effect: EffectSpec | null): boolean {
 /** A mana rock, a mana creature, a ritual or a land-fetching ramp spell — the
  * cards whose job is to make the next turn's mana rather than to affect the
  * board. Lands aren't ramp; they're counted as themselves. */
-function isRamp(def: CardDefinition): boolean {
+export function isRamp(def: CardDefinition): boolean {
   if (def.types.includes("land")) return false;
   // Crop Rotation's land is another land sacrificed: no more mana than before.
   const sacrificed = def.additionalCost?.sacrifice;

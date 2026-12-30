@@ -43,6 +43,7 @@ import {
   computeCharacteristics,
   computedCacheMemo,
   effectiveSubtypes,
+  hasManaAbility,
   invalidateComputedCache,
   lethalDamageLeft,
   playerProtectedFrom,
@@ -55,7 +56,8 @@ import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
 import { enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
-import { givesUpX, massWorthAt, relevantXs } from "./bot/relevant-x.js";
+import { castOrderWorth } from "./bot/cast-order.js";
+import { givesUpToPay, givesUpX, massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { withoutRunawayCopies } from "./bot/runaway-copies.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
@@ -2600,6 +2602,7 @@ function exilesTheRest(effect: EffectSpec | null | undefined): boolean {
 /** Lands in play past which one more in hand is hardly a card (`discardedFor`). */
 const LANDS_PLENTY = 7;
 
+
 /** The steps of our own turn with our attack still ahead of us. */
 const ATTACK_AHEAD: ReadonlySet<string> = new Set(["upkeep", "draw", "precombat-main", "begin-combat"]);
 
@@ -4736,6 +4739,10 @@ export class HeuristicBotController extends AutomaticController {
       if (spare < xValue && (legal.xCost?.minXByTargetCount !== undefined || (spare === 0 && !givenUp.copies))) return passFor(player);
       xValue = Math.max(legal.xCost?.minX ?? 0, Math.min(xValue, spare));
     }
+    // Nor does it give the board up to pay for a spell: five creatures and
+    // artifacts went to Rottenmouth Viper, a 6/6 (`bot:strength`, 2026-12-30).
+    const toPay = givesUpToPay(this.registry, legal);
+    if (toPay !== undefined && xValue !== undefined && this.spareToGiveUp(state, { filter: toPay, copies: false }) < xValue) return passFor(player);
     // An X paid in life is never the most there is to pay: `lifeX`.
     const inLife = legal.xCost?.paidInLife === true ? this.lifeX(state, legal, targets) : undefined;
     if (inLife === null) return passFor(player);
@@ -5530,15 +5537,14 @@ export class HeuristicBotController extends AutomaticController {
    * quarter for one that can only block, nothing in the end step before our
    * own turn. They were free, so two a turn went to a Spacecraft in the first
    * main phase and none attacked (`bot:strength`, 2026-12-30). A crew costs
-   * what it leaves home: nothing, where the Vehicle hits harder than those
-   * that crew it. A saddle's Mount is what they are tapped for.
+   * the same unless the Vehicle does more than they would (`crewPays`). A
+   * saddle's Mount is what they are tapped for.
    */
   private tappedFor(state: GameState, legal: ActivateAbilityLegal): number {
     // What waterbend taps where the mana falls short (rule 701.67a).
     const bent = legal.waterbend?.byX?.[legal.xCost?.maxX ?? 0]?.proof ?? legal.waterbend?.proof ?? [];
     if (legal.tapCost === undefined && bent.length === 0) return 0;
-    const kind = this.crewOrSaddle(state, legal.source, legal.abilityIndex);
-    if (kind === "saddle") return 0;
+    if (legal.text.startsWith("Saddle ")) return 0;
     const me = this.playerId;
     const living = state.turnOrder.filter((p) => !state.players[p].hasLost);
     const active = activePlayerOf(state);
@@ -5549,20 +5555,54 @@ export class HeuristicBotController extends AutomaticController {
         ? []
         : ((action?.type === "activate-ability" ? action.tap : undefined) ??
           defaultTapPicks(legal.tapCost, (id) => state.objects[id]?.summoningSick === true));
+    if (legal.text.startsWith("Crew ") && this.crewPays(state, legal.source, tapped)) return 0;
     const toAttack = active === me && ATTACK_AHEAD.has(state.turn.step);
-    let given = 0;
-    let power = 0;
-    for (const id of [...tapped, ...bent]) {
-      const c = computeCharacteristics(state, this.registry, id);
-      if (!c.types.includes("creature")) continue;
-      const attacks = toAttack && state.objects[id]?.summoningSick !== true;
-      if (attacks) power += c.power;
-      given += attacks ? KILL_WORTH / 2 : KILL_WORTH / 4;
+    return [...tapped, ...bent].reduce((given, id) => {
+      if (!computeCharacteristics(state, this.registry, id).types.includes("creature")) return given;
+      return given + (toAttack && state.objects[id]?.summoningSick !== true ? KILL_WORTH / 2 : KILL_WORTH / 4);
+    }, 0);
+  }
+
+  /**
+   * Whether the Vehicle `id`, crewed now by tapping `crew`, does more in this
+   * turn's combat than they would. On our own turn it attacks a player and
+   * lives (`wouldDieAttacking`), for more than those of them that could attack
+   * as safely, and a point for each that stays home. On another player's it
+   * blocks something that attacks us, which none of them could for nothing,
+   * and lives, or takes what is worth more with it, or is needed to live. A
+   * tapped one does neither, and one just cast can't attack: Peacewalker
+   * Colossus was crewed 26 times on other players' turns in six games,
+   * already tapped from its own attack, and blocked nothing (`bot:strength`,
+   * 2026-12-30).
+   */
+  private crewPays(state: GameState, id: ObjectId, crew: readonly ObjectId[]): boolean {
+    const vehicle = state.objects[id];
+    if (vehicle === undefined || vehicle.tapped) return false;
+    const me = this.playerId;
+    const it = combatCreatures(state, this.registry, me, false, true, true, id).find((c) => c.id === id);
+    if (it === undefined) return false;
+    const active = activePlayerOf(state);
+    if (active === me) {
+      if (!ATTACK_AHEAD.has(state.turn.step)) return false;
+      const others = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost && !playerProtectedFrom(state, p, me));
+      const ready = (object: ObjectId, haste: boolean): boolean => haste || state.objects[object]?.summoningSick !== true;
+      const attacks = (as: CombatCreature): boolean =>
+        as.canAttack && ready(as.id, as.keywords.has("haste")) && others.some((p) => !this.wouldDieAttacking(state, as.id, p, as));
+      if (!attacks(it)) return false;
+      const team = this.combatants(state, me, "attacking");
+      const instead = crew.map((member) => team.find((c) => c.id === member));
+      return it.damage > instead.reduce((sum, c) => sum + (c !== undefined && attacks(c) ? c.damage : 1), 0);
     }
-    if (kind !== "crew") return given;
-    // On another player's turn it is for a block (`crewsForNothing`).
-    const worthIt = active !== me || (toAttack && computeCharacteristics(state, this.registry, legal.source).power > power);
-    return worthIt ? 0 : given;
+    if (active === undefined || state.turn.step !== "declare-attackers") return false;
+    const coming = this.combatants(state, active, "attacking").filter((a) => this.attackCostsUs(state, a.id));
+    const able = coming.filter((a) => !a.keywords.has("menace") && canBlock(it, a));
+    if (able.length > 0 && this.attackComing(state) >= state.players[me].life) return true;
+    const home = this.combatants(state, me, "blocking").filter((c) => crew.includes(c.id));
+    return able.some((a) => {
+      if (home.some((c) => canBlock(c, a) && !killsAlone(a, c))) return false;
+      if (!killsAlone(a, it)) return true;
+      return killsAlone(it, a) && blockWorth(state, this.registry, a.id) >= blockWorth(state, this.registry, id) + this.tradeMargin;
+    });
   }
 
   /** Whether a permanent has a trigger on something else dying, being
@@ -6472,37 +6512,118 @@ export class HeuristicBotController extends AutomaticController {
       .map((effect) => ({ effect, sweeps: this.namingOurType(state, sweepsOf(effect)) }))
       .filter(({ sweeps }) => sweeps.length > 0);
     if (ways.length === 0) return false;
-    const me = this.playerId;
-    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
-    const danger = (Math.max(0, state.players[me]?.life ?? 0) * (opponents + 1)) / WIPE_DANGER;
-    const creatures = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
-      return (
-        object !== undefined &&
-        (object.controller === me || state.players[object.controller]?.hasLost === false) &&
-        computeCharacteristics(state, this.registry, id).types.includes("creature")
-      );
-    });
-    const dealer = this.ourBiggest(state);
+    const danger = this.wipeDanger(state);
     return ways.every(({ effect, sweeps }) => {
       if (!takesEveryones(sweeps) || refills(effect)) return false;
-      let taken = 0;
-      let lost = 0;
-      let spared = 0;
-      for (const id of creatures) {
-        const object = state.objects[id]!;
-        const power = hitsFor(state, this.registry, id);
-        const swept = this.sweptAway(state, sweeps, id, x, dealer);
-        if (object.controller !== me) {
-          // Not from what the game turns on, whatever else is out: Felidar
-          // Sovereign alone, its player on 70 life (`decidesTheGame`).
-          if (swept && decidesTheGame(state, this.registry, id) >= DECIDES_NOW) return false;
-          if (swept) taken += power;
-        } else if (swept) lost += power;
-        else spared += power;
-      }
-      return taken < danger && (spared === 0 || spared < lost);
+      const { taken, lost, spared, decides } = this.wipeTakes(state, sweeps, x);
+      return !decides && taken < danger && (spared === 0 || spared < lost);
     });
+  }
+
+  /** What the opponents' creatures a wipe takes must hit for to be a danger to
+   * us ({@link WIPE_DANGER}). */
+  private wipeDanger(state: GameState): number {
+    const me = this.playerId;
+    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
+    return (Math.max(0, state.players[me]?.life ?? 0) * (opponents + 1)) / WIPE_DANGER;
+  }
+
+  /** What the opponents' creatures hit for together, by what would be a danger
+   * to us (`wipeDanger`): 1 is one. */
+  private dangerNow(state: GameState): number {
+    const power = state.zones.shared.battlefield.reduce((sum, id) => {
+      const object = state.objects[id];
+      if (object === undefined || object.controller === this.playerId || state.players[object.controller]?.hasLost !== false) return sum;
+      return computeCharacteristics(state, this.registry, id).types.includes("creature") ? sum + hitsFor(state, this.registry, id) : sum;
+    }, 0);
+    return power / Math.max(1, this.wipeDanger(state));
+  }
+
+  /** What the creatures `sweeps` take hit for together (`hitsFor`), the
+   * opponents' and ours, and those of ours they spare. `decides` is whether one
+   * of theirs is what the game turns on, whatever else is out: Felidar
+   * Sovereign alone, its player on 70 life (`decidesTheGame`). */
+  private wipeTakes(
+    state: GameState,
+    sweeps: readonly Sweep[],
+    x: number | undefined,
+  ): { readonly taken: number; readonly lost: number; readonly spared: number; readonly decides: boolean } {
+    const dealer = this.ourBiggest(state);
+    const out = { taken: 0, lost: 0, spared: 0, decides: false };
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      const ours = object?.controller === this.playerId;
+      if (object === undefined || (!ours && state.players[object.controller]?.hasLost !== false)) continue;
+      if (!computeCharacteristics(state, this.registry, id).types.includes("creature")) continue;
+      const power = hitsFor(state, this.registry, id);
+      const swept = this.sweptAway(state, sweeps, id, x, dealer);
+      if (ours) out[swept ? "lost" : "spared"] += power;
+      else if (swept) {
+        out.taken += power;
+        out.decides ||= decidesTheGame(state, this.registry, id) >= DECIDES_NOW;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Whether `offer` casts a board wipe we need now: every way it can be cast
+   * takes creatures of the opponents' that are a danger to us (`wipeDanger`),
+   * or what the game turns on, and that hit for more than those of ours it
+   * takes. One that makes or brings back creatures too is weighed as any spell
+   * is.
+   */
+  private wipeIsDue(state: GameState, offer: CastSpellLegal): boolean {
+    const ways = this.wipeEffectsOf(offer)
+      .map((effect) => ({ effect, sweeps: this.namingOurType(state, sweepsOf(effect)) }))
+      .filter(({ sweeps }) => sweeps.length > 0);
+    if (ways.length === 0) return false;
+    const cast = this.toCastSpell(state, offer);
+    if (cast.type !== "cast-spell") return false;
+    const danger = this.wipeDanger(state);
+    return ways.every(({ effect, sweeps }) => {
+      if (refills(effect)) return false;
+      const { taken, lost, decides } = this.wipeTakes(state, sweeps, cast.xValue);
+      return taken > lost && (decides || taken >= danger);
+    });
+  }
+
+  /** The wipe this turn's mana is kept for (`savesForWipe`), and the turn. */
+  private wipeKept: { readonly turn: number; readonly offer: CastSpellLegal } | null = null;
+
+  /**
+   * Whether the mana we have is for a wipe that is due (`wipeIsDue`) and waits
+   * for our attack (`holdsWipeForCombat`): nothing else is cast or activated
+   * until it is, after combat. The quick bot held the wipe and cast a creature
+   * meanwhile, so the mana was gone and it never came: of 57 moments where the
+   * search wanted a wipe, it did something else, and far worse, in 33 (random
+   * moments of its games with real decks, 2026-12-30).
+   */
+  private savesForWipe(state: GameState, options: readonly LegalAction[]): boolean {
+    const { number, step } = state.turn;
+    if (activePlayerOf(state) !== this.playerId || step === "postcombat-main") return false;
+    if (this.wipeKept?.turn === number) return state.objects[this.wipeKept.offer.card]?.zone === "hand";
+    if (step !== "precombat-main") return false;
+    const offer = options.find(
+      (o): o is CastSpellLegal =>
+        o.kind === "cast-spell" && this.holdsWipeForCombat(state, o) && this.wouldCast(state, o, true) && this.wipeIsDue(state, o),
+    );
+    if (offer !== undefined) this.wipeKept = { turn: number, offer };
+    return offer !== undefined;
+  }
+
+  /** With a wipe kept for after this combat (`savesForWipe`): the creatures of
+   * ours it takes, which lose nothing by attacking first, and those its mana
+   * may need, which stay untapped. */
+  private beforeTheWipe(state: GameState): { readonly taken: (id: ObjectId) => boolean; readonly paying: (id: ObjectId) => boolean } | null {
+    const kept = this.wipeKept;
+    if (kept === null || kept.turn !== state.turn.number || state.objects[kept.offer.card]?.zone !== "hand") return null;
+    const sweeps = this.namingOurType(state, this.wipeEffectsOf(kept.offer).flatMap(sweepsOf));
+    const dealer = this.ourBiggest(state);
+    return {
+      taken: (id) => this.sweptAway(state, sweeps, id, undefined, dealer),
+      paying: (id) => hasManaAbility(state, this.registry, state.objects[id]!),
+    };
   }
 
   /**
@@ -7067,9 +7188,11 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   private activationWorth(state: GameState, legal: ActivateAbilityLegal): number | null {
-    // A granted ability, or a card the registry doesn't know: no telling.
+    // A granted ability, or a card the registry doesn't know: no telling, but
+    // not for a creature tapped or something given up (Imposter Mech's crew,
+    // which the creature it copies doesn't print).
     const ability = printedAbilityOf(this.registry, legal);
-    if (ability === undefined) return 0;
+    if (ability === undefined) return legal.sacrifice !== undefined || this.tappedFor(state, legal) > 0 ? null : 0;
     const polarities = offerPolarities(this.registry, legal, polarityBias(state, this.playerId));
     const damages = offerDamage(this.registry, legal, state, this.playerId);
     const targets = withMustTarget(
@@ -7122,12 +7245,13 @@ export class HeuristicBotController extends AutomaticController {
       killed = Math.max(killed, targetValue(state, this.registry, ref));
     });
     if (finishesAnOpponent(state, effect, this.playerId)) worth += FINISHES_A_PLAYER;
-    // A land untapped is mana for a card in hand, or nothing: Earthcraft
-    // tapped the team after everything was cast.
+    // A land untapped is a mana, for a card in hand or for nothing, and never
+    // worth a blocker: Earthcraft tapped the team after everything was cast.
     if (effect?.kind === "untap" && typeof effect.target === "number") {
       const land = targets[effect.target];
-      const hand = state.zones.perPlayer[this.playerId].hand;
-      if (land?.kind === "object" && isLandObject(state, this.registry, land.object) && hand.every((id) => isLandObject(state, this.registry, id))) worth = 0;
+      if (land?.kind === "object" && isLandObject(state, this.registry, land.object)) {
+        worth = state.zones.perPlayer[this.playerId].hand.every((id) => isLandObject(state, this.registry, id)) ? 0 : Math.min(worth, KILL_WORTH / 4);
+      }
     }
     const aside = this.turnsAside(state, legal, effect, targets);
     if (aside === false || this.leavesOurAttack(state, effect, targets)) return null;
@@ -9836,8 +9960,9 @@ export class HeuristicBotController extends AutomaticController {
 
   /** Whether this bot would cast `o` now, given the mana: none of the
    * reasons it holds a spell applies. What `act` casts from, and what a land
-   * drop's `castableAfter` counts. */
-  private wouldCast(state: GameState, o: CastSpellLegal): boolean {
+   * drop's `castableAfter` counts. `afterCombat` is a wipe asked about for
+   * then (`savesForWipe`). */
+  private wouldCast(state: GameState, o: CastSpellLegal, afterCombat = false): boolean {
     return (
       // Never asks another player to help pay (rule 702.132a): in a game of
       // opponents the help rarely comes, and a refusal leaves nothing done.
@@ -9845,7 +9970,9 @@ export class HeuristicBotController extends AutomaticController {
       !this.taxWouldKill(state, o) &&
       !this.leavesUsABill(state, o) &&
       !this.aimsOnlyAtWrongSide(state, o) &&
-      !this.harmsOnlyUs(state, o) &&
+      // By the creature, with each opponent's a share of ours: not said of a
+      // wipe that takes two Bears for three Craw Wurms.
+      !(this.harmsOnlyUs(state, o) && !this.wipeIsDue(state, o)) &&
       !this.holdsOwnPhaseOut(state, o) &&
       !this.holdsTakeForBetter(state, o) &&
       !this.holdsRemovalForMore(state, o) &&
@@ -9862,7 +9989,7 @@ export class HeuristicBotController extends AutomaticController {
       !this.givesTooMuchFor(state, o) &&
       !this.drawsTooDear(state, o) &&
       !this.holdsForASpell(state, o) &&
-      !this.holdsWipeForCombat(state, o) &&
+      (afterCombat || !this.holdsWipeForCombat(state, o)) &&
       !this.holdsNinjaForCombat(state, o) &&
       !(this.holdsWipeForMore(state, o) && this.wipeClearsTheWay(state, o) === null) &&
       !this.holdsManaForMain(state, o) &&
@@ -9890,7 +10017,7 @@ export class HeuristicBotController extends AutomaticController {
       state,
       me: this.playerId,
       controller: this.playerId,
-      targets: cast.targets.map((t) => t ?? undefined),
+      targets: (cast.targets ?? []).map((t) => t ?? undefined),
       source: offer.card,
       gaveUp: [fodder],
       cards: this.registry,
@@ -9986,6 +10113,7 @@ export class HeuristicBotController extends AutomaticController {
     }
     if (lands.length > 0) return this.toPlayLand(this.bestLand(view, lands));
     if (fetch !== undefined) return this.toActivateAbility(view.state, fetch);
+    if (this.savesForWipe(view.state, options)) return passFor(player);
 
     // A cast payoff goes before the turn's other spells (`payoffFirst`): one it
     // would cast now, before those it would. Picked from everything on offer,
@@ -9993,24 +10121,37 @@ export class HeuristicBotController extends AutomaticController {
     // a removal spell then held for a better target (2026-12-23).
     const would = options.filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o));
     const casts = would.map((o) => this.toCastSpell(view.state, o));
-    const payoff = payoffFirst(view, this.registry, casts, (offer) => this.onceResolved(view, offer));
+    // A wipe we need goes before all of them, or their mana is its own.
+    const wipe = would.find((o) => this.wipeIsDue(view.state, o));
+    const payoff = wipe === undefined ? payoffFirst(view, this.registry, casts, (offer) => this.onceResolved(view, offer)) : null;
     if (payoff !== null) return payoff;
     // A cost reducer that lets a second spell fit this turn (`reducerFirst`).
-    const reducer = this.reducerFirst(view, casts);
+    const reducer = wipe === undefined ? this.reducerFirst(view, casts) : null;
     if (reducer !== null) return reducer;
 
     const spells = would.filter((o) => !this.holdsForNextSpell(o, options));
     if (spells.length > 0) {
-      // The dearest, the first of a tie; of a card's sneak offers the one that
-      // takes back the attacker worth least (rule 702.190a).
+      // What is worth most first (`castOrderWorth`), the first of a tie; of a
+      // card's sneak offers the one that takes back the attacker worth least
+      // (rule 702.190a).
+      const worth = new Map<CastSpellLegal, number>();
+      const worthOf = (o: CastSpellLegal): number => {
+        const known = worth.get(o);
+        if (known !== undefined) return known;
+        const cast = this.toCastSpell(view.state, o);
+        const aimed = cast.type === "cast-spell" ? (cast.targets ?? []) : [];
+        const value = castOrderWorth(view.state, this.registry, player, o.card, o.cardName, aimed, () => this.dangerNow(view.state));
+        worth.set(o, value);
+        return value;
+      };
       const takesBackLess = (b: CastSpellLegal, a: CastSpellLegal): boolean =>
         a.card === b.card &&
         a.sneakReturn !== undefined &&
         b.sneakReturn !== undefined &&
         blockWorth(view.state, this.registry, b.sneakReturn.object) < blockWorth(view.state, this.registry, a.sneakReturn.object);
-      const best = spells.reduce((a, b) =>
-        this.manaValueOf(b.cardName) > this.manaValueOf(a.cardName) || takesBackLess(b, a) ? b : a,
-      );
+      const best =
+        wipe ??
+        spells.reduce((a, b) => (takesBackLess(b, a) || worthOf(b) > worthOf(a) ? b : a));
       const cast = this.toCastSpell(view.state, best);
       // A "dies" payoff for what the wipe takes goes first (`payoffBeforeWipe`).
       const payoff = this.payoffBeforeWipe(
@@ -10342,7 +10483,8 @@ export class HeuristicBotController extends AutomaticController {
     // either applies.
     // Combat damage, not power: a 0/4 wall under Arcades, the Strategist
     // deals 4.
-    const able = legal.eligible.filter((id) => assignedCombatDamage(state, this.registry, id) > 0);
+    const wipe = this.beforeTheWipe(state);
+    const able = legal.eligible.filter((id) => assignedCombatDamage(state, this.registry, id) > 0 && wipe?.paying(id) !== true);
     // Going wide for lethal: everything at a player whose blockers can't stop
     // enough of it, though each creature alone would die attacking. v1 sent
     // nothing with six 1/1s against two 2/2s and the player at 4 (the deck
@@ -10368,10 +10510,9 @@ export class HeuristicBotController extends AutomaticController {
     const safeOf = (attacker: ObjectId): readonly (PlayerId | ObjectId)[] => {
       const known = safe.get(attacker);
       if (known !== undefined) return known;
-      const found = [...(legal.defendersFor[attacker] ?? [])]
-        .filter(reachable)
-        .sort(byValue)
-        .filter((d) => !this.wouldDieAttacking(state, attacker, d));
+      const there = [...(legal.defendersFor[attacker] ?? [])].filter(reachable).sort(byValue);
+      const lives = there.filter((d) => !this.wouldDieAttacking(state, attacker, d));
+      const found = lives.length === 0 && wipe?.taken(attacker) === true ? there : lives;
       safe.set(attacker, found);
       return found;
     };
@@ -10757,8 +10898,10 @@ export class HeuristicBotController extends AutomaticController {
     state: GameState,
     attacker: ObjectId,
     defender: PlayerId | ObjectId,
+    /** `attacker` as it would attack, where it is no creature yet (a crew). */
+    as?: CombatCreature,
   ): boolean {
-    const me = this.combatants(state, state.objects[attacker]!.controller, "attacking").find((c) => c.id === attacker);
+    const me = as ?? this.combatants(state, state.objects[attacker]!.controller, "attacking").find((c) => c.id === attacker);
     if (me === undefined || damageProof(state, this.registry, attacker)) return false;
     // A planeswalker doesn't block; its controller's creatures do, and for a
     // battle its protector's (rule 310.9d), not our own.
