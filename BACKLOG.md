@@ -45,6 +45,7 @@ Detail: `docs/engine-gaps.md`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
 - **What the card check left**: what its fixers saw beside their faults, none proven yet (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
+- **An offer's delve counts cards the spell's own X exiles**: Gorex, the Tombshell with delve from Teval, Arbiter of Virtue.
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
 - **A cost "reduced by {N}" doesn't reach {X}**: The Meathook Massacre as Aminatou, Veil Piercer's miracle.
 - **A granted foretell refuses a card with no mana cost**: Dream Devourer and Ancestral Vision.
