@@ -16,7 +16,7 @@ import type {
   LegalAction,
   TapCostOffer,
 } from "./actions.js";
-import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility, sacrificeCostParts } from "./abilities.js";
+import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility, sacrificeCostParts, sacrificeCostReadsX } from "./abilities.js";
 import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, echoedChoices, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { attackIsFree, taxOn } from "./combat/attacking.js";
@@ -63,7 +63,7 @@ import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
 import { qualityIfAdded } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
-import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
+import { LANDS_WANTED, bouncesALand, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
   ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackbackLethal, damageThrough, dealsCounters, hitsFor, isLethal, killsAlone,
 } from "./bot/combat-math.js";
@@ -3246,8 +3246,9 @@ export class HeuristicBotController extends AutomaticController {
    * are down (`untappedEntryLapses`: a fast land, a reveal land).
    */
   private bestLand(view: ControllerView, offered: readonly PlayLandLegal[]): PlayLandLegal {
-    const first = this.tappedLandsFirst(view, offered);
-    const lands = first.length > 0 ? first : offered;
+    const staying = offered.filter((l) => !this.returnsItself(view.state, l));
+    const first = this.tappedLandsFirst(view, staying);
+    const lands = first.length > 0 ? first : staying.length > 0 ? staying : offered;
     if (lands.length === 1) return lands[0];
     const state = view.state;
     const me = this.playerId;
@@ -3389,6 +3390,24 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * Whether `land` would go straight back to our hand: one that returns a land
+   * we control as it enters (`bouncesALand`), with no other of ours out. As a
+   * land that enters tapped it was the first choice of a turn with nothing to
+   * cast, so v1 laid Golgari Rot Farm alone every turn of a game, a Forest and
+   * two more lands in its hand (an average Chatterfang deck, 2026-12-30).
+   */
+  protected returnsItself(state: GameState, land: PlayLandLegal): boolean {
+    return (
+      this.registry.has(land.cardName) &&
+      bouncesALand(this.registry.get(land.cardName)) &&
+      !state.zones.shared.battlefield.some((id) => {
+        const o = state.objects[id];
+        return o?.controller === this.playerId && this.registry.has(o.cardName) && this.registry.get(o.cardName).types.includes("land");
+      })
+    );
+  }
+
+  /**
    * The lands that enter tapped, where the game's first land should be one of
    * them; empty where what each casts this turn says it (`castableAfter`).
    *
@@ -3400,9 +3419,10 @@ export class HeuristicBotController extends AutomaticController {
    * Parker's Camera before a Bridge with two Signets 1.7 ± 0.5 (kept games
    * 7B4CR-1 turn 3 and K2C24-1 turn 2, 2026-12-28).
    */
-  protected tappedLandsFirst(view: ControllerView, lands: readonly PlayLandLegal[]): readonly PlayLandLegal[] {
+  protected tappedLandsFirst(view: ControllerView, offered: readonly PlayLandLegal[]): readonly PlayLandLegal[] {
     const state = view.state;
     const me = this.playerId;
+    const lands = offered.filter((l) => !this.returnsItself(state, l));
     if (lands.length < 2 || state.zones.shared.battlefield.some((id) => state.objects[id]?.controller === me)) return [];
     const tapped = lands.filter((l) => this.entersTapped(state, l.card, l.cardName) || this.fetchesTapped(l.cardName));
     const [quick, another] = lands.filter((l) => !tapped.includes(l));
@@ -5483,9 +5503,12 @@ export class HeuristicBotController extends AutomaticController {
    * games. Of several ("Sacrifice two other artifacts and/or creatures"), the
    * cheapest there are: a card each, a creature token half of one, a Food a
    * quarter. They were free, and Mondrak, Glory Dominus took two permanents
-   * a turn for a counter it had (`bot:strength`, 2026-12-29).
+   * a turn for a counter it had (`bot:strength`, 2026-12-29). `x` is how many
+   * an X of them comes to: read as none, Chatterfang, Squirrel General went to
+   * his own ability for a creature as small as a Squirrel, five times in five
+   * games (`bot:commanders`, 2026-12-30).
    */
-  private sacrificedFor(state: GameState, legal: ActivateAbilityLegal, killed: number): number {
+  private sacrificedFor(state: GameState, legal: ActivateAbilityLegal, killed: number, x: number): number {
     if (legal.sacrifice !== undefined) {
       const fodder = this.cheapestFodder(state, legal.sacrifice.choices, legal.source);
       if (fodder === undefined || state.objects[fodder]?.isToken === true) return KILL_WORTH;
@@ -5495,7 +5518,7 @@ export class HeuristicBotController extends AutomaticController {
     const ability = printedAbilityOf(this.registry, legal);
     let given = 0;
     const taken = new Set<ObjectId>();
-    for (const { filter, count } of sacrificeCostParts(ability?.cost.sacrifice, 0) ?? []) {
+    for (const { filter, count } of sacrificeCostParts(ability?.cost.sacrifice, x) ?? []) {
       const eligible = state.zones.shared.battlefield.filter(
         (id) =>
           !taken.has(id) &&
@@ -5513,9 +5536,10 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /** All an activation's cost gives up but mana and life: what it sacrifices
-   * (`sacrificedFor`), discards and taps, a card being {@link KILL_WORTH}. */
-  private givenUpFor(state: GameState, legal: ActivateAbilityLegal, killed: number): number {
-    return this.sacrificedFor(state, legal, killed) + this.discardedFor(state, legal) + this.tappedFor(state, legal);
+   * (`sacrificedFor`, `x` of them where the cost says X), discards and taps, a
+   * card being {@link KILL_WORTH}. */
+  private givenUpFor(state: GameState, legal: ActivateAbilityLegal, killed: number, x = 0): number {
+    return this.sacrificedFor(state, legal, killed, x) + this.discardedFor(state, legal) + this.tappedFor(state, legal);
   }
 
   /** A cost's discards: a card each, a quarter of one for a land past the
@@ -7210,6 +7234,9 @@ export class HeuristicBotController extends AutomaticController {
       stateTargetFacts(state, this.registry),
     );
     const effect = printedEffectOf(this.registry, legal);
+    // Untapped already: Basalt Monolith paid for its own untap with its own mana
+    // four times in every window of the game (`bot:commanders`, 2026-12-30).
+    if (effect?.kind === "untap" && effect.target === "source" && ability.cost.tap !== true && state.objects[legal.source]?.tapped === false) return null;
     /** The slots whose damage at an opponent or their permanent we can read:
      * priced below by what it does, where `effectWorth` takes any damage at
      * them for a card's worth. */
@@ -7265,7 +7292,8 @@ export class HeuristicBotController extends AutomaticController {
     // What is given up for it, and two life for a Phyrexian pip none of our
     // mana pays (rule 107.4f), a card's worth: Skrelv, Defector Mite's was
     // paid every turn for a turn of toxic 1.
-    let given = this.givenUpFor(state, legal, killed);
+    const x = legal.xCost !== undefined && sacrificeCostReadsX(ability.cost) ? (relevantXs(state, this.registry, this.playerId, legal, targets)?.[0] ?? legal.xCost.maxX) : 0;
+    let given = this.givenUpFor(state, legal, killed, x);
     if (ability.cost.mana?.includes("/P") === true && this.paysPipsInLife(state, ability.cost.mana)) given += KILL_WORTH;
     worth -= given;
     if (ability.cost.payLife !== undefined) {
@@ -8412,9 +8440,19 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /** Whether this bot's own cast of `offer` is an X spell at too small an X
-   * (`xTooSmall`). */
+   * (`xTooSmall`), or a permanent with nothing on it but the counters it is
+   * kicked for, unkicked: Everflowing Chalice went down on turn one with none
+   * (`bot:commanders`, 2026-12-30). */
   private holdsXForMore(state: GameState, offer: CastSpellLegal): boolean {
-    if (offer.xCost === undefined) return false;
+    if (offer.xCost === undefined) {
+      if (offer.kicked === true || !this.registry.has(offer.cardName)) return false;
+      const def = this.registry.get(offer.cardName);
+      return (
+        def.kicker?.multi === true &&
+        !def.types.includes("creature") &&
+        def.static.some((s) => s.replacement?.event === "enters-battlefield" && JSON.stringify(s.replacement).includes('"times-kicked"'))
+      );
+    }
     return this.xTooSmall(state, offer, this.toCastSpell(state, offer));
   }
 
@@ -10002,8 +10040,21 @@ export class HeuristicBotController extends AutomaticController {
       !this.holdsManaForMain(state, o) &&
       // A token-compensating removal instant waits for an opponent's turn
       // (`holdsCompensationFor`, which v2 checks against the target).
-      !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId && !this.neverOnTheirTurn(state, o))
+      !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId && !this.neverOnTheirTurn(state, o)) &&
+      !this.castEnough(state, o)
     );
+  }
+
+  /** Whether this card has been cast as often this turn as one ability is used
+   * ({@link activationsATurn}): with Tidespout Tyrant out and nobody else's
+   * permanent left, Mana Vault returned Basalt Monolith and the Monolith the
+   * Vault, each paying for the other, for as long as the game was let run
+   * (an average Kinnan deck, 2026-12-30). */
+  private castEnough(state: GameState, o: CastSpellLegal): boolean {
+    const now = state.turn.number;
+    let casts = 0;
+    for (const entry of state.journal?.entries ?? []) if (entry.kind === "spell-cast" && entry.turn === now && entry.object === o.card) casts += 1;
+    return casts >= this.activationsATurn;
   }
 
   /**

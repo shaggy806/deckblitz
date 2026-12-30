@@ -69,6 +69,25 @@ function sacrifices(mine: readonly string[], theirs: readonly string[], { mana =
   return played(game).filter((e) => e.type === "permanent-sacrificed" && e.player === A).length;
 }
 
+it("Everflowing Chalice waits for the mana to kick it", () => {
+  const chalice = (mana: number): boolean => casts(board("Everflowing Chalice", "Wastes", mana, { mine: 0, theirs: 0 }));
+  expect(chalice(1)).toBe(false);
+  expect(chalice(2)).toBe(true);
+});
+
+it("two cards that return each other to hand are cast a few times, not for ever", () => {
+  const { game } = table({ life: 40 });
+  holding(game, A, 0);
+  holding(game, B, 0);
+  spawn(game, "Tidespout Tyrant", A, { sick: true });
+  spawn(game, "Mana Vault", A);
+  toHand(game, "Basalt Monolith");
+  invalidateComputedCache();
+  const casts = played(game).filter((e) => e.type === "spell-cast").length;
+  expect(casts).toBeGreaterThan(2);
+  expect(casts).toBeLessThan(10);
+});
+
 describe("what a hand thrown away costs", () => {
   it("keeps One with Nothing back, whatever is in hand", () => {
     expect(casts(board("One with Nothing", "Swamp", 1, { mine: 5, theirs: 4 }))).toBe(false);
@@ -117,6 +136,14 @@ describe("what a permanent sacrificed costs", () => {
     expect(sacrifices(["Mondrak, Glory Dominus", "Grizzly Bears", "Grizzly Bears"], [], { mana: 3 })).toBe(0);
     // Two Foods for a card are still worth it.
     expect(sacrifices(["Savvy Hunter", "Food Token", "Food Token"], [])).toBe(2);
+  });
+
+  it("counts each of an X of them", () => {
+    // A Squirrel token for a creature its size, and not Chatterfang himself, nor
+    // three of them for one of three toughness.
+    expect(sacrifices(["Swamp", "Chatterfang, Squirrel General", "Squirrel Token"], ["Llanowar Elves"])).toBe(1);
+    expect(sacrifices(["Swamp", "Chatterfang, Squirrel General"], ["Llanowar Elves"])).toBe(0);
+    expect(sacrifices(["Swamp", "Chatterfang, Squirrel General", "Squirrel Token", "Squirrel Token", "Squirrel Token"], ["Centaur Courser"])).toBe(0);
   });
 
   it("gives up all of them where that finishes a player", () => {
@@ -244,6 +271,21 @@ describe("what a cost discards or taps", () => {
     for (const name of ["Earthcraft", "Uthros Research Craft"]) expect(turn([name, "Craw Wurm", "Grizzly Bears"]).life, name).toBe(32);
     // Tyvar is a 3/3 himself.
     expect(turn(["Tyvar, the Pummeler", "Craw Wurm"]).life).toBe(31);
+  });
+
+  it("doesn't pay to untap what isn't tapped", () => {
+    const untaps = (tapped: boolean): number => {
+      const { game } = table({ life: 40 });
+      holding(game, A, 0);
+      holding(game, B, 0);
+      lands(game, "Wastes", 3);
+      const monolith = game.state.objects[spawn(game, "Basalt Monolith", A)]!;
+      monolith.tapped = tapped;
+      invalidateComputedCache();
+      return played(game).filter((e) => e.type === "ability-activated" && e.source === monolith.id && e.onStack).length;
+    };
+    expect(untaps(false)).toBe(0);
+    expect(untaps(true)).toBe(1);
   });
 
   it("keeps its creatures untapped where all Earthcraft gives is a mana it can't use", () => {
