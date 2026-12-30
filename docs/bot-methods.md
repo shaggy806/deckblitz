@@ -78,6 +78,14 @@ things measured and left are in `docs/backlog-notes.md`.
 - **Count a lead before building it.** A play seen once in a game read by eye is a lead, not a rate. Ten left over from
   sixteen games were counted over the 564 kept ones in an afternoon (2026-12-22), and most dissolved: the bot did it
   rightly nearly every time, or the right play won no more often ("Tried", below).
+- **Swap a deck's commander for one nobody can cast.** `bot:commanders` plays EDHREC's average decks of the most played
+  commanders against each other, each deal twice with the real ones and the blanks changed round: how strong a deck is in the
+  bots' hands, and how much of it is the commander (`docs/plans/card-strength.md`, "The commanders"). The bottom of the
+  list and the games cut short are where the faults were: an hour of it found a 27-second wait in the engine and five plays
+  of the quick bot's, one of them the live one's too.
+- **Two runs agreeing proves nothing if they are the same games.** Same first seed, same shuffles: a run before a fix and
+  one after agreed at 0.95 on a number whose errors allowed for 0.4 (2026-12-30). Split one run into halves that share no
+  deal, and ask what agreement its own errors would let through.
 - **Deal a card at random and see who wins.** `bot:strength` plays quick bots with random decks and sets the seats the
   shuffle dealt a card early against the rest: 21,000 games of four seconds put ±2.4 points on each of 460 cards
   (2026-12-29, `docs/plans/card-strength.md`). A card worth less than one nobody can cast is one the bots hurt themselves

@@ -374,6 +374,10 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   random decks, quick bots, the seats dealt it early against the rest, and the same card gone as soon as it has arrived. A card below the
   Blank Page is one the bots hurt themselves with, and so is one whose casters win less than those who held it (the report's last list): a
   lead for `bot:probe`. ±2.4 points on 460 cards in 21,000 games, about two hours on this PC; a run carries on where its folder left off.
+- `bot:commanders -- [--top 100] [--minutes 60] --dir NAME [--player light|work:300] [--only "A|B"]` / `-- --report --dir NAME [--json FILE]`
+  (2026-12-30, `docs/plans/card-strength.md` "The commanders"): how strong the most played commanders are in their own average decks
+  (`decks:average -- --count 100 --all` fetches them once), and how much is the commander: whole four-player games, each seat's
+  commander real or a blank nobody can cast. One that adds nothing is a lead for `bot:probe`: the bots can't work it.
 - `bot:regret -- --decks "A,B,C,D[;…]" [--seeds 1-2] [--each 20] [--deals 8] [--confirm 24] [--kinds move,attack] [--against JSON] [--dist DIR] [--only FILE]` (2026-12-17):
   decisions sampled from whole games, the bot's answer and the next-best ones each played on over the same reshuffled deals,
   and those another answer beats, by how much win chance. No rule about what a misplay looks like, so it finds kinds no screen

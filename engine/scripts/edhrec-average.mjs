@@ -6,7 +6,8 @@
 //   npm run decks:average -w engine -- --pods 6                    # pods of four from what's fetched
 //
 // Walks `src/cards/top-commanders.txt` from rank `--from`, skipping a
-// commander the strong decks or `deck-bias.ts` already name, and writes
+// commander the strong decks or `deck-bias.ts` already name (not with `--all`:
+// `bot:commanders` wants every one of the most played), and writes
 // each plain average (all brackets together) as a deck file a `--decks` tool
 // seats by its path: `.scratch/edhrec-average/<slug>.json` (gitignored: the
 // lists are EDHREC's, and nothing under `src/` reads them, so no player is
@@ -56,7 +57,7 @@ const count = Number(flag("count", "40"));
 let kept = 0;
 for (const { rank, name } of ranked) {
   if (rank < from || kept >= count) continue;
-  if (known.includes(`"${name}"`)) continue;
+  if (!args.includes("--all") && known.includes(`"${name}"`)) continue;
   const slug = slugOf(name);
   const file = new URL(`${slug}.json`, dir);
   if (existsSync(file)) {

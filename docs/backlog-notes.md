@@ -9,6 +9,15 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **What the bots can't put together: the decks people win tournaments with** (2026-12-30, `bot:commanders`). Of the average
+  decks of the 100 most played commanders, the weakest in the bots' hands are K'rrik, Esika, Rograkh, Kilo, Fire Lord Azula,
+  Urza, Kenrith, Kinnan, Avatar Aang and The First Sliver, at 10 to 13% of their games where an even seat wins 25; the live
+  bots do better than that with Esika and K'rrik and no better with the others (Urza none of 27). Nobody has read their
+  games for why, but for one of Urza's: a hand of artifacts and counterspells and no board to speak of by turn 27. (Efficient
+  Construction, held to the end with mana for it, was held rightly: its mana was the blockers'.)
+- **Ghyrson Starn, Kelermorph's deck does worse with the live bots than with the quick ones** (2026-12-30): 4 of 32 games,
+  where the quick bots' strengths said 10. Two of them read by eye showed a deck of small pingers overrun by turn 26 and no
+  plain mistake.
 - **What the full bots sit on, in players' own decks: little** (2026-12-30). Replayed, 297 games left a castable card of sorcery speed in hand as the turn's second main phase ended 723 times, against 16,488 casts. Never or hardly cast: Approach of the Second Sun
   (mended), Gamble (four hands, one cast: a card and a card at random for the best in the library reads as a card down), Xantcha (a gift is priced as theirs). And a draw made after combat that was free before it came ten times in 11,180 turns.
 - **An opponent's pumps aren't in the swing back: rare** (2026-12-30). `crackback` counts what an opponent's activated burn, extra combats and doublers add to its next attack, and not what its open mana puts into a Lathliss or a Kessig Wolf Run
