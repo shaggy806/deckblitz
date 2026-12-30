@@ -8086,6 +8086,16 @@ export class Game {
           ? this.libraryTopMinX(player, card, face ?? 0, this.xPaymentCeiling(player))
           : 0;
       if (topLeastX === null) continue;
+      // And the most: Lurrus's "mana value 2 or less" reaches a Hangarback
+      // Walker at X 1 and no higher (601.3e).
+      const permittedX =
+        variantCost !== null && parseManaCost(variantCost).x > 0
+          ? this.permittedMostX(player, card, face ?? 0, via, graveyardGrant, topLeastX)
+          : undefined;
+      const xPlanAt = (paid: string | null, targets: number): { maxX: number; convoke: PaidConvoke[] } => {
+        const plan = this.xPlanFor(player, card, def, paid, face ?? 0, payingFor(paid), targets);
+        return permittedX === undefined || plan.maxX <= permittedX ? plan : { ...plan, maxX: permittedX };
+      };
       const ownLeastX =
         altOffer?.suspendCost === true && def.suspend?.n === "x"
           ? 1
@@ -8198,7 +8208,7 @@ export class Game {
         if (variantCost !== null && parseManaCost(variantCost).x > 0) {
           this.targetCostReductionAssumed = this.spellPricedByTargets(def, player, card);
           try {
-            most = this.xPlanFor(player, card, def, variantCost, face ?? 0, payingFor(variantCost)).maxX;
+            most = xPlanAt(variantCost, 0).maxX;
           } finally {
             this.targetCostReductionAssumed = false;
           }
@@ -8400,8 +8410,7 @@ export class Game {
         this.castRouteSacrifice(player, card, face ?? 0, via, graveyardGrant),
       ).filter((id) => via !== "escape" || this.whyGraveyardPaysTwice(player, card, def, way, id, undefined, undefined) === null);
       const sacrifices = sacrificeAtX ? sacrificed : givable(sacrificed, undefined, provenTaps);
-      const manaXPlan =
-        parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
+      const manaXPlan = parseManaCost(cost).x > 0 ? xPlanAt(cost, pricedAt) : null;
       // The most life that can be paid once the mana is, up to `most`: a painland
       // the mana needs takes its damage first (rule 601.2g).
       const lifeAfterMana = (most: number): number => {
@@ -8411,7 +8420,7 @@ export class Game {
       };
       // "{X}{B}, pay X life" (Bond of Agony): no more than the life there is to
       // pay, whatever the lands can make (the ruling; rule 119.4).
-      const xPlan =
+      const xPlanKeeping =
         manaXPlan !== null && def.additionalCost?.payLifeX === true
           ? {
               ...manaXPlan,
@@ -8423,6 +8432,14 @@ export class Game {
               ),
             }
           : manaXPlan;
+      // What is given up for the spell may be what would have paid for it
+      // (Reshape and a Treasure): the offer is made at the most X any of them
+      // leaves, and names those that leave less.
+      const xGiving =
+        xPlanKeeping === null || sacrifices.length === 0
+          ? null
+          : Game.mostXGiving(sacrifices, xPlanKeeping.maxX, xFloor, (left, x) => givable(left, x, provenTaps));
+      const xPlan = xPlanKeeping === null || xGiving === null ? xPlanKeeping : { ...xPlanKeeping, maxX: xGiving.most };
       // "Sacrifice X creatures" (Eliminate the Competition): an X the mana
       // cost needn't have, as many as there are to sacrifice once the mana is
       // paid.
@@ -8460,7 +8477,7 @@ export class Game {
         xPlan === null || targetCount === undefined
           ? undefined
           : Array.from({ length: targetCount.max - targetCount.min + 1 }, (_, i) =>
-              targetCount.min + i === pricedAt ? xPlan : this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targetCount.min + i),
+              targetCount.min + i === pricedAt ? xPlan : xPlanAt(cost, targetCount.min + i),
             );
       const maxXByTargetCount = xPlansByTargetCount?.map((plan) => Math.max(0, plan.maxX));
       // "Up to X target …" / "X target …" (Pest Infestation, Curse of the
@@ -8527,8 +8544,7 @@ export class Game {
       // spell cheaper or dearer (Crackle with Power under Hinata).
       const payableAt =
         xPlan !== null && groupByX && this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, cost, 1))
-          ? (targets: number): number =>
-              Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targets).maxX)
+          ? (targets: number): number => Math.max(0, xPlanAt(cost, targets).maxX)
           : (): number => payableX ?? 0;
       const xGroup =
         payableX !== undefined && targetCount === undefined && (groupReadsX(specs) || totalByX !== undefined)
@@ -8576,6 +8592,7 @@ export class Game {
               sacrifice: {
                 choices: sacrifices,
                 ...(def.additionalCost?.exilesSacrifice === true ? { exile: true as const } : {}),
+                ...(xGiving !== null && Object.keys(xGiving.less).length > 0 ? { maxX: xGiving.less } : {}),
               },
             }
           : {}),
@@ -20407,6 +20424,63 @@ export class Game {
       if (this.libraryTopCastPermissions(player, cardId, face, x, which).length > 0) return x;
     }
     return null;
+  }
+
+  /**
+   * The most X, from `most` down to `least`, that a spell leaves payable with
+   * one of `sacrifices` given up for it, and `less`: those of them that leave
+   * less than that, each with its own. `payableAt` says which of some leave X
+   * payable; nearly all do at the first asking (`sacrificesBeside`).
+   */
+  private static mostXGiving(
+    sacrifices: readonly ObjectId[],
+    most: number,
+    least: number,
+    payableAt: (some: readonly ObjectId[], x: number) => readonly ObjectId[],
+  ): { readonly most: number; readonly less: Readonly<Record<ObjectId, number>> } {
+    const leaves = new Map<ObjectId, number>();
+    let left = sacrifices;
+    for (let x = most; x >= least && left.length > 0; x -= 1) {
+      const paid = new Set(payableAt(left, x));
+      for (const id of paid) leaves.set(id, x);
+      left = left.filter((id) => !paid.has(id));
+    }
+    const best = Math.max(least, ...leaves.values());
+    return { most: best, less: Object.fromEntries([...leaves].filter(([, x]) => x < best)) };
+  }
+
+  /**
+   * The most `{X}` at which the permission this cast is made under lets
+   * `player` cast `cardId` as `face`, `least` being one it allows: what its
+   * filter says of the mana value counts the X announced (rules 601.3e,
+   * 202.3e). Offered at whatever the mana paid, a Hangarback Walker under
+   * Lurrus of the Dream-Den or Serra Paragon was refused at that X
+   * (`bot:strength`, 2026-12-30). `undefined` where nothing caps it.
+   */
+  private permittedMostX(
+    player: PlayerId,
+    cardId: ObjectId,
+    face: number,
+    via: CastVia | undefined,
+    grant: GraveyardGrant | undefined,
+    least: number,
+  ): number | undefined {
+    const allows =
+      via === "library-top"
+        ? (x: number): boolean => this.libraryTopCastPermissions(player, cardId, face, x).length > 0
+        : via === "graveyard-permission"
+          ? (x: number): boolean => this.findGraveyardGrant(player, cardId, face, grant, x) !== null
+          : undefined;
+    if (allows === undefined) return undefined;
+    let past = this.xPaymentCeiling(player);
+    if (past <= least || allows(past)) return undefined;
+    let most = least;
+    while (past - most > 1) {
+      const x = (most + past) >> 1;
+      if (allows(x)) most = x;
+      else past = x;
+    }
+    return most;
   }
 
   /**

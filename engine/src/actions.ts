@@ -1707,8 +1707,16 @@ export type LegalAction =
       readonly face?: number;
       /** Present when casting this costs an additional sacrifice (rule 601.2f
        * — Harrow "sacrifice a land"): `choices` is every permanent that could
-       * pay it. The driver picks one and echoes it as `sacrifice`. P8. */
-      readonly sacrifice?: { readonly choices: readonly ObjectId[]; readonly exile?: true; readonly unattach?: true };
+       * pay it. The driver picks one and echoes it as `sacrifice`. P8.
+       * `maxX`, on a spell with {X}: the most X that is left to pay with each
+       * of those given up that would have paid for some of it itself, less
+       * than `xCost.maxX` (Reshape and a Treasure). See `castGiving`. */
+      readonly sacrifice?: {
+        readonly choices: readonly ObjectId[];
+        readonly exile?: true;
+        readonly unattach?: true;
+        readonly maxX?: Readonly<Record<ObjectId, number>>;
+      };
       /** A kickable spell (rule 702.33) is enumerated **twice**, once unkicked
        * and once with `kicked: true` and the kicker cost folded in — the same
        * "one entry per playable variant" shape `via` / `face` already use, so a

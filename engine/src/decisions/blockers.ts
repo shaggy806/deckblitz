@@ -67,10 +67,15 @@ function blockersOfferUncached(
 ): Extract<LegalAction, { kind: "declare-blockers" }> {
   const attacking = currentAttackers(ctx.state).filter((id) => defenderAgainst(ctx.state, ctx.state.objects[id]) === player);
   // How many may block (rule 509.1b, `combat/limits.ts`): none of an attacker
-  // that needs more than that (menace under Silent Arbiter).
+  // that needs more than that (menace under Silent Arbiter), nor of one that
+  // needs two and takes only one (menace and Alpha Authority). Offered, the
+  // quick bot put two on that and then took one off (`bot:strength`,
+  // 2026-12-30).
   const blockMost = blockersLeft(ctx.state, ctx.registry, player);
-  const blockable =
-    blockMost === null ? attacking : attacking.filter((id) => minimumBlockers(ctx.state, ctx.registry, id) <= blockMost);
+  const blockable = attacking.filter((id) => {
+    const least = minimumBlockers(ctx.state, ctx.registry, id);
+    return least <= (blockMost ?? Infinity) && (least < 2 || !blockedByAtMostOne(ctx.state, ctx.registry, id));
+  });
   const candidates = ctx.state.zones.shared.battlefield
     .filter((id) => ctx.state.objects[id].controller === player)
     .map((blocker) => {

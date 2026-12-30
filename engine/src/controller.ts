@@ -2084,24 +2084,25 @@ function withReducingTarget(
 /**
  * What a cast of `legal` says beside its targets, its modes and its X: which
  * offer it is (`echoedChoices`) and what pays for it — a sacrifice picked by
- * `pickIndex`, and the delve and convoke that go with `xValue` and `targets`.
+ * `pickIndex` among those that leave `xValue` payable (a Treasure given up to
+ * Reshape pays for none of it), and the delve and convoke that go with
+ * `xValue` and `targets`.
  */
 function castExtras(
   legal: Extract<LegalAction, { kind: "cast-spell" }>,
-  pickIndex: (n: number) => number,
+  pickIndex: (n: number, among: readonly ObjectId[]) => number,
   targets: readonly (TargetRef | null)[],
   xValue = 0,
   modes?: readonly number[],
 ): Partial<Extract<Action, { type: "cast-spell" }>> {
   const sac = legal.sacrifice;
+  const giving = sac?.maxX === undefined ? (sac?.choices ?? []) : sac.choices.filter((id) => (sac.maxX?.[id] ?? Infinity) >= xValue);
   const convokeInfo = legal.convoke;
   // Delve as much as the cost at this X allows, oldest cards first.
   const delve = legal.delve === undefined ? undefined : delvePicks(legal.delve, xValue, "most");
   return {
     ...echoedChoices(legal),
-    ...(sac !== undefined && sac.choices.length > 0
-      ? { sacrifice: sac.choices[pickIndex(sac.choices.length)] }
-      : {}),
+    ...(giving.length > 0 ? { sacrifice: giving[pickIndex(giving.length, giving)] } : {}),
     ...(delve !== undefined ? { delve } : {}),
     // Echo back the allocation `legalActions` proved castable rather than
     // inventing one. A convoke-only-affordable spell is offered on the
@@ -4623,9 +4624,7 @@ export class HeuristicBotController extends AutomaticController {
     // An additional cost's sacrifice gives up the cheapest permanent it may.
     // (Convoke doesn't come through here: `castExtras` echoes the payment
     // `legalActions` proved.)
-    const sacrificeChoices = legal.sacrifice?.choices ?? [];
-    const pickLast = (): number =>
-      sacrificeChoices.indexOf(this.cheapestFodder(state, sacrificeChoices)!);
+    const pickLast = (_n: number, among: readonly ObjectId[]): number => among.indexOf(this.cheapestFodder(state, among)!);
     if (legal.castModal !== undefined) {
       const cm = legal.castModal;
       const byMode = modalPolarities(this.registry, legal, polarityBias(state, this.playerId));

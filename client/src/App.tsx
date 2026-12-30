@@ -29,6 +29,7 @@ import {
   blockCompanyViolations,
   blockTaxTotal,
   blockingViolations,
+  castGiving,
   concatModeSpecs,
   damageAssignmentViolations,
   describeTargetSpec,
@@ -3665,7 +3666,9 @@ function Table({
    * far: the permanent a `CardDefinition.additionalCost` sacrifices (Harrow:
    * "sacrifice a land") and, once asked, the cards an escape cast exiles. */
   const startCast = useCallback(
-    (cast: CastAction, chosen: CastPicks = {}) => {
+    (offer: CastAction, chosen: CastPicks = {}) => {
+      // A Treasure given up for the spell pays for none of its X.
+      const cast = castGiving(offer, chosen.sacrifice)
       // Escape (rule 702.139a): which other graveyard cards pay the exile
       // half of the cost is the caster's choice. Asked next, before modes / X
       // / targets — unless the graveyard holds exactly as many as the cost
