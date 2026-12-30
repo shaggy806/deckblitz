@@ -688,10 +688,12 @@ export function simulateCombat(
 
 /** The board a `declare-attackers` action comes to as blockers are declared:
  * the attackers tapped and everything the attack set off resolved, every seat
- * answering as v1 would. `null` as {@link simulateCombat}'s. */
-export function boardAtBlocks(state: GameState, registry: CardRegistry, action: Action): GameState | null {
+ * answering as v1 would, or our own as `self` does. `null` as
+ * {@link simulateCombat}'s. */
+export function boardAtBlocks(state: GameState, registry: CardRegistry, action: Action, self?: PlayerController): GameState | null {
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const player of state.turnOrder) controllers[player] = new CombatRolloutController(player, registry);
+  if (self !== undefined) controllers[self.playerId] = self;
   return rollout(() => {
     const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers });
     sim.dispatch(action);

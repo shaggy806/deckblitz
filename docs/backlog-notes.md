@@ -9,6 +9,9 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **An opponent's pumps aren't in the swing back: rare** (2026-12-30). `crackback` counts what an opponent's activated burn, extra combats and doublers add to its next attack, and not what its open mana puts into a Lathliss or a Kessig Wolf Run
+  (`bot/pumps.ts` counts that for our own attack). In 966 kept games 53 players were dead on some turn to an attack only its pumps made a kill, and for 8 of those who died the creatures they had tapped on their own turn would have saved them: under one game in a hundred,
+  against more caution in every game with such a card across the table. Not built.
 - **The bots' own board given to a wipe: not a pattern** (2026-12-28; it stood in the backlog for an evening, from CHU9L-1 turn 32). Of 1,406 kept turns 47 cast a wipe and five lost two or more creatures of ours with 4 power without
   winning on the spot, for 7 to 23 of theirs. Played again without the wipe they came out 1.7 ± 2.9 points of win chance worse each; one was a mistake, 8.3 ± 3.9 (E95ZQ-1 turn 26, Kindred Judgment, 6 deals won of 8 without it against none).
 - **A next-turn kill passed up: rare, and seldom the score's fault** (2026-12-28). It was looked for after 2N8R6-1 turn 32 (one opponent left on 16), where thirteen activations of Lion Sash score 107.7 and win 18 of 20 deals, and five of them, then Ophiomancer,

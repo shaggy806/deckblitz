@@ -290,6 +290,10 @@ function commanderTable(
 const castName = (game: Game, action: Action): string | undefined =>
   action.type === "cast-spell" ? game.state.objects[action.card]?.cardName : undefined;
 
+/** What was cast, in order, and the attack. */
+const castNames = (game: Game, taken: readonly Action[]): string =>
+  taken.flatMap((a) => (a.type === "declare-attackers" ? ["the attack"] : a.type === "cast-spell" ? [castName(game, a) ?? "a spell"] : [])).join(", ") || "nothing";
+
 /** Take `game` from Alice's first main phase to her second, attacking with
  * nothing; a failure if it doesn't get there. */
 /**
@@ -4173,6 +4177,47 @@ const SCENARIOS: readonly BotScenario[] = [
       const action = makeBot(A, registry, weights).act(viewOf(game, A));
       const casts = action.type === "cast-spell" && action.card === signet;
       return { passed: !casts && game.state.turn.step === "precombat-main", detail: `chose ${describeAction(action)}` };
+    },
+  },
+  {
+    name: "wins with the mana it has open for Lathliss's pump, not a Hill Giant",
+    rule: "What the open mana adds to an attack once blocks are declared is part of whether it kills: it is counted before the mana is spent, and as the attack is declared.",
+    run(weights, registry, makeBot) {
+      // Three Dragons in the air, 14 power past Bob's one flier: 8 of his 12,
+      // and {1}{R} twice makes it 12. The arithmetic of a kill read the
+      // Dragons as they stood, and one was kept home for the three Craw Wurms
+      // coming back (`bot:kills` on `bot:own-scores` game 3067 turn 28, the win
+      // missed by two, 2026-12-30). Fixed: `pumps.ts`.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 4);
+      for (const name of ["Lathliss, Dragon Queen", "Thunderbreak Regent", "Thunderbreak Regent"]) onBoard(game, name, A);
+      for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm"]) onBoard(game, name, B, true);
+      onBoard(game, "Serra Angel", B);
+      game.state.players[A].life = 8;
+      game.state.players[B].life = 12;
+      game.debugSpawn("Hill Giant", A, "hand");
+      const taken = playOutTurn(game, attackingToo(makeBot(A, registry, weights), A), A, () => false);
+      const did = taken.filter((a) => a.type !== "pass-priority").map((a) => a.type).join(", ");
+      return { passed: game.state.result.over && game.state.result.winner === A, detail: did || "nothing" };
+    },
+  },
+  {
+    name: "wins with Grapeshot and Haze of Rage after it",
+    rule: "A kill two plays make is looked for where one of them does most of it alone.",
+    run(weights, registry, makeBot) {
+      // Eight 2/2s against Bob on 26 with nothing to block: 16. Haze of Rage
+      // alone makes it 24; for the spell before it, it is copied (storm), and
+      // 32. The kill looked for ahead of the search was one play (`bot:kills`
+      // on `bot:own-scores` game 3247 turn 43, dead the turn after,
+      // 2026-12-30). Fixed: `nearestToAKill`.
+      const game = table(registry, [A, B], A);
+      lands(game, "Taiga", A, 5);
+      for (let i = 0; i < 8; i += 1) onBoard(game, "Grizzly Bears", A);
+      for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm"]) onBoard(game, name, B, true);
+      game.state.players[B].life = 26;
+      for (const name of ["Grapeshot", "Haze of Rage", "Managorger Hydra", "Hill Giant", "Gravedigger"]) game.debugSpawn(name, A, "hand");
+      const taken = playOutTurn(game, attackingToo(makeBot(A, registry, weights), A), A, () => false);
+      return { passed: game.state.players[B].hasLost, detail: castNames(game, taken) };
     },
   },
   {

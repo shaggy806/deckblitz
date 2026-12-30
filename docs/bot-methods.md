@@ -59,7 +59,9 @@ things measured and left are in `docs/backlog-notes.md`.
   on the kept games' turns until someone dies, whatever the bot would list, hold or have time for, and then has the bot play
   the turn. The misses came in kinds, each a few lines to mend: spells cast by mode never read, one ability's thirty targets
   taking every try, an Equipment and its equip two moves apart, double strike left out of v1's arithmetic (2026-12-22). It
-  also says when to stop: 2 of the 109 kills that win the game are missed now. The other outcome worth the same, a turn the
+  also says when to stop: 2 of the 109 kills that win the game were missed then. Ask it again when the decks change: with
+  players' own decks in every seat it was 9 of 138 (2026-12-30), for two kinds no kept game had shown, a pump the open mana
+  pays for after blocks and two plays of which one does most of it alone. Three of the 4 left need a card not yet drawn. The other outcome worth the same, a turn the
   seat lives through, was counted the same way over 148 games: 25 turns ended dead on the board, two plays of any kind found
   a way out on 3 of them, and those lived 5 deals in 12 where the bot's own turn lived 2. Nothing to build there.
 - **Count what a limit cuts off.** The bots look at so many of everything, best first, and a list whose order is wrong for

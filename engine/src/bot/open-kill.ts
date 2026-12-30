@@ -25,7 +25,7 @@ import { attackCaps } from "../combat/limits.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { rulesTextName } from "../state.js";
-import { attackKills, attackTaxAt, canBlock, combatCreatures } from "./combat-math.js";
+import { attackKills, attackTaxAt, canBlock, combatCreatures, damageThrough } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 import { manaPayableNow } from "./enough-x.js";
 
@@ -74,6 +74,21 @@ export function killsByAttack(state: GameState, registry: CardRegistry, me: Play
       attacksOn(state, registry, me)
         .filter(({ player, sent, blockers }) => sent.some((attackers) => attackKills(state, registry, player, attackers, blockers)))
         .map(({ player }) => player),
+    state,
+  );
+}
+
+/** How much more damage our attack needs to kill each opponent it can go at, as
+ * the board stands and however they block; nothing where it kills. */
+export function shortOfKill(state: GameState, registry: CardRegistry, me: PlayerId): ReadonlyMap<PlayerId, number> {
+  return withComputedCache(
+    () =>
+      new Map(
+        attacksOn(state, registry, me).map(({ player, sent, blockers }) => {
+          const through = Math.max(...sent.map((attackers) => damageThrough(attackers, blockers).damage));
+          return [player, Math.max(0, state.players[player].life - through)] as const;
+        }),
+      ),
     state,
   );
 }
