@@ -21,6 +21,21 @@ describe('convokeStart', () => {
     expect(convokeStart(chord, { x: 2, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 2), most: 5, manaPays: true })
   })
 
+  it('starts from the payment for as many as are given up, where each makes the spell cheaper', () => {
+    // Rottenmouth Viper ({5}{B}, {1} less for each permanent sacrificed) with a Swamp: three creatures beside two given up.
+    const viper = {
+      candidates: ids,
+      proof: ids.slice(0, 3).map(generic),
+      manaAffordable: false,
+      maxGeneric: 5,
+      maxCreatures: 6,
+      xProof: { atX: 2, genericPerX: -1, payments: ids.slice(0, 3).map(generic) },
+    } as unknown as ConvokeOffer
+    expect(convokeStart(viper, { x: 2, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 3), most: 4, manaPays: false })
+    expect(convokeStart(viper, { x: 4, targets: 0, delved: 0 })).toEqual({ picks: ids.slice(0, 1), most: 2, manaPays: false })
+    expect(convokeStart(viper, { x: 5, targets: 0, delved: 0 })).toEqual({ picks: [], most: 1, manaPays: true })
+  })
+
   it('starts from the payment for as many targets as were chosen, where the cost turns on them', () => {
     // Fireball with two lands and two artifacts under Inspiring Statuary: {R} and three more, on X or on targets past the first.
     const fireball = {

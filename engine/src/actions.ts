@@ -1935,7 +1935,10 @@ export type LegalAction =
          * is `genericPerX` fewer generic to pay (two for `{X}{X}`), so for a
          * smaller X drop that many generic entries per unit —
          * {@link convokeProofFor} does this. Absent when the cost has no
-         * `{X}`.
+         * `{X}`, but for a spell that costs less for each permanent given up
+         * (Rottenmouth Viper), where X is how many and `genericPerX` is
+         * below zero: `payments` work at the fewest, `atX`, and each more
+         * drops as many from the end.
          */
         readonly xProof?: {
           readonly atX: number;
