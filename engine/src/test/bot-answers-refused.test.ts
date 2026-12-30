@@ -3,18 +3,19 @@
  * card-strength runs (2026-12-29, `docs/plans/card-strength.md`): a payment
  * for more targets than were chosen, a copy's new targets one short, and an X
  * the offer named and the cast couldn't have (2026-12-30): more than the
- * permission allows, or than a Treasure given up for the spell leaves to pay.
+ * permission allows, or than a Treasure given up for the spell leaves to pay,
+ * or fewer sacrificed than pay for it without the creatures that convoke it.
  */
 import { describe, expect, it } from "vitest";
 
-import type { Action, LegalAction } from "../actions.js";
+import { type Action, convokeProofFor, type LegalAction } from "../actions.js";
 import { candidateActions } from "../bot/candidates.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
 import type { GameState } from "../state.js";
 
 import { castGiving } from "../target-count.js";
-import { A, B, C, cast, lands, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
+import { A, activate, B, C, cast, lands, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 
 /** v1, saying how it would cast one offer. */
 class Probe extends HeuristicBotController {
@@ -173,5 +174,40 @@ describe("an {X} spell that sacrifices what would have paid for it (601.2g)", ()
     const quick = new Probe(A, game.registry).castOf(game.state, offer);
     expect(quick).toMatchObject({ xValue: 2, sacrifice: others[0] });
     for (const action of [quick, ...candidateActions(offer, A)]) answers(game, action);
+  });
+});
+
+describe("a spell cheaper for each permanent sacrificed, with convoke (601.2f, 702.51a)", () => {
+  /** Rottenmouth Viper ({5}{B}, {1} less for each nonland permanent) with one Swamp, `creatures` out and a Wand that gives it convoke. */
+  const board = (...creatures: string[]) => {
+    const { game } = table();
+    lands(game, "Swamp", 1);
+    const wand = spawn(game, "Wand of the Worldsoul");
+    game.state.objects[wand]!.tapped = false;
+    for (const name of creatures) spawn(game, name);
+    const viper = toHand(game, "Rottenmouth Viper");
+    activate(game, wand, 1);
+    return { game, viper, offer: castOf(game, viper) };
+  };
+
+  it("says which creatures pay beside each number given up", () => {
+    const { game, viper, offer } = board("Grizzly Bears", "Grizzly Bears", "Grizzly Bears");
+    // Two given up leave {3}{B}: the three Bears and the Swamp.
+    expect(offer.xCost).toMatchObject({ minX: 2, maxX: 4 });
+    expect(offer.convoke).toMatchObject({ manaAffordable: false });
+    for (const [xValue, taps] of [[2, 3], [3, 2], [4, 1]] as const) {
+      const convoke = convokeProofFor(offer.convoke!, xValue);
+      expect(convoke, `X=${xValue}`).toHaveLength(taps);
+      answers(game, { type: "cast-spell", player: A, card: viper, targets: [], xValue, convoke });
+    }
+  });
+
+  it("is cast by the quick bot with what it can spare, not with its board", () => {
+    const spare = board("Goblin Token", "Goblin Token", "Goblin Token");
+    const action = new Probe(A, spare.game.registry).castOf(spare.game.state, spare.offer);
+    expect(action).toMatchObject({ type: "cast-spell", xValue: 2 });
+    answers(spare.game, action);
+    const good = board("Serra Angel", "Serra Angel", "Serra Angel");
+    expect(new Probe(A, good.game.registry).castOf(good.game.state, good.offer).type).toBe("pass-priority");
   });
 });

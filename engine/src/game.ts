@@ -8245,7 +8245,12 @@ export class Game {
         let most = n;
         while (most > least && !castableAt(0, most).castable) most -= 1;
         sacrificeRange = { least, most };
-        manaAffordable = true;
+        // What creatures tapped pay beside the fewest (the offer's `xProof`,
+        // one fewer for each more). Read as paid by mana alone, a Rottenmouth
+        // Viper with five lands tapped was cast for nothing (`bot:strength`,
+        // 2026-12-30).
+        provenTaps = castableAt(0, least).taps;
+        manaAffordable = provenTaps.length === 0;
       } else {
         const at = castableAt(0);
         if (!at.castable) continue;
@@ -8907,6 +8912,15 @@ export class Game {
                   manaAffordable,
                   // Improvise pays only the generic part.
                   maxCreatures: mostTapped(atMaxX, kinds.convoke),
+                  ...(sacrificeRange !== null && !manaAffordable
+                    ? {
+                        xProof: {
+                          atX: sacrificeRange.least,
+                          genericPerX: -(def.additionalCost?.sacrificeReduces ?? def.additionalCost?.reducesPerX ?? 0),
+                          payments: provenTaps,
+                        },
+                      }
+                    : {}),
                   ...(xPlan !== null
                     ? {
                         xProof: {
