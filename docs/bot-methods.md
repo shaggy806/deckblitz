@@ -307,6 +307,7 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 
 | Idea | What happened | Record |
 |---|---|---|
+| A planned line held to being a way out where the one best move is (`ESCAPES`: the turn ends no longer dead to the swing back; the planner has no such mark, and played Ezuri's Predation for Avacyn, Angel of Hope, dead a turn later), 2026-12-30 | It changed nine of eleven such turns of the full bots' card-strength games; played on two rounds over four deals each, -4.5 ± 9.2 points of win chance (29 pairs). Most of those boards are lost either way, and the lines passed over were often the better ones | here |
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns. Nothing else read EDHREC's salt scores, so their table and its generator were deleted (2026-12-23) | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
 | A bonus in the evaluation for what a card was measured to be worth (the user's threat score, as a bonus), 2026-12-29 | Two real bots told, two not, random decks full of the measured cards: 50.0% ± 2.9 of 707 games with the 74 strongest, 50.5% ± 2.6 of 1,059 with all 305 corrected (even is 50). They did take the strong card where the others took the big one: of four players, the other opponents gain two thirds of what a removal takes, and a strong card in hand is cast whatever it scores | `docs/plans/card-strength.md` |

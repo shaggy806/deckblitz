@@ -13855,11 +13855,12 @@ const SCENARIOS: readonly BotScenario[] = [
       },
     }),
   ),
-  ...(["attack", "upkeep", "kill"] as const).map((when) =>
+  ...(["attack", "upkeep", "later", "kill"] as const).map((when) =>
     asked({
       name: {
         attack: "overloads Cyclonic Rift before Angel of Destiny's attack puts it out",
         upkeep: "overloads Cyclonic Rift in its own turn where Felidar Sovereign wins in the next",
+        later: "keeps Cyclonic Rift for the end of the turn before its own where Felidar Sovereign wins only after it",
         kill: "overloads Cyclonic Rift before the attack it lets win the game",
       }[when],
       rule: "A play kept for a better moment is made now where there is no later: it wins, or without it we have lost (`nowOrNever`).",
@@ -13867,7 +13868,7 @@ const SCENARIOS: readonly BotScenario[] = [
         // Carol's seat, turn 42, on 98 life with the Rift in hand: Angel of
         // Destiny attacked for 2 and she was out as the turn ended (full bots
         // with the strongest cards, 2026-12-30).
-        const game = table(registry, when === "upkeep" ? [A, B, C, D] : [A, B], when === "attack" ? B : A);
+        const game = table(registry, when === "upkeep" || when === "later" ? [A, B, C, D] : [A, B], { attack: B, upkeep: A, later: D, kill: A }[when]);
         lands(game, "Island", A, 7);
         lands(game, "Plains", B, 7);
         for (const card of ["Hill Giant", "Rhystic Study", "Phyrexian Arena", "Sol Ring", "Arcane Signet"]) onBoard(game, card, B);
@@ -13875,14 +13876,21 @@ const SCENARIOS: readonly BotScenario[] = [
         const asks = (): ScenarioPosition => ({
           game,
           player: A,
-          judge: (action) => ({
-            passed: action.type === "cast-spell" && action.card === rift && (when !== "kill" || action.overload === true),
-            detail: `chose ${describeAction(action)}`,
-          }),
+          judge: (action) => {
+            const cast = action.type === "cast-spell" && action.card === rift;
+            return {
+              passed: when === "later" ? !cast : cast && (when !== "kill" || action.overload === true),
+              detail: `chose ${describeAction(action)}`,
+            };
+          },
         });
-        if (when === "upkeep") {
+        if (when === "upkeep" || when === "later") {
           onBoard(game, "Felidar Sovereign", B);
           game.state.players[B].life = 48;
+          if (when === "later") {
+            game.advanceUntil((s) => (s.priority.holder === A && s.turn.step === "begin-combat") || s.turn.step === "end" || s.result.over);
+            if (game.state.turn.step !== "begin-combat") return { passed: false, detail: `no window in dave's turn (${game.state.turn.step})` };
+          }
           return asks();
         }
         if (when === "kill") {

@@ -158,6 +158,7 @@ import {
   withTrackRecordEvidence,
   worthKeeping,
   readAsOf,
+  theyWinFirst,
   thresholdsOf,
   tokensPerFiring,
 } from "./features.js";
@@ -8986,11 +8987,13 @@ export class EvalBotController extends HeuristicBotController {
 
   /**
    * Whether `action`, a play kept for a better window (`waiting`), has none to
-   * be kept for: made now it wins the game, or passing loses it (we are dead in
-   * the rollout, or an opponent wins before our next turn, `doomed`) where it
-   * doesn't. In another player's turn one window is still to come, the attack
-   * on us: a rollout more, with the play kept for that (`AnsweringController`),
-   * says whether it is in time.
+   * be kept for: made now it wins the game, or passing loses it where it
+   * doesn't. Passing loses it where an opponent wins before our next turn as
+   * the board stands (`theyWinFirst`: asked of the end of the turn before ours,
+   * a turn of our own was still to come, and the Rift was better kept for that
+   * end step), or where we are dead in the rollout. That may be an attack in
+   * another player's turn, the one window still to come: a rollout more, with
+   * the play kept for it (`AnsweringController`), says whether it is in time.
    *
    * Carol was on 98 life with an overloaded Cyclonic Rift in hand when Angel of
    * Destiny attacked her, which puts her out as the turn ends. The attack was
@@ -9001,8 +9004,10 @@ export class EvalBotController extends HeuristicBotController {
    */
   private nowOrNever(state: GameState, action: Action, score: number, passScore: number, budget: SearchBudget): boolean {
     if (wonThisTurn(score, state.turn.number)) return !wonThisTurn(passScore, state.turn.number);
-    const lost = (outcome: EvalOutcome): boolean => (outcome.mine === null ? (outcome.decided ?? -1) < 0 : outcome.doomed === true);
-    if (this.passOutcome === null || !lost(this.passOutcome) || score < passScore + WAY_OUT) return false;
+    if (score < passScore + WAY_OUT) return false;
+    if (theyWinFirst(state, this.cards, this.playerId)) return true;
+    const lost = (outcome: EvalOutcome): boolean => outcome.mine === null && (outcome.decided ?? -1) < 0;
+    if (this.passOutcome === null || !lost(this.passOutcome)) return false;
     if (activePlayerOf(state) === this.playerId || !ATTACK_TO_COME.has(state.turn.step) || spent(budget)) return true;
     budget.left -= 1;
     const pass: Action = { type: "pass-priority", player: this.playerId };
