@@ -1837,6 +1837,11 @@ const ENGINE_KILLED_NOW = 1;
  * stack than it would afterwards to be cast now (`doesMoreNow`): a card. */
 const MORE_NOW = 2;
 
+/** How much better than passing a play has to be, where passing loses the game,
+ * to be a way out (`nowOrNever`): more than any board is worth, and less than
+ * what a lost seat is marked down by (`outcomeOf`'s `doomed`). */
+const WAY_OUT = 2000;
+
 /** How much less than a creature with flash that waits another card for its
  * mana may be worth and still be cast now in its place: half a card, for being
  * out through the opponents' turns. */
@@ -4443,7 +4448,13 @@ export class EvalBotController extends HeuristicBotController {
     // **An instant that can wait** (`instantsWait`): the best play is a
     // removal whose moment this window isn't. It stays in hand, and the
     // window goes to the best of what leaves its mana alone, or to a pass.
-    if (batch === null && plan === null && waiting.has(best) && !this.doesMoreNow(view, best, bestScore, passScore, budget)) {
+    if (
+      batch === null &&
+      plan === null &&
+      waiting.has(best) &&
+      !this.nowOrNever(view.state, best, bestScore, passScore, budget) &&
+      !this.doesMoreNow(view, best, bestScore, passScore, budget)
+    ) {
       this.instantHeld = { turn: view.state.turn.number, action: best };
       this.instantOffered = new WeakMap();
       const kept = best;
@@ -8971,6 +8982,34 @@ export class EvalBotController extends HeuristicBotController {
     const swing = this.swingBack(bare, budget);
     if (swing === null) return false;
     return scoreOutcome(outcome, this.weights) + swing <= passScore + TIE;
+  }
+
+  /**
+   * Whether `action`, a play kept for a better window (`waiting`), has none to
+   * be kept for: made now it wins the game, or passing loses it (we are dead in
+   * the rollout, or an opponent wins before our next turn, `doomed`) where it
+   * doesn't. In another player's turn one window is still to come, the attack
+   * on us: a rollout more, with the play kept for that (`AnsweringController`),
+   * says whether it is in time.
+   *
+   * Carol was on 98 life with an overloaded Cyclonic Rift in hand when Angel of
+   * Destiny attacked her, which puts her out as the turn ends. The attack was
+   * for 2, no reason for a mass bounce to stop waiting (`bounceWaits`), and at
+   * every window of the turn the search read 126 for the Rift, the game lost
+   * for a pass, and passed (full bots with the strongest cards, 2026-12-30;
+   * some thirty turns in 376 games, a win on the spot passed over in three).
+   */
+  private nowOrNever(state: GameState, action: Action, score: number, passScore: number, budget: SearchBudget): boolean {
+    if (wonThisTurn(score, state.turn.number)) return !wonThisTurn(passScore, state.turn.number);
+    const lost = (outcome: EvalOutcome): boolean => (outcome.mine === null ? (outcome.decided ?? -1) < 0 : outcome.doomed === true);
+    if (this.passOutcome === null || !lost(this.passOutcome) || score < passScore + WAY_OUT) return false;
+    if (activePlayerOf(state) === this.playerId || !ATTACK_TO_COME.has(state.turn.step) || spent(budget)) return true;
+    budget.left -= 1;
+    const pass: Action = { type: "pass-priority", player: this.playerId };
+    const kept = timed(budget, () =>
+      simulateAction(state, this.cards, pass, this.horizon, this.decisionRollout, new AnsweringController(this.playerId, this.cards, action)),
+    );
+    return kept === null || lost(outcomeOf(kept, this.cards, this.playerId, this.weights.landCap));
   }
 
   /**

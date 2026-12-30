@@ -13855,6 +13855,56 @@ const SCENARIOS: readonly BotScenario[] = [
       },
     }),
   ),
+  ...(["attack", "upkeep", "kill"] as const).map((when) =>
+    asked({
+      name: {
+        attack: "overloads Cyclonic Rift before Angel of Destiny's attack puts it out",
+        upkeep: "overloads Cyclonic Rift in its own turn where Felidar Sovereign wins in the next",
+        kill: "overloads Cyclonic Rift before the attack it lets win the game",
+      }[when],
+      rule: "A play kept for a better moment is made now where there is no later: it wins, or without it we have lost (`nowOrNever`).",
+      position(registry) {
+        // Carol's seat, turn 42, on 98 life with the Rift in hand: Angel of
+        // Destiny attacked for 2 and she was out as the turn ended (full bots
+        // with the strongest cards, 2026-12-30).
+        const game = table(registry, when === "upkeep" ? [A, B, C, D] : [A, B], when === "attack" ? B : A);
+        lands(game, "Island", A, 7);
+        lands(game, "Plains", B, 7);
+        for (const card of ["Hill Giant", "Rhystic Study", "Phyrexian Arena", "Sol Ring", "Arcane Signet"]) onBoard(game, card, B);
+        const rift = game.debugSpawn("Cyclonic Rift", A, "hand");
+        const asks = (): ScenarioPosition => ({
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: action.type === "cast-spell" && action.card === rift && (when !== "kill" || action.overload === true),
+            detail: `chose ${describeAction(action)}`,
+          }),
+        });
+        if (when === "upkeep") {
+          onBoard(game, "Felidar Sovereign", B);
+          game.state.players[B].life = 48;
+          return asks();
+        }
+        if (when === "kill") {
+          // 15 of the 21 from one commander, and three to block its next 6.
+          const wurm = onBoard(game, "Craw Wurm", A);
+          game.state.objects[wurm].isCommander = true;
+          game.state.players[B].commanderDamageTaken[wurm] = 15;
+          for (let i = 0; i < 2; i += 1) onBoard(game, "Hill Giant", B);
+          return asks();
+        }
+        const angel = onBoard(game, "Angel of Destiny", B);
+        game.state.players[A].life = 98;
+        game.state.players[B].life = 56;
+        game.advanceUntil((s) => s.awaiting?.kind === "attackers" || s.turn.step === "end" || s.result.over);
+        if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "no attack to declare" };
+        game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: angel, defender: A }] });
+        game.advanceUntil((s) => (s.priority.holder === A && s.zones.shared.stack.length === 0 && s.awaiting === null) || s.result.over);
+        if (game.state.turn.step !== "declare-attackers") return { passed: false, detail: `no window with the Angel attacking (${game.state.turn.step})` };
+        return asks();
+      },
+    }),
+  ),
   ...(
     [
       // name, the other cards in hand, the card to cast

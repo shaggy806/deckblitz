@@ -109,6 +109,8 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A rule that holds a card back asks what it could do later, and not whether there is a later** (2026-12-29). Removal's floor, an
   instant's wait for the attack and a wipe kept for a fuller board each lost the game to Felidar Sovereign with the answer in hand. A
   new one asks `decidesTheGame` first, and what is about to lose us the game belongs with `doomed` in `outcomeOf`, not in a weight.
+  The next night an overloaded Cyclonic Rift was found held the same way through a turn that lost the game, its cast scored
+  126 and the pass as the loss, so v2 asks it of every play that waits (`nowOrNever`), whatever rule made it wait.
 - **What v1 can't read is worth nothing, so a cost it can't read is free** (`effect-worth.ts`, `activationWorth`), and what is
   worth nothing it does. A discarded hand, two permanents sacrificed at once, and a creature for one damage counted as a card's
   worth were all paid for no gain (2026-12-29). v1 plays every seat in v2's look-aheads and v2's own when its clock runs out. A new
