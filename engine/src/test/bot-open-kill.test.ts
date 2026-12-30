@@ -171,11 +171,14 @@ describe("a kill in two plays", () => {
     const divination = toHand(game, "Divination");
     toHand(game, "Young Pyromancer");
     const cast = (value?: number): string | undefined => {
-      const bot = new EvalBotController(A, game.registry) as unknown as EvalBotController & {
-        killOpened: (state: GameState, candidates: readonly Action[]) => object | null;
-      };
+      const bot = new EvalBotController(A, game.registry);
       if (value !== undefined) {
-        bot.killOpened = (_state, candidates) => ({ action: candidates.find((a) => a.type === "cast-spell" && a.card === divination), value });
+        Object.assign(bot, {
+          killOpened: (_state: GameState, candidates: readonly Action[]) => ({
+            action: candidates.find((a) => a.type === "cast-spell" && a.card === divination),
+            value,
+          }),
+        });
       }
       const action = bot.act(game.controllerView(A));
       return action.type === "cast-spell" ? game.state.objects[action.card]?.cardName : action.type;

@@ -9,6 +9,8 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **What the full bots sit on, in players' own decks: little** (2026-12-30). Replayed, 297 games left a castable card of sorcery speed in hand as the turn's second main phase ended 723 times, against 16,488 casts. Never or hardly cast: Approach of the Second Sun
+  (mended), Gamble (four hands, one cast: a card and a card at random for the best in the library reads as a card down), Xantcha (a gift is priced as theirs). And a draw made after combat that was free before it came ten times in 11,180 turns.
 - **An opponent's pumps aren't in the swing back: rare** (2026-12-30). `crackback` counts what an opponent's activated burn, extra combats and doublers add to its next attack, and not what its open mana puts into a Lathliss or a Kessig Wolf Run
   (`bot/pumps.ts` counts that for our own attack). In 966 kept games 53 players were dead on some turn to an attack only its pumps made a kill, and for 8 of those who died the creatures they had tapped on their own turn would have saved them: under one game in a hundred,
   against more caution in every game with such a card across the table. Not built.

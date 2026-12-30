@@ -7450,7 +7450,7 @@ export class HeuristicBotController extends AutomaticController {
   /** The modes of a targeted modal spell that can be chosen and aimed at the
    * right side of the table: X damage "to target creature with flying" isn't
    * one when the only flyers are our own. */
-  private aimableModes(state: GameState, legal: CastSpellLegal): number[] {
+  protected aimableModes(state: GameState, legal: CastSpellLegal): number[] {
     const cm = legal.castModal;
     if (cm === undefined) return [];
     const byMode = modalPolarities(this.registry, legal, polarityBias(state, this.playerId));

@@ -4335,7 +4335,36 @@ export class EvalBotController extends HeuristicBotController {
     if (budget.until !== Infinity && passScore !== -Infinity) {
       for (const [action, score] of scored) margins.set(JSON.stringify(action), score - passScore);
     }
-    if (scored.size === 0 && !won() && outOfTime(budget)) return unsearched();
+    /** The player finished with what we hold, or killed by the attack, that was
+     * found before the moves were scored, where it beats the best of them. */
+    const finisher = (): Action | null => {
+      if (pumped !== null && !won() && pumped.score > bestScore + TIE) return passToPump(pumped);
+      if (toFinish === null || won() || !(toFinish.score > bestScore + TIE)) return null;
+      const { action, casts, victim } = toFinish;
+      this.finishing = { turn: view.state.turn.number, victim };
+      this.turnPlan = null;
+      const [first, ...then] = casts;
+      if (action.type === "pass-priority" && first !== undefined) this.heldPlay = { turn: view.state.turn.number, action: first, then, worth: Infinity };
+      this.onScore?.(action, toFinish.score);
+      this.lastDecision = audit("priority", budget, "finishing");
+      this.noteCost(view.state, budget);
+      return this.settle(view, action);
+    };
+    if (scored.size === 0 && !won() && outOfTime(budget)) {
+      // What was found before them stands: a player finished, a kill opened,
+      // or a pass that wins, which where our seat plays on in the rollouts
+      // doesn't end the search. With its own Explosion about to resolve for
+      // the game, a seat out of time cast v1's Sublime Epiphany over it, which
+      // countered it, and was out four turns on; another, dead if it passed,
+      // passed on the kill it had just found (`bot:own-scores` games 4042 and
+      // 4157, 2026-12-30).
+      const found = finisher();
+      if (found !== null) return found;
+      if (best.type === "pass-priority" && !wonThisTurn(passScore, view.state.turn.number)) return unsearched();
+      this.lastDecision = audit("priority", budget);
+      this.noteCost(view.state, budget);
+      return this.settle(view, best);
+    }
 
     // **Batches.** An ability that can be activated again at once — a pump,
     // firebreathing, "{R}: Dragons you control get +1/+0" — is also tried as
@@ -4501,18 +4530,8 @@ export class EvalBotController extends HeuristicBotController {
       batch = null;
       plan = null;
     }
-    if (pumped !== null && !won() && pumped.score > bestScore + TIE) return passToPump(pumped);
-    if (toFinish !== null && !won() && toFinish.score > bestScore + TIE) {
-      const { action, casts, victim } = toFinish;
-      this.finishing = { turn: view.state.turn.number, victim };
-      this.turnPlan = null;
-      const [first, ...then] = casts;
-      if (action.type === "pass-priority" && first !== undefined) this.heldPlay = { turn: view.state.turn.number, action: first, then, worth: Infinity };
-      this.onScore?.(action, toFinish.score);
-      this.lastDecision = audit("priority", budget, "finishing");
-      this.noteCost(view.state, budget);
-      return this.settle(view, action);
-    }
+    const finished = finisher();
+    if (finished !== null) return finished;
     // The removal chosen, aimed again among its own targets (`reaimed`): not
     // a batch's or an untap plan's first activation, which stand as scored.
     if (batch === null && plan === null) best = this.reaimed(view.state, best, scored);
@@ -4713,6 +4732,28 @@ export class EvalBotController extends HeuristicBotController {
       this.actedOn = { turn: view.state.turn.number, stack: [...view.state.zones.shared.stack] };
     }
     return best;
+  }
+
+  /**
+   * `legal` without the modes that could only be aimed at the wrong side of the
+   * table (`aimableModes`), where enough are left: "choose one or more" is
+   * tried with every mode it can take, with each alone and with a few pairs,
+   * and never with all but one. Casualties of War took our own enchantment
+   * where nobody else had any, and Sublime Epiphany countered the Explosion of
+   * ours it was cast over (`bot:own-scores` game 4042, 2026-12-30).
+   */
+  private usableModesOf(state: GameState, legal: LegalAction): LegalAction {
+    if (legal.kind !== "cast-spell" || legal.castModal === undefined || legal.castModal.repeatModes === true) return legal;
+    const { castModal } = legal;
+    const usable = new Set(this.aimableModes(state, legal));
+    if (usable.size === 0 || usable.size < castModal.minModes) return legal;
+    return {
+      ...legal,
+      castModal: {
+        ...castModal,
+        modes: castModal.modes.map((mode, i) => (usable.has(i) ? mode : { ...mode, targetOptions: mode.targetOptions.map(() => []) })),
+      },
+    };
   }
 
   /**
@@ -5082,7 +5123,7 @@ export class EvalBotController extends HeuristicBotController {
           cantrip = this.toCastSpell(view.state, legal);
         }
         // A divided amount's candidates each carry their shares (`withDivisions`).
-        const listed = candidateActions(aimOffer(view.state, this.cards, player, legal), player, relevantXsOn(view.state, this.cards, player));
+        const listed = candidateActions(this.usableModesOf(view.state, aimOffer(view.state, this.cards, player, legal)), player, relevantXsOn(view.state, this.cards, player));
         const aimed = withDivisions(view.state, this.cards, legal, this.oneStartForCopies(legal, listed));
         for (const action of this.withTapChoices(view.state, legal, this.withSacrificeChoices(view.state, legal, aimed))) {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive

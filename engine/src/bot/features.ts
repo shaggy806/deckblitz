@@ -73,6 +73,7 @@ import { isCreatureType } from "../subtypes.js";
 import { comingBack } from "./coming-back.js";
 import { ONCE_A_ROUND, arrivalsUnder, type ArrivalsOf } from "./creature-flow.js";
 import { landsReturned } from "./lands-back.js";
+import { publiclyKnown } from "./seat-memory.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters, staysTapped } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -2123,6 +2124,54 @@ function winAheadOf(
   return nearest;
 }
 
+/** What a win one draw away is of one in hand: the draws to it are turns the
+ * game may not have left. Seventh from the top is 0.25. */
+const DRAWN_TO = 0.82;
+
+const winsOnCast = new WeakMap<CardDefinition, number>();
+
+/** How many spells named `def` its caster must have cast, the last of them
+ * counted, for it to win them the game: 2 for Approach of the Second Sun, 0
+ * for a card that says nothing of the kind. */
+function castsToWin(def: CardDefinition): number {
+  let found = winsOnCast.get(def);
+  if (found === undefined) {
+    const flat = (needs: readonly StaticCondition[]): readonly StaticCondition[] =>
+      needs.flatMap((need) => (need.kind === "all" ? flat(need.of) : [need]));
+    found = endsTheGame(def.effect, [])
+      .filter(({ wins }) => wins)
+      .flatMap(({ needs }) => flat(needs))
+      .reduce((most, need) => (need.kind === "spells-cast-this-game" && need.named === def.name ? Math.max(most, need.atLeast) : most), 0);
+    winsOnCast.set(def, found);
+  }
+  return found;
+}
+
+/**
+ * How near `player` is to a cast that wins them the game for one made before
+ * it, 0 to 1: 1 with the card back in hand, and by {@link DRAWN_TO} for each
+ * draw to it where everyone saw it put into their library. The first cast was
+ * seven life for a card and seven mana, level with passing: two seats of full
+ * bots held Approach of the Second Sun, castable, for 13 and 8 turns of
+ * theirs, and the one that cast it twice won by it (297 games with players'
+ * decks, 2026-12-30; it is in one of twenty).
+ */
+function secondCastAhead(state: GameState, registry: CardRegistry, player: PlayerId, ours: boolean): number {
+  const cast = state.players[player]?.spellNamesCastThisGame;
+  const zones = state.zones.perPlayer[player];
+  if (cast === undefined || zones === undefined) return 0;
+  let nearest = 0;
+  for (const name of Object.keys(cast)) {
+    const needed = registry.has(name) ? castsToWin(registry.get(name)) : 0;
+    if (needed === 0 || (cast[name] ?? 0) < needed - 1) continue;
+    const isIt = (id: ObjectId): boolean => state.objects[id]?.cardName === name;
+    if (zones.hand.some((id) => isIt(id) && (ours || publiclyKnown(state, id)))) return 1;
+    const at = zones.library.findIndex((id) => isIt(id) && publiclyKnown(state, id));
+    if (at >= 0) nearest = Math.max(nearest, DRAWN_TO ** (at + 1));
+  }
+  return nearest;
+}
+
 /**
  * Whether an opponent wins the game before we next draw a card, everything
  * standing as it does: their "you win the game" at an upkeep or an end step
@@ -3157,8 +3206,8 @@ function playerFeaturesUncached(
   const again = attacksAgain(state, registry, player);
   let dealtAgain = 0;
   /** The nearest of our permanents to ending the game for the others
-   * (`winAheadOf`). */
-  let winAhead = 0;
+   * (`winAheadOf`), or a second cast that would. */
+  let winAhead = secondCastAhead(state, registry, player, isMe);
   let standingEffects = 0;
   /** `standingWorth` of our permanents that double everyone's damage alike:
    * added to `standingEffects` by how far our damage outweighs what comes
@@ -3631,9 +3680,10 @@ function playerFeaturesUncached(
     // (`libraryTopWorth`). Ours only, and only inside one of our decisions.
     libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) + looksWorth(state, player) : 0,
     // A standing trigger that wins the game at an upkeep to come, by how near
-    // its `if` is; nothing for a player who can't win (Platinum Angel's
-    // opponents). In full, too, for whatever keeps a player in who would have
-    // lost, or soon will: taken, the game is over for them.
+    // its `if` is, or a second cast that does; nothing for a player who can't
+    // win (Platinum Angel's opponents). In full, too, for whatever keeps a
+    // player in who would have lost, or soon will: taken, the game is over for
+    // them.
     winAhead:
       onlyKeptIn(state, player, false) && playerCantLoseGame(state, registry, player, p.life <= 0 ? "zero-life" : undefined)
         ? 1

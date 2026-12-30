@@ -122,6 +122,9 @@ things measured and left are in `docs/backlog-notes.md`.
   pay", a cycle. Whatever acts on a pass, answers a question for mana or falls back when the clock runs out asks what is held
   (`heldPlay`, `instantHeld`: each says what it is worth) and whether it can still be made as it was chosen (`stillOffers`).
   And a check cut off by the clock isn't a no.
+- **Out of time means the best found so far** (2026-12-30). The fallback asked whether any of the listed moves had been scored, and played v1's
+  cast or passed where none had, over a pass scored as the win and over a kill found before the list was begun: a game each. Whatever
+  is looked for ahead of the ordinary moves has to stand when the time runs out before them.
 - **What v1 can't read is worth nothing, so a cost it can't read is free** (`effect-worth.ts`, `activationWorth`), and what is
   worth nothing it does. A discarded hand, two permanents sacrificed at once, and a creature for one damage counted as a card's
   worth were all paid for no gain (2026-12-29). v1 plays every seat in v2's look-aheads and v2's own when its clock runs out. A new

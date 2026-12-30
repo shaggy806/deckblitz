@@ -9,7 +9,8 @@ import type { ControllerView, PlayerController } from "../controller.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
-import type { PlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { GameState } from "../state.js";
 import type { Action } from "../actions.js";
 
 const A = asPlayerId("alice");
@@ -257,6 +258,48 @@ describe("the decision time budget", () => {
     // At 6 in front of a Craw Wurm the Myr is the block; at 40 it may go.
     expect(casts(6)).toBe(false);
     expect(casts(40)).toBe(true);
+  });
+
+  // Where our seat plays on in the rollouts, a pass that wins doesn't end the
+  // search, and out of time v1's Sublime Epiphany was cast over the Explosion
+  // about to win the game (`bot:own-scores` game 4042, 2026-12-30).
+  it("nor any where passing wins the game", () => {
+    const first = (life: number): string => {
+      const game = Game.create({ seed: 4, registry, decks: seatsFor([A, B]) });
+      game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+      game.state.zones.perPlayer[A].hand = [];
+      game.state.players[B].life = life;
+      for (const name of ["Forest", "Forest", "Craw Wurm"]) game.debugSpawn(name, A, "battlefield", { summoningSick: false });
+      game.debugSpawn("Grizzly Bears", A, "hand");
+      let clock = 0;
+      const bot = new EvalBotController(A, registry, { rollout: "acting", timeBudgetMs: 1000, now: () => clock, trace: () => (clock += 2000) });
+      const { type } = bot.act(viewOf(game));
+      expect(bot.lastDecision?.expired).toBe(true);
+      return type;
+    };
+    expect(first(40)).toBe("cast-spell");
+    expect(first(6)).toBe("pass-priority");
+  });
+
+  // Dead if it passed, a seat passed on the kill it had just found: nothing
+  // else had been scored when the time ran out (game 4157, the same day).
+  it("nor over a kill found before the time ran out", () => {
+    const game = Game.create({ seed: 4, registry, decks: seatsFor([A, B]) });
+    game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+    game.state.zones.perPlayer[A].hand = [];
+    for (let i = 0; i < 3; i += 1) game.debugSpawn("Forest", A, "battlefield");
+    const cards = ["Grizzly Bears", "Centaur Courser"].map((name) => game.debugSpawn(name, A, "hand"));
+    const played = (action: Action): ObjectId | undefined => (action.type === "cast-spell" ? action.card : undefined);
+    const usual = played(new HeuristicBotController(A, registry).act(viewOf(game)));
+    const other = cards.find((id) => id !== usual)!;
+    let clock = 0;
+    const bot = new EvalBotController(A, registry, { timeBudgetMs: 1000, now: () => clock, trace: () => (clock += 2000) });
+    expect(played(bot.act(viewOf(game)))).toBe(usual);
+    const finder = new EvalBotController(A, registry, { timeBudgetMs: 1000, now: () => clock, trace: () => (clock += 2000) });
+    Object.assign(finder, {
+      killOpened: (_state: GameState, candidates: readonly Action[]) => ({ action: candidates.find((a) => played(a) === other), value: 500 }),
+    });
+    expect(played(finder.act(viewOf(game)))).toBe(other);
   });
 });
 
