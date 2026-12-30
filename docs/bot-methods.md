@@ -316,6 +316,7 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 
 | Idea | What happened | Record |
 |---|---|---|
+| The look-ahead playing the rest of our own turn on as v1 in every decision, not only beside a cast payoff (`rollout: "acting"`), 2026-09-28 and again 2026-12-30 with a v1 that casts what is worth most | 26.0% [21.8, 30.6] of 400 games against three seats without it, then; on the 208 saved turns now, 54 played otherwise, -1.4 ± 2.0 points of win chance a round on and -0.4 ± 1.1 two rounds on, for about twice the time a rollout | `docs/plans/bot-effect-knowledge.md` |
 | A planned line held to being a way out where the one best move is (`ESCAPES`: the turn ends no longer dead to the swing back; the planner has no such mark, and played Ezuri's Predation for Avacyn, Angel of Hope, dead a turn later), 2026-12-30 | It changed nine of eleven such turns of the full bots' card-strength games; played on two rounds over four deals each, -4.5 ± 9.2 points of win chance (29 pairs). Most of those boards are lost either way, and the lines passed over were often the better ones. The same with the swing back's mark: two turns in 288 games with real decks, one seat dead the next turn and one that won | here |
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns. Nothing else read EDHREC's salt scores, so their table and its generator were deleted (2026-12-23) | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
