@@ -143,7 +143,7 @@ describe("card strength, by the shuffle", () => {
     const rows = dealt(1000, () => 1).map((row) => ({
       ...row,
       deal: row.deal.map(({ h, l }, seat) => {
-        const drop = (ids: number[]): number[] => ids.map((at) => (at !== 3 ? at : seat !== row.win && (left -= 1) >= 0 ? at : -1));
+        const drop = (ids: readonly number[]): number[] => ids.map((at) => (at !== 3 ? at : seat !== row.win && (left -= 1) >= 0 ? at : -1));
         return { h: drop(h), l: drop(l) };
       }),
     }));

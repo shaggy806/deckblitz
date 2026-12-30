@@ -84,6 +84,20 @@ things measured and left are in `docs/backlog-notes.md`.
   an eighth of those games: screen wide, then play the two ends among themselves. Of the two dozen cards the quick bots lose
   with, few are the live bot's: `work:25` plays v1's pick when its time is out, so ask v2 on its full clock at the moments
   the card was cast before calling it a fault of the bots (Plumb the Forbidden: refused each time, 2026-12-29).
+- **Score the quick bot's moves by the search's own count, and sum the losses by sort.** `bot:shortfall` plays quick bots with
+  real decks and asks the full bot afresh at one move in eight: about 2,500 moves in ten minutes on nine processes
+  (2026-12-30). What was done, against what scored best, says which rule is wrong, where a whole-game bench says only that
+  one is: a third of all it lost was in which spell it cast first, and "the dearest", its rule since the start, was hardly
+  better than any of them. `--options` keeps every option with its score, and an ordering of ten terms fitted to 1,500 such
+  choices (`bot/cast-order.ts`) took five minutes to judge on games held out, and won 54.0% ± 3.5 of whole games against
+  the old one. The score is the search's, so what it values wrongly this can't see.
+- **A card's strength is over what else its mana would have cast.** Dealt among 250 of the strongest, the 74 best measured
+  cards were worth 2.4 points where among ordinary ones they had been 11.1, and Sol Ring 13.8 where it had been 4.0
+  (`bot:strength`, 2026-12-30). So the two ends played among themselves put the outliers in order and don't measure them on
+  the first run's scale: never average the two.
+- **Where the full bot did other than its own scores said, look whether it did it later.** Screened over whole games (moves 6
+  points short of its best, with no plan behind them), nearly all are passes that wait on purpose: a wipe for after combat, a
+  Cyclonic Rift for the end step before its turn. Of those it had passed on, count the ones not cast within a round.
 - **Read the games a run dropped before what it found.** An error, a draw and a game cut short are each somebody's fault: two
   card-strength batches had three real ones in their own files, one of them drawing a third of the games it touched, under a
   report that said "left out" (2026-12-29). Print every kind of error with its count, not the first few.

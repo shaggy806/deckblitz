@@ -380,6 +380,10 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   knows; slow (240 decisions took four hours on this PC). It keeps each position (`.scratch/regret`) to ask again on another build.
   `--against '{"dangerHold":true}'` keeps only the attacks a bot with those options makes otherwise, and totals them: an option
   judged by win chance over many deals. Confirm what one run suggests on fresh seeds: the first split found here didn't hold.
+- `bot:shortfall [-- --minutes 5] [--parallel 6] [--each 8] [--options] [--read]` (2026-12-30): where the quick bot (v1, every
+  player in v2's look-aheads) falls short of the search: whole games of quick bots with real decks, a sample of their moves
+  scored by v2, and the loss summed by what was done and what was better, with the games to look at. `--options` keeps every
+  spell it could have cast at a choice between several, with its score: what `bot/cast-order.ts` is fitted to and judged by.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`
