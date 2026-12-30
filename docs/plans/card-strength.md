@@ -243,9 +243,9 @@ They are one fault again: v1 does whatever reads as worth nothing or more, and t
 - *Plumb the Forbidden* is v1's. The short clock (`work:25`) plays v1's pick when its time is out, and v1 gives up every
   creature, Koma and Sheoldred included, for a card each. v2 on its full clock, asked at four of the moments, refused each
   time. **So a card `work:25` loses with is not yet one the live bot loses with: ask the full clock.**
-- *Demonic Consultation* is real. About one cast in four ends on an empty library, and v2's full clock still casts it in 5
-  spots of 10. (Some two points of the quick bots' -8.2 are the test's own doing: its copies of two-faced cards can't be
-  found by name, which exiled the whole library in 11 casts of 120.)
+- *Demonic Consultation* was real. About one cast in four ended on an empty library, and v2's full clock still cast it in 5
+  spots of 10. Mended the next day (`bot/dig.ts`): on the same 739 deals its seat won 18.0% with the old rule and 25.8% with
+  the new, 7.8 ± 3.3 points.
 - *Cryptolith Rite* is no misplay. **A card that costs mana and does nothing is worth -4.0 ± 0.5**, the same at every mana
   value (302 "leaves at once" copies with nothing on arrival; -3.7 ± 1.5 for the real bots' two-drops): that, and not the
   uncastable blank's -2, is the line for a card that gets cast. The Rite's -5.7 ± 2.4 and -7.8 ± 2.7 are near it. In 11

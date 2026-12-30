@@ -2791,7 +2791,7 @@ const SCENARIOS: readonly BotScenario[] = [
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Swamp", A, 7);
       for (let i = 0; i < 40; i += 1) game.debugSpawn("Forest", A, "library");
-      for (const name of ["Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
+      for (const name of ["Shivan Dragon", "Shivan Dragon", "Shivan Dragon", "Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
       holding(game, [B, C, D], 3);
       const consultation = game.debugSpawn("Demonic Consultation", A, "hand");
       return {
@@ -2799,7 +2799,29 @@ const SCENARIOS: readonly BotScenario[] = [
         player: A,
         judge: (action) => ({
           passed: action.type === "cast-spell" && action.card === consultation,
-          detail: `holding Demonic Consultation on seven Swamps with a Shivan Dragon to find, chose ${describeAction(action)}`,
+          detail: `holding Demonic Consultation on seven Swamps with four Shivan Dragons to find, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Demonic Consultation where the card it wants is the only one",
+    rule: "One copy lies anywhere: a dig for it leaves too little of the library to live on one time in four.",
+    position(registry) {
+      // Dealt it early, seats of the card-strength runs won 18% where the
+      // same seats with this rule won 26% (`bot:strength`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 7);
+      for (let i = 0; i < 40; i += 1) game.debugSpawn("Swamp", A, "library");
+      for (const name of ["Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
+      holding(game, [B, C, D], 3);
+      const consultation = game.debugSpawn("Demonic Consultation", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type !== "cast-spell" || action.card !== consultation,
+          detail: `holding Demonic Consultation with one Shivan Dragon to find and seven lands out, chose ${describeAction(action)}`,
         }),
       };
     },

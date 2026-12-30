@@ -92,7 +92,6 @@ Evaluation and choices
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
 - **The format's best engines are worth a blank card to the bots**: Necropotence, The One Ring, Mana Vault, Bolas's Citadel, Black Market Connections.
-- **A dig by name doesn't count how often it leaves too little**: Demonic Consultation for one card ends about one game in four on an empty library.
 - **"Sacrifice any number of creatures" is offered at its largest only**: Plumb the Forbidden; v1 gives up its whole board, and v2 is offered all or nothing.
 - **The quick bot does whatever reads as worth nothing**: Spellskite, Sylvan Safekeeper, Reconnaissance, Skrelv, and never a tap for Charismatic Conqueror.
 - **A wide, shallow screen of the cards past rank 1,171, then its two ends**: how the card-strength runs go on (`docs/plans/card-strength.md`, "The method, reviewed"); 1,520 of its 18,000 games are played.
