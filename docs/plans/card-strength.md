@@ -2,7 +2,8 @@
 
 Status: **measured** (the night of 2026-12-28 to 29); the tool is `npm run bot:strength`. Telling the
 bots what the cards are worth didn't make them win more, so no bonus was built. The cards they lose
-with are the useful part ("Cards that lose games").
+with are the useful part ("Cards that lose games"). **Read "The method, reviewed" before running more of it**: it
+is eight times longer than finding the outliers takes.
 
 ## The question
 
@@ -16,7 +17,8 @@ the game. The suggested way in was a small pool with clear outliers, to see whet
 
 1. **The shuffle's test** (`bot:strength`). Random decks from one pool of cards, whole four-player games
    between quick bots. A card counts for a seat when the shuffle dealt it in the opening hand or the next
-   eight draws, cast or not. Nothing a player did chose that, so the difference in games won is the
+   eight draws, cast or not. Next to nothing a player did chose that (the hands are the kept ones: "The
+   method, reviewed"), so the difference in games won is the
    card's own. One permanent in four is *fleeting*, exiled as soon as its arrival is done: the gap
    between a card and its fleeting copy is what its staying is worth, and so what removing it takes.
 2. **The swap.** A real mid-game board of four average Commander decks, the card given and cast, against
@@ -41,14 +43,22 @@ Asked first of 20 cards known to be bombs and 16 known duds, as the user suggest
 - **The swap**: 153 boards, ±5 a card. Bombs +8.4 ± 1.8 over a plain creature of their cost, duds -1.1 ±
   0.6; a bomb beats a dud 91%.
 - **The two agree** at 0.71 over 52 cards, though one asks random decks and the other real boards.
-- **The real bots say the same**: 3,765 games of v2 on a short clock (`work:25`) with the 132 cards at the two
-  ends, ±3.0 a card. Their list and the quick bots' go together at 0.84, 0.91 but for the luck left in it.
+- **The real bots say much the same, at half the size**: 3,765 games of v2 on a short clock (`work:25`) with the 132 cards
+  at the two ends, ±3.0 a card. Their list and the quick bots' go together at 0.84, and at 0.83 in the second batch (3,477
+  games, 128 cards). Cards picked for being far apart agree more than cards at large would: over a whole batch it is about
+  0.75, the luck taken out. What is worth a point to the quick bots is worth about half of one to the real ones.
 
-- **Real decks keep the order, at a third of the size**: 6,748 games of the 111 EDHREC average decks, each seat
-  set against how its own deck does. Over the 341 cards in both, a point in the random decks is 0.37 ± 0.07 in the
-  real ones (eleven standard errors from nothing). The 38 strongest add 2.0 ± 0.9 there, the 24 below a blank
-  -2.6 ± 1.0. Sol Ring, in every deck, adds 4.6 ± 1.3; Smothering Tithe +9.2 ± 3.2 in 25 of them, Propaganda +9.1 ±
-  4.4 in 12, Skullclamp -3.8 ± 2.6 in 27. A real deck is better all through, and has its commander whatever is dealt.
+- **Real decks keep the order, at half the size**: 6,748 games of the 111 EDHREC average decks by the quick bots, each
+  seat set against the other seats of its own deck. Over the 675 cards in both, a point in the random decks is 0.45 ± 0.06
+  in the real ones, 0.49 with the noise of the first number taken out, and the same for both batches (0.44, 0.47), though
+  the second's cards were measured after those games were played. The 48 cards at 8 points or more average 13.1 there and
+  5.3 ± 1.2 here; the 25 under -5, -8.2 and -4.0 ± 1.5. (It was first put at 0.37, a third: a deck's own share of wins, which
+  a seat was set against, had the seats with the card in it too.) Sol Ring, in every deck, adds 4.6 ± 1.3; Smothering Tithe
+  +9.2 ± 3.2 in 25 of them, Propaganda +9.1 ± 4.4 in 12, Skullclamp -3.8 ± 2.6 in 27. A real deck is better all through, and
+  has its commander whatever is dealt.
+- **A deck's cards say how it does**: the sum of the measured strengths in each of those 111 decks goes with its share of
+  wins at 0.52 (0.37 to 0.65), with only 58% of a deck's nonlands measured. How dear its cards are goes with it at 0.21, how
+  popular at 0.04.
 
 - **It comes out the same again.** Twelve cards of the first batch played in the second came out 0.5 ± 1.1 points lower on
   average, none far off: Sheoldred +23.9 and +22.5, Soul's Attendant +17.1 and +16.0, Hill Giant +1.0 and -0.1.
@@ -77,7 +87,7 @@ on neither: a scale fitted by mana value on vanilla creatures.
 
 Points of win chance, by the quick bots: what a cast of the card adds over a blank; what being dealt it early
 adds, where 25% is even; and the same if it leaves as soon as it has arrived. Last, being dealt it early by the
-real bots, whose pool is stronger all round, so that everything stands out less in it.
+real bots, for whom everything stands out less. In a real deck each is worth about half of what is said here.
 
 | Card | Cost | Once cast | Dealt early | Leaves at once | Real bots |
 |---|---|---|---|---|---|
@@ -104,24 +114,27 @@ real bots, whose pool is stronger all round, so that everything stands out less 
 - **The second batch** (2026-12-29: 20,719 games of the 344 permanents at EDHREC ranks 586 to 1,171, the next 150 spells
   and 15 cards of the first batch, `bot:strength --ranks 586-1171 --spells 150-300`):
 
-  | Card | Cost | Once cast | Dealt early | Leaves at once |
-  |---|---|---|---|---|
-  | Gisela, Blade of Goldnight | 7 | +33.6 ± 5.2 | +18.1 ± 3.1 | -4.4 |
-  | Inkshield | 5 | +31.5 ± 9.0 | +6.7 ± 2.5 |  |
-  | Bloodthirsty Conqueror | 5 | +31.4 ± 3.9 | +23.2 ± 3.1 | -6.2 |
-  | Avacyn, Angel of Hope | 8 | +30.0 ± 6.0 | +13.2 ± 3.1 | -3.7 |
-  | Charismatic Conqueror | 2 | +27.7 ± 3.6 | +21.0 ± 3.0 | +0.0 |
-  | Sheoldred, Whispering One | 7 | +27.0 ± 5.3 | +13.1 ± 3.0 | -2.6 |
-  | Archon of Cruelty | 8 | +25.9 ± 6.2 | +10.4 ± 3.0 | -2.9 |
-  | Serra Ascendant | 1 | +25.3 ± 3.4 | +19.7 ± 3.0 | -3.6 |
-  | Bloodchief Ascension | 1 | +23.0 ± 3.3 | +18.3 ± 2.9 | -4.7 |
-  | Lumra, Bellow of the Woods | 6 | +21.8 ± 4.5 | +12.8 ± 3.1 | -2.7 |
-  | Summon: Bahamut | 9 | +21.5 ± 7.5 | +6.4 ± 3.0 | +0.3 |
-  | Ocelot Pride | 1 | +21.1 ± 3.4 | +16.4 ± 3.0 | -4.8 |
-  | Portal to Phyrexia | 9 | +20.2 ± 7.9 | +5.4 ± 2.9 | -1.5 |
-  | Kalonian Hydra | 5 | +19.1 ± 3.8 | +12.9 ± 3.0 | -6.6 |
-  | Aurelia, the Warleader | 6 | +19.1 ± 4.4 | +11.1 ± 3.0 | -7.7 |
-  | Anim Pakal, Thousandth Moon | 3 | +19.0 ± 3.6 | +13.4 ± 2.9 | -2.4 |
+  | Card | Cost | Once cast | Dealt early | Leaves at once | Real bots |
+  |---|---|---|---|---|---|
+  | Gisela, Blade of Goldnight | 7 | +33.6 ± 5.2 | +18.1 ± 3.1 | -4.4 | +11.5 ± 3.8 |
+  | Inkshield | 5 | +31.5 ± 9.0 | +6.7 ± 2.5 |  | +6.6 ± 3.0 |
+  | Bloodthirsty Conqueror | 5 | +31.4 ± 3.9 | +23.2 ± 3.1 | -6.2 | +11.7 ± 3.7 |
+  | Avacyn, Angel of Hope | 8 | +30.0 ± 6.0 | +13.2 ± 3.1 | -3.7 | +5.4 ± 3.5 |
+  | Charismatic Conqueror | 2 | +27.7 ± 3.6 | +21.0 ± 3.0 | +0.0 | +2.3 ± 3.1 |
+  | Sheoldred, Whispering One | 7 | +27.0 ± 5.3 | +13.1 ± 3.0 | -2.6 | +6.8 ± 3.5 |
+  | Archon of Cruelty | 8 | +25.9 ± 6.2 | +10.4 ± 3.0 | -2.9 | +7.4 ± 3.7 |
+  | Serra Ascendant | 1 | +25.3 ± 3.4 | +19.7 ± 3.0 | -3.6 | +14.1 ± 3.5 |
+  | Bloodchief Ascension | 1 | +23.0 ± 3.3 | +18.3 ± 2.9 | -4.7 | +5.0 ± 3.3 |
+  | Lumra, Bellow of the Woods | 6 | +21.8 ± 4.5 | +12.8 ± 3.1 | -2.7 | +5.3 ± 3.5 |
+  | Summon: Bahamut | 9 | +21.5 ± 7.5 | +6.4 ± 3.0 | +0.3 | +1.8 ± 3.5 |
+  | Ocelot Pride | 1 | +21.1 ± 3.4 | +16.4 ± 3.0 | -4.8 | +3.2 ± 3.3 |
+  | Portal to Phyrexia | 9 | +20.2 ± 7.9 | +5.4 ± 2.9 | -1.5 | +5.9 ± 3.8 |
+  | Kalonian Hydra | 5 | +19.1 ± 3.8 | +12.9 ± 3.0 | -6.6 | +9.7 ± 3.6 |
+  | Aurelia, the Warleader | 6 | +19.1 ± 4.4 | +11.1 ± 3.0 | -7.7 | +4.5 ± 3.5 |
+  | Anim Pakal, Thousandth Moon | 3 | +19.0 ± 3.6 | +13.4 ± 2.9 | -2.4 | +6.4 ± 3.3 |
+
+  Charismatic Conqueror is the quick bots' own doing: they never tap what enters, so it makes a Vampire each time. The
+  real bots tap it.
 
 - **Popularity says nothing of it**: over the 600 most played cards, played more and stronger go
   together at -0.07.
@@ -224,6 +237,55 @@ of these showed itself on a small board in one turn and the opponent's next, and
 
 They are one fault again: v1 does whatever reads as worth nothing or more, and the cost, or the harm, isn't read.
 
+**Three of the batch's are the real bots' too** (3,477 games, a blank there being -2.3 ± 2.0): Plumb the Forbidden -10.0 ±
+2.3, Demonic Consultation -8.3 ± 2.3 and Cryptolith Rite -7.8 ± 2.7. The rest are about a blank in their hands: Spellskite
+-1.5, Sylvan Safekeeper -4.3, Reconnaissance -1.6, Peer into the Abyss -4.3, Skrelv -3.4, each ± 3. A card the quick bots
+misuse is a lead, not yet a fault anyone meets.
+
 v1 is the real bot's stand-in for every player in its look-aheads, and its own pick when a search runs out
 of time. Given One with Nothing on real boards, v2 cast it on eight of ten on the short clock, twice with
 six cards in hand; on its full clock on one of six, with nothing in hand.
+
+## The method, reviewed
+
+The evening of 2026-12-29, after two batches with the quick bots and one with the real ones on each batch's two ends; the
+user asked whether anything should be done differently. Read twice, the second time by an agent given the code and the games
+and none of the first reading's conclusions. The two agreed on nearly everything below.
+
+**What holds.** Two halves of the games differ by 0.99 of what the error bars say. The top 25 once cast, picked on half the
+games, keep 93% of their strength on the other half. The hands counted are the ones kept, and a seven-drop is in those 0.7
+times as often as it was dealt; but with the same games dealt again and counted from the hands before any mulligan, no cost's
+cards move by 0.3 of a point.
+
+**What to do differently.**
+
+- **Screen wide, then go deep on the two ends.** A batch was 21,000 games of some 480 cards. After 2,600 the best fifth of
+  the list already holds 96 to 98% of the 20 strongest, and the worst tenth 76 to 85% of the 10 worst. The same games would
+  screen eight times the cards. `--ends DIR` makes the second pool.
+- **Don't go down the list by popularity**, which says nothing of strength (-0.01 in the second batch). A ridge fit on what
+  the cards say, made on one batch, has 16 to 20 of the other's 20 strongest in its best fifth. It doesn't find the ones the
+  bots misuse (2 to 4 of 10 in its lowest fifth): those only a screen does. So up to rank 5,000, some 3,500 cards not yet
+  measured, screen them all (18,000 games, an hour and a half on 13 workers), and past it only what the fit picks out.
+- **Read the dropped games first.** Three faults were in the run's own files and nobody had looked, since the report said
+  "stopped or unfinished, left out" and the log printed the first three errors, all of one kind. Two seats with Charismatic
+  Conqueror drew 52 of 157 games of the real bots, which is a fault of the engine's that players could meet (rule 732.3); the
+  quick bot paid for more targets than it chose (Twinflame with Inspiring Statuary); and either bot could give a copy of an
+  "up to two" spell one target. All three were mended the same evening. The report begins with them now.
+- **Say which build played.** `run.json` notes the commit, and the game each began at. The cards whose faults were mended at
+  10:26 (Goblin Bombardment, One with Nothing, Mondrak) haven't been in a pool since, so their numbers are of a bot that is
+  gone: put what was mended into the next pool.
+- **No more "leaves at once" copies** unless asked for (`--fleeting`). Of 669, six were better than a blank by more than
+  their error, where luck alone gives 17. They took a quarter of every permanent's deals.
+- **Quote the size a card has in a real deck**, about half, and the real bots' beside the quick ones'.
+- **Hours for the real bots go to what decides something**: 3,600 games of theirs take as long as some 27,000 of the quick
+  bots'. Which of the misused cards they misuse too is worth that. That they put the strong cards in the same order isn't
+  worth asking a third time.
+
+**Tried for the review, and not worth it.** Fitting every card at once in place of one at a time: ± 2.3 for ± 2.4. Handing a
+bot the card on eight saved boards and playing one round: it shows Sylvan Safekeeper, Spellskite and Skrelv and none of the
+other twelve worst, for half the price of a screen that finds eight in ten. Counting places (1, 0.4, 0.15, 0) for wins is
+worth it below some 5,000 games and not above (0.76 against 0.73 at 2,600, level at 10,000), so `--ends` goes by it and the
+report doesn't.
+
+**What it is for.** Three things so far: faults of the bots', faults of the engine's, and a deck's strength (above, 0.52).
+None of them needs ± 2.4 on a card.

@@ -80,7 +80,12 @@ things measured and left are in `docs/backlog-notes.md`.
   shuffle dealt a card early against the rest: 21,000 games of four seconds put ±2.4 points on each of 460 cards
   (2026-12-29, `docs/plans/card-strength.md`). A card worth less than one nobody can cast is one the bots hurt themselves
   with, whatever deck it is in, and no screen had flagged any: One with Nothing cast with six cards in hand. Never count
-  the wins of whoever *cast* a card: they had lived to, and by that every seven-drop is a bomb.
+  the wins of whoever *cast* a card: they had lived to, and by that every seven-drop is a bomb. Finding the outliers takes
+  an eighth of those games: screen wide, then play the two ends among themselves. Of the two dozen cards the quick bots lose
+  with, four are the real bots' too, so check there before fixing.
+- **Read the games a run dropped before what it found.** An error, a draw and a game cut short are each somebody's fault: two
+  card-strength batches had three real ones in their own files, one of them drawing a third of the games it touched, under a
+  report that said "left out" (2026-12-29). Print every kind of error with its count, not the first few.
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 

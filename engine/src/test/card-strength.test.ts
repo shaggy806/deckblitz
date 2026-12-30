@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 // @ts-expect-error a plain script, without types
-import { castAgainstHeld, effects, onceCast, repeats, shrunk } from "../../scripts/card-strength-stats.mjs";
+import { castAgainstHeld, effects, goesWith, onceCast, placed, repeats, shrunk } from "../../scripts/card-strength-stats.mjs";
 // @ts-expect-error a plain script, without types
 import { rng } from "../../scripts/redeal.mjs";
 
@@ -70,6 +70,38 @@ describe("card strength, by the shuffle", () => {
     expect(Math.abs(of(effects(entries, rows), 0).points)).toBeLessThan(3);
     const asOneTable = rows.map(({ decks: _, ...row }) => row);
     expect(of(effects(entries, asOneTable), 0).points).toBeGreaterThan(5);
+  });
+
+  it("sets a card in a real deck against the deck's other seats, not against a share it is part of", () => {
+    // Every seat has the same deck, so both ways of asking are one question.
+    const rows = dealt(6000, (cards) => (cards.includes(0) ? 2 : 1), () => 0);
+    const asOneTable = rows.map(({ decks: _, ...row }) => row);
+    const [inDecks, atTables]: Effect[] = [of(effects(entries, rows), 0), of(effects(entries, asOneTable), 0)];
+
+    expect(atTables.points).toBeGreaterThan(8);
+    expect(Math.abs(inDecks.points - atTables.points)).toBeLessThan(0.5);
+  });
+
+  it("gives something for lasting, the longer the more", () => {
+    const row = { win: 2, out: [9, 30, 0, 21] };
+    expect([0, 1, 2, 3].map((seat) => placed(row, seat))).toEqual([0, 0.4, 1, 0.15]);
+    // A draw: the two still in it come after nobody.
+    const drawn = { win: -1, out: [9, 0, 0, 21] };
+    expect([0, 1, 2, 3].map((seat) => placed(drawn, seat))).toEqual([0, 0.4, 0.4, 0]);
+  });
+
+  it("names the card the dropped games go with", () => {
+    // Where some seat cast card 2, half the games are drawn; elsewhere one in fifty.
+    const roll: () => number = rng(21);
+    const rows = dealt(3000, () => 1).map((row) => {
+      const cast = row.deal.map(({ h }) => Object.fromEntries(h.map((at) => [at, 5])));
+      return { ...row, cast, win: roll() < (cast.some((c) => c[2] !== undefined) ? 0.5 : 0.02) ? -1 : row.win };
+    });
+    const found: { name: string; share: number }[] = goesWith(entries, rows, (row: Row) => row.win < 0);
+
+    expect(found[0].name).toBe("card 2");
+    expect(found[0].share).toBeGreaterThan(40);
+    expect(found.length).toBeLessThan(4);
   });
 
   it("tells those who cast a card from those who held it", () => {

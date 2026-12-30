@@ -9,6 +9,22 @@ export const DEEP = 8;
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 
+/** How a seat did: the win, or nothing. */
+export const won = (row, seat) => (row.win === seat ? 1 : 0);
+
+/**
+ * How a seat did with something for lasting: 1 for the win, then 0.4, 0.15
+ * and 0. For a screen of a few thousand games: at 2,600 its list goes with who
+ * wins 10,000 others at 0.76, where the wins' own does at 0.73; by 10,000
+ * there is nothing between them (2026-12-29).
+ */
+export const placed = (row, seat) => {
+  if (row.win === seat) return 1;
+  const until = (other) => row.out[other] || Infinity;
+  const later = row.out.filter((_, other) => other !== seat && other !== row.win && until(other) > until(seat)).length;
+  return [0.4, 0.15, 0][later] ?? 0;
+};
+
 /**
  * What each entry does to its player's chance of winning, in points: how often
  * the seats the shuffle dealt it to won, against the seats it didn't. Only the
@@ -16,13 +32,19 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
  * That is not so of the seats that *cast* it: they had lived to its mana, and
  * by that count every seven-drop is a bomb.
  *
+ * (Not quite only the shuffle: the hands are the kept ones, and a dear card is
+ * in fewer of those than it was dealt to. Counted from the hands before any
+ * mulligan, no cost's cards move by 0.3 of a point.)
+ *
  * Over real decks a card is always in the same few, so a seat is set against
- * how its own deck does over the run, not against the table.
+ * the other seats of its own deck over the run, not against the table.
  *
  * `n` seats were dealt it, `points` is the effect and `error` its 95% range.
+ * `by` is what is counted (`won`, or `placed`).
  */
-export function effects(entries, rows, { deep = DEEP, only = () => true } = {}) {
-  const usual = usualOf(rows);
+export function effects(entries, rows, { deep = DEEP, only = () => true, by = won } = {}) {
+  const usual = usualOf(rows, by);
+  const wider = besideItsDeck(entries.length, rows, deep);
   const sum = new Float64Array(entries.length);
   const squares = new Float64Array(entries.length);
   const seen = new Float64Array(entries.length);
@@ -31,13 +53,14 @@ export function effects(entries, rows, { deep = DEEP, only = () => true } = {}) 
   for (const row of rows) {
     if (!only(row)) continue;
     row.deal.forEach((dealt, seat) => {
-      const over = (row.win === seat ? 1 : 0) - usual(row, seat);
+      const over = by(row, seat) - usual(row, seat);
       total += over;
       seats += 1;
       for (const at of [...dealt.h, ...dealt.l.slice(0, deep)]) {
         if (at < 0) continue;
-        sum[at] += over;
-        squares[at] += over * over;
+        const gap = over * wider(row, seat, at);
+        sum[at] += gap;
+        squares[at] += gap * gap;
         seen[at] += 1;
       }
     });
@@ -45,7 +68,8 @@ export function effects(entries, rows, { deep = DEEP, only = () => true } = {}) 
   return entries.map((name, at) => {
     const n = seen[at];
     const with_ = n > 0 ? sum[at] / n : 0;
-    const without = (total - sum[at]) / Math.max(1, seats - n);
+    // Over real decks the seats without it are its deck's own, and in the gap already.
+    const without = rows[0]?.decks !== undefined ? 0 : (total - sum[at]) / Math.max(1, seats - n);
     const variance = n > 1 ? (squares[at] - n * with_ * with_) / (n - 1) : NaN;
     return { name, n, points: 100 * (with_ - without), error: 196 * Math.sqrt(variance / Math.max(1, n)) };
   });
@@ -106,15 +130,62 @@ export function onceCast(list, rows, blank, { deep = DEEP } = {}) {
   });
 }
 
-/** What a seat would win if its cards said nothing: its deck's own share over the run, or its place's. */
-function usualOf(rows) {
+/**
+ * The entries that go with the games `is` picks out: of the games some seat
+ * cast each in, the share it picks (`share`, in percent), where that is far
+ * past the usual (`z`, in standard errors). Read these before the list. The
+ * draws and the games cut short aren't in it, and that is where two
+ * Charismatic Conquerors drawing one game in three was hidden (2026-12-29).
+ */
+export function goesWith(entries, rows, is, { atLeast = 100, clear = 5 } = {}) {
+  const cast = new Float64Array(entries.length);
+  const picked = new Float64Array(entries.length);
+  for (const row of rows) {
+    const hit = is(row) ? 1 : 0;
+    for (const at of new Set((row.cast ?? []).flatMap((seat) => Object.keys(seat)))) {
+      cast[at] += 1;
+      picked[at] += hit;
+    }
+  }
+  const usual = rows.filter(is).length / Math.max(1, rows.length);
+  return entries
+    .map((name, at) => ({ name, share: (100 * picked[at]) / Math.max(1, cast[at]), n: cast[at], z: (picked[at] - cast[at] * usual) / Math.sqrt(Math.max(1e-9, cast[at] * usual * (1 - usual))) }))
+    .filter((x) => x.n >= atLeast && x.z >= clear)
+    .sort((a, b) => b.z - a.z);
+}
+
+/**
+ * Over real decks a deck's own share of wins has the seats dealt the card in
+ * it too. Set against the rest of the deck's seats the gap is wider by this
+ * much: about a sixth, a card being dealt early to one seat in seven.
+ */
+function besideItsDeck(count, rows, deep) {
+  if (rows[0]?.decks === undefined) return () => 1;
+  const seats = new Map();
+  const dealt = new Map();
+  for (const row of rows) {
+    row.deal.forEach(({ h, l }, seat) => {
+      const deck = row.decks[seat];
+      if (!dealt.has(deck)) dealt.set(deck, new Float64Array(count));
+      seats.set(deck, (seats.get(deck) ?? 0) + 1);
+      for (const at of [...h, ...l.slice(0, deep)]) if (at >= 0) dealt.get(deck)[at] += 1;
+    });
+  }
+  return (row, seat, at) => {
+    const all = seats.get(row.decks[seat]);
+    return all / Math.max(1, all - dealt.get(row.decks[seat])[at]);
+  };
+}
+
+/** What a seat would do if its cards said nothing: its deck's own share over the run, or its place's. */
+function usualOf(rows, by) {
   const byDeck = rows[0]?.decks !== undefined;
   const key = (row, seat) => (byDeck ? row.decks[seat] : seat);
   const tally = new Map();
   for (const row of rows) {
     for (let seat = 0; seat < row.deal.length; seat += 1) {
       const t = tally.get(key(row, seat)) ?? { won: 0, played: 0 };
-      t.won += row.win === seat ? 1 : 0;
+      t.won += by(row, seat);
       t.played += 1;
       tally.set(key(row, seat), t);
     }
