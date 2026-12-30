@@ -7837,14 +7837,15 @@ export interface GameState {
    */
   standingModeAnswers?: StandingModeAnswer[];
   /**
-   * Players in a loop that keeps going round through their optional choices
-   * (rules 732.2c, 732.3): they must now choose differently, so their next
-   * "you may" in it is a no and a copy's targets stay as they are (707.10c),
-   * whoever (or whatever bot) answers it. Set by
-   * `Game.noteMandatoryResolution` when the loop's cycle has repeated; gone
-   * once anyone does anything but answer inside the chain.
+   * The player in a loop that keeps going round through optional choices who
+   * must now choose differently (rule 732.3): their next "you may" in it is a
+   * no — or a yes, where it is their no that keeps it going (`refused`: "if
+   * they don't, …") — and a copy's targets stay as they are (707.10c), whoever (or whatever
+   * bot) answers it. Set by `Game.noteMandatoryResolution` when the loop's
+   * cycle has repeated; gone once anyone does anything but answer inside the
+   * chain.
    */
-  loopBreak?: PlayerId[];
+  loopBreak?: { readonly player: PlayerId; readonly refused?: true };
   /**
    * Where a player marked the start of a loop they mean to repeat (rule
    * 732.2a, `docs/plans/loop-shortcuts.md`), and what they've done since:

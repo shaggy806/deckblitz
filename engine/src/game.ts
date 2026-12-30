@@ -1008,6 +1008,12 @@ function onlyByGranter(ability: ActivatedAbility, granter: PlayerId): ActivatedA
  * Far past any real chain: a storm count or a token engine resolves dozens. */
 const LOOP_RESOLUTIONS = 1_000;
 
+/** Resolutions before a cycle that goes round on nothing but its players
+ * saying no ("if they don't, …") has one of them choose differently (rule
+ * 732.3). Nobody is after anything by such a loop, so it isn't left to run as
+ * long as one that may be a draw. */
+const LOOP_REFUSALS = 100;
+
 /** The actions that make, propose and answer a loop shortcut: never steps of
  * the loop (`GameState.loopMark`). */
 const LOOP_CONTROL: ReadonlySet<Action["type"]> = new Set(["mark-loop", "propose-shortcut", "answer-shortcut"]);
@@ -1025,6 +1031,10 @@ const LOOP_TRAIL = 512;
 /** The longest cycle looked for, and how many times over it must repeat. */
 const LOOP_PERIOD_MAX = 32;
 const LOOP_REPEATS = 8;
+/** What a "you may" answered no ends with in that trail: where the no does
+ * something of its own ("if they don't, …"), and where it doesn't. */
+const LOOP_REFUSAL = ":no";
+const LOOP_IDLE_REFUSAL = ":nothing";
 
 /** The replacement effects already applied to a damage event (rule 614.5):
  * static ones by key, shields by identity. Lives only for one `dealDamage`
@@ -3928,10 +3938,14 @@ export class Game {
   /** The `eventSeq` as the first of those began: whatever was on the stack by
    * then was waiting before any of them. */
   private countedSince = 0;
-  /** Whether this run of resolutions has already demanded different choices
-   * of the players in its loop (`GameState.loopBreak`) — repeating anyway,
-   * nothing can stop it. */
-  private loopBreakDemanded = false;
+  /** The players of whom this run of resolutions has already demanded a
+   * different choice in its loop (`GameState.loopBreak`): once it has been
+   * asked of all of them and goes round anyway, nothing can stop it. */
+  private readonly loopBroken = new Set<PlayerId>();
+  /** How many abilities and spells the stack held when it was last checked for
+   * a cycle. A loop puts back what it takes off; triggers that were waiting
+   * together, however many, bring it down. */
+  private stackAtCheck = Infinity;
   /** While a simultaneous entry is being announced: the batched
    * `enters-battlefield` triggers ("whenever one or more … enter") that have
    * already fired for it, keyed `source#ability`, so each fires once per
@@ -4649,9 +4663,10 @@ export class Game {
       if (decision !== undefined && this.mandatoryResolutions > 0) {
         // An answer inside a chain of resolutions is part of any loop it's
         // in (`noteMandatoryResolution`) — and a player that loop is making
-        // choose differently says no to its "you may" (rule 732.3).
+        // choose differently answers its "you may" the other way (rule 732.3).
         action = this.loopBreakingAnswer(action);
-        this.resolutionTrail.push(`?${actionPlayer(action)}:${action.type}`);
+        const no = action.type !== "choose-modes" || action.modes.length > 0 ? "" : this.refusalActs() ? LOOP_REFUSAL : LOOP_IDLE_REFUSAL;
+        this.resolutionTrail.push(`?${actionPlayer(action)}:${action.type}${no}`);
       } else {
         // Anything else a player does is a choice a loop of mandatory
         // actions doesn't contain.
@@ -40362,11 +40377,14 @@ export class Game {
    * (thirty-three Soul Wardens made at once are a thousand triggers): what was
    * waiting before all of those counted has the count begin again.
    * An answer given inside the chain (a trigger's target, a "you
-   * may") is part of the cycle rather than ending the count: the first time
-   * such a cycle repeats, the players answering in it must choose
-   * differently (`GameState.loopBreak` — their "you may" becomes a no, a
-   * copy's targets stay as they are), and if it goes round anyway it is a
-   * draw too. `runUntil`'s budget stays the
+   * may") is part of the cycle rather than ending the count: once such a
+   * cycle repeats, a player answering in it must choose differently — the
+   * active player if they are one, or else the first in turn order who is
+   * (rule 732.3; `GameState.loopBreak`). Their "you may" becomes a no, or a
+   * yes where it goes round on their no (two Charismatic Conquerors, each
+   * making a Vampire because the other's wasn't tapped), and a copy's
+   * targets stay as they are. Going round anyway it is the next one's to
+   * stop, and a draw once none is left. `runUntil`'s budget stays the
    * backstop for anything else.
    */
   private noteMandatoryResolution(): void {
@@ -40375,27 +40393,43 @@ export class Game {
     if ((top.stackedAtSeq ?? Infinity) < this.countedSince) this.countResolutionsAfresh();
     if (this.mandatoryResolutions === 0) this.countedSince = this.state.eventSeq;
     this.mandatoryResolutions += 1;
+
     this.resolutionTrail.push(
       top.kind === "ability" ? `${top.cardName}#${top.abilityKind}${top.abilityIndex ?? ""}` : `${top.cardName}`,
     );
     if (this.resolutionTrail.length > LOOP_TRAIL) this.resolutionTrail.splice(0, this.resolutionTrail.length - LOOP_TRAIL);
-    if (this.mandatoryResolutions < LOOP_RESOLUTIONS || this.mandatoryResolutions % LOOP_CHECK_EVERY !== 0) return;
+    if (this.mandatoryResolutions % LOOP_CHECK_EVERY !== 0) return;
+    // One object may stand for a hundred waiting triggers (`stackCount`).
+    const waiting = this.state.zones.shared.stack.reduce((sum, id) => sum + (this.state.objects[id]?.stackCount ?? 1), 0);
+    const feedsItself = waiting >= this.stackAtCheck;
+    this.stackAtCheck = waiting;
+    if (this.mandatoryResolutions < LOOP_REFUSALS) return;
     const period = loopPeriod(this.resolutionTrail);
     if (period === null) return;
-    // The players whose answers the cycle contains: a loop with an optional
-    // action isn't a draw (rule 104.4b) — those players must choose
-    // differently (732.2c, 732.3), once. Going round anyway, it has no way to
-    // stop, and it is one.
-    const choosers = new Set<PlayerId>();
+    // The players whose answers the cycle contains, and whether a no of theirs
+    // is among what it goes round on. A loop with an optional action isn't a
+    // draw (rule 104.4b): one of them must choose differently (732.3), and
+    // then the next. Going round after all of them, it has no way to stop,
+    // and is one. A no that does nothing is no part of it.
+    const refused = new Map<PlayerId, boolean>();
+    let onlyRefused = feedsItself;
     for (const entry of this.resolutionTrail.slice(-period)) {
-      if (entry.startsWith("?")) choosers.add(entry.slice(1, entry.indexOf(":")) as PlayerId);
+      if (!entry.startsWith("?") || entry.endsWith(LOOP_IDLE_REFUSAL)) continue;
+      const player = entry.slice(1, entry.indexOf(":")) as PlayerId;
+      const no = entry.endsWith(LOOP_REFUSAL);
+      refused.set(player, no || refused.get(player) === true);
+      onlyRefused &&= no;
     }
-    if (choosers.size > 0 && !this.loopBreakDemanded) {
-      this.loopBreakDemanded = true;
-      this.state.loopBreak = [...choosers];
+    const long = this.mandatoryResolutions >= LOOP_RESOLUTIONS;
+    if (!long && !(onlyRefused && refused.size > 0)) return;
+    const breaker = this.apnapOrder().find((p) => refused.has(p) && !this.loopBroken.has(p));
+    if (breaker === undefined && !long) return;
+    if (breaker !== undefined) {
+      this.loopBroken.add(breaker);
+      this.state.loopBreak = { player: breaker, ...(refused.get(breaker) === true ? { refused: true as const } : {}) };
       // A "same for all" answer is one of the choices it repeats.
       if (this.state.standingModeAnswers !== undefined) {
-        this.state.standingModeAnswers = this.state.standingModeAnswers.filter((a) => !choosers.has(a.player));
+        this.state.standingModeAnswers = this.state.standingModeAnswers.filter((a) => a.player !== breaker);
       }
       // Counted afresh, but still inside the chain: the answers that follow
       // are the loop's, not something a player did instead.
@@ -40410,39 +40444,53 @@ export class Game {
   private countResolutionsAfresh(): void {
     this.mandatoryResolutions = 0;
     this.resolutionTrail = [];
-    this.loopBreakDemanded = false;
+    this.loopBroken.clear();
+    this.stackAtCheck = Infinity;
     unset(this.state, "loopBreak");
   }
 
   /**
-   * A player in `GameState.loopBreak` answering a "you may" (a `choose-modes`
+   * The player of `GameState.loopBreak` answering a "you may" (a `choose-modes`
    * that allows choosing none) answers no: the loop must not go round again
-   * on their choice (rule 732.3). A copy's new targets are a "you may" too
+   * on their choice (rule 732.3). Where it goes round on their no, they
+   * answer yes, unless that has to be paid for, which nobody can be made to
+   * do (732.6). A copy's new targets are a "you may" too
    * (707.10c), and theirs are left as they are: a Twincast's copy aimed at
    * that Twincast every time made one more, and was called a draw. Any other
    * answer stands.
    */
   private loopBreakingAnswer(action: Action): Action {
     const awaiting = this.state.awaiting;
+    const breaking = this.state.loopBreak !== undefined && this.state.loopBreak.player === actionPlayer(action);
     if (
       action.type === "choose-targets" &&
-      this.state.loopBreak?.includes(action.player) === true &&
+      breaking &&
       this.state.pendingCopyTargets != null &&
       awaiting?.kind === "choose-targets" &&
       awaiting.current !== undefined
     ) {
       return { ...action, targets: awaiting.current };
     }
-    if (
-      action.type !== "choose-modes" ||
-      this.state.loopBreak?.includes(action.player) !== true ||
-      awaiting?.kind !== "choose-modes" ||
-      awaiting.minModes !== 0 ||
-      action.modes.length === 0
-    ) {
+    if (action.type !== "choose-modes" || !breaking || awaiting?.kind !== "choose-modes" || awaiting.minModes !== 0) {
       return action;
     }
-    return { ...action, modes: [] };
+    if (this.state.loopBreak?.refused !== true || !this.refusalActs()) {
+      return action.modes.length === 0 ? action : { ...action, modes: [] };
+    }
+    if (action.modes.length > 0 || awaiting.cost !== undefined) return action;
+    const other = awaiting.modes
+      .map((_, mode): Action => ({ type: "choose-modes", player: action.player, modes: [mode] }))
+      .find((yes) => chooseModes.whyCannot(this.decisionCtx, yes, action.player) === null);
+    return other ?? action;
+  }
+
+  /** Whether a no to the "you may" now asked does something of its own: "if
+   * they don't, …". */
+  private refusalActs(): boolean {
+    const awaiting = this.state.awaiting;
+    if (awaiting?.kind !== "choose-modes") return false;
+    const asking = this.state.suspendedResolutions.at(-1)?.effect;
+    return awaiting.onDecline !== undefined || (asking?.kind === "each-player-may" && asking.ifDidnt !== undefined);
   }
 
   /** Once nothing of the resolution is parked any more, it's over — see

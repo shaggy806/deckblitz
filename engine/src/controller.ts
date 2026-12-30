@@ -151,7 +151,7 @@ import type { ResolvedTargets, TargetFacts, TargetRef, TargetSpec } from "./targ
 import { legalTargets, stateTargetFacts } from "./targeting.js";
 import { DUNGEONS } from "./cards/dungeons.js";
 import type { DungeonDefinition, DungeonRoom } from "./cards/dungeons.js";
-import { fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "./target-count.js";
+import { distinctTargetCount, fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "./target-count.js";
 import {
   auraPolarity,
   damageLands,
@@ -2084,11 +2084,12 @@ function withReducingTarget(
 /**
  * What a cast of `legal` says beside its targets, its modes and its X: which
  * offer it is (`echoedChoices`) and what pays for it — a sacrifice picked by
- * `pickIndex`, and the delve and convoke that go with `xValue`.
+ * `pickIndex`, and the delve and convoke that go with `xValue` and `targets`.
  */
 function castExtras(
   legal: Extract<LegalAction, { kind: "cast-spell" }>,
   pickIndex: (n: number) => number,
+  targets: readonly (TargetRef | null)[],
   xValue = 0,
   modes?: readonly number[],
 ): Partial<Extract<Action, { type: "cast-spell" }>> {
@@ -2110,10 +2111,11 @@ function castExtras(
     // behaviour and used to crash the fuzzer. Colour-aware convoke payment is
     // covered directly by `convoke.test.ts`. An X spell takes the payment
     // proved for its largest X, trimmed to the X actually chosen; one with
-    // delve too, the payment for the cards it delves.
+    // delve too, the payment for the cards it delves; and one that costs more
+    // for each target (strive), the payment for as many as were chosen.
     ...(() => {
       if (convokeInfo === undefined) return {};
-      const convoke = convokeProofFor(convokeInfo, xValue, undefined, delve?.length ?? 0, modes);
+      const convoke = convokeProofFor(convokeInfo, xValue, distinctTargetCount(targets), delve?.length ?? 0, modes);
       return convoke.length > 0 ? { convoke } : {};
     })(),
   };
@@ -2392,7 +2394,7 @@ export class RandomController extends AutomaticController {
             targets,
             modes,
             ...(modalX !== undefined ? { xValue: modalX } : {}),
-            ...castExtras(legal, (n) => this.pickIndex(n), 0, modes),
+            ...castExtras(legal, (n) => this.pickIndex(n), targets, 0, modes),
             // Escalate's tap counts the modes beyond the first.
             ...(legal.tapCost !== undefined
               ? {
@@ -2425,7 +2427,7 @@ export class RandomController extends AutomaticController {
           card: legal.card,
           targets,
           ...(xValue !== undefined ? { xValue } : {}),
-          ...castExtras(legal, (n) => this.pickIndex(n), xValue),
+          ...castExtras(legal, (n) => this.pickIndex(n), targets, xValue),
           ...(legal.tapCost !== undefined
             ? { tap: randomTapPicks(legal.tapCost, (n) => this.pickIndex(n)) }
             : {}),
@@ -2689,6 +2691,30 @@ export function isLandfallPermanent(registry: CardRegistry, name: string): boole
 }
 
 /** Whether two targets name the same player or object. */
+/**
+ * New targets for a copy, as many as it has (rule 707.10c): a slot `chosen`
+ * leaves empty, as an "up to two" may be when it is first cast, keeps its own
+ * target, or takes one another slot gave up where its own has gone to another.
+ * With neither to be had they all stay as they are. A copied Force of Vigor
+ * moved to the one artifact worth it, its other slot empty, was refused and
+ * stopped the game (2026-12-29).
+ */
+function asManyAsBefore(
+  chosen: ChosenTargets,
+  current: readonly TargetRef[],
+  options: readonly (readonly TargetRef[])[],
+): ChosenTargets {
+  const out: (TargetRef | null)[] = current.map((_, i) => chosen[i] ?? null);
+  for (let i = 0; i < out.length; i += 1) {
+    if (out[i] !== null) continue;
+    const free = (ref: TargetRef): boolean => !out.some((t) => t !== null && sameRef(t, ref));
+    const kept = [current[i], ...current].find((ref) => free(ref) && (options[i] ?? []).some((o) => sameRef(o, ref)));
+    if (kept === undefined) return current;
+    out[i] = kept;
+  }
+  return out;
+}
+
 function sameRef(a: TargetRef, b: TargetRef): boolean {
   return a.kind === "player"
     ? b.kind === "player" && a.player === b.player
@@ -4630,7 +4656,7 @@ export class HeuristicBotController extends AutomaticController {
         targets,
         modes,
         ...(modalX !== undefined ? { xValue: modalX } : {}),
-        ...castExtras(legal, pickLast, modalX, modes),
+        ...castExtras(legal, pickLast, targets, modalX, modes),
       };
     }
     // A token copy of a legend of ours dies to the legend rule, one or the
@@ -4689,7 +4715,7 @@ export class HeuristicBotController extends AutomaticController {
         targets: inLife.targets,
         xValue: inLife.xValue,
         ...(inLife.division !== undefined ? { division: inLife.division } : {}),
-        ...castExtras(legal, pickLast, inLife.xValue),
+        ...castExtras(legal, pickLast, inLife.targets, inLife.xValue),
       };
     }
     return {
@@ -4698,7 +4724,7 @@ export class HeuristicBotController extends AutomaticController {
       card: legal.card,
       targets,
       ...(xValue !== undefined ? { xValue } : {}),
-      ...castExtras(legal, pickLast, xValue),
+      ...castExtras(legal, pickLast, targets, xValue),
     };
   }
 
@@ -8320,7 +8346,8 @@ export class HeuristicBotController extends AutomaticController {
     }
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
-    if (awaiting?.kind !== "choose-targets" || awaiting.changeOne === undefined || current === undefined) return chosen;
+    if (awaiting?.kind !== "choose-targets" || current === undefined) return chosen;
+    if (awaiting.changeOne === undefined) return asManyAsBefore(chosen, current, legalOptions);
     const moved = chosen.findIndex((t, i) => t !== null && t !== undefined && !sameRef(t, current[i]));
     const slot =
       moved >= 0 || awaiting.changeOne === "may" ? moved : legalOptions.findIndex((o, i) => o.some((t) => !sameRef(t, current[i])));
