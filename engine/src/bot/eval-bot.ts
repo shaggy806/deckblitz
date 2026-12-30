@@ -7842,7 +7842,7 @@ export class EvalBotController extends HeuristicBotController {
       if (attacker === undefined || blockers.some((b) => b === undefined)) return -Infinity;
       const damage = attacker.damage * (attacker.keywords.has("double-strike") ? 2 : 1);
       // A trampler is held back only by what's lethal to the blockers.
-      const holds = blockers.reduce((sum, b) => sum + (b?.lethal ?? 0), 0);
+      const holds = blockers.reduce((sum, b) => sum + (b?.lethal ?? 0), 0) * (attacker.times ?? 1);
       const stopped = attacker.keywords.has("trample") ? Math.min(damage, holds) : damage;
       const power = blockers.reduce((sum, b) => sum + (b?.damage ?? 0), 0);
       let value = taking(incoming) - taking(Math.max(0, incoming - stopped));
