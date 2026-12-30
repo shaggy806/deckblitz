@@ -11488,7 +11488,9 @@ export class EvalBotController extends HeuristicBotController {
     }
     if (!offered) return false;
     const resolved = simulateAction(state, this.cards, action, "stack", "passive");
-    return resolved !== null && !heldOnOffer(resolved, this.cards, me, held.action);
+    // Out of time to see: what is held is worth the more of the two.
+    if (resolved === null) return rolloutAborted();
+    return !heldOnOffer(resolved, this.cards, me, held.action);
   }
 
   /** Whether what is kept back this turn is a creature with flash
