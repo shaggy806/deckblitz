@@ -193,6 +193,22 @@ At a table of four, two thirds of what a removal takes goes to the other opponen
 hand is cast whatever the score makes of it. With the threat test (`threat-plus-minus.md`), that is two
 measurements against threat assessment being where the bots lose their games.
 
+## What people aim at
+
+The user's next question (2026-12-31): if the strengths don't win games, might aiming removal by them make the bots feel
+more like people? Read from the kept games, each removal set beside everything it could have taken (`aims.mjs`,
+`.scratch/strength/aim/`): 159 aimed by people and 603 by bots in the same games, some six targets to choose from.
+
+- **They already aim alike.** A commander is taken 28% of the time by people and 34% by bots, something of the leading
+  opponent's 64% by both, and what they take is as strong (+3.0, of +1.7 on the board) and as big (4.3 power). A card weaker,
+  smaller and cheaper than another to be had goes in 5% of the people's and 4% of the bots', mostly burn too small for the other.
+- **Strength doesn't tell what a person takes.** The strongest card there is the person's pick 35% of the time, the
+  first in the bots' own order 48%, one at random 24%. In a choice model on top of the bots' value and order it weighs 0.08 ± 0.30;
+  what people go by more than the bots is what a card costs (0.51 ± 0.28).
+- **When it is fired may differ.** Of own turns begun with a removal spell castable, one was cast within the round in 37 ± 8% of
+  the people's 129 and 39 ± 5% of the bots' 430. With nothing there the bots value at 8 points it was 17 ± 12% and 31 ± 8%; with a
+  card of +11 or more, 55 ± 29% (11 turns) and 44 ± 15%. People keep it for something, by these few.
+
 ## Cards that lose games
 
 A card worth less than one nobody can cast (about -2) loses games in its player's hands. For the quick
@@ -389,48 +405,76 @@ EDHREC's average decks of the 100 most played. A deck's wins say how good its hu
 commander itself does is the gap to the same ninety-nine cards with a blank in the command zone, of the same colours, that
 nobody can cast.
 
-**Does it work?** 2,263 games of quick bots, some 53 seats a commander with it and 37 without. Two halves of them that share
-no game agree on how strong the decks are (0.79, so 0.88 for the whole) and less on what each commander adds (0.52, 0.68):
-the first is a list to go by, the second only at its ends. Live bots then played the twelve strongest decks and the twelve
-weakest among themselves, 188 games. **Who won follows the quick bots' strengths at 0.94 ± 0.24 of their size**, 1 being the same.
-So the quick bots' list stands for the live ones, at a thirtieth of the time.
+**Does it work?** 2,263 games of quick bots on 2026-12-30, and 7,908 the night after on other deals, some 160 seats a commander
+with it and 160 without. Two halves of the long run that share no game agree on how strong the decks are at 0.94 and on what each
+commander adds at 0.84 (0.97 and 0.91 for the whole; the short run's were 0.88 and 0.68, a list to go by and one good only at
+its ends). Live bots played the short run's twelve strongest decks and twelve weakest among themselves, 188 games. **Who won
+follows the quick bots' strengths at 0.94 ± 0.24 of their size**, 1 being the same. So the quick bots' list stands for the live
+ones, at a thirtieth of the time.
 
-**The commander itself is worth about 13 points of win chance.** With it a deck won 31% of the live bots' games, with the
-blank 18%; the quick bots', 30% and 18%.
+All hundred were played by the live bots after that, 338 games with that night's changes in them. Seats by fifths of the quick
+bots' list won 38, 26, 26, 19 and 17%, where it says 43, 30, 24, 18 and 11 (some 270 seats each, ± 5): the same order, and the
+weakest decks better in their hands (0.62 ± 0.20 of the size). Kinnan's deck won 4 of 7 with Kinnan, where one was to be
+expected, and Esika 3 of 8.
+
+**The commander itself is worth about 13 points of win chance.** With it a deck won 31.5% of the quick bots' games, with the
+blank 18.5%; the live bots', 31% and 18%.
 
 | Strongest decks | won | | Weakest decks | won | | Commander adds most | points |
 |---|---|---|---|---|---|---|---|
-| Hope Estheim | 49% | | K'rrik | 10% | | Sephiroth | +23 |
-| Oloro | 47% | | Esika | 11% | | Hope Estheim | +20 |
-| Arabella | 47% | | Rograkh | 11% | | Y'shtola | +19 |
-| Giada | 46% | | Kilo | 12% | | Arabella | +18 |
-| Sephiroth | 41% | | Fire Lord Azula | 12% | | Kuja | +17 |
-| Kuja | 40% | | Urza | 12% | | Ghyrson Starn | +17 |
-| Frodo | 39% | | Kenrith | 12% | | Atraxa | +17 |
-| Y'shtola | 39% | | Kinnan | 13% | | Bello | +17 |
-| Ghyrson Starn | 39% | | Avatar Aang | 13% | | Eriette of the Charmed Apple | +15 |
-| Eriette of the Charmed Apple | 38% | | The First Sliver | 13% | | Vivi Ornitier | +14 |
-| Tymna the Weaver | 38% | | Flubs | 14% | | Arcades | +14 |
-| Arcades | 37% | | Malcolm | 14% | | Hakbal of the Surging Soul | +13 |
+| Oloro | 61% | | Esika | 6% | | Arabella | +38 |
+| Arabella | 59% | | K'rrik | 7% | | Oloro | +23 |
+| Giada | 48% | | Urza | 8% | | Sephiroth | +22 |
+| Tymna the Weaver | 47% | | Sisay | 9% | | Kuja | +21 |
+| Hope Estheim | 46% | | Kilo | 10% | | Arcades | +20 |
+| Nekusar | 44% | | Kenrith | 10% | | Atraxa, Praetors' Voice | +20 |
+| Kuja | 44% | | The First Sliver | 10% | | Nekusar | +19 |
+| Edgar Markov | 44% | | Rograkh | 11% | | Hope Estheim | +18 |
+| Frodo | 43% | | Avatar Aang | 11% | | Ureni | +17 |
+| Valgavoth | 42% | | Glarb | 12% | | Kaalia | +17 |
+| Sephiroth | 42% | | Kinnan | 12% | | Ghyrson Starn | +16 |
+| Ureni | 41% | | Fire Lord Azula | 12% | | Giada | +16 |
 
-Won: of games against three of the other 99, ± 9 at the top and ± 4 at the bottom; an even seat wins 25%. Points of win chance
-added, ± 9.
+Won: of games against three of the other 99, ± 6 at the top and ± 2 at the bottom; an even seat wins 25%. Points of win chance
+added, ± 4 to 8. Four add nothing that shows: Tom Bombadil (-3 ± 4), K'rrik (-2 ± 2), Hearthhull (-2 ± 3) and Queen Marchesa
+(-1 ± 5).
+
+**What carries the strong ones is life.** Oloro gains 78 a game, Hope Estheim 94, Tymna's deck 54; and what they take they
+take past the blockers: 82% of the life Arabella's deck takes is her own trigger's and the like's, 74% of it hers alone, one
+1/3 for two mana. Ygra, Vivi Ornitier and Ghyrson Starn deal some 60% of their deck's damage themselves. Decks that win by
+putting two or three cards together are at the bottom.
 
 **The weakest in the bots' hands are among the strongest in people's.** K'rrik, Kinnan, Urza, Rograkh, Kenrith, Thrasios and
-Malcolm are commanders of tournament decks. By the look of the lists, and nothing measured: the bots win with what wins by
-itself once it is out, creatures that grow, life gained, damage in small pieces (Hope Estheim, Oloro, Arabella, Giada,
-Sephiroth), and lose with what has to be put together, artifacts and mana turned into a win, spells copied. These decks are
-where to look for what the bots can't do yet (`docs/backlog-notes.md`, "What the bots can't put together").
+Malcolm are commanders of tournament decks. Why, read since:
+- *Combos that need an outlet.* 34 of the 100 decks hold no combo Commander Spellbook lists, 42 one that wins by itself, and
+  45 one that makes mana and needs something to spend it on, which the bots didn't play: Kinnan, Urza, Kilo, Sisay, Fire
+  Lord Azula, Avatar Aang and Thrasios hold no other kind. They do now (`combo-lines.md`, "Mana without end").
+- *The wrong face.* Esika, God of the Tree is played for her back, The Prismatic Bridge, and both bots cast the front in every game, as
+  soon as there were three mana. Over 119 deals the deck won 5.0% so, 12.6% with the Bridge alone and 5.9% with a blank.
+  The front now waits (`holdsForOtherFace`).
+- *Cards that lose the quick bot the game.* One seat in 65 died with a card of its own the last to touch its life (K'rrik's one
+  in ten), Urza's emptied its own library in 28 games of 160. What kills it by itself is left alone since
+  (`LightActingController`); the live bot sees both.
+- *Not the symmetrical locks.* Urza's deck without Static Orb, Winter Orb and Howling Mine: -0.4 ± 3.0 points over 240 deals.
 
-**Where the two kinds of bot differ**, against what the quick ones' strengths said of the same tables: better with the live ones, Esika (9 of 31, where 3 were to be expected), Tymna the Weaver (20 of 34, where 12 were to be expected), Oloro (20 of 31, where 12 were to be expected), K'rrik (8 of 32, where 4 were to be expected); worse, Urza (0 of 27, where 3 were to be expected), Ghyrson Starn (4 of 32, where 10 were to be expected).
+**How the bots' own score reads them** (250 games, `.scratch/strength/three/cmdrread.mjs`: what an opponent's score gains by the
+commander being gone, at each turn it was out). It follows what they add at 0.22, and at 0.36 with the turns they are out counted. Read
+far too low: Arabella (8 points, about a 4/4), Hope Estheim (4), Atraxa (8), Bello (5, who is nothing on the turn an opponent looks), Ghyrson
+Starn (7), Sephiroth (10), Kuja (10). Too high: Tom Bombadil, Atla Palani, Avatar Aang, Cloud, bodies and engines that come
+late. That is the same miss as with ordinary cards ("What the bots' score misses"), and telling the bots of it won nothing
+there ("Telling the bots"): two thirds of what a removal takes at a table of four goes to the other two opponents.
 
-**Found on the way**: a board of fifty mana sources took 27 seconds to list its legal plays, and five faults of the quick
-bot's, one of them the live one's too (`COMPLETED.md`, 2026-12-30). Each was in the games of a commander at the bottom of the
-list, or in one cut short.
+**Where the two kinds of bot differ**, against what the quick ones' strengths said of the same tables (188 games): better with the live ones, Esika (9 of 31, where 3 were to be expected), Tymna the Weaver (20 of 34, where 12 were to be expected), Oloro (20 of 31, where 12 were to be expected), K'rrik (8 of 32, where 4 were to be expected); worse, Urza (0 of 27, where 3 were to be expected), Ghyrson Starn (4 of 32, where 10 were to be expected).
+
+**Found on the way**: a board of fifty mana sources took 27 seconds to list its legal plays, five faults of the quick
+bot's, one of them the live one's too (`COMPLETED.md`, 2026-12-30), two choices that stopped a game and an order of triggers
+that drew won ones (2026-12-31). Each was in the games of a commander at the bottom of the list, or in one cut short.
 
 **For the next run.**
 - The first number is the deal: two runs from the same `--first` play the same shuffles. Set side by side, a run before a
   fix and one after agreed at 0.95 and looked like proof of the method; most of their games were the same games.
 - Each deal is played both ways round since that afternoon, the real commanders and the blanks changed over.
-- A hundred commanders to ± 5 points each on what they add is some 8,000 quick games, an hour and a half on this PC with
-  nothing else running.
+- A hundred commanders to ± 5 points each on what they add is some 8,000 quick games, 70 minutes on this PC with
+  nothing else running (fourteen processes).
+- `--report --how` says how each deck wins and loses with its commander: read it first for one that does badly.
+- Games cut short go with one deck above all, Sam's (25 of 35): thousands of Food, Treasure and Clue tokens.

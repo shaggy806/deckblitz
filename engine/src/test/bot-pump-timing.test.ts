@@ -224,6 +224,19 @@ describe("a pump of power and toughness alone", () => {
     expect(gate.wasted(after.state, castOf(after, "Built to Smash")!)).toBe(false);
   });
 
+  it("waits for them with a power counted, not printed", () => {
+    const gate = new Gate(A, registry);
+    const before = attackingWith("Bulk Up", "declare-attackers");
+    expect(gate.wasted(before.state, castOf(before, "Bulk Up")!)).toBe(true);
+    const after = attackingWith("Bulk Up", "declare-blockers");
+    expect(gate.wasted(after.state, castOf(after, "Bulk Up")!)).toBe(false);
+    // In the main phase a spell may count it (Chandra's Ignition).
+    const main = at("precombat-main");
+    main.debugSpawn("Bulk Up", A, "hand");
+    expect(castOf(main, "Bulk Up")).toBeDefined();
+    expect(gate.wasted(main.state, castOf(main, "Bulk Up")!)).toBe(false);
+  });
+
   it("doesn't wait with evasion riding it", () => {
     const before = attackingWith("Mighty Leap", "declare-attackers");
     expect(castOf(before, "Mighty Leap")).toBeDefined();

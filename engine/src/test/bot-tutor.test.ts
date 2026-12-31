@@ -190,3 +190,24 @@ describe("what v2 plays out to find a card", () => {
     expect(finds?.[0]?.worth).toBeGreaterThan(0);
   });
 });
+
+describe("a creature put straight onto the battlefield", () => {
+  it("isn't one that taps for mana because that would cast something", () => {
+    // Which land to fetch is told by what it casts this turn. A creature that
+    // taps for mana went by the same rule, before any card was looked at: with
+    // six attackers at +51/+51 off Finale of Devastation it was Canopy Tactician,
+    // not Craterhoof Behemoth (kept game C25MJ-1 turn 26, 2026-12-31).
+    const game = boardWithLands(4);
+    game.state.zones.perPlayer[A].hand = [];
+    for (let i = 0; i < 4; i += 1) game.debugSpawn("Grizzly Bears", A, "battlefield", { summoningSick: false });
+    // One mana short of it once Natural Order is paid for.
+    game.debugSpawn("Elvish Mystic", A, "hand");
+    for (const name of ["Canopy Tactician", "Craterhoof Behemoth", "Llanowar Elves"]) game.debugSpawn(name, A, "library");
+    const given = game.debugSpawn("Llanowar Elves", A, "battlefield");
+    const order = game.debugSpawn("Natural Order", A, "hand");
+    game.dispatch({ type: "cast-spell", player: A, card: order, targets: [], sacrifice: given });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-from-zone");
+    const action = new EvalBotController(A, registry).act(game.controllerView(A));
+    expect(action.type === "choose-from-zone" ? action.chosen.map((id) => game.state.objects[id]!.cardName) : action.type).toEqual(["Craterhoof Behemoth"]);
+  });
+});

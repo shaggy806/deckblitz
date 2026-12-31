@@ -42,11 +42,13 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { ownLibraryTopSeen } from "../view.js";
 import { poolSize } from "../mana.js";
+import type { ManaUnit } from "../mana.js";
 import { openManaSources } from "./features.js";
 import { knownEnds } from "./seat-memory.js";
 import {
   CombatRolloutController,
   DefendingRolloutController,
+  EndlessManaController,
   SpendingRolloutController,
   rollout,
   rolloutAborted,
@@ -243,6 +245,13 @@ function combatSeats(state: GameState, registry: CardRegistry, me?: PlayerId): R
 
 const CEILING = 2_000;
 
+/** The most steps of a turn spending a loop's mana that are played out to
+ * judge it, and the fewest, whatever the clock says. */
+const ENDLESS_CEILING = 500;
+const ENDLESS_LEAST = 60;
+/** The most times its mana floats again: an X spell takes all there is. */
+const ENDLESS_REFILLS = 8;
+
 /** From our first main phase, pass on through combat — our attack as v1's, or
  * as `seat` makes it — to our second, with priority back and nothing on the
  * stack; `null` if the turn ends first. */
@@ -288,7 +297,7 @@ export function passOut(state: GameState, registry: CardRegistry, me: PlayerId):
 
 /** {@link passOut}, our seat spending what it has instead of passing: v1's
  * casts and activations, an ability as often as there is mana for it, and
- * then its attack. What infinite mana is worth to us. */
+ * then its attack. */
 export function spendOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
   return rollout(() => {
     const seats = { ...combatSeats(state, registry, me), [me]: new SpendingRolloutController(me, registry) };
@@ -296,6 +305,45 @@ export function spendOut(state: GameState, registry: CardRegistry, me: PlayerId)
     const turn = state.turn.number;
     let steps = 0;
     sim.advanceUntil(untilDeadline((s) => (steps += 1) > CEILING || s.turn.number !== turn));
+    return sim.state;
+  });
+}
+
+/** {@link spendOut} with the mana of a loop, which there is always more of:
+ * `plenty` of it floats, and does again whenever half of that is spent. What
+ * it is worth to us is read off the board it has bought once `expired` or
+ * {@link ENDLESS_CEILING} steps on, the turn over or not. A whole deck cast
+ * in one turn was nine seconds' playing out (Isochron Scepter and Dramatic
+ * Reversal, 2026-12-31), and what it is worth is plain long before. */
+export function spendEndless(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  plenty: readonly ManaUnit[],
+  expired?: () => boolean,
+): GameState | null {
+  return rollout(() => {
+    const seats = { ...combatSeats(state, registry, me), [me]: new EndlessManaController(me, registry) };
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
+    const turn = state.turn.number;
+    const low = (s: GameState): boolean =>
+      s.priority.holder === me &&
+      s.awaiting === null &&
+      s.zones.shared.stack.length === 0 &&
+      s.turn.step.endsWith("main") &&
+      poolSize(s.players[me].manaPool) < poolSize(plenty) / 2;
+    let steps = 0;
+    for (let times = 0; times < ENDLESS_REFILLS; times += 1) {
+      sim.state.players[me].manaPool = [...sim.state.players[me].manaPool, ...plenty];
+      let spent = false;
+      sim.advanceUntil(
+        untilDeadline((s) => {
+          if ((steps += 1) > ENDLESS_CEILING || s.turn.number !== turn || (steps > ENDLESS_LEAST && expired?.() === true)) return true;
+          return (spent = low(s));
+        }),
+      );
+      if (!spent) break;
+    }
     return sim.state;
   });
 }

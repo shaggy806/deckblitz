@@ -260,6 +260,27 @@ describe("the decision time budget", () => {
     expect(casts(40)).toBe(true);
   });
 
+  // Thirty spells one after another don't resolve in the time there is to ask
+  // it: unsafe for that, a turn already won was passed (A8LDA-1 turn 23).
+  it("nor is one unsafe for want of time to ask, with only lands to pay", () => {
+    const casts = (lands: readonly string[]): boolean => {
+      const game = Game.create({ seed: 3, registry, decks: seatsFor([A, B]) });
+      game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+      game.state.zones.perPlayer[A].hand = [];
+      game.state.players[A].life = 6;
+      for (const name of [...lands, "Silver Myr"]) game.debugSpawn(name, A, "battlefield", { summoningSick: false });
+      game.debugSpawn("Craw Wurm", B, "battlefield", { summoningSick: false });
+      game.debugSpawn("Divination", A, "hand");
+      // Still until the first simulation is scored, and from then on no look takes less than 300 ms.
+      let [clock, tick] = [0, 0];
+      const bot = new EvalBotController(A, registry, { timeBudgetMs: 1000, now: () => (clock += tick), trace: () => ([clock, tick] = [clock + 2000, 300]) });
+      return bot.act(viewOf(game)).type === "cast-spell";
+    };
+    expect(casts(["Island", "Island", "Island"])).toBe(true);
+    // The Myr has to pay, and it isn't known to be safe.
+    expect(casts(["Island", "Island"])).toBe(false);
+  });
+
   // Where our seat plays on in the rollouts, a pass that wins doesn't end the
   // search, and out of time v1's Sublime Epiphany was cast over the Explosion
   // about to win the game (`bot:own-scores` game 4042, 2026-12-30).

@@ -83,6 +83,21 @@ things measured and left are in `docs/backlog-notes.md`.
   bots' hands, and how much of it is the commander (`docs/plans/card-strength.md`, "The commanders"). The bottom of the
   list and the games cut short are where the faults were: an hour of it found a 27-second wait in the engine and five plays
   of the quick bot's, one of them the live one's too.
+- **Ask v1 the plain question too.** v1 plays every seat's part in v2's look-aheads. What it does for nothing, it does in
+  every line v2 weighs, and v2 reads the thing as gone whatever it chooses: then a point of power is reason enough to
+  give it up for real (Hajar, Loyal Bodyguard, 2026-12-31). A gate scenario asks only v2, which is right on the simple
+  board. `.scratch/strength/three/protect.mjs` and `quiet.mjs` ask v1 about a card on a quiet board and on one where it
+  matters, 2,000 cards in ten seconds.
+- **Two turns with each commander out**, on seven lands of its own deck against real decks (`usewatch.mjs`), a hundred
+  boards in a quarter of an hour, read by four agents (2026-12-31). Of 32 findings a dozen held, more than any screen of the
+  night gave: two in code written that evening, and Tymna, Zuran Orb, Sephiroth, a commander's Feign Death. **Ask the bot
+  its own numbers before believing one** (`usewhy.mjs`: each move's score, what was untapped, what was on offer). The
+  commonest finding, mana left idle, was the boards' own: `debugSpawn` puts a land that enters tapped down tapped. And play
+  such boards on the work clock: on real time with the machine full the bot had time for two simulations, and every odd play
+  was the clock's.
+- **A play the bot scores well and doesn't make has a guard over it.** Asked afresh, the same bot attacked with what it had
+  kept home: its own score said +2.4, a share for "trades" took more than that off, and on another board "nothing" was what
+  had been looked at when the time ran out (2026-12-31).
 - **Two runs agreeing proves nothing if they are the same games.** Same first seed, same shuffles: a run before a fix and
   one after agreed at 0.95 on a number whose errors allowed for 0.4 (2026-12-30). Split one run into halves that share no
   deal, and ask what agreement its own errors would let through.
@@ -304,6 +319,18 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
   was made, between them gave away a win (a better first plan, then followed to its end without another look) and a spell (a
   plan that attacks first kept the mana of its first cast alone). Both showed in three minutes over 301 turns, and mending
   them was worth more than some of the seven.
+- **Then look for harm over every kept game** (2026-12-31): `games:turns -- wide REF` takes three turns from each, whoever
+  played them, some 2,000, and deals the hidden cards anew from *before* a turn that comes out differently. Rules for a few
+  cards move one turn in eighty, too few for the 208 saved ones to show. And `onward` plays the turn itself once, with the
+  draws it had: 7CXGM-1 turn 20 read 45 points worse for a card the old bot happened to draw, and 13 dealt anew. That one was
+  a fault all the same: Bulk Up, held for the blocks, was kept from Chandra's Ignition in the main phase.
+- **Have a big change reviewed by someone who plays boards against it, and survey the whole list it works on**
+  (2026-12-31). Every test, the gate and 200 saved turns passed a night's work in which two agents then found seventeen
+  faults, most of them played out on a board and four of them won games lost: a rule that trusts a card's words (a
+  commander left in the graveyard for a return nobody could pay for), one that looks at what a play finds and not at what it
+  costs (Grim Tutor on 3 life). Ask a reviewer for the card and the board, not for an opinion. And the search's 346 most
+  popular combos on one board, by both builds, showed at once what neither the tests nor the reviewers had: four combos it
+  used to win with and didn't (`.scratch/strength/three/combosurvey.mjs`, two minutes on six processes).
 - **A change to the evaluation is judged by the evaluation it replaces** (2026-12-21): `games:turns -- onward REF`
   plays the saved turns on both builds and the ones they play differently on from both ends, two of the player's
   rounds over eight reshuffled deals, by REF's bots and score, as a chance of winning. The creature rates
@@ -386,7 +413,7 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
 | A kill credited with all the player had whatever makes it, as a spell aimed at them or a wipe is (`outcomeAimed`) | It is why a wipe that killed a player scored 55 over two cheap spells that did (CHU9L-1 turn 32). Over 1,406 kept turns ten change, for -4.8 ± 4.5 points of win chance each over eight deals, one 41 worse (2026-12-28). Only a kill made of the cards in hand is weighed so (`castToFinish`) | `docs/bot-misplays.md` |
 | Imagined defenders that chump whenever the hit costs more than the creature, not only when it kills | Far closer to the real blocks: attacks flattered by three points or more fell from 31 to 13 of 217. It changed 53 of 1,105 turns, 40 points better on one (S9HYT-1 turn 22) and 15 to 20 worse on several, for -0.3 ± 1.8 of win chance a turn over eight deals each (2026-12-28) | `docs/bot-misplays.md`, the older games |
 | Imagined defenders that gang up three or more on an attacker, or put a second chump before a trampler | None of the four turns it was meant for changed, and the imagined blocks came no closer (2026-12-28) | same |
-| Finishing the combos that need an outlet (infinite mana, enters, storm, and a second card to win with it) | Next to never up. 661 kept games replayed on one build (2026-12-28; 256 stop early where the engine has changed, so 80% of the inputs): 661 of 2,425 decks hold such a combo, but of 13,055 bot turns 37 had every piece and the mana for them, in 18 games. The loop runs on 11 of those, in 6 games; in nearly all the rest a piece had just been cast and couldn't tap, or it made too little mana. Today's bot wins on 4 of the 11 and puts two players out on a fifth. Four are one game, against a last opponent behind Sphere of Safety, Windborn Muse and Blind Obedience, where v2 doesn't win with 60 red floating either. **The last two are the one chance missed**, in one game the seat lost: Smothering Tithe, Underworld Breach and Wheel of Fortune, a loop the search doesn't find; its Wheels cast by hand leave a hundred Treasures and most of the library drawn, and v2 handed that after three or six Wheels doesn't win with it. The 80 boards of `bot:combos -- --rest` are set up by hand, and its 1 win of 80 says nothing of games. Ask again if people's decks change (`.scratch/probe/rest-count.mjs`, main PC) | `plans/bot-card-census.md`, "Leads" |
+| Finishing the combos that need an outlet (infinite mana, enters, storm, and a second card to win with it) | **The ones that make mana are built since** (2026-12-31, `plans/combo-lines.md`, "Mana without end"): in people's own games they are as rare as this says, but the average decks of the most played commanders are built on them. The rest is as it was. Next to never up. 661 kept games replayed on one build (2026-12-28; 256 stop early where the engine has changed, so 80% of the inputs): 661 of 2,425 decks hold such a combo, but of 13,055 bot turns 37 had every piece and the mana for them, in 18 games. The loop runs on 11 of those, in 6 games; in nearly all the rest a piece had just been cast and couldn't tap, or it made too little mana. Today's bot wins on 4 of the 11 and puts two players out on a fifth. Four are one game, against a last opponent behind Sphere of Safety, Windborn Muse and Blind Obedience, where v2 doesn't win with 60 red floating either. **The last two are the one chance missed**, in one game the seat lost: Smothering Tithe, Underworld Breach and Wheel of Fortune, a loop the search doesn't find; its Wheels cast by hand leave a hundred Treasures and most of the library drawn, and v2 handed that after three or six Wheels doesn't win with it. The 80 boards of `bot:combos -- --rest` are set up by hand, and its 1 win of 80 says nothing of games. Ask again if people's decks change (`.scratch/probe/rest-count.mjs`, main PC) | `plans/bot-card-census.md`, "Leads" |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
 a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games

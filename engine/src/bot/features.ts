@@ -1647,6 +1647,53 @@ export function drawRate(def: CardDefinition, opponents: number, arrivals: Arriv
   return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
+/** A card put straight into play, in cards drawn: itself, and the mana and the
+ * turn it would have taken (a creature is six or seven points on the board,
+ * a card in hand two). */
+const INTO_PLAY = 2.5;
+
+/**
+ * Cards one firing of `effect` brings its controller but by drawing: off the
+ * library until one fits (The Prismatic Bridge), or a target in a graveyard
+ * back to hand (Oversold Cemetery) or into play (Debtors' Knell, Sheoldred,
+ * Whispering One). Two thirds of it for a small one or one of a type only
+ * (Alesha, Who Laughs at Fate; Seluma, Light of Aysen's Angels), half where
+ * each is paid for.
+ */
+function recoversPerFiring(effect: unknown, targets: readonly unknown[] = [], paid = false): number {
+  if (effect === null || typeof effect !== "object") return 0;
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => recoversPerFiring(e, targets, paid)));
+  const node = effect as { readonly kind?: unknown; readonly target?: unknown; readonly who?: unknown; readonly put?: unknown; readonly cost?: unknown };
+  const buried = typeof node.target === "number" ? JSON.stringify(targets[node.target] ?? null) : "";
+  let cards = 0;
+  if (node.kind === "reveal-until" && node.who === undefined) cards = node.put === "battlefield" ? INTO_PLAY : node.put === "hand" ? 1 : 0;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "put-onto-battlefield") cards = INTO_PLAY;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "return-to-hand") cards = 1;
+  if (cards > 0) return cards * (/"(manaValue|power|subtype)"/.test(buried) ? 2 / 3 : 1) * (paid ? 1 / 2 : 1);
+  const inner = paid || node.cost !== undefined || node.kind === "unless";
+  return Math.max(0, ...Object.values(effect).map((value) => (value !== null && typeof value === "object" ? recoversPerFiring(value, targets, inner) : 0)));
+}
+
+const recoverMemo = new WeakMap<CardDefinition, EngineRate>();
+
+/**
+ * How many cards' worth a permanent brings back or puts into play each round
+ * of the table by its triggers ({@link recoversPerFiring}), beside those it
+ * draws. A creature that did it was its body and nothing else to both bots:
+ * Sheoldred, Whispering One a 6/6, Meren of Clan Nel Toth a 3/4 (180 such
+ * permanents read as no engine at all, 2026-12-31).
+ */
+function recoverRate(def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
+  let rate = recoverMemo.get(def);
+  if (rate === undefined) {
+    // Not of one that does it from the graveyard (Genesis).
+    const out = { ...def, triggered: def.triggered.filter((t) => (t as { readonly fromGraveyard?: unknown }).fromGraveyard !== true) };
+    rate = engineRate(out, (effect, targets) => recoversPerFiring(effect, targets), () => false);
+    recoverMemo.set(def, rate);
+  }
+  return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
+}
+
 /** What a counted draw is worth a round while what it counts is none: it can
  * still grow (Zedruu the Greathearted with nothing given away). */
 const NONE_COUNTED = 0.5;
@@ -2451,7 +2498,7 @@ function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: n
     return 0;
   }
   const priced =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents) +
     PRICED.mana * (manaPerTurn(def) + reductionPerTurn(def));
@@ -2607,7 +2654,7 @@ function guardsAnother(
  */
 export function engineWorthDeployed(registry: CardRegistry, def: CardDefinition, opponents: number): number {
   const rates =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents);
   return def.types.includes("creature") ? rates : rates + standingWorth(registry, def, opponents);
@@ -2975,6 +3022,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   const arrivals = arrivalsUnder(evidence ?? state, registry, object.controller);
   return (
     drawRateOf(state, registry, id, def, opponents, arrivals) +
+    recoverRate(def, opponents, arrivals) +
     tokenRate(registry, def, opponents, arrivals) / 2 +
     valueRate(registry, def, opponents, arrivals) +
     // Mana its triggers add every turn, at the evaluation's own rate of
@@ -3372,7 +3420,7 @@ function playerFeaturesUncached(
       // Its abilities with something to run on (`ableNow`): Feldon with no
       // creature card in a graveyard makes no tokens yet.
       const able = ableNow(state, registry, id, def);
-      drawEngines += drawRateOf(state, registry, id, able, opponents, arrivals) * n;
+      drawEngines += (drawRateOf(state, registry, id, able, opponents, arrivals) + recoverRate(able, opponents, arrivals)) * n;
       tokenEngines += tokenRate(registry, able, opponents, arrivals) * n;
       valueEngines += valueRate(registry, able, opponents, arrivals) * n;
       drawPunishing += drawPunished(def) * n;

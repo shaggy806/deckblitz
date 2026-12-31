@@ -86,8 +86,79 @@ export function enoughX(state: GameState, registry: CardRegistry, legal: CastSpe
   const selfCap =
     life !== undefined && hurtsCasterByX(effect) && life - 1 < xCost.maxX ? Math.max(xCost.minX ?? 0, life - 1) : undefined;
   const delveCap = delveEnough(state, registry, legal, effect);
-  const cap = selfCap === undefined ? delveCap : delveCap === undefined ? selfCap : Math.min(selfCap, delveCap);
+  // X cards drawn: no more than the library has to spare. With the mana of a
+  // loop Wan Shi Tong, Librarian was cast for ninety, drew the last forty-five
+  // cards and lost the game he was winning (2026-12-31).
+  const library = caster === undefined ? undefined : state.zones.perPlayer[caster]?.library.length;
+  const drawCap = library === undefined ? undefined : drawableX(registry, legal, effect, Math.max(0, library - LIBRARY_KEPT), xCost);
+  const caps = [selfCap, delveCap, drawCap].filter((n): n is number => n !== undefined);
+  const cap = caps.length === 0 ? undefined : Math.min(...caps);
   return cap !== undefined && cap < xCost.maxX ? cap : undefined;
+}
+
+/** The cards a library keeps when X of them are drawn. */
+const LIBRARY_KEPT = 8;
+
+/**
+ * `legal` where the player it is aimed at draws X cards (Blue Sun's Zenith)
+ * and X could be more than our library has to spare: at the opponents it
+ * draws more than they have, who lose by it, and with none no larger than we
+ * can draw. With a loop's mana the bot drew eighty-five, and lost.
+ */
+export function aimedDraw(state: GameState, registry: CardRegistry, legal: CastSpellLegal): CastSpellLegal {
+  const { xCost } = legal;
+  const caster = state.objects[legal.card]?.controller;
+  if (xCost === undefined || caster === undefined || legal.castModal !== undefined) return legal;
+  const effect = offerTexts(registry, legal)[0]?.effect;
+  const cardsLeft = (player: PlayerId): number => state.zones.perPlayer[player]?.library.length ?? 0;
+  const spare = Math.max(0, cardsLeft(caster) - LIBRARY_KEPT);
+  const slot = legal.targetOptions.findIndex((options, i) => options.some((ref) => ref.kind === "player") && drawnByX(effect, 1, i) > drawnByX(effect, 1));
+  const drawn = (x: number): number => drawnByX(effect, x, slot);
+  if (slot < 0 || drawn(xCost.maxX) <= spare) return legal;
+  const losing = legal.targetOptions[slot].filter((ref) => ref.kind === "player" && ref.player !== caster && cardsLeft(ref.player) < drawn(xCost.maxX));
+  if (losing.length > 0) return { ...legal, targetOptions: legal.targetOptions.map((options, i) => (i === slot ? losing : options)) };
+  let maxX = xCost.maxX;
+  while (maxX > (xCost.minX ?? 0) && drawn(maxX) > spare) maxX -= 1;
+  return { ...legal, xCost: { ...xCost, maxX } };
+}
+
+/** The largest X of `legal` that draws its caster no more than `spare` cards,
+ * as it resolves or as its permanent enters; `undefined` where X draws none,
+ * or the largest offered draws few enough. */
+function drawableX(
+  registry: CardRegistry,
+  legal: CastSpellLegal,
+  effect: EffectSpec | null | undefined,
+  spare: number,
+  { minX = 0, maxX }: { readonly minX?: number; readonly maxX: number },
+): number | undefined {
+  const def = registry.has(legal.cardName) ? registry.get(legal.cardName) : undefined;
+  const entering = (def?.triggered ?? []).filter(({ trigger }) => (trigger as { on?: unknown; who?: unknown }).on === "enters-battlefield" && (trigger as { who?: unknown }).who === "self");
+  const effects = [effect, ...entering.map((ability) => ability.effect)];
+  const drawn = (x: number): number => effects.reduce((sum: number, each) => sum + drawnByX(each, x), 0);
+  if (drawn(maxX) <= spare || drawn(maxX) === drawn(minX)) return undefined;
+  let most = maxX;
+  while (most > minX && drawn(most) > spare) most -= 1;
+  return most;
+}
+
+/** The cards an X of `x` makes `effect`'s controller draw, and the player its
+ * target `slot` is where given: "draw X cards", "draw half X cards". What it
+ * can't read counts none. */
+function drawnByX(effect: unknown, x: number, slot?: number): number {
+  if (effect === null || typeof effect !== "object") return 0;
+  if (Array.isArray(effect)) return effect.reduce((sum: number, each) => sum + drawnByX(each, x, slot), 0);
+  const node = effect as Record<string, unknown>;
+  if (node.optional === true || node.kind === "may") return 0;
+  if (node.kind === "draw") {
+    const { who, target, amount } = node;
+    if (target === undefined ? !(who === undefined || who === "you" || who === "each-player") : target !== slot) return 0;
+    if (amount === "x") return x;
+    const half = amount as { readonly half?: unknown; readonly round?: unknown } | null;
+    if (typeof half !== "object" || half?.half !== "x") return 0;
+    return half.round === "up" ? Math.ceil(x / 2) : Math.floor(x / 2);
+  }
+  return Object.entries(node).reduce((sum, [key, value]) => (key === "condition" || key === "filter" ? sum : sum + drawnByX(value, x, slot)), 0);
 }
 
 /** Whether `effect` deals X damage to, or makes lose X life, each player or
@@ -127,9 +198,10 @@ function delveEnough(
   return enough < xCost.maxX ? enough : undefined;
 }
 
-/** `legal` with its X capped at {@link enoughX}: what the bots' candidates
- * are built from. */
-export function withEnoughX(state: GameState, registry: CardRegistry, legal: CastSpellLegal): CastSpellLegal {
+/** `legal` with its X capped at {@link enoughX}, and aimed as
+ * {@link aimedDraw} says: what the bots' candidates are built from. */
+export function withEnoughX(state: GameState, registry: CardRegistry, given: CastSpellLegal): CastSpellLegal {
+  const legal = aimedDraw(state, registry, given);
   const enough = enoughX(state, registry, legal);
   return enough === undefined || legal.xCost === undefined ? legal : { ...legal, xCost: { ...legal.xCost, maxX: enough } };
 }

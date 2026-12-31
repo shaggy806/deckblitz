@@ -9,12 +9,19 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
-- **What the bots can't put together: the decks people win tournaments with** (2026-12-30, `bot:commanders`). Of the average
-  decks of the 100 most played commanders, the weakest in the bots' hands are K'rrik, Esika, Rograkh, Kilo, Fire Lord Azula,
-  Urza, Kenrith, Kinnan, Avatar Aang and The First Sliver, at 10 to 13% of their games where an even seat wins 25; the live
-  bots do better than that with Esika and K'rrik and no better with the others (Urza none of 27). Nobody has read their
-  games for why, but for one of Urza's: a hand of artifacts and counterspells and no board to speak of by turn 27. (Efficient
-  Construction, held to the end with mana for it, was held rightly: its mana was the blockers'.)
+- **The weakest decks in the bots' hands, what is left** (2026-12-31, `bot:commanders`; 160 games each with the quick bots, ± 2): Esika 6%
+  of its games where an even seat wins 25, K'rrik 7, Urza 8, Sisay 9, Kilo 10, Kenrith 10, The First Sliver 10, Rograkh 11, Avatar Aang 11,
+  Glarb 12, Kinnan 12, Fire Lord Azula 12. Their loops of mana are played since and Esika's front waits
+  (`docs/plans/card-strength.md`, "The commanders"). Not built: loops of drawing (Sensei's Divining Top, a cost reducer and
+  Mystic Forge or The Reality Chip), loops that want lands tapped before an untap (Peregrine Drake and Deadeye Navigator), and
+  a second rock no list names (Tidespout Tyrant). Urza's quick bot draws its library out in 28 games of 160, with four
+  engines out at once; the live one doesn't.
+- **Seen with the 100 most played commanders out, checked, and not built** (2026-12-31; two turns each, `docs/bot-methods.md`). Each is
+  one or a few cards: Ponder's cards put back in the order the bot wants to draw them, where Yuriko, the Tiger's Shadow deals
+  the top one's mana value; Incremental Blight's one, two and three counters aimed best creature first, the smallest
+  number on the biggest (`slotDamage` sizes damage alone); a Vampire put in by Sorin, Imperious Bloodlord the turn he is
+  cast, 17 points by the first look where the ability alone is 44; v1 taking one of "any number of target creatures" to
+  save from a wipe (the live bot takes all).
 - **Ghyrson Starn, Kelermorph's deck does worse with the live bots than with the quick ones** (2026-12-30): 4 of 32 games,
   where the quick bots' strengths said 10. Two of them read by eye showed a deck of small pingers overrun by turn 26 and no
   plain mistake.

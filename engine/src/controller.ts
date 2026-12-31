@@ -55,7 +55,7 @@ import { CardRegistry } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
-import { enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
+import { aimedDraw, enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
 import { castOrderWorth } from "./bot/cast-order.js";
 import { givesUpToPay, givesUpX, massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { withoutRunawayCopies } from "./bot/runaway-copies.js";
@@ -82,6 +82,7 @@ import { printedAbilityOf, printedEffectOf } from "./bot/printed-ability.js";
 import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
 import { decidesTheGame, engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
+import { keptForDanger } from "./bot/guards.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { legendWouldGo } from "./bot/copy-targets.js";
 import { allColors, cardManaColors, castGain, colorToName, landFaces, landMakesMana, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
@@ -155,6 +156,7 @@ import { DUNGEONS } from "./cards/dungeons.js";
 import type { DungeonDefinition, DungeonRoom } from "./cards/dungeons.js";
 import { distinctTargetCount, fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "./target-count.js";
 import {
+  amountSign,
   auraPolarity,
   damageLands,
   modalPolarities,
@@ -846,6 +848,34 @@ function flickerReturnPending(state: GameState, object: GameObject): boolean {
     link !== undefined &&
     state.delayedTriggers.some((d) => d.effect.kind === "return-flickered" && d.effect.link === link)
   );
+}
+
+/**
+ * Whether a triggered ability waiting to go on the stack may bring `object`
+ * back from the graveyard or exile it has just been put into: Kaya's
+ * Ghostform's, the one Feign Death gave it, Luminous Broodmoth's, its own
+ * undying, now or at the next end step (The Scarab God). Read off its words
+ * alone: whether it does is `HeuristicBotController.comesBack`'s to see.
+ */
+function mayComeBack(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return state.pendingTriggers.some((pending) => {
+    const ability =
+      pending.grantedAbility !== undefined && "ability" in pending.grantedAbility
+        ? pending.grantedAbility.ability
+        : registry.has(pending.cardName)
+          ? registry.get(pending.cardName).triggered[pending.abilityIndex]
+          : undefined;
+    const brings = (part: unknown): boolean => {
+      if (part === null || typeof part !== "object") return false;
+      if (Array.isArray(part)) return part.some(brings);
+      const { kind, target, effect, effects, then } = part as Readonly<Record<string, unknown>>;
+      if (kind === "put-onto-battlefield" || kind === "return-to-hand") {
+        return (target === "trigger-object" ? pending.triggerObject : target === "source" ? pending.sourceObjectId : undefined) === object.id;
+      }
+      return brings(effect) || brings(effects) || brings(then);
+    };
+    return brings(ability?.effect);
+  });
 }
 
 /**
@@ -4666,7 +4696,7 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   private buildCast(state: GameState, given: CastSpellLegal): Action {
-    const legal = this.retargetableOnly(state, given);
+    const legal = aimedDraw(state, this.registry, this.retargetableOnly(state, given));
     const player = this.playerId;
     // An additional cost's sacrifice gives up the cheapest permanent it may.
     // (Convoke doesn't come through here: `castExtras` echoes the payment
@@ -5762,6 +5792,7 @@ export class HeuristicBotController extends AutomaticController {
     // Aetherize returned none (`combatOnly`).
     const waits = combatOnly(effect);
     if (waits !== null && !combatCanMatter(state, this.playerId, waits)) return true;
+    if (this.waitsForBlocks(state, offer, effect)) return true;
     if (effect === undefined || !onlyUntilEndOfTurn(effect)) return false;
     if (!temporaryEffectCanMatter(state, this.playerId)) return true;
     // Nothing to answer on the stack but our own abilities that target
@@ -5785,7 +5816,7 @@ export class HeuristicBotController extends AutomaticController {
     // (Rimrock Knight, Integrity // Intervention).
     if (
       BEFORE_BLOCKS.has(state.turn.step) &&
-      onlyRaisesPowerToughness(effect) &&
+      onlyRaisesPowerToughness(effect, state.turn.step === "declare-attackers") &&
       this.instantSpeed(offer) &&
       !(offer.kind === "cast-spell" && offer.face !== undefined) &&
       (state.zones.shared.stack.length === 0 || this.onlyQuietOwnAbilitiesOnStack(state))
@@ -5802,6 +5833,38 @@ export class HeuristicBotController extends AutomaticController {
     // into the wrath its controller just cast.
     if (offer.kind !== "activate-ability" || offer.sacrifice === undefined) return false;
     return state.zones.shared.stack.length === 0 && !SACRIFICE_STEPS.has(state.turn.step);
+  }
+
+  /**
+   * Whether `offer` gives a permanent up for something that has no part in the
+   * fight (life, cards) as attackers are declared, with nothing to answer: made
+   * once the blocks are known it does all it could now. World Shaper attacked,
+   * nine lands went to Zuran Orb for the block that would kill it and bring
+   * them all back, and nobody blocked (The Necrobloom, 2026-12-31).
+   */
+  private waitsForBlocks(state: GameState, offer: LegalAction, effect: EffectSpec | null | undefined): boolean {
+    if (state.turn.step !== "declare-attackers" || offer.kind !== "activate-ability" || effect === undefined || !this.instantSpeed(offer)) return false;
+    const given = offer.sacrifice !== undefined || printedAbilityOf(this.registry, offer)?.cost.sacrifice === "self";
+    if (!given || (state.zones.shared.stack.length > 0 && !this.onlyQuietOwnAbilitiesOnStack(state))) return false;
+    return !hasPartInCombat(effect);
+  }
+
+  /** `offer` as v1 would have it where it guards our creatures for the turn
+   * (`keptForDanger`): aimed at those in danger, or `null` with none there. And
+   * an ability that untaps something is for what is tapped: Arbor Elf was
+   * tapped for an untapped Forest at the start of each turn. */
+  private guarding(state: GameState, offer: LegalAction): LegalAction | null {
+    if (offer.kind !== "cast-spell" && offer.kind !== "activate-ability") return offer;
+    // A sorcery, a loyalty ability and the like can't wait for a moment.
+    if (!this.instantSpeed(offer)) return offer;
+    const untaps = offer.kind === "activate-ability" ? this.offerEffect(offer) : undefined;
+    if (untaps?.kind === "untap" && typeof untaps.target === "number") {
+      const slot = untaps.target;
+      const tapped = offer.targetOptions[slot]?.filter((ref) => ref.kind === "object" && state.objects[ref.object]?.tapped === true) ?? [];
+      return tapped.length === 0 ? null : { ...offer, targetOptions: offer.targetOptions.map((options, i) => (i === slot ? tapped : options)) };
+    }
+    const gives = offer.kind === "activate-ability" && printedAbilityOf(this.registry, offer)?.cost.sacrifice === "self" ? offer.source : null;
+    return keptForDanger(state, this.registry, this.playerId, offer, this.offerEffect(offer), gives);
   }
 
   /**
@@ -8476,6 +8539,58 @@ export class HeuristicBotController extends AutomaticController {
     return fillModes(enough(aimable) ? aimable : fillable(), cm.minModes, cm.maxModes, repeat);
   }
 
+  /**
+   * Not to the command zone where something already on its way brings it back
+   * ({@link comesBack}). In the command zone it is a new object the ability no
+   * longer finds (400.7): both bots put it there each time, the card spent to
+   * save it wasted, and a search that saw that never cast one (2026-12-31).
+   */
+  override commanderReplacement(view: ControllerView, commander: ObjectId, movedTo: "graveyard" | "exile" | "hand" | "library"): boolean {
+    return this.comesBack(view, commander) ? false : super.commanderReplacement(view, commander, movedTo);
+  }
+
+  /**
+   * Whether `commander`, just put into a graveyard or exile, is back on our
+   * side of the battlefield, or in hand (where a cast pays no commander tax,
+   * rule 903.8), if we leave it there: looked at on a copy, until the stack is
+   * empty, our own choices answered as we would. 903.9a asks once, so a wrong
+   * yes is a commander lost for the game, and by its words alone a Nim
+   * Deathmantle nobody can pay for, an Oathkeeper on no Samurai and a Kaya's
+   * Ghostform under Grafdigger's Cage each read as a way back. Nor as a Forest
+   * (Yedora, Grave Gardener), nor at another player's choice (Athreos). Asked
+   * again inside its own look (it dies as it returns, over and over: Luminous
+   * Broodmoth under Solemnity), the answer is no.
+   */
+  private comesBack(view: ControllerView, commander: ObjectId): boolean {
+    if (this.lookingBack) return false;
+    this.lookingBack = true;
+    try {
+      return this.isBackOnceSettled(view, commander);
+    } finally {
+      this.lookingBack = false;
+    }
+  }
+
+  private lookingBack = false;
+
+  private isBackOnceSettled(view: ControllerView, commander: ObjectId): boolean {
+    const here = view.state.objects[commander];
+    if (here === undefined || (here.zone !== "graveyard" && here.zone !== "exile") || !mayComeBack(view.state, this.registry, here)) return false;
+    const stays: Action = { type: "commander-replacement", player: this.playerId, toCommandZone: false };
+    const settled = this.settledFrom(view.viewAfter?.(stays) ?? null)?.view.state;
+    const object = settled?.objects[commander];
+    if (settled === undefined || object === undefined) return false;
+    if (object.zone === "hand") return true;
+    if (object.zone === "battlefield") return object.controller === object.owner && object.faceDown === undefined;
+    // Or waiting for the next end step, with nothing to pay or ask then.
+    return settled.delayedTriggers.some(({ at, effect, controller, source, triggerObject, if: when }) => {
+      if (!("step" in at) || at.step !== "end" || when !== undefined) return false;
+      if (effect.kind !== "put-onto-battlefield" && effect.kind !== "return-to-hand") return false;
+      if (effect.kind === "return-to-hand" ? effect.from !== "graveyard" : effect.underYourControl === true && controller !== object.owner) return false;
+      return (effect.target === "source" ? source : effect.target === "trigger-object" ? triggerObject : undefined) === commander;
+    });
+  }
+
   /** Dividing combat damage among blockers (rule 510.1c: any division): the
    * automatic answer, except where it can't kill every blocker — then
    * {@link worthiestKills} — and where past them it kills their player
@@ -8484,8 +8599,31 @@ export class HeuristicBotController extends AutomaticController {
     if (a.mayUnblocked === true && a.forOpponent !== true && this.finishesUnblocked(view.state, a.attacker)) return "unblocked";
     const automatic = super.assignCombatDamage(view, a);
     if (typeof automatic === "string" || a.forOpponent === true || a.dividing !== undefined) return automatic;
+    const attacked = view.state.objects[a.attacker]?.attacking as PlayerId | null | undefined;
+    if (a.mayUnblocked === true && attacked != null && view.state.players[attacked] !== undefined && this.hitIsPaidFor(view.state, a.attacker)) return "unblocked";
     if (a.overPlaneswalker !== undefined) return automatic;
     return worthiestKills(view.state, this.registry, a) ?? automatic;
+  }
+
+  /** Whether something of ours triggers as `attacker` deals combat damage to a
+   * player: its own ability, its Equipment's or Aura's, or one for any creature
+   * of ours. Kotis, the Fangkeeper casts what the damage turns up for free, and
+   * with Indomitable Might on him killed a Hill Giant and a Bears instead of
+   * dealing twelve (2026-12-31). */
+  private hitIsPaidFor(state: GameState, attacker: ObjectId): boolean {
+    return state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      if (object?.controller !== this.playerId) return false;
+      const name = rulesTextName(object);
+      if (!this.registry.has(name)) return false;
+      return this.registry.get(name).triggered.some((ability) => {
+        const { on, who, filter } = ability.trigger as { readonly on?: unknown; readonly who?: unknown; readonly filter?: CardFilter };
+        if (on !== "deals-combat-damage-to-player") return false;
+        if (who === "self") return id === attacker;
+        if (who === "attached") return object.attachedTo === attacker;
+        return who === "you-control" && (filter === undefined || matchesFilter(state, this.registry, attacker, filter, { you: this.playerId, source: id }));
+      });
+    });
   }
 
   /** Whether `attacker`, dealing its damage as though it weren't blocked,
@@ -10024,6 +10162,7 @@ export class HeuristicBotController extends AutomaticController {
       !this.holdsCounterForNothing(state, o) &&
       !this.holdsCloneForMore(state, o) &&
       !this.holdsXForMore(state, o) &&
+      !this.holdsForOtherFace(state, o) &&
       !this.holdsTopTutor(state, o) &&
       !this.waitsForTheStack(state, o) &&
       !this.holdsLandWipe(state, o) &&
@@ -10043,6 +10182,32 @@ export class HeuristicBotController extends AutomaticController {
       !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId && !this.neverOnTheirTurn(state, o)) &&
       !this.castEnough(state, o)
     );
+  }
+
+  /**
+   * Whether `offer` is our commander's lesser face, its deck built for the
+   * other: Esika, God of the Tree for three mana, a 1/4, where The Prismatic
+   * Bridge at five puts a creature into play every turn. Cast as soon as there
+   * was the mana for her, by both bots in every game, she was in the way of
+   * it from then on: the average Esika deck won 5% of 119 quick games so, no
+   * more than with no commander at all, and 13% with the Bridge alone
+   * (2026-12-31). Read by what each keeps doing ({@link engineWorthDeployed});
+   * not one she can turn into herself, and not for ever: a deck short of the
+   * colours by {@link OTHER_FACE_BY} takes what it can have.
+   */
+  protected holdsForOtherFace(state: GameState, offer: LegalAction): boolean {
+    if (offer.kind !== "cast-spell" || (state.turn.round ?? 0) > OTHER_FACE_BY) return false;
+    const card = state.objects[offer.card];
+    if (card?.isCommander !== true || card.zone !== "command" || !this.registry.has(card.cardName)) return false;
+    const faces = this.registry.get(card.cardName).faces ?? [];
+    const cast = faces[offer.face ?? 0];
+    const other = faces[1 - (offer.face ?? 0)];
+    if (faces.length !== 2 || cast === undefined || other === undefined || !this.registry.has(cast) || !this.registry.has(other)) return false;
+    const [here, there] = [this.registry.get(cast), this.registry.get(other)];
+    if (there.manaCost === null || there.types.some((type) => type === "land" || type === "instant" || type === "sorcery")) return false;
+    if (/"kind":"(transform|become-copy)|transform/i.test(JSON.stringify([here.activated, here.triggered]))) return false;
+    const opponents = state.turnOrder.filter((p) => p !== this.playerId && !state.players[p].hasLost).length;
+    return engineWorthDeployed(this.registry, there, opponents) >= engineWorthDeployed(this.registry, here, opponents) + OTHER_FACE_MARGIN;
   }
 
   /** Whether this card has been cast as often this turn as one ability is used
@@ -10148,7 +10313,9 @@ export class HeuristicBotController extends AutomaticController {
     const player = this.playerId;
     // Not a cast that asks another player to help pay (rule 702.132a) — see
     // `wouldCast`.
-    const options = view.legalActions().filter((o) => o.kind !== "cast-spell" || o.assist === undefined);
+    // Nor what guards our creatures for the turn, with none to guard: and aimed
+    // at the ones it would save, where there are (`bot/guards.ts`).
+    const options = view.legalActions().flatMap((o) => (o.kind === "cast-spell" && o.assist !== undefined ? [] : (this.guarding(view.state, o) ?? [])));
 
     const lands = options.filter((o): o is PlayLandLegal => o.kind === "play-land");
     const fetch = options.find(
@@ -11516,6 +11683,12 @@ function paysWithStoredCounters(ability: ActivatedAbility): boolean {
 const LIFE_X_MOST = 8;
 /** The life at or below which a reanimation spell takes whatever there is. */
 const TAKE_ANYTHING_AT = 10;
+/** The round by which a commander's lesser face is cast after all, and how
+ * much more the other has to do a turn for it to wait: two cards
+ * (`holdsForOtherFace`). */
+const OTHER_FACE_BY = 10;
+const OTHER_FACE_MARGIN = 8;
+
 /** The library size at or below which a cast is asked whether it would run
  * the library out (`runsLibraryOut`): `effect-worth.ts`'s reserve. */
 const LIBRARY_RUNS_OUT_AT = 15;
@@ -11668,22 +11841,53 @@ function damageKeywordRider(effect: EffectSpec): boolean {
 }
 
 /** Whether `effect` only raises power and toughness until end of turn — "+2/+2",
- * "Dragons you control get +1/+0" — by fixed amounts, neither lowered. A
+ * "Dragons you control get +1/+0" — by fixed amounts, or with `counted` a
+ * creature's by any (Bulk Up), neither lowered. A
  * keyword that matters only at damage may ride it (`damageKeywordRider`):
  * Built to Smash's +3/+3 and trample went out as attackers were declared,
  * before any block (a friend's report, 2026-11-27). */
-function onlyRaisesPowerToughness(effect: EffectSpec | null | undefined): boolean {
+function onlyRaisesPowerToughness(effect: EffectSpec | null | undefined, counted: boolean): boolean {
   if (effect === null || effect === undefined) return false;
   if (effect.kind === "sequence") {
     return (
-      effect.effects.some(onlyRaisesPowerToughness) &&
-      effect.effects.every((part) => onlyRaisesPowerToughness(part) || damageKeywordRider(part))
+      effect.effects.some((part) => onlyRaisesPowerToughness(part, counted)) &&
+      effect.effects.every((part) => onlyRaisesPowerToughness(part, counted) || damageKeywordRider(part))
     );
   }
   if (effect.kind !== "modify-pt" && effect.kind !== "modify-pt-all") return false;
   if (effect.duration !== "end-of-turn") return false;
-  return typeof effect.power === "number" && typeof effect.toughness === "number" && effect.power >= 0 && effect.toughness >= 0 &&
-    effect.power + effect.toughness > 0;
+  // Bulk Up's doubled power, cast on Fire Lord Azula as she attacked, was met
+  // by two blockers (2026-12-31). Not so in the main phase, where a spell may
+  // count that power: kept from it, a win with Chandra's Ignition was missed
+  // (7CXGM-1 turn 20). Nor a team's count, which more of them attack with.
+  const fixed = typeof effect.power === "number" && typeof effect.toughness === "number";
+  if (!fixed && (!counted || effect.kind === "modify-pt-all")) return false;
+  const [power, toughness] = [amountSign(effect.power), amountSign(effect.toughness)];
+  return power >= 0 && toughness >= 0 && power + toughness > 0;
+}
+
+/** Effect kinds with no part in who blocks whom. */
+const NO_PART_IN_COMBAT: ReadonlySet<string> = new Set([
+  "add-energy",
+  "conditional",
+  "draw",
+  "gain-life",
+  "lose-life",
+  "look-and-choose",
+  "mill",
+  "scry",
+  "search-library",
+  "sequence",
+  "surveil",
+]);
+/** Whether some part of `effect` may change which blocks are made, or be meant
+ * to: anything but {@link NO_PART_IN_COMBAT}. */
+function hasPartInCombat(effect: unknown): boolean {
+  if (effect === null || typeof effect !== "object") return false;
+  if (Array.isArray(effect)) return effect.some(hasPartInCombat);
+  const { kind, effects, then, else: other } = effect as Readonly<Record<string, unknown>>;
+  if (typeof kind === "string" && !NO_PART_IN_COMBAT.has(kind)) return true;
+  return [effects, then, other].some(hasPartInCombat);
 }
 
 /** Effect kinds that can hurt or remove a creature, which a pump, a keyword
