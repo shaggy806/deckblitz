@@ -6,7 +6,7 @@ import { cardTint } from './symbols.ts'
 import { manaSymbolUrl } from './mana.ts'
 import { TargetedMark } from './TargetedMark.tsx'
 import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
-import { KEYWORD_REMINDER } from './keywordReminders.ts'
+import { bodyText, keywordLine } from './keywordLine.ts'
 import { stripReminders } from './textKeywords.ts'
 import { CardFlags } from './CardFlags.tsx'
 import type { Goader } from './CardFlags.tsx'
@@ -95,59 +95,6 @@ function typeLine(obj: VisibleObject): string {
     : types
 }
 
-/** The card's keywords, normalized to individual lowercase words so a
- * multi-word keyword (e.g. "first strike") matches a comma-separated line
- * listing it alongside others. */
-function keywordWordSet(obj: VisibleObject): Set<string> {
-  const words = obj.keywords.flatMap((k) => k.replace(/-/g, ' ').toLowerCase().split(' '))
-  // A printed "Toxic 2" line restates the bold line's "Toxic 2" too.
-  return new Set(obj.toxic > 0 ? [...words, 'toxic', String(obj.toxic)] : words)
-}
-
-/** True when `text` (a full text block or a single line) only restates
- * words from `kw` (e.g. "First strike", "Deathtouch, lifelink"). */
-function isJustKeywords(text: string, kw: Set<string>): boolean {
-  if (text.length === 0) return false
-  // ("Start your engines!" has a mark of its own.)
-  const words = text.toLowerCase().split(/[\s,.!]+/).filter(Boolean)
-  return words.length > 0 && words.every((w) => kw.has(w))
-}
-
-/** The rules text to actually display: drops a leading segment that only
- * restates the card's keyword abilities, since those already render as
- * their own bold `.ct-kw` line above — most cards print keywords as their
- * own leading sentence of Oracle text, so showing both is otherwise pure
- * duplication (Wurmcoil Engine: "Deathtouch, lifelink" bold, then the exact
- * same words again to start the body text). The leading segment can be
- * terminated either by a real line break or, for some hand-authored cards
- * in this pool, a ". " within one paragraph (e.g. "Deathtouch, lifelink.
- * When ~ dies, …") — both count. Only ever strips the one leading segment,
- * and only when there's more text after it — a keyword-only card (e.g. a
- * vanilla "Flying" creature) has nothing left to strip; it already
- * collapses to just the bold line via `showText` below. A *later* mention
- * of the same word (e.g. Wurmcoil's own text describing what abilities the
- * tokens it creates have) is left alone; only the leading restatement is
- * ever removed. */
-function bodyText(obj: VisibleObject, text: string): string {
-  if ((obj.keywords.length === 0 && obj.toxic === 0) || text.length === 0) return text
-  const kw = keywordWordSet(obj)
-  const lead = text.match(/^([^.\n]+)([.\n]\s*|$)/)
-  if (lead && isJustKeywords(lead[1], kw)) {
-    return text.slice(lead[0].length)
-  }
-  // A keyword line with something else in it — Akroma's "Flying, first
-  // strike, vigilance, trample, haste, protection from black and from red" —
-  // keeps only what the bold line doesn't already say.
-  if (lead) {
-    const items = lead[1].split(/,\s*/)
-    const rest = items.filter((item) => !isJustKeywords(item, kw))
-    if (rest.length > 0 && rest.length < items.length) {
-      return cap(rest.join(', ')) + text.slice(lead[1].length)
-    }
-  }
-  return text
-}
-
 /** The scale a hovered hand card's shrunk rules text reads at (10.5px ×
  * 0.8 × the 1.65 grow: 13.9px at 1080p), and how much taller than a card
  * the hovered card may grow to fit it at that scale (a fraction of its
@@ -200,10 +147,9 @@ export function CardTile({
     ([k, n]) => n !== 0 && k !== 'loyalty',
   )
   const clickable = Boolean(onClick) && (highlight || selected || activatable)
-  // Drops a leading line that just restates the keywords (see bodyText's
-  // comment) before deciding whether there's any body text left to show at
-  // all -- a keyword-only card (nothing left after stripping) shows just
-  // the bold keyword line below, not an empty rules-text box.
+  // Drops the leading lines that just restate the keywords (`bodyText`): a
+  // keyword-only card, with nothing left, shows just the bold keyword line
+  // below, not an empty rules-text box.
   // Reminder text goes first: the hover card's keyword tooltips carry it
   // (`stripReminders`), and a leading "Flying (This creature can't…)" only
   // reads as the bare keyword line it restates once its aside is gone.
@@ -211,13 +157,8 @@ export function CardTile({
   // repeats it, and the card in hand carries both doors' text.
   const displayText = bodyText(obj, doorText(obj.text))
   // A Room shows its two doors instead, locked or not (`obj.doors`).
-  const showText =
-    obj.doors === undefined && displayText.length > 0 && !isJustKeywords(displayText, keywordWordSet(obj))
-  // Toxic last, as its total: a granted one is in no rules text at all.
-  const keywordLine = [
-    ...obj.keywords.map((k) => KEYWORD_REMINDER[k].name),
-    ...(obj.toxic > 0 ? [`Toxic ${obj.toxic}`] : []),
-  ].join(', ')
+  const showText = obj.doors === undefined && displayText.length > 0
+  const boldLine = keywordLine(obj)
   const tint = cardTint(obj)
 
   const artFirst = layout === 'art-first'
@@ -250,7 +191,7 @@ export function CardTile({
     name,
     nameMarks,
     typeLineText,
-    keywordLine,
+    boldLine,
     showText ? displayText : null,
     countersText,
     obj.spellFace,
@@ -539,7 +480,7 @@ export function CardTile({
             </span>
           </span>
         ))}
-        {keywordLine ? <b className="ct-kw">{keywordLine}</b> : null}
+        {boldLine ? <b className="ct-kw">{boldLine}</b> : null}
         {showText ? (
           <span className="ct-rules">
             <Symbols text={displayText} />

@@ -376,7 +376,6 @@ import {
   opponentsVoting,
   optionOpen,
   pileFateAlways,
-  protectionLabel,
   substituteChosen,
   substituteChosenCreatureType,
   substituteChosenCardName,
@@ -500,6 +499,7 @@ import {
   type SetMember,
 } from "./object-sets.js";
 import { goadersOf } from "./goad.js";
+import { protectionLabel } from "./protection-words.js";
 import { answeringPlayer, attackChooser, decidingPlayer, voteChooser } from "./player-control.js";
 import type {
   AddedPhase,
@@ -2077,6 +2077,17 @@ interface TriggeredEntry {
   readonly ability: TriggeredAbility;
   readonly ref?: GrantedAbilityRef;
   readonly lost?: true;
+  /** What gives it by a static (`GrantedActivated.by`). */
+  readonly by?: ObjectId;
+}
+
+/** An activated ability a permanent has from something, and where it's kept. */
+interface GrantedActivated {
+  readonly ability: ActivatedAbility;
+  readonly ref: GrantedAbilityRef;
+  /** The permanent, card or emblem whose static gives it; absent for one an
+   * effect that has resolved gave it (`PtModifier.grantsActivated`). */
+  readonly by?: ObjectId;
 }
 
 /** A copy effect's exceptions as the copiable modifier the copy carries
@@ -4398,8 +4409,45 @@ export class Game {
       effectiveCost: (cardId, caster) => this.displayCostOf(caster, cardId),
       commanderTax: (cardId, caster) => this.commanderTaxOwed(caster, cardId),
       maxLands: (who) => this.maxLandsFor(who),
+      abilitiesGiven: this.abilitiesGivenReader(),
       ...options,
     });
+  }
+
+  /**
+   * What the statics of other permanents (and emblems) give a permanent now,
+   * in words, for the view to write on it (`ViewOptions.abilitiesGiven`): an
+   * ability a line, in the order it got them, as its text would print them —
+   * Leather Armor's "Ward {1}", Cryptolith Rite's "{T}: Add one mana of any
+   * color.", Mikaeus's "Undying". A trigger it has several of says how many,
+   * since each triggers ("Ward {1} ×2", rule 702.21c). Not what its own
+   * statics give it, which its text says, nor what an effect that has resolved
+   * did, which the view reads off its modifiers.
+   *
+   * A reader rather than a method, so that what grants anything is looked for
+   * once a view; on most boards nothing does.
+   */
+  private abilitiesGivenReader(): (id: ObjectId) => readonly string[] {
+    let grants: { readonly activated: readonly GrantSource[]; readonly triggered: readonly TriggeredGrantSource[] } | null = null;
+    return (id) => {
+      grants ??= { activated: this.activatedGrantSources(), triggered: this.triggeredGrantSources() };
+      const { activated, triggered } = grants;
+      const object = this.state.objects[id];
+      if (object?.zone !== "battlefield" || (activated.length === 0 && triggered.length === 0)) return [];
+      const lines = new Set<string>();
+      if (activated.length > 0) {
+        for (const { ability, by } of this.grantedOnPermanent(object, activated)) {
+          if (by !== undefined && by !== id) lines.add(ability.text);
+        }
+      }
+      const times = new Map<string, number>();
+      if (triggered.length > 0) {
+        for (const { ability, by, lost } of this.effectiveTriggeredEntries(id, triggered)) {
+          if (by !== undefined && by !== id && lost !== true) times.set(ability.text, (times.get(ability.text) ?? 0) + 1);
+        }
+      }
+      return [...lines, ...[...times].map(([text, n]) => (n > 1 ? `${text} ×${n}` : text))];
+    };
   }
 
   // --- driving the game ------------------------------------------------
@@ -32145,7 +32193,7 @@ export class Game {
         ? { ability }
         : { ability, lost: true },
     );
-    const granted: { ability: TriggeredAbility; ref: GrantedAbilityRef }[] = [];
+    const granted: { ability: TriggeredAbility; ref: GrantedAbilityRef; by?: ObjectId }[] = [];
     // A one-shot grant rides on the object's own modifiers, so it works off
     // the battlefield too (a creature that died still has the modifier until
     // `moveObject` clears it).
@@ -32163,7 +32211,7 @@ export class Game {
       const sources = grantors ?? this.triggeredGrantSources();
       const grants: {
         ts: number;
-        entries: { ability: TriggeredAbility; ref: GrantedAbilityRef }[];
+        entries: { ability: TriggeredAbility; ref: GrantedAbilityRef; by: ObjectId }[];
       }[] = [];
       for (const { source, ability, staticIndex, abilities, granted: viaGrant, refs } of sources) {
         if (plane && source.id !== objectId) continue;
@@ -32176,6 +32224,7 @@ export class Game {
           ts: textSince(source),
           entries: abilities.map((grantedAbility, index) => ({
             ability: grantedAbility,
+            by: source.id,
             ref: refs?.[index] ?? (viaGrant
               ? { kind: "modifier", ability: grantedAbility }
               : {
@@ -32730,10 +32779,7 @@ export class Game {
 
   /** The abilities a permanent has from what grants them, its own modifiers'
    * first, then by the grantor's timestamp. */
-  private grantedOnPermanent(
-    target: GameObject,
-    grantors?: readonly GrantSource[],
-  ): readonly { readonly ability: ActivatedAbility; readonly ref: GrantedAbilityRef }[] {
+  private grantedOnPermanent(target: GameObject, grantors?: readonly GrantSource[]): readonly GrantedActivated[] {
     // Only what was granted after a loss of all its abilities (rule 613.7);
     // a loss "except mana abilities" (Blood Sun) leaves granted mana ones.
     const lostAt = abilitiesLostAt(this.state, this.registry,target);
@@ -32751,10 +32797,7 @@ export class Game {
     }
     const sources = grantors ?? this.activatedGrantSources();
     if (sources.length === 0) return own; // nothing else grants anything — the norm
-    const grants: {
-      ts: number;
-      entries: { ability: ActivatedAbility; ref: GrantedAbilityRef }[];
-    }[] = [];
+    const grants: { ts: number; entries: GrantedActivated[] }[] = [];
     for (const { source, ability, staticIndex, abilities, refs } of sources) {
       const kept = (grantedAbility: ActivatedAbility): boolean =>
         keeps(grantedAbility, (at) => grantOutlastsLoss(at, textSince(source)));
@@ -32765,8 +32808,9 @@ export class Game {
       const names = grantingNames(source);
       grants.push({
         ts: textSince(source),
-        entries: abilities.flatMap<{ ability: ActivatedAbility; ref: GrantedAbilityRef }>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
+        entries: abilities.flatMap<GrantedActivated>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
           ability: grantedAbility,
+          by: source.id,
           ref: refs?.[index] ?? {
             kind: "static",
             ...names,

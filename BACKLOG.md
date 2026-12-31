@@ -166,6 +166,7 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **The game page's own rendering on a slow laptop**
 - **A second target two relations don't narrow**: Glyph of Delusion and Glen Elendra.
 - **The lasting effects the effects list doesn't cover yet**
+- **Protection from a player names the seat, not the name they play under**
 
 ## Tooling / docs
 

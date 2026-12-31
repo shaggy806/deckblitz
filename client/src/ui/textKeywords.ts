@@ -35,6 +35,12 @@ const TERMS: readonly TextTerm[] = [
     text: "Can't be blocked, targeted, dealt damage, enchanted or equipped by anything with the quality it has protection from.",
   },
   {
+    key: 'hexproof-from',
+    name: 'Hexproof from',
+    pattern: /\bhexproof from\b/i,
+    text: "Can't be the target of spells or abilities its controller's opponents control that have the quality it's hexproof from.",
+  },
+  {
     key: 'prowess',
     name: 'Prowess',
     pattern: /\bprowess\b/i,
@@ -334,12 +340,17 @@ const TERMS: readonly TextTerm[] = [
 
 /** The engine's keywords as they're written in rules text ("first strike",
  * not "first-strike"), for finding a granted one ("gains flying"). The
- * "can't be blocked" of `unblockable` is plain English, not a term. */
+ * "can't be blocked" of `unblockable` is plain English, not a term, and
+ * "hexproof from" is another ability than hexproof (rule 702.11d), with a term
+ * of its own. */
 const ENGINE_TERMS: readonly { readonly keyword: Keyword; readonly pattern: RegExp }[] = (
   Object.keys(KEYWORD_REMINDER) as Keyword[]
 )
   .filter((k) => k !== 'unblockable')
-  .map((keyword) => ({ keyword, pattern: new RegExp(`\\b${KEYWORD_REMINDER[keyword].name}\\b`, 'i') }))
+  .map((keyword) => ({
+    keyword,
+    pattern: new RegExp(`\\b${KEYWORD_REMINDER[keyword].name}\\b${keyword === 'hexproof' ? '(?! from\\b)' : ''}`, 'i'),
+  }))
 
 /** One tooltip: what to call the term and what it does. */
 export interface Tip {
