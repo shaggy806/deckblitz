@@ -25,6 +25,8 @@
 // worth in their hands: `--player work:300` asks the live bots, some thirty
 // times slower. A run carries on where its folder left off
 // (`.scratch/commander-strength/<dir>/`).
+// Each game also keeps what every seat did to the others and what put it out:
+// `--report --how` says how each deck wins and loses with its commander.
 // Flags: --top N (100, by decks run as commander), --only "A|B", --first DEAL,
 // --player light|v1|work:MS (light), --dist DIR (a build kept aside),
 // --watch-port 4024 | --no-watch. It plays `dist/`.
@@ -48,7 +50,7 @@ const flag = (name, otherwise) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : otherwise;
 };
-const FLAGS = ["dir", "games", "minutes", "parallel", "player", "top", "only", "first", "report", "json", "dist", "watch-port", "no-watch"];
+const FLAGS = ["dir", "games", "minutes", "parallel", "player", "top", "only", "first", "report", "how", "json", "dist", "watch-port", "no-watch"];
 const unknown = args.filter((a) => a.startsWith("--") && !FLAGS.includes(a.slice(2)));
 if (unknown.length > 0) {
   const about = readFileSync(fileURLToPath(import.meta.url), "utf8").split(/\r?\n/);
@@ -210,10 +212,12 @@ async function worker() {
     });
     const casts = seats.map(() => 0);
     const first = seats.map(() => null);
+    const tally = accountOf(game, seats);
     let read = 0;
     const watch = () => {
       for (; read < game.events.length; read += 1) {
         const event = game.events[read];
+        tally.read(event);
         if (event.type !== "spell-cast" || game.state.objects[event.object]?.isCommander !== true) continue;
         const i = seats.indexOf(event.player);
         casts[i] += 1;
@@ -229,6 +233,7 @@ async function worker() {
     return {
       g, deal, decks: four, on: on.map(Number), win: result.over && result.winner !== null ? seats.indexOf(result.winner) : -1, turns: turn.number,
       out: seats.map((player) => (players[player].hasLost ? (players[player].lostOnTurn ?? 0) : 0)), casts, first,
+      did: tally.did, end: tally.end,
       s: Math.round((Date.now() - began) / 1000), ...(result.over ? {} : { unfinished: true }),
     };
   };
@@ -245,6 +250,56 @@ async function worker() {
     }
     process.send(rows);
   });
+}
+
+/** What each seat of `game` does to the others' life and what puts it out, read
+ * event by event. `did`: life taken by combat damage, by other damage and by
+ * loss, how much of the three its commander dealt itself, life it cost itself
+ * and life it gained, players it put out, its own turns, and those that began
+ * with its commander in play. `end`: why it lost, by whose hand (a seat, or
+ * null) and by which of those means. */
+function accountOf(game, seats) {
+  const did = seats.map(() => ({ combat: 0, damage: 0, loss: 0, commander: 0, own: 0, gained: 0, kills: 0, turns: 0, up: 0, used: 0, fired: 0 }));
+  const end = seats.map(() => null);
+  const last = seats.map(() => null);
+  const at = (player) => seats.indexOf(player);
+  const hurt = (victim, by, means, amount, commander) => {
+    if (victim < 0) return;
+    last[victim] = { by: by < 0 ? null : by, means };
+    if (by === victim) did[by].own += amount;
+    else if (by >= 0) {
+      did[by][means] += amount;
+      if (commander) did[by].commander += amount;
+    }
+  };
+  return {
+    did,
+    end,
+    read(event) {
+      if (event.type === "damage-dealt" && event.target.kind === "player") {
+        hurt(at(event.target.player), at(event.by), event.combat ? "combat" : "damage", event.amount, game.state.objects[event.source]?.isCommander === true);
+      } else if (event.type === "life-changed") {
+        if (event.delta > 0) did[at(event.player)].gained += event.delta;
+        else if (event.byEffectOf !== undefined) hurt(at(event.player), at(event.byEffectOf), "loss", -event.delta, false);
+      } else if (event.type === "ability-activated" || event.type === "ability-triggered") {
+        const source = game.state.objects[event.source];
+        const seat = source?.isCommander === true ? at(source.owner) : -1;
+        if (seat >= 0) did[seat][event.type === "ability-activated" ? "used" : "fired"] += 1;
+      } else if (event.type === "life-paid") {
+        hurt(at(event.player), at(event.player), "own", event.amount, false);
+      } else if (event.type === "turn-began") {
+        const seat = at(event.activePlayer);
+        did[seat].turns += 1;
+        if (Object.values(game.state.objects).some((object) => object.isCommander === true && object.zone === "battlefield" && object.owner === event.activePlayer)) did[seat].up += 1;
+      } else if (event.type === "player-lost") {
+        const seat = at(event.player);
+        const drew = /library/.test(event.reason);
+        const { by, means } = drew ? { by: null, means: null } : (last[seat] ?? { by: null, means: null });
+        end[seat] = { why: event.reason, by, means };
+        if (by !== null && by !== seat) did[by].kills += 1;
+      }
+    },
+  };
 }
 
 /** What the games say of each commander, the most it adds first. */
@@ -264,9 +319,21 @@ function standings(run, rows) {
         ...winShare(fit, d),
         cast: cast.length / Math.max(1, withIt.length),
         firstRound: cast.reduce((sum, { row, seat }) => sum + Math.ceil(row.first[seat] / 4), 0) / Math.max(1, cast.length),
+        how: howOf(withIt),
       };
     })
     .sort((a, b) => b.adds - a.adds);
+}
+
+/** What `seats` (each a game's row and a place in it) did and what put them out, a game; null where the games don't say. */
+function howOf(seats) {
+  const kept = seats.filter(({ row }) => row.did !== undefined);
+  if (kept.length === 0) return null;
+  const mean = (of) => kept.reduce((sum, it) => sum + of(it), 0) / kept.length;
+  const a = (field) => mean(({ row, seat }) => row.did[seat][field] ?? 0);
+  const lost = kept.filter(({ row, seat }) => row.end[seat] !== null);
+  const byItself = lost.filter(({ row, seat }) => row.end[seat].by === seat || /library/.test(row.end[seat].why)).length / Math.max(1, lost.length);
+  return { combat: a("combat"), damage: a("damage"), loss: a("loss"), commander: a("commander"), own: a("own"), gained: a("gained"), kills: a("kills"), up: a("up") / Math.max(1e-9, a("turns")), used: a("used"), fired: a("fired"), byItself };
 }
 
 function lineOf(x) {
@@ -309,5 +376,17 @@ function report() {
   for (const x of list) console.log(lineOf(x));
   console.log("\nThe strongest decks, commander and all:");
   for (const x of [...list].sort((a, b) => b.on - a.on).slice(0, 25)) console.log(`${(100 * x.on).toFixed(1).padStart(5)}% ± ${(100 * x.onError).toFixed(1)}   adds ${ptsOf(x.adds)}   #${x.rank} ${x.name}`);
+  if (has("how")) {
+    console.log("\nHow each deck plays with its commander, a game (life taken: by combat, other damage and loss; the share of it the commander dealt itself; its own life spent and gained; players put out; own turns begun with the commander in play; its abilities activated and triggered a game; and of the games it lost, those by its own hand or an empty library):");
+    for (const x of [...list].sort((a, b) => b.on - a.on)) console.log(howLine(x));
+  }
   if (has("json")) writeFileSync(flag("json"), JSON.stringify({ run: { ...run, games: finished(rows).length }, list }));
+}
+
+function howLine({ name, on, how }) {
+  if (how === null) return `${name}: not kept`;
+  const share = (x) => `${Math.round(100 * x)}%`.padStart(4);
+  const taken = how.combat + how.damage + how.loss;
+  const by = (x) => share(x / Math.max(1e-9, taken));
+  return `${(100 * on).toFixed(0).padStart(3)}%  life taken ${taken.toFixed(0).padStart(3)} (${by(how.combat)}${by(how.damage)}${by(how.loss)}), commander ${by(how.commander)}; spent ${how.own.toFixed(0).padStart(3)} gained ${how.gained.toFixed(0).padStart(3)}; put out ${how.kills.toFixed(2)}; out ${share(how.up)} of turns; used ${how.used.toFixed(1)} triggered ${how.fired.toFixed(1)}; lost by itself ${share(how.byItself)}  ${name}`;
 }
