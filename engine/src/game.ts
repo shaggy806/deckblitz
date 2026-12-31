@@ -8088,13 +8088,19 @@ export class Game {
       if (topLeastX === null) continue;
       // And the most: Lurrus's "mana value 2 or less" reaches a Hangarback
       // Walker at X 1 and no higher (601.3e).
-      const permittedX =
+      const permitted =
         variantCost !== null && parseManaCost(variantCost).x > 0
           ? this.permittedMostX(player, card, face ?? 0, via, graveyardGrant, topLeastX)
           : undefined;
+      // A modal spell isn't offered X by X (`xFilter`, below): the most it may
+      // be under a "can't cast" that reads mana value (Lavinia, Azorius
+      // Renegade over Kozilek's Command), of what can be paid.
+      const barredByX = def.castModal !== null && variantCost !== null && parseManaCost(variantCost).x > 0 && this.castProhibitionReadsManaValue(player);
       const xPlanAt = (paid: string | null, targets: number): { maxX: number; convoke: PaidConvoke[] } => {
         const plan = this.xPlanFor(player, card, def, paid, face ?? 0, payingFor(paid), targets);
-        return permittedX === undefined || plan.maxX <= permittedX ? plan : { ...plan, maxX: permittedX };
+        const payable = Math.min(plan.maxX, permitted ?? plan.maxX);
+        const maxX = barredByX ? this.unbarredMostX(player, card, def, payable) : payable;
+        return maxX === plan.maxX ? plan : { ...plan, maxX };
       };
       const ownLeastX =
         altOffer?.suspendCost === true && def.suspend?.n === "x"
@@ -65942,6 +65948,14 @@ export class Game {
     return prohibitionsOnPlayer(this.state, this.registry, "cast", player).some(
       ({ prohibition }) => prohibition.filter !== undefined && JSON.stringify(prohibition.filter).includes('"manaValue'),
     );
+  }
+
+  /** The largest X up to `most` that `cardId` may be cast for under what a
+   * "can't cast" bars (rule 202.3e). From the top: what it bars may leave gaps
+   * (Void Winnower's even mana values), and X's above them. */
+  private unbarredMostX(player: PlayerId, cardId: ObjectId, def: CardDefinition, most: number): number {
+    for (let x = most; x > 0; x -= 1) if (this.whyProhibitedFromCasting(player, cardId, def, x) === null) return x;
+    return 0;
   }
 
   private whyProhibitedFromCasting(player: PlayerId, cardId: ObjectId, def: CardDefinition, xValue?: number): string | null {

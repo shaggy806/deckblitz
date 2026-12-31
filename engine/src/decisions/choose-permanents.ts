@@ -31,6 +31,18 @@ import type { DecisionReadCtx } from "./contract.js";
 import { defineDecision } from "./define.js";
 import { subsetOf, withinCopies } from "./shared/picks.js";
 
+/** `picked` with what it is short of `least` made up from the token stacks it
+ * names, `units` having each once for every token. A chooser names an entry
+ * once: asked for two of the Soldiers one stack stands for (Halo Fountain),
+ * it named the stack, one short, and the game stopped (`bot:commanders`,
+ * 2026-12-31). One that names too few entries is still refused. */
+function enough(picked: readonly ObjectId[], units: readonly ObjectId[], least: number): readonly ObjectId[] {
+  if (picked.length >= least) return picked;
+  const left = units.filter((id) => picked.includes(id));
+  for (const id of picked) if (left.includes(id)) left.splice(left.indexOf(id), 1);
+  return [...picked, ...left.slice(0, least - picked.length)];
+}
+
 /** How many permanents each stack entry stands for, where more than one. A
  * set rule's picks share no tag, so a stack's tokens, all alike, are one
  * choice under it — none is counted. A sum's are each their own part of it. */
@@ -127,7 +139,11 @@ export const choosePermanents = defineDecision({
       awaiting.maxTotalPower !== undefined && offer?.powers !== undefined
         ? { maxTotalPower: awaiting.maxTotalPower, powers: offer.powers }
         : undefined;
-    const permanents = controller.choosePermanents(view, awaiting.eligible, awaiting.min, awaiting.max, cap);
+    const permanents = enough(
+      controller.choosePermanents(view, awaiting.eligible, awaiting.min, awaiting.max, cap),
+      expand(awaiting.eligible, offer?.copies),
+      awaiting.min,
+    );
     return {
       type: "choose-permanents",
       player,
