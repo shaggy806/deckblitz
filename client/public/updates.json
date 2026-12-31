@@ -2,6 +2,8 @@
   {
     "date": "2026-12-31",
     "notes": [
+      "Labels on the board are easier to read, and hovering a card shows them all",
+      "Hovering a card lists what other cards give it, protection included",
       "Bot improvements",
       "Bug fixes"
     ]

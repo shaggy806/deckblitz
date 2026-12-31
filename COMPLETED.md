@@ -4524,6 +4524,8 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Client / UI
 
+- **A tile's labels can be read, and its hover card says every one** (2026-12-31, the user): sized by the tile and the screen instead of 8-10px, clear of the P/T box, and in words on hover: the stack count, attacks and blocks, what targets it, the viewer's own settings, "Tapped", on a card that stands upright. `ui/tileBadge.ts`, `ui/boardNotes.ts`.
+- **A permanent lists what other cards give it** (2026-12-31, a friend's report: protection from other effects isn't listed on hover): protection and "hexproof from" in the bold line (`VisibleObject.protectedFrom`, `protection-words.ts`), and each ability a static gives, ward and undying included, in its text (663 cards give one; only what a resolved effect gave was written before).
 - **Picking several hand cards by touch, and a tip that says a card can be held** (2026-12-25, pbToast's report): `tapHandCard`, `ui/useLongPress.ts`, `ui/TouchTip.tsx`.
 - **A deck names its own sticker sheets** (2026-12-25, the same report; rule 123.2a): an import reads a list's Stickers section, or a sheet named anywhere in it; the deck builder shows, adds and removes them; `WireDeck.stickerSheets` carries them to the game, which deals three of those.
 - **A phone shows the whole board** (2026-12-25): the game laid out as wide as a desktop's and drawn small, every seat at once, with the top bar, menus, opening hand, zone viewers and stack at a finger's size; a long press opens a permanent's own menu, and a picked hand card shows what pays for it. `client/src/ui/phonePage.ts`, `ui/touch.css`, `e2e/touch-phone.spec.ts`.

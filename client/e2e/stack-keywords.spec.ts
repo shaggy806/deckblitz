@@ -94,6 +94,10 @@ test('KWSTK: a stack of tokens shows its keyword discs beside its ×N pill', asy
     await page.setViewportSize(size)
     // Let the layout settle at the new size (card widths are viewport-derived).
     await page.waitForTimeout(400)
+    // The chip never stands over the P/T box: a summoning-sick 13/13 on a small
+    // tile read "3/13" (2026-12-31).
+    const pt = await boxOf(pegasi.locator('.ct-pt'))
+    expect(overlap(await boxOf(pegasi.locator('.card-flags')), pt), 'the chip is over the P/T').toBe(false)
     await expectDiscsShown(pegasi, ['flying'])
     await expectDiscsShown(vampires, ['trample', 'lifelink', 'haste'])
     // A tile with no pill keeps its discs in the corner.
@@ -106,4 +110,27 @@ test('KWSTK: a stack of tokens shows its keyword discs beside its ×N pill', asy
     }
   }
   expect(errors).toEqual([])
+})
+
+// Everything a tile marks is said on its hover card, "including stack count"
+// (the user, 2026-12-31), what another card gives it too (a friend's report,
+// the same day), and a tapped permanent's is upright: it came up tilted, two
+// thirds the size, with the tap symbol across its text.
+test("KWSTK: a tile's hover card says what the tile marks", async ({ page, request }) => {
+  const room = 'KWSTK'
+  await control(request, { op: 'reset', room })
+  await page.setViewportSize(SIZES[0])
+  await page.goto(`/?room=${room}`)
+  await expect(page.getByText(`room ${room}`)).toBeVisible()
+  const card = page.locator('.mini-tile-popover.placed .card-tile').first()
+
+  await tileOf(page, await permanent(request, room, 'Pegasus Token')).locator('.mini-tile').first().hover()
+  await expect(card.locator('.card-badge')).toHaveText('×5')
+  await expect(page.locator('.mini-tile-popover .keyword-note .kt-head').first()).toHaveText('Summoning sick')
+
+  await tileOf(page, await permanent(request, room, 'Grizzly Bears')).locator('.mini-tile').first().hover()
+  await expect(card.locator('.ct-kw')).toHaveText('Protection from black and from green')
+  await expect(card.locator('.card-badge')).toHaveText('Tapped')
+  await expect(card).toHaveCSS('transform', 'none')
+  await expect(card.locator('.tap-icon')).toBeHidden()
 })
