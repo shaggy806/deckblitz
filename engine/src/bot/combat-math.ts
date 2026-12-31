@@ -56,6 +56,7 @@ import { LANDWALK } from "../subtypes.js";
 import { goadersOf } from "../goad.js";
 import { attacksAgain } from "./attack-again.js";
 import { playerDamageProof } from "./damage-proof.js";
+import { damageTimesBy } from "./damage-times.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { answeredFromHand } from "./held-answer.js";
 import type { ComingCommander } from "./held-answer.js";
@@ -73,8 +74,15 @@ export interface CombatCreature {
   /** The combat damage it assigns (`combatDamageOf`): its power, or its
    * toughness under Doran, the Siege Tower and the like. What every
    * question here about damage dealt reads; `power` stays the real power,
-   * for valuing the creature. */
+   * for valuing the creature. Doubled where something doubles it (`times`). */
   readonly damage: number;
+  /** How many times over the damage it assigns is dealt (`damageTimesBy`:
+   * Twinflame Tyrant), where it is more than once. It is in `damage`, and
+   * what blockers keep of a trampler's is told before it (rule 702.19b,
+   * {@link holdsBack}). Unread, a seat on 21 stood before 14 doubled, and
+   * four of the kept games' seats died of what read as short of them
+   * (2026-12-30). */
+  readonly times?: number;
   /** The damage that kills it (`lethalDamageOf`): its toughness, or its
    * power — at least 1 — under Zilortha, Strength Incarnate — less what is
    * marked on it, for a combat this turn (`combatCreatures`' `thisTurn`).
@@ -164,7 +172,7 @@ function attackBonusOf(registry: CardRegistry, object: GameObject): number {
 export function asAttacker(creature: CombatCreature): CombatCreature {
   const bonus = creature.attackBonus ?? 0;
   if (bonus <= 0) return creature;
-  const damage = creature.damage + bonus;
+  const damage = creature.damage + bonus * (creature.times ?? 1);
   return {
     ...creature,
     damage,
@@ -187,6 +195,7 @@ const MAX_COPIES = 30;
  * a later turn's, and the creature has healed. Vein Ripper, a 6/5 that had
  * taken 4 in the turn's first combat, read as living through 4 more and
  * blocked in its third (the user's Liliana game, 352VY-1 turn 30, 2026-12-15).
+ * `crewed` is a Vehicle to count as the creature a crew would make it.
  */
 export function combatCreatures(
   state: GameState,
@@ -195,10 +204,11 @@ export function combatCreatures(
   untappedOnly: boolean,
   onOwnTurn = false,
   thisTurn = false,
+  crewed?: ObjectId,
 ): CombatCreature[] {
   // A pure read of one state, called outside any other cache region by the
   // combat search: without one, every characteristics fold here was fresh.
-  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn), state);
+  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn, crewed), state);
 }
 
 /**
@@ -228,10 +238,12 @@ function combatCreaturesUncached(
   untappedOnly: boolean,
   onOwnTurn: boolean,
   thisTurn: boolean,
+  crewed: ObjectId | undefined,
 ): CombatCreature[] {
   const out: CombatCreature[] = [];
   const controllerLands = landTypesControlledBy(state, registry, player);
   const noCombat = skipsNextCombat(state, player);
+  const times = damageTimesBy(state, registry, player);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== player) continue;
@@ -240,7 +252,7 @@ function combatCreaturesUncached(
     const ready = readyToBlock(state, registry, object);
     if (untappedOnly && !ready) continue;
     const c = computeCharacteristics(state, registry, id);
-    if (!c.types.includes("creature") && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
+    if (!c.types.includes("creature") && id !== crewed && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
     // Nor will it have untapped to attack next turn (`held-tapped.ts`), or be
     // here to (`running-out.ts`).
     const stays = noCombat || untapsMissed(state, registry, object) > 0 || goneByNextCombat(state, registry, object);
@@ -249,7 +261,8 @@ function combatCreaturesUncached(
       id,
       power: c.power,
       toughness: c.toughness,
-      damage: combatDamageOf(c),
+      damage: combatDamageOf(c) * times,
+      ...(times === 1 ? {} : { times }),
       lethal: thisTurn ? lethalDamageLeft(c, object.damageMarked) : lethalDamageOf(c),
       keywords: c.keywords,
       colors: c.colors,
@@ -318,7 +331,7 @@ export function hitsFor(state: GameState, registry: CardRegistry, id: ObjectId):
   const c = computeCharacteristics(state, registry, id);
   if (!c.types.includes("creature")) return 0;
   if (object.attacking === null && c.keywords.has("defender") && !c.canAttackAsThoughNoDefender) return 0;
-  return Math.max(0, combatDamageOf(c)) * (object.stackCount ?? 1);
+  return Math.max(0, combatDamageOf(c)) * (object.stackCount ?? 1) * damageTimesBy(state, registry, object.controller);
 }
 
 /** Can `blocker` legally block `attacker`, menace aside? */
@@ -455,9 +468,10 @@ function lifelinkGain(blocker: CombatCreature, attacker: CombatCreature): number
 }
 
 /** The trample damage `blocker` keeps off its controller: what is lethal to
- * it (rule 702.19b), 1 from a source with deathtouch (702.2c). */
-const holdsBack = (blocker: CombatCreature, attacker: CombatCreature): number =>
-  attacker.keywords.has("deathtouch") ? Math.min(1, Math.max(0, blocker.lethal)) : Math.max(0, blocker.lethal);
+ * it (rule 702.19b), 1 from a source with deathtouch (702.2c), as often as
+ * the attacker's is dealt. */
+export const holdsBack = (blocker: CombatCreature, attacker: CombatCreature): number =>
+  (attacker.keywords.has("deathtouch") ? Math.min(1, Math.max(0, blocker.lethal)) : Math.max(0, blocker.lethal)) * (attacker.times ?? 1);
 
 /** Whether `on`, blocking `attacker`, kill it in the first combat damage
  * step: one of them alone, or their damage together. */
@@ -1090,8 +1104,9 @@ function underComing(creature: CombatCreature, statics: readonly ComingStatic[])
   for (const s of statics) {
     if (s.withKeyword !== undefined && !creature.keywords.has(s.withKeyword)) continue;
     if (s.withoutKeyword !== undefined && creature.keywords.has(s.withoutKeyword)) continue;
-    if (s.byToughness === "always") damage = creature.toughness;
-    else if (s.byToughness === "if-toughness-greater" && creature.toughness > creature.power) damage = creature.toughness;
+    if (s.byToughness === "always" || (s.byToughness === "if-toughness-greater" && creature.toughness > creature.power)) {
+      damage = creature.toughness * (creature.times ?? 1);
+    }
     if (s.defendersAttack === true) pastDefender = true;
   }
   const canAttack =

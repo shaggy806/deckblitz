@@ -65,6 +65,7 @@ import { attackTaxAt, canBlock, combatCreatures, killsAlone, manaToAttackWith } 
 import { handCardQuality, handQuality as handQualityOf, qualityIfAdded } from "./hand-worth.js";
 import type { KeepWorth } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
+import { damageTimes, multipliesEveryonesDamage } from "./damage-times.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { goneByNextCombat, lastingShare } from "./running-out.js";
@@ -72,6 +73,7 @@ import { isCreatureType } from "../subtypes.js";
 import { comingBack } from "./coming-back.js";
 import { ONCE_A_ROUND, arrivalsUnder, type ArrivalsOf } from "./creature-flow.js";
 import { landsReturned } from "./lands-back.js";
+import { publiclyKnown } from "./seat-memory.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters, staysTapped } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -1645,6 +1647,53 @@ export function drawRate(def: CardDefinition, opponents: number, arrivals: Arriv
   return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
+/** A card put straight into play, in cards drawn: itself, and the mana and the
+ * turn it would have taken (a creature is six or seven points on the board,
+ * a card in hand two). */
+const INTO_PLAY = 2.5;
+
+/**
+ * Cards one firing of `effect` brings its controller but by drawing: off the
+ * library until one fits (The Prismatic Bridge), or a target in a graveyard
+ * back to hand (Oversold Cemetery) or into play (Debtors' Knell, Sheoldred,
+ * Whispering One). Two thirds of it for a small one or one of a type only
+ * (Alesha, Who Laughs at Fate; Seluma, Light of Aysen's Angels), half where
+ * each is paid for.
+ */
+function recoversPerFiring(effect: unknown, targets: readonly unknown[] = [], paid = false): number {
+  if (effect === null || typeof effect !== "object") return 0;
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => recoversPerFiring(e, targets, paid)));
+  const node = effect as { readonly kind?: unknown; readonly target?: unknown; readonly who?: unknown; readonly put?: unknown; readonly cost?: unknown };
+  const buried = typeof node.target === "number" ? JSON.stringify(targets[node.target] ?? null) : "";
+  let cards = 0;
+  if (node.kind === "reveal-until" && node.who === undefined) cards = node.put === "battlefield" ? INTO_PLAY : node.put === "hand" ? 1 : 0;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "put-onto-battlefield") cards = INTO_PLAY;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "return-to-hand") cards = 1;
+  if (cards > 0) return cards * (/"(manaValue|power|subtype)"/.test(buried) ? 2 / 3 : 1) * (paid ? 1 / 2 : 1);
+  const inner = paid || node.cost !== undefined || node.kind === "unless";
+  return Math.max(0, ...Object.values(effect).map((value) => (value !== null && typeof value === "object" ? recoversPerFiring(value, targets, inner) : 0)));
+}
+
+const recoverMemo = new WeakMap<CardDefinition, EngineRate>();
+
+/**
+ * How many cards' worth a permanent brings back or puts into play each round
+ * of the table by its triggers ({@link recoversPerFiring}), beside those it
+ * draws. A creature that did it was its body and nothing else to both bots:
+ * Sheoldred, Whispering One a 6/6, Meren of Clan Nel Toth a 3/4 (180 such
+ * permanents read as no engine at all, 2026-12-31).
+ */
+function recoverRate(def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
+  let rate = recoverMemo.get(def);
+  if (rate === undefined) {
+    // Not of one that does it from the graveyard (Genesis).
+    const out = { ...def, triggered: def.triggered.filter((t) => (t as { readonly fromGraveyard?: unknown }).fromGraveyard !== true) };
+    rate = engineRate(out, (effect, targets) => recoversPerFiring(effect, targets), () => false);
+    recoverMemo.set(def, rate);
+  }
+  return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
+}
+
 /** What a counted draw is worth a round while what it counts is none: it can
  * still grow (Zedruu the Greathearted with nothing given away). */
 const NONE_COUNTED = 0.5;
@@ -2122,6 +2171,54 @@ function winAheadOf(
   return nearest;
 }
 
+/** What a win one draw away is of one in hand: the draws to it are turns the
+ * game may not have left. Seventh from the top is 0.25. */
+const DRAWN_TO = 0.82;
+
+const winsOnCast = new WeakMap<CardDefinition, number>();
+
+/** How many spells named `def` its caster must have cast, the last of them
+ * counted, for it to win them the game: 2 for Approach of the Second Sun, 0
+ * for a card that says nothing of the kind. */
+function castsToWin(def: CardDefinition): number {
+  let found = winsOnCast.get(def);
+  if (found === undefined) {
+    const flat = (needs: readonly StaticCondition[]): readonly StaticCondition[] =>
+      needs.flatMap((need) => (need.kind === "all" ? flat(need.of) : [need]));
+    found = endsTheGame(def.effect, [])
+      .filter(({ wins }) => wins)
+      .flatMap(({ needs }) => flat(needs))
+      .reduce((most, need) => (need.kind === "spells-cast-this-game" && need.named === def.name ? Math.max(most, need.atLeast) : most), 0);
+    winsOnCast.set(def, found);
+  }
+  return found;
+}
+
+/**
+ * How near `player` is to a cast that wins them the game for one made before
+ * it, 0 to 1: 1 with the card back in hand, and by {@link DRAWN_TO} for each
+ * draw to it where everyone saw it put into their library. The first cast was
+ * seven life for a card and seven mana, level with passing: two seats of full
+ * bots held Approach of the Second Sun, castable, for 13 and 8 turns of
+ * theirs, and the one that cast it twice won by it (297 games with players'
+ * decks, 2026-12-30; it is in one of twenty).
+ */
+function secondCastAhead(state: GameState, registry: CardRegistry, player: PlayerId, ours: boolean): number {
+  const cast = state.players[player]?.spellNamesCastThisGame;
+  const zones = state.zones.perPlayer[player];
+  if (cast === undefined || zones === undefined) return 0;
+  let nearest = 0;
+  for (const name of Object.keys(cast)) {
+    const needed = registry.has(name) ? castsToWin(registry.get(name)) : 0;
+    if (needed === 0 || (cast[name] ?? 0) < needed - 1) continue;
+    const isIt = (id: ObjectId): boolean => state.objects[id]?.cardName === name;
+    if (zones.hand.some((id) => isIt(id) && (ours || publiclyKnown(state, id)))) return 1;
+    const at = zones.library.findIndex((id) => isIt(id) && publiclyKnown(state, id));
+    if (at >= 0) nearest = Math.max(nearest, DRAWN_TO ** (at + 1));
+  }
+  return nearest;
+}
+
 /**
  * Whether an opponent wins the game before we next draw a card, everything
  * standing as it does: their "you win the game" at an upkeep or an end step
@@ -2401,7 +2498,7 @@ function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: n
     return 0;
   }
   const priced =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents) +
     PRICED.mana * (manaPerTurn(def) + reductionPerTurn(def));
@@ -2459,90 +2556,6 @@ function projectProgress(registry: CardRegistry, def: CardDefinition, object: Ga
   if (project === null) return 0;
   const left = Math.min(project.of, object.counters[project.counter] ?? 0);
   return project.worth * (1 - left / project.of);
-}
-
-/** One "deals double that damage instead" a card's static makes: how many
- * times over, from whose sources and to whose side. */
-interface DamageMultiplier {
-  readonly times: number;
-  readonly from: "any" | "controller";
-  readonly to: "any" | "controller" | "opponents";
-}
-
-const multipliersByDef = new WeakMap<CardDefinition, readonly DamageMultiplier[]>();
-
-/**
- * The damage multipliers `def` prints as plain statics: Dictate of the Twin
- * Gods and Furnace of Rath (every source, everyone), Fiery Emancipation and
- * Angrath's Marauders (sources you control), Gisela (to an opponent's side).
- * One with a condition, or a filter this doesn't read, is left out: unread,
- * it counts as it did before, for nothing.
- */
-function damageMultipliersOf(def: CardDefinition): readonly DamageMultiplier[] {
-  const known = multipliersByDef.get(def);
-  if (known !== undefined) return known;
-  const out: DamageMultiplier[] = [];
-  for (const s of def.static) {
-    const r = s.replacement as
-      | {
-          readonly event?: unknown;
-          readonly instead?: { readonly modify?: { readonly times?: unknown } };
-          readonly source?: Readonly<Record<string, unknown>>;
-          readonly to?: unknown;
-        }
-      | undefined;
-    if (r === undefined || r.event !== "would-deal-damage" || s.condition !== undefined) continue;
-    const times = r.instead?.modify?.times;
-    if (typeof times !== "number" || times <= 1) continue;
-    if (Object.keys(r).some((key) => key !== "event" && key !== "instead" && key !== "source" && key !== "to")) continue;
-    const sourceKeys = Object.keys(r.source ?? {});
-    if (sourceKeys.some((key) => key !== "controlledBy" && key !== "type")) continue;
-    if (r.source !== undefined && (r.source.controlledBy !== "you" || (r.source.type ?? "creature") !== "creature")) continue;
-    const to = r.to === undefined ? "any" : r.to === "opponent-side" ? "opponents" : r.to === "your-side" ? "controller" : null;
-    if (to === null) continue;
-    out.push({ times, from: r.source === undefined ? "any" : "controller", to });
-  }
-  multipliersByDef.set(def, out);
-  return out;
-}
-
-/** Whether `def` doubles damage for everyone alike (Dictate of the Twin
- * Gods): worth what the two sides' damage makes it, not a creature of its
- * cost (`standingEffects`). */
-const multipliesEveryonesDamage = (def: CardDefinition): boolean =>
-  damageMultipliersOf(def).some((m) => m.from === "any" && m.to === "any");
-
-/**
- * How many times over the combat damage of `from`'s creatures to `to` is
- * dealt, by the multipliers on the battlefield ({@link damageMultipliersOf}).
- * 1 on nearly every board.
- *
- * The evaluation read damage at its printed size, so a doubler was a
- * permanent like any other, worth a creature of its cost: Kardur's bot cast
- * Dictate of the Twin Gods at 6 commander damage from a Slicer that then hit
- * for 12 and for 6, and with the weakest board of four, where one swing of
- * 15 became its 30 life (three kept live games, 2026-11-22).
- */
-function damageTimes(state: GameState, registry: CardRegistry): (from: PlayerId, to: PlayerId) => number {
-  const live: { readonly controller: PlayerId; readonly m: DamageMultiplier }[] = [];
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || state.players[object.controller]?.hasLost !== false) continue;
-    const name = rulesTextName(object);
-    if (!registry.has(name)) continue;
-    for (const m of damageMultipliersOf(registry.get(name))) live.push({ controller: object.controller, m });
-  }
-  if (live.length === 0) return () => 1;
-  return (from, to) => {
-    let times = 1;
-    for (const { controller, m } of live) {
-      if (m.from === "controller" && from !== controller) continue;
-      if (m.to === "controller" && to !== controller) continue;
-      if (m.to === "opponents" && to === controller) continue;
-      times *= m.times;
-    }
-    return times;
-  };
 }
 
 /** The card types a regeneration target word reaches among our own
@@ -2641,7 +2654,7 @@ function guardsAnother(
  */
 export function engineWorthDeployed(registry: CardRegistry, def: CardDefinition, opponents: number): number {
   const rates =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents);
   return def.types.includes("creature") ? rates : rates + standingWorth(registry, def, opponents);
@@ -3009,6 +3022,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   const arrivals = arrivalsUnder(evidence ?? state, registry, object.controller);
   return (
     drawRateOf(state, registry, id, def, opponents, arrivals) +
+    recoverRate(def, opponents, arrivals) +
     tokenRate(registry, def, opponents, arrivals) / 2 +
     valueRate(registry, def, opponents, arrivals) +
     // Mana its triggers add every turn, at the evaluation's own rate of
@@ -3240,8 +3254,8 @@ function playerFeaturesUncached(
   const again = attacksAgain(state, registry, player);
   let dealtAgain = 0;
   /** The nearest of our permanents to ending the game for the others
-   * (`winAheadOf`). */
-  let winAhead = 0;
+   * (`winAheadOf`), or a second cast that would. */
+  let winAhead = secondCastAhead(state, registry, player, isMe);
   let standingEffects = 0;
   /** `standingWorth` of our permanents that double everyone's damage alike:
    * added to `standingEffects` by how far our damage outweighs what comes
@@ -3406,7 +3420,7 @@ function playerFeaturesUncached(
       // Its abilities with something to run on (`ableNow`): Feldon with no
       // creature card in a graveyard makes no tokens yet.
       const able = ableNow(state, registry, id, def);
-      drawEngines += drawRateOf(state, registry, id, able, opponents, arrivals) * n;
+      drawEngines += (drawRateOf(state, registry, id, able, opponents, arrivals) + recoverRate(able, opponents, arrivals)) * n;
       tokenEngines += tokenRate(registry, able, opponents, arrivals) * n;
       valueEngines += valueRate(registry, able, opponents, arrivals) * n;
       drawPunishing += drawPunished(def) * n;
@@ -3714,9 +3728,10 @@ function playerFeaturesUncached(
     // (`libraryTopWorth`). Ours only, and only inside one of our decisions.
     libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) + looksWorth(state, player) : 0,
     // A standing trigger that wins the game at an upkeep to come, by how near
-    // its `if` is; nothing for a player who can't win (Platinum Angel's
-    // opponents). In full, too, for whatever keeps a player in who would have
-    // lost, or soon will: taken, the game is over for them.
+    // its `if` is, or a second cast that does; nothing for a player who can't
+    // win (Platinum Angel's opponents). In full, too, for whatever keeps a
+    // player in who would have lost, or soon will: taken, the game is over for
+    // them.
     winAhead:
       onlyKeptIn(state, player, false) && playerCantLoseGame(state, registry, player, p.life <= 0 ? "zero-life" : undefined)
         ? 1

@@ -193,12 +193,13 @@
 :root[data-touch] .board {
   --mt-banner-h: clamp(11px, calc(var(--mini-w) * 0.23), calc(18px * var(--touch-k, 1)));
 }
-:root[data-touch] .mini-tile :is(.ct-pt, .card-stack) {
-  font-size: clamp(11px, calc(var(--mini-w) * 0.17), calc(15px * var(--touch-k, 1)));
-}
-:root[data-touch] .mini-tile .card-stack {
-  height: auto;
-  padding: 0.1em 0.45em;
+:root[data-touch] .mini-tile {
+  --label: clamp(9px, calc(var(--mini-w) * 0.1), calc(12px * var(--touch-k, 1)));
+  --pill: clamp(11px, calc(var(--mini-w) * 0.17), calc(15px * var(--touch-k, 1)));
+  --kw-size: clamp(11px, calc(var(--mini-w) * 0.18), calc(18px * var(--touch-k, 1)));
+  --ctr-size: clamp(12px, calc(var(--mini-w) * 0.18), calc(17px * var(--touch-k, 1)));
+  --tap-size: clamp(11px, calc(var(--mini-w) * 0.17), calc(17px * var(--touch-k, 1)));
+  --pt: clamp(11px, calc(var(--mini-w) * 0.17), calc(15px * var(--touch-k, 1)));
 }
 
 /* ---- The opening hand ---- */

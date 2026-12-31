@@ -3857,22 +3857,70 @@
   gap: 2px;
 }
 .card-flag {
-  font-size: 8px;
+  /* A tile's own label size; on a full card, its badge's. */
+  font-size: var(--label, calc(9px * var(--ct-scale, 1)));
   font-weight: 700;
   line-height: 1.35;
   color: var(--on-accent);
   background: #cfcfcf;
   border-radius: 0;
   box-shadow: var(--badge-outline);
-  padding: 0 3px;
+  padding: 0 0.35em;
   white-space: nowrap;
 }
-/* A battlefield tile is too narrow for a row beside its P/T badge, so there
-   the chips stack up the left edge instead. */
-.mini-tile .card-flags {
-  flex-direction: column-reverse;
+/* A battlefield tile's foot (.mt-foot): the chips, stacked up the left edge
+   since a tile is too narrow for a row of them, then the P/T box or loyalty
+   shield at the right end, as a full card's foot has its credit and the same
+   (.ct-foot). In one row, the chips have just the room the numbers leave, and
+   what that cuts short its hover card says whole (the user, 2026-12-31: "if
+   some details need to be relegated to getting shown on hover that might be
+   ok"). They stood over the box until then: on a crowded board's small tiles a
+   goaded 10/10 read "10", and a summoning-sick 13/13 "3/13". */
+.mt-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+}
+.mt-foot > .card-flags {
+  position: static;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0 2px 2px 3px;
+  /* the chips' own outline */
+  padding: 1px;
+  overflow: hidden;
+  /* As high as leaves a row of discs or pills above them: a chip past that
+     would start a second column, which is clipped. */
+  max-height: calc(var(--mini-w) * 0.75 - var(--kw-size) - 4px);
+  flex-flow: column-reverse wrap;
   align-items: flex-start;
-  flex-wrap: nowrap;
+}
+.mt-foot .card-flag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mt-foot > :is(.ct-pt, .ct-loyalty) {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  flex: none;
+}
+/* The box takes no more of a small tile than its numbers need. */
+.mt-foot > .ct-pt {
+  /* over the tile's own border at the corner */
+  margin: 0 -1px -1px auto;
+  min-width: min(calc(34px * var(--ct-scale, 1)), calc(var(--mini-w) * 0.5));
+  padding-inline: min(calc(6px * var(--ct-scale, 1)), calc(var(--mini-w) * 0.04));
+  font-size: var(--pt);
+}
+.mt-foot > .ct-loyalty {
+  margin: 0 calc(2px * var(--ct-scale, 1)) calc(1px * var(--ct-scale, 1)) auto;
 }
 .card-flag.goad {
   background: var(--goader, #e0775b);
@@ -3948,12 +3996,12 @@
   top: 3px;
   left: 3px;
   /* A square-cornered tag, wider than it is tall, not a pill. */
-  min-width: 22px;
-  height: 16px;
-  padding: 0 5px;
+  min-width: 2.2em;
+  height: var(--pill-h);
+  padding: 0 0.45em;
   display: grid;
   place-items: center;
-  font-size: 10px;
+  font-size: var(--pill);
   font-weight: 800;
   color: var(--on-accent);
   background: var(--accent);
@@ -3977,12 +4025,12 @@
   position: static;
 }
 .mt-blocked {
-  height: 16px;
-  padding: 0 5px 0 3px;
+  height: var(--pill-h);
+  padding: 0 0.45em 0 0.3em;
   display: flex;
   align-items: center;
   gap: 1px;
-  font-size: 10px;
+  font-size: var(--pill);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--on-accent);
@@ -4012,6 +4060,28 @@
   z-index: 40;
 }
 .mini-tile {
+  /* How much larger a tapped tile's are, against its scale (below). */
+  --upright: 1;
+  /* What a tile's labels are sized by: as large as the tile lets them be, up
+     to what the rest of the interface reads at on this screen (--ui). They
+     were 8 to 10px whatever the tile and the screen, a twentieth of the width
+     of a tile on a 1440p monitor (the user, 2026-12-31: "the labels on the
+     mini tiles aren't always readable"). Declared here, on the element
+     --mini-w reaches, as --mini-h is on the board. */
+  /* The chips at its foot and the badge in its corner. */
+  --label: clamp(9px, calc(var(--mini-w) * 0.11 * var(--upright)), calc(12px * var(--ui) * var(--upright)));
+  /* The pills at its top: ×N, and how many are blocked. */
+  --pill: clamp(11px, calc(var(--mini-w) * 0.14 * var(--upright)), calc(14px * var(--ui) * var(--upright)));
+  /* The heights those come to, for what stands beside them to keep clear. */
+  --label-h: calc(var(--label) * 1.35);
+  --pill-h: calc(var(--pill) * 1.5);
+  /* The round marks: a keyword's disc, a counter's pill, the {T} symbol. */
+  --kw-size: clamp(11px, calc(var(--mini-w) * 0.18 * var(--upright)), calc(18px * var(--ui) * var(--upright)));
+  --ctr-size: clamp(12px, calc(var(--mini-w) * 0.18 * var(--upright)), calc(17px * var(--ui) * var(--upright)));
+  --tap-size: clamp(11px, calc(var(--mini-w) * 0.17), calc(17px * var(--ui)));
+  /* The P/T, and the height of its box. */
+  --pt: clamp(13px * var(--ct-scale, 1), var(--mini-w) * 0.11 * var(--upright), 13px * var(--ct-scale, 1) * var(--upright));
+  --pt-h: calc(var(--pt) * 1.2 + 6px * var(--ct-scale, 1));
   position: relative;
   width: var(--mini-w);
   display: flex;
@@ -4024,6 +4094,7 @@
   transition: translate 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
 }
 .mini-tile.tapped {
+  --upright: 1.3;
   /* same partial-tilt treatment as .card-tile.tapped, re-derived for this
      4:3 box (w=1,h=0.75): scale <= ~0.717 at 20° vs. ~0.75 at a full 90° --
      if anything slightly *tighter* at 20° than at 90°, same non-monotonic
@@ -4186,48 +4257,36 @@
    Atraxa alone has four, five with a lord granting one -- and the top-right
    corner stays free for the attack badge. */
 .mt-kw {
-  --kw-size: clamp(11px, calc(var(--mini-w) * 0.16), 18px);
+  /* What else is on the tile's left edge, which the column keeps clear of,
+     wrapping into a second one sooner where that leaves it less room. */
+  --above: 2px;
+  --below: 2px;
   position: absolute;
-  top: 2px;
+  top: var(--above);
   left: 2px;
   display: flex;
   flex-direction: column;
   flex-wrap: wrap;
-  max-height: calc(100% - 4px);
+  max-height: calc(100% - var(--above) - var(--below));
   gap: 1px;
 }
-/* A tile with the corner's pills (.mt-stack-row: ×N, how many are blocked)
-   starts its discs under them: the row is 3px down and 16px tall, and drawn
-   later in the same corner it covered the first disc -- a stack of Pegasus
-   tokens showed no flying (a bug report, 2026-11-18). */
+/* Above it, the corner's pills (.mt-stack-row: ×N, how many are blocked), 3px
+   down: drawn later in the same corner, the row covered the first disc, and a
+   stack of Pegasus tokens showed no flying (a bug report, 2026-11-18). */
 .mt-kw.below-stack {
-  top: 21px;
-  max-height: calc(100% - 23px);
+  --above: calc(var(--pill-h) + 5px);
 }
-/* ...and stops above the bottom-left corner's chip when the tile has one
-   (.card-flags: a new stack's "Z" is 3px up and ~11px tall), wrapping into a
-   second column sooner: pushed down by the pill, a small tile's second disc
-   would otherwise sit behind it. */
-.mt-body:has(> .card-flags) > .mt-kw.below-stack {
-  max-height: calc(100% - 36px);
+/* Below it, the bottom-left corner's chips (.card-flags), 3px up and stacked
+   with a 2px gap: a crowded board's small Akroma, summoning sick, drew trample
+   behind its "Z" (2026-11-18). */
+.mt-body:has(> .mt-foot > .card-flags) > .mt-kw {
+  --below: calc(var(--label-h) + 5px);
 }
-/* The same for every tile, and for each chip stacked up the corner (about
-   13px a chip: 11px tall and a 2px gap): a crowded board's small Akroma,
-   summoning sick, drew trample behind its "Z" (2026-11-18). */
-.mt-body:has(> .card-flags) > .mt-kw {
-  max-height: calc(100% - 17px);
+.mt-body:has(> .mt-foot > .card-flags > :nth-child(2)) > .mt-kw {
+  --below: calc(var(--label-h) * 2 + 7px);
 }
-.mt-body:has(> .card-flags > .card-flag:nth-child(2)) > .mt-kw {
-  max-height: calc(100% - 30px);
-}
-.mt-body:has(> .card-flags > .card-flag:nth-child(3)) > .mt-kw {
-  max-height: calc(100% - 43px);
-}
-.mt-body:has(> .card-flags > .card-flag:nth-child(2)) > .mt-kw.below-stack {
-  max-height: calc(100% - 49px);
-}
-.mt-body:has(> .card-flags > .card-flag:nth-child(3)) > .mt-kw.below-stack {
-  max-height: calc(100% - 62px);
+.mt-body:has(> .mt-foot > .card-flags > :nth-child(3)) > .mt-kw {
+  --below: calc(var(--label-h) * 3 + 9px);
 }
 .mt-kw span {
   width: var(--kw-size);
@@ -4268,32 +4327,40 @@
   top: 2px;
   right: 2px;
   max-width: calc(100% - 4px);
-  font-size: 8px;
+  font-size: var(--label);
   font-weight: 700;
+  line-height: 1.35;
   color: var(--on-accent);
   background: var(--warn);
   border-radius: 0;
   box-shadow: var(--badge-outline);
-  padding: 0 3px;
+  padding: 0 0.35em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Clear of the discs or the pills across from it: a long name under them lost
+   its first letters, not its last. */
+.mt-body:has(> .mt-kw) > .mt-badge {
+  max-width: calc(100% - var(--kw-size) - 7px);
+}
+.mt-body:has(> .mt-stack-row) > .mt-badge {
+  max-width: calc(100% - var(--pill) * 2.6 - 9px);
+}
+.mt-body:has(> .mt-stack-row > :nth-child(2)) > .mt-badge {
+  max-width: calc(100% - var(--pill) * 5 - 11px);
+}
 /* The viewer's own standing preferences for it (the right-click menu): its
-   resolution priority and a lock for protection from the auto-payer, in the
-   art's bottom-left corner, clear of the P/T box on the right. */
+   resolution priority and a lock for protection from the auto-payer, the last
+   of the chips in the art's bottom-left corner (.card-flags). */
 .mt-prefs {
-  position: absolute;
-  bottom: 2px;
-  left: 2px;
-  z-index: 2;
-  font-size: 9px;
+  font-size: var(--label);
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--text);
   background: var(--panel);
   box-shadow: var(--badge-outline);
-  padding: 0 3px;
+  padding: 0 0.35em;
   white-space: nowrap;
 }
 /* A permanent the auto-payer would use for what's hovered (a card in hand,
@@ -4332,7 +4399,6 @@
    symbol in the art's top-right corner, sized like the keyword discs that
    hold the top-left. Under the badge when there is one. */
 .mt-tap-ability {
-  --tap-size: clamp(11px, calc(var(--mini-w) * 0.15), 17px);
   position: absolute;
   top: 2px;
   right: 2px;
@@ -4343,14 +4409,13 @@
   pointer-events: none;
 }
 .mt-tap-ability.below-badge {
-  top: calc(4px + var(--tap-size) * 0.7);
+  top: calc(4px + var(--label-h));
 }
 /* A permanent's counters (ui/CounterChips.tsx): one pill per kind, its Mana
    font glyph and the count, stacked up the right edge from just above the
    P/T or loyalty badge. Sized off the tile like the keyword discs, which
    hold the left edge, so the two columns never meet. */
 .mt-counters {
-  --ctr-size: clamp(11px, calc(var(--mini-w) * 0.15), 17px);
   position: absolute;
   right: 2px;
   bottom: 2px;
@@ -4365,8 +4430,8 @@
 }
 /* clear of the P/T badge, which is sized the same way (.ct-pt) */
 .mt-counters.above-stat {
-  bottom: calc(22px * var(--ct-scale, 1));
-  max-height: calc(100% - 24px * var(--ct-scale, 1));
+  bottom: var(--pt-h);
+  max-height: calc(100% - var(--pt-h) - 2px);
 }
 .mt-counter {
   height: var(--ctr-size);
@@ -4405,6 +4470,7 @@
   font-size: 1.05em;
 }
 .mt-counter-n {
+  font-size: 1.12em;
   color: #f4f4f4;
 }
 
@@ -4490,7 +4556,7 @@
   flex-direction: column;
   gap: 0.25em;
   padding: 0.55em 0.7em 0.6em;
-  font-size: clamp(11px, 1.5vh, 13px);
+  font-size: clamp(11px, 1.5vh, calc(13px * var(--ui)));
   line-height: 1.3;
   color: var(--text);
   background: var(--panel);
@@ -4598,6 +4664,19 @@
 }
 .mini-tile-popover .card-tile {
   --ct-scale: calc(var(--card-w) / var(--card-w-max) * var(--ui));
+}
+/* A card held up to be read is upright, whole and undimmed: a tapped
+   permanent's came up in the tapped pose, from when this was the board's own
+   tile, tilted and two thirds the size with the tap symbol across its text
+   (2026-12-31). Its badge says "Tapped" (`hoverBadge`). */
+.mini-tile-popover .card-tile.tapped {
+  transform: none;
+}
+.mini-tile-popover .card-tile.tapped::before {
+  content: none;
+}
+.mini-tile-popover .card-tile > .tap-icon {
+  display: none;
 }
 /* A double-faced card's other face (OtherFace), the same size as the card
    and next to it, before the keyword tips — so on the card's left for a

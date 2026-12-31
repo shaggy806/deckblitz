@@ -9,6 +9,27 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Bots
 
+- **The weakest decks in the bots' hands, what is left** (2026-12-31, `bot:commanders`; 160 games each with the quick bots, ± 2): Esika 6%
+  of its games where an even seat wins 25, K'rrik 7, Urza 8, Sisay 9, Kilo 10, Kenrith 10, The First Sliver 10, Rograkh 11, Avatar Aang 11,
+  Glarb 12, Kinnan 12, Fire Lord Azula 12. Their loops of mana are played since and Esika's front waits
+  (`docs/plans/card-strength.md`, "The commanders"). Not built: loops of drawing (Sensei's Divining Top, a cost reducer and
+  Mystic Forge or The Reality Chip), loops that want lands tapped before an untap (Peregrine Drake and Deadeye Navigator), and
+  a second rock no list names (Tidespout Tyrant). Urza's quick bot draws its library out in 28 games of 160, with four
+  engines out at once; the live one doesn't.
+- **Seen with the 100 most played commanders out, checked, and not built** (2026-12-31; two turns each, `docs/bot-methods.md`). Each is
+  one or a few cards: Ponder's cards put back in the order the bot wants to draw them, where Yuriko, the Tiger's Shadow deals
+  the top one's mana value; Incremental Blight's one, two and three counters aimed best creature first, the smallest
+  number on the biggest (`slotDamage` sizes damage alone); a Vampire put in by Sorin, Imperious Bloodlord the turn he is
+  cast, 17 points by the first look where the ability alone is 44; v1 taking one of "any number of target creatures" to
+  save from a wipe (the live bot takes all).
+- **Ghyrson Starn, Kelermorph's deck does worse with the live bots than with the quick ones** (2026-12-30): 4 of 32 games,
+  where the quick bots' strengths said 10. Two of them read by eye showed a deck of small pingers overrun by turn 26 and no
+  plain mistake.
+- **What the full bots sit on, in players' own decks: little** (2026-12-30). Replayed, 297 games left a castable card of sorcery speed in hand as the turn's second main phase ended 723 times, against 16,488 casts. Never or hardly cast: Approach of the Second Sun
+  (mended), Gamble (four hands, one cast: a card and a card at random for the best in the library reads as a card down), Xantcha (a gift is priced as theirs). And a draw made after combat that was free before it came ten times in 11,180 turns.
+- **An opponent's pumps aren't in the swing back: rare** (2026-12-30). `crackback` counts what an opponent's activated burn, extra combats and doublers add to its next attack, and not what its open mana puts into a Lathliss or a Kessig Wolf Run
+  (`bot/pumps.ts` counts that for our own attack). In 966 kept games 53 players were dead on some turn to an attack only its pumps made a kill, and for 8 of those who died the creatures they had tapped on their own turn would have saved them: under one game in a hundred,
+  against more caution in every game with such a card across the table. Not built.
 - **The bots' own board given to a wipe: not a pattern** (2026-12-28; it stood in the backlog for an evening, from CHU9L-1 turn 32). Of 1,406 kept turns 47 cast a wipe and five lost two or more creatures of ours with 4 power without
   winning on the spot, for 7 to 23 of theirs. Played again without the wipe they came out 1.7 ± 2.9 points of win chance worse each; one was a mistake, 8.3 ± 3.9 (E95ZQ-1 turn 26, Kindred Judgment, 6 deals won of 8 without it against none).
 - **A next-turn kill passed up: rare, and seldom the score's fault** (2026-12-28). It was looked for after 2N8R6-1 turn 32 (one opponent left on 16), where thirteen activations of Lion Sash score 107.7 and win 18 of 20 deals, and five of them, then Ophiomancer,
@@ -71,6 +92,7 @@ and move its text to that section's detail file; when one is settled or stale, d
 - **A rollout whose own seat is v1 under-prices mana** (2026-11-15, `docs/plans/bot-effect-knowledge.md`, "What a declined payment costs"; one case, not examined): The Ur-Dragon's bot cast four spells having declined Smothering Tithe's {2} and two having paid it, where rollouts with v1 playing the turn on (`"acting"`, which a cast payoff still switches on) had scored the two answers alike. And v2's own turn isn't always steady in mana: with the mana for both lines it once took one its evaluation scored 36 points worse, though a first measure found that rare (1 turn of 32).
 - **Abrade's 1 damage is cast at a creature it can't kill** (2026-11-17, seen reading a decision diff; `bot:replay -- --seed 4 --slow 0 --quiet-before 22 --until 27`, Jeskai Striker's seat): on turn 26 v2 cast Abrade's "1 damage to target creature" at Lathliss, Dragon Queen, a 6/6, with an Island's mana left over, and on turn 22 the build before that day's polarity change did the same at a 3/3 Dauntless Escort. Not looked into: a cast payoff on its board (Baral and Kari Zev, Lier) may be pricing any spell cast above keeping the card.
 - **A bot sacrifices at most down to three of a kind for an attack cost** (`SACRIFICE_KEEPS` in `combat/attacking.ts`): a heuristic, not measured.
+- **A commander's removal scored under passing on the turn it killed us** (2026-12-30, `bot:own-scores`, game 2008): Bant Charm at Inspirit, Flagship Vessel read 22 points over passing on our own turn and 12 under it in its controller's main phase, where the look-ahead sent the 9/9 at somebody else. Its mana went on a Riveteers Charm worth 0.3, and Inspirit, by then at 13 power with double strike, dealt 26 commander damage in one attack. Seen once.
 
 ## Engine
 

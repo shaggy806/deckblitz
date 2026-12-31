@@ -76,27 +76,27 @@ describe("what a card's effect is read as", () => {
 
 describe("the name a bot digs for", () => {
   it("is the card its hand most wants, not the one its library holds most of", () => {
-    // Seventy cards, one Shivan Dragon among them: there 6 times in 70 to be
-    // in the six exiled first.
-    const game = newGame([...Array<string>(40).fill("Swamp"), "Shivan Dragon", ...filler(29)]);
+    // Seventy cards, four Shivan Dragons among them: all four in the six
+    // exiled first or the last twenty 16 times in 1,000.
+    const game = newGame([...Array<string>(40).fill("Swamp"), ...Array<string>(4).fill("Shivan Dragon"), ...filler(26)]);
     castAndSettle(game, "Demonic Consultation");
     expect(handOf(game)).toEqual(["Shivan Dragon"]);
   });
 
-  it("is the name with copies to spare when one copy is too likely to be missed", () => {
-    // Forty cards: the one Dragon is in the top six 15 times in 100, and a
-    // miss exiles the library.
-    const game = newGame([...Array<string>(20).fill("Swamp"), "Shivan Dragon", ...filler(19)]);
+  it.each([40, 70, 88])("is a name with copies to spare, not the only copy of a better one among %i cards", (size) => {
+    // Missed in the top six, or found with fewer than twenty cards under it:
+    // one time in four in a library of eighty-eight, and one game in four
+    // begun so ended on an empty library (`bot:strength`, 2026-12-30).
+    const game = newGame(["Shivan Dragon", ...filler(size - 21), ...Array<string>(20).fill("Swamp")]);
     castAndSettle(game, "Demonic Consultation");
-    expect(handOf(game)).not.toContain("Shivan Dragon");
-    expect(handOf(game)).toHaveLength(1);
-    expect(game.state.zones.perPlayer[A].library.length).toBeGreaterThan(0);
+    expect(handOf(game)).toEqual(["Swamp"]);
+    expect(game.state.zones.perPlayer[A].library).toHaveLength(size - 7);
   });
 
   it("never reads where the card lies", () => {
-    // The same seventy with the Dragon on top, in the six exiled: named all
-    // the same, and the library goes with it.
-    const game = newGame([...Array<string>(40).fill("Swamp"), ...filler(29), "Shivan Dragon"]);
+    // The same four Dragons on top, among the six exiled: named all the
+    // same, and the library goes with them.
+    const game = newGame([...Array<string>(40).fill("Swamp"), ...filler(26), ...Array<string>(4).fill("Shivan Dragon")]);
     castAndSettle(game, "Demonic Consultation");
     expect(handOf(game)).toEqual([]);
     expect(game.state.zones.perPlayer[A].library).toHaveLength(0);

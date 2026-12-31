@@ -91,6 +91,8 @@ describe("slot polarity", () => {
     // Goading is the point; the pump only sends it at someone else.
     expect(cast("Psychic Impetus")).toEqual(["harm"]);
     expect(cast("Acquired Mutation")).toEqual(["harm"]);
+    // A creature that is none any more.
+    for (const name of ["Swift Reconfiguration", "Song of the Dryads", "One with the Stars"]) expect(cast(name), name).toEqual(["harm"]);
   });
 
   it("reads an Aura's enchanted-creature triggers when its statics say nothing", () => {

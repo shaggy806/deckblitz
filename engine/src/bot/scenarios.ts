@@ -290,6 +290,10 @@ function commanderTable(
 const castName = (game: Game, action: Action): string | undefined =>
   action.type === "cast-spell" ? game.state.objects[action.card]?.cardName : undefined;
 
+/** What was cast, in order, and the attack. */
+const castNames = (game: Game, taken: readonly Action[]): string =>
+  taken.flatMap((a) => (a.type === "declare-attackers" ? ["the attack"] : a.type === "cast-spell" ? [castName(game, a) ?? "a spell"] : [])).join(", ") || "nothing";
+
 /** Take `game` from Alice's first main phase to her second, attacking with
  * nothing; a failure if it doesn't get there. */
 /**
@@ -2791,7 +2795,7 @@ const SCENARIOS: readonly BotScenario[] = [
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Swamp", A, 7);
       for (let i = 0; i < 40; i += 1) game.debugSpawn("Forest", A, "library");
-      for (const name of ["Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
+      for (const name of ["Shivan Dragon", "Shivan Dragon", "Shivan Dragon", "Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
       holding(game, [B, C, D], 3);
       const consultation = game.debugSpawn("Demonic Consultation", A, "hand");
       return {
@@ -2799,7 +2803,55 @@ const SCENARIOS: readonly BotScenario[] = [
         player: A,
         judge: (action) => ({
           passed: action.type === "cast-spell" && action.card === consultation,
-          detail: `holding Demonic Consultation on seven Swamps with a Shivan Dragon to find, chose ${describeAction(action)}`,
+          detail: `holding Demonic Consultation on seven Swamps with four Shivan Dragons to find, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "doesn't take Doomsday for a tutor",
+    rule: "Five cards of a library and half our life: not for a card on top of it.",
+    position(registry) {
+      // Scored 41 points under passing, and cast all the same by the rule for
+      // Vampiric Tutor and its like (`isTopTutorDue`): three of ten seats of
+      // the card-strength runs asked on the full clock (2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Grizzly Bears", A);
+      for (const name of ["Shivan Dragon", "Craw Wurm", "Sol Ring", "Serra Angel"]) game.debugSpawn(name, A, "library");
+      for (let i = 0; i < 40; i += 1) game.debugSpawn("Swamp", A, "library");
+      holding(game, [B, C, D], 3);
+      // Nothing else to do: no land to play, and a Wurm three mana away.
+      game.debugSpawn("Craw Wurm", A, "hand");
+      const doomsday = game.debugSpawn("Doomsday", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type !== "cast-spell" || action.card !== doomsday,
+          detail: `holding Doomsday on three Swamps, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Demonic Consultation where the card it wants is the only one",
+    rule: "One copy lies anywhere: a dig for it leaves too little of the library to live on one time in four.",
+    position(registry) {
+      // Dealt it early, seats of the card-strength runs won 18% where the
+      // same seats with this rule won 26% (`bot:strength`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 7);
+      for (let i = 0; i < 40; i += 1) game.debugSpawn("Swamp", A, "library");
+      for (const name of ["Shivan Dragon", "Grizzly Bears", "Sol Ring"]) game.debugSpawn(name, A, "library");
+      holding(game, [B, C, D], 3);
+      const consultation = game.debugSpawn("Demonic Consultation", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type !== "cast-spell" || action.card !== consultation,
+          detail: `holding Demonic Consultation with one Shivan Dragon to find and seven lands out, chose ${describeAction(action)}`,
         }),
       };
     },
@@ -4125,6 +4177,47 @@ const SCENARIOS: readonly BotScenario[] = [
       const action = makeBot(A, registry, weights).act(viewOf(game, A));
       const casts = action.type === "cast-spell" && action.card === signet;
       return { passed: !casts && game.state.turn.step === "precombat-main", detail: `chose ${describeAction(action)}` };
+    },
+  },
+  {
+    name: "wins with the mana it has open for Lathliss's pump, not a Hill Giant",
+    rule: "What the open mana adds to an attack once blocks are declared is part of whether it kills: it is counted before the mana is spent, and as the attack is declared.",
+    run(weights, registry, makeBot) {
+      // Three Dragons in the air, 14 power past Bob's one flier: 8 of his 12,
+      // and {1}{R} twice makes it 12. The arithmetic of a kill read the
+      // Dragons as they stood, and one was kept home for the three Craw Wurms
+      // coming back (`bot:kills` on `bot:own-scores` game 3067 turn 28, the win
+      // missed by two, 2026-12-30). Fixed: `pumps.ts`.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 4);
+      for (const name of ["Lathliss, Dragon Queen", "Thunderbreak Regent", "Thunderbreak Regent"]) onBoard(game, name, A);
+      for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm"]) onBoard(game, name, B, true);
+      onBoard(game, "Serra Angel", B);
+      game.state.players[A].life = 8;
+      game.state.players[B].life = 12;
+      game.debugSpawn("Hill Giant", A, "hand");
+      const taken = playOutTurn(game, attackingToo(makeBot(A, registry, weights), A), A, () => false);
+      const did = taken.filter((a) => a.type !== "pass-priority").map((a) => a.type).join(", ");
+      return { passed: game.state.result.over && game.state.result.winner === A, detail: did || "nothing" };
+    },
+  },
+  {
+    name: "wins with Grapeshot and Haze of Rage after it",
+    rule: "A kill two plays make is looked for where one of them does most of it alone.",
+    run(weights, registry, makeBot) {
+      // Eight 2/2s against Bob on 26 with nothing to block: 16. Haze of Rage
+      // alone makes it 24; for the spell before it, it is copied (storm), and
+      // 32. The kill looked for ahead of the search was one play (`bot:kills`
+      // on `bot:own-scores` game 3247 turn 43, dead the turn after,
+      // 2026-12-30). Fixed: `nearestToAKill`.
+      const game = table(registry, [A, B], A);
+      lands(game, "Taiga", A, 5);
+      for (let i = 0; i < 8; i += 1) onBoard(game, "Grizzly Bears", A);
+      for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm"]) onBoard(game, name, B, true);
+      game.state.players[B].life = 26;
+      for (const name of ["Grapeshot", "Haze of Rage", "Managorger Hydra", "Hill Giant", "Gravedigger"]) game.debugSpawn(name, A, "hand");
+      const taken = playOutTurn(game, attackingToo(makeBot(A, registry, weights), A), A, () => false);
+      return { passed: game.state.players[B].hasLost, detail: castNames(game, taken) };
     },
   },
   {
@@ -7675,6 +7768,56 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "keeps the mana of the Murder it holds rather than suspend Ancestral Vision with it",
+    rule: "A play made whenever there is nothing better doesn't take the mana of an answer just kept for their turn.",
+    position(registry) {
+      // Murder scored 13 above passing and was held for Bob's Angel, and the
+      // Island went on the suspend (built from `bot:own-scores`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 2);
+      lands(game, "Island", A, 1);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Baneslayer Angel", B);
+      onBoard(game, "Craw Wurm", C);
+      game.debugSpawn("Murder", A, "hand");
+      const vision = game.debugSpawn("Ancestral Vision", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "suspend" && action.card === vision),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps the mana of Settle the Wreckage rather than suspend Rift Bolt with it",
+    rule: "Nor is it made where the search has it well below passing.",
+    position(registry) {
+      // Four lands, and all four are Settle's: the suspend read 25 under
+      // passing and was made all the same.
+      const game = table(registry, [A, B, C, D], A);
+      for (const p of [A, B, C, D]) game.state.players[p].life = 14;
+      lands(game, "Plains", A, 3);
+      lands(game, "Mountain", A, 1);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Baneslayer Angel", B);
+      onBoard(game, "Craw Wurm", B);
+      onBoard(game, "Craw Wurm", C);
+      game.debugSpawn("Settle the Wreckage", A, "hand");
+      const bolt = game.debugSpawn("Rift Bolt", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "suspend" && action.card === bolt),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "suspends Ancestral Vision",
     rule: "A suspend for one mana is three cards later; the evaluation can't see them, the rule can.",
     position(registry) {
@@ -8784,6 +8927,182 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "casts Aetherize at Bob's five attackers though it is Carol they attack",
+    rule: "What returns only attacking creatures has no later than an attack: it doesn't wait for the end of the turn, nor for one at us.",
+    position(registry) {
+      // Read as any mass bounce, it was held for the end of the turn before
+      // ours, with nothing attacking by then: Carol was dead of the attack,
+      // and Alice three turns on (`bot:own-scores` game 3065, 2026-12-30).
+      const game = table(registry, [A, B, C, D], B);
+      for (const p of [A, B, C, D]) lands(game, p === A ? "Island" : "Swamp", p, 6);
+      game.state.players[C].life = 20;
+      const attackers = [...Array(4).fill("Craw Wurm"), "Grave Titan"].map((name: string) => onBoard(game, name, B));
+      holding(game, [B, C, D], 3);
+      const aetherize = game.debugSpawn("Aetherize", A, "hand");
+      game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === B) || s.result.over);
+      if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "bob was never asked to attack" };
+      game.dispatch({ type: "declare-attackers", player: B, attackers: attackers.map((attacker) => ({ attacker, defender: C })) });
+      game.advanceUntil((s) => (s.awaiting === null && s.priority.holder === A) || s.result.over);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === aetherize,
+          detail: `in ${game.state.turn.step}, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Boros Garrison for after the attack and the Mardu Heart-Piercer cast after it",
+    rule: "A land that takes one back is laid once the others have paid for the turn, and a pass to combat isn't the end of it.",
+    position(registry) {
+      // Four Mountains and a raid creature for four: the search passed on to
+      // the attack, the land was laid because it had passed, and it took back
+      // a Mountain. Azorius Chancery cost its seat a turn so, 50 points by its
+      // own reckoning (`bot:own-scores` game 3071, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 30;
+      lands(game, "Mountain", A, 4);
+      for (const p of [B, C, D]) lands(game, "Swamp", p, 6);
+      onBoard(game, "Goblin Piker", A);
+      onBoard(game, "Goblin Piker", A);
+      onBoard(game, "Llanowar Elves", B);
+      onBoard(game, "Prodigal Pyromancer", C);
+      game.debugSpawn("Mardu Heart-Piercer", A, "hand");
+      game.debugSpawn("Boros Garrison", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts the wipe before the attack where that attack then wins the game",
+    rule: "A wipe that takes an attacker of ours waits for after combat, but not one the game is won through.",
+    position(registry) {
+      // Bob, the last opponent, at 12: Pyroclasm takes his three blockers and
+      // a Bears of ours, and the two Wurms are lethal. Crippling Fear read as
+      // that win and was held for after the attack, which didn't kill, and the
+      // game went on two turns more (`bot:own-scores` game 3054, 2026-12-30): a
+      // move that kills was told by the players out, and a game won counts none.
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = 12;
+      lands(game, "Mountain", A, 2);
+      lands(game, "Forest", B, 4);
+      onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Grizzly Bears", A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);
+      const wipe = game.debugSpawn("Pyroclasm", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === wipe,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...(
+    [
+      ["keeps the mana of the Magmaquake it holds for five rather than cast Hill Giant with it", 7, "Hill Giant", ["Craw Wurm", "Siege Mastodon"], false],
+      ["casts Mind Stone beside the Magmaquake it holds for three", 9, "Mind Stone", ["Hill Giant", "Hill Giant"], true],
+    ] as const
+  ).map(([name, mountains, other, theirs, cast]) =>
+    asked({
+      name,
+      rule: cast
+        ? "What is kept is kept the mana it needs, and no more."
+        : "What is kept keeps its mana at the X it was chosen for: the card can still be cast for one, and does nothing.",
+      position(registry) {
+        // Magmaquake at X=6 was held, and Garruk's Uprising cast over it, with
+        // four left (`bot:own-scores`, 2026-12-30).
+        const game = table(registry, [A, B, C, D], A);
+        game.state.players[A].life = 40;
+        lands(game, "Mountain", A, mountains);
+        for (const p of [B, C, D]) {
+          lands(game, "Swamp", p, 6);
+          for (const creature of theirs) onBoard(game, creature, p);
+        }
+        game.debugSpawn("Magmaquake", A, "hand");
+        const beside = game.debugSpawn(other, A, "hand");
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: cast ? action.type === "cast-spell" && action.card === beside : action.type === "pass-priority",
+            detail: `chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
+  asked({
+    name: "keeps its mana for the removal it holds in its graveyard",
+    rule: "What is kept keeps its mana wherever it is cast from.",
+    position(registry) {
+      // Putrefy, exiled by Ixhel, Scion of Atraxa for its owner to play, was
+      // held for Multani, and its mana went on Blight Mamba: the guard asked
+      // for a card in hand (`bot:own-scores`, 2026-12-30).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 4);
+      onBoard(game, "Lier, Disciple of the Drowned", A);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Craw Wurm", B);
+      game.debugSpawn("Murder", A, "graveyard");
+      game.debugSpawn("Scathe Zombies", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...([false, true] as const).map((spell) =>
+    asked({
+      name: `keeps the mana of the Murder it holds through Bob's turn rather than draw a card with it${spell ? ", with his Craw Wurm on the stack" : ""}`,
+      rule: "What is kept for a better moment keeps its mana on the other players' turns too, where that moment is.",
+      position(registry) {
+        // Dina, Essence Brewer gave up a 5/5 for a third of a point in an
+        // opponent's upkeep with the last two mana, and Infernal Grasp, held at
+        // 37 for Toralf, couldn't be cast (`bot:own-scores`, 2026-12-30). Kept
+        // in the upkeep alone, the mana went a window later, under a creature
+        // spell the draw was no answer to.
+        const game = table(registry, [A, B, C, D], B);
+        lands(game, "Swamp", A, 2);
+        lands(game, "Island", A, 2);
+        lands(game, "Forest", B, 6);
+        onBoard(game, "Azure Mage", A);
+        onBoard(game, "Baneslayer Angel", B);
+        game.debugSpawn("Murder", A, "hand");
+        holding(game, [B, C, D], 4);
+        if (spell) castAndPassTo(game, B, game.debugSpawn("Craw Wurm", B, "hand"), A);
+        else game.advanceUntil((s) => s.priority.holder === A || s.result.over);
+        if (game.state.turn.step !== "precombat-main" || game.state.priority.holder !== A) {
+          return { passed: false, detail: "alice never held priority in bob's main phase" };
+        }
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: action.type === "pass-priority",
+            detail: `chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
   asked({
     name: "kills the vanilla blocker in the way of an attack that ends its controller",
     rule: "A removal held for a better target still clears the way to a kill this turn.",
@@ -13804,6 +14123,64 @@ const SCENARIOS: readonly BotScenario[] = [
             };
           },
         };
+      },
+    }),
+  ),
+  ...(["attack", "upkeep", "later", "kill"] as const).map((when) =>
+    asked({
+      name: {
+        attack: "overloads Cyclonic Rift before Angel of Destiny's attack puts it out",
+        upkeep: "overloads Cyclonic Rift in its own turn where Felidar Sovereign wins in the next",
+        later: "keeps Cyclonic Rift for the end of the turn before its own where Felidar Sovereign wins only after it",
+        kill: "overloads Cyclonic Rift before the attack it lets win the game",
+      }[when],
+      rule: "A play kept for a better moment is made now where there is no later: it wins, or without it we have lost (`nowOrNever`).",
+      position(registry) {
+        // Carol's seat, turn 42, on 98 life with the Rift in hand: Angel of
+        // Destiny attacked for 2 and she was out as the turn ended (full bots
+        // with the strongest cards, 2026-12-30).
+        const game = table(registry, when === "upkeep" || when === "later" ? [A, B, C, D] : [A, B], { attack: B, upkeep: A, later: D, kill: A }[when]);
+        lands(game, "Island", A, 7);
+        lands(game, "Plains", B, 7);
+        for (const card of ["Hill Giant", "Rhystic Study", "Phyrexian Arena", "Sol Ring", "Arcane Signet"]) onBoard(game, card, B);
+        const rift = game.debugSpawn("Cyclonic Rift", A, "hand");
+        const asks = (): ScenarioPosition => ({
+          game,
+          player: A,
+          judge: (action) => {
+            const cast = action.type === "cast-spell" && action.card === rift;
+            return {
+              passed: when === "later" ? !cast : cast && (when !== "kill" || action.overload === true),
+              detail: `chose ${describeAction(action)}`,
+            };
+          },
+        });
+        if (when === "upkeep" || when === "later") {
+          onBoard(game, "Felidar Sovereign", B);
+          game.state.players[B].life = 48;
+          if (when === "later") {
+            game.advanceUntil((s) => (s.priority.holder === A && s.turn.step === "begin-combat") || s.turn.step === "end" || s.result.over);
+            if (game.state.turn.step !== "begin-combat") return { passed: false, detail: `no window in dave's turn (${game.state.turn.step})` };
+          }
+          return asks();
+        }
+        if (when === "kill") {
+          // 15 of the 21 from one commander, and three to block its next 6.
+          const wurm = onBoard(game, "Craw Wurm", A);
+          game.state.objects[wurm].isCommander = true;
+          game.state.players[B].commanderDamageTaken[wurm] = 15;
+          for (let i = 0; i < 2; i += 1) onBoard(game, "Hill Giant", B);
+          return asks();
+        }
+        const angel = onBoard(game, "Angel of Destiny", B);
+        game.state.players[A].life = 98;
+        game.state.players[B].life = 56;
+        game.advanceUntil((s) => s.awaiting?.kind === "attackers" || s.turn.step === "end" || s.result.over);
+        if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "no attack to declare" };
+        game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: angel, defender: A }] });
+        game.advanceUntil((s) => (s.priority.holder === A && s.zones.shared.stack.length === 0 && s.awaiting === null) || s.result.over);
+        if (game.state.turn.step !== "declare-attackers") return { passed: false, detail: `no window with the Angel attacking (${game.state.turn.step})` };
+        return asks();
       },
     }),
   ),

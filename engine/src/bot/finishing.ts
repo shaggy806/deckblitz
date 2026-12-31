@@ -269,12 +269,12 @@ type CastOffer = Extract<LegalAction, { readonly kind: "cast-spell" }>;
 
 /** The board as this turn ends with `seat` ours and nothing more cast, or
  * `null` where the engine wouldn't play it or the clock stopped it. */
-function turnPlayedOut(
+export function turnPlayedOut(
   state: GameState,
   registry: CardRegistry,
   me: PlayerId,
   seat: PlayerController,
-  { first, defends }: RestOfTurn,
+  { first, defends }: RestOfTurn = {},
 ): GameState | null {
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const player of state.turnOrder) controllers[player] = defends?.(player) ?? new CombatRolloutController(player, registry);

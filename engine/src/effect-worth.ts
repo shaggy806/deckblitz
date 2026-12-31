@@ -228,8 +228,8 @@ function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: Worth
     (amount.of === "power" || amount.of === "toughness" || amount.of === "mana-value") &&
     Object.keys(amount.filter).length === 0 &&
     typeof amount.in === "object" &&
-    "thisWay" in amount.in &&
-    amount.in.thisWay === "sacrificed"
+    // Given up as it resolves, or for its cost (Life's Legacy).
+    (("thisWay" in amount.in && amount.in.thisWay === "sacrificed") || ("paid" in amount.in && amount.in.paid === "sacrificed"))
   ) {
     const of = amount.of;
     const sizes = ctx.gaveUp.map((id) => {
@@ -239,6 +239,13 @@ function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: Worth
       return Math.max(0, computeCharacteristics(ctx.state, cards, id)[of] ?? 0);
     });
     return amount.aggregate === "sum" ? sizes.reduce((a, b) => a + b, 0) : Math.max(0, ...sizes);
+  }
+  // The one creature a cost sacrifices: "cards equal to the sacrificed
+  // creature's power" (Life's Legacy).
+  if (cards !== undefined && ctx.gaveUp?.length === 1 && typeof amount === "object") {
+    const paid = (ref: unknown): boolean => typeof ref === "object" && ref !== null && "paid" in ref && ref.paid === "sacrificed";
+    const of = "powerOf" in amount && paid(amount.powerOf) ? "power" : "toughnessOf" in amount && paid(amount.toughnessOf) ? "toughness" : undefined;
+    if (of !== undefined) return Math.max(0, computeCharacteristics(ctx.state, cards, ctx.gaveUp[0])[of] ?? 0);
   }
   return sizeOf(amount, fallback);
 }

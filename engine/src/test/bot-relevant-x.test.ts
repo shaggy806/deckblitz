@@ -13,6 +13,7 @@ import { candidateActions } from "../bot/candidates.js";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { leastX, relevantXs, relevantXsOn } from "../bot/relevant-x.js";
 import { invalidateComputedCache } from "../characteristics.js";
+import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { A, B, enter, lands, spawn, table, toHand } from "./harness.js";
@@ -232,5 +233,56 @@ describe("what this has nothing to say about", () => {
     const offer = game.legalActions(A).find((l): l is Cast => l.kind === "cast-spell" && l.card === card);
     if (offer === undefined) throw new Error("Blaze isn't castable");
     expect(relevantXs(game.state, game.registry, A, offer, at(bears))).toBeUndefined();
+  });
+});
+
+describe("a spell's sacrifice of any number of creatures (Plumb the Forbidden)", () => {
+  /** Alice with Koma, a Hill Giant and `tokens` Saprolings, Plumb in hand and the mana for it. */
+  const board = (tokens: number) => {
+    const { game } = table();
+    lands(game, "Swamp", 2);
+    for (const name of ["Koma, Cosmos Serpent", "Hill Giant"]) spawn(game, name);
+    for (let i = 0; i < tokens; i += 1) game.state.objects[spawn(game, "Saproling Token", A)].isToken = true;
+    const plumb = toHand(game, "Plumb the Forbidden");
+    invalidateComputedCache();
+    const offer = game.legalActions(A).find((l): l is Cast => l.kind === "cast-spell" && l.card === plumb);
+    if (offer === undefined) throw new Error("Plumb the Forbidden isn't offered");
+    return { game, offer };
+  };
+
+  it("is tried with none, with the tokens and with all", () => {
+    const { game, offer } = board(3);
+    expect(relevantXs(game.state, game.registry, A, offer, [])).toEqual([0, 1, 3, 5]);
+  });
+
+  it("takes the quick bot's tokens and never a card worth having", () => {
+    class Quick extends HeuristicBotController {
+      castOf = (offer: Cast) => this.toCastSpell(this.board, offer);
+      board = undefined as unknown as Game["state"];
+    }
+    for (const [tokens, spare] of [[3, 3], [0, 0]] as const) {
+      const { game, offer } = board(tokens);
+      const bot = new Quick(A, game.registry);
+      bot.board = game.state;
+      expect(bot.castOf(offer)).toMatchObject({ type: "cast-spell", xValue: spare });
+    }
+  });
+
+  it("isn't cast by the quick bot for a creature worth having where that is all it does", () => {
+    class Quick extends HeuristicBotController {
+      castOf = (state: Game["state"], offer: Cast) => this.toCastSpell(state, offer);
+    }
+    const { game } = table();
+    lands(game, "Mountain", 1);
+    lands(game, "Swamp", 6);
+    spawn(game, "Craw Wurm");
+    spawn(game, "Serra Angel", B);
+    for (const name of ["Devastating Summons", "Vicious Betrayal"]) {
+      const card = toHand(game, name);
+      invalidateComputedCache();
+      const offer = game.legalActions(A).find((l): l is Cast => l.kind === "cast-spell" && l.card === card);
+      if (offer === undefined) throw new Error(`${name} isn't offered`);
+      expect(new Quick(A, game.registry).castOf(game.state, offer).type).toBe("pass-priority");
+    }
   });
 });

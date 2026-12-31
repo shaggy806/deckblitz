@@ -47,16 +47,12 @@ export const MAX_TARGET_COMBOS = 8;
  * and what is sacrificed for it, a real choice we settle deterministically.
  */
 function castExtras(legal: CastSpellLegal): Partial<CastSpell> {
-  const sacrifice = legal.sacrifice;
-  return {
-    ...echoedChoices(legal),
-    // The last choice rather than the first: `castSpellActions` may only be
-    // offering this variant at all because the *most* expendable permanent
-    // can pay, and the list is ordered oldest-first.
-    ...(sacrifice !== undefined && sacrifice.choices.length > 0
-      ? { sacrifice: sacrifice.choices[sacrifice.choices.length - 1] }
-      : {}),
-  };
+  // The last choice rather than the first: `castSpellActions` may only be
+  // offering this variant at all because the *most* expendable permanent
+  // can pay, and the list is ordered oldest-first. Of those that leave the
+  // largest X payable, as X is.
+  const sacrifice = legal.sacrifice?.choices.findLast((id) => legal.sacrifice?.maxX?.[id] === undefined);
+  return { ...echoedChoices(legal), ...(sacrifice !== undefined ? { sacrifice } : {}) };
 }
 
 /**

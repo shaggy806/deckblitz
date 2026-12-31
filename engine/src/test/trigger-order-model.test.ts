@@ -182,7 +182,8 @@ function oneByOne(facts: readonly TriggerOrderFacts[], first: readonly boolean[]
   const pull = (a: TriggerOrderFacts, b: TriggerOrderFacts): number =>
     shared(a.gives, b.wantsMore) +
     shared(a.wantsLess, b.gives) +
-    ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0);
+    ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0) +
+    (a.strikes && b.copiesItself ? 1 : 0);
   const early = facts.map((f, i) => first[i] === true || f.last);
   const rest = facts.flatMap((_, i) => (early[i] ? [] : [i]));
   const follows = new Map(rest.map((j) => [j, rest.filter((i) => i !== j && pull(facts[j], facts[i]) > pull(facts[i], facts[j]))]));
@@ -214,6 +215,8 @@ describe("the order worked out by kinds of trigger", () => {
     last: roll(12) === 0,
     expires: roll(8) === 0,
     readsGone: roll(6) === 0,
+    strikes: roll(6) === 0,
+    copiesItself: roll(12) === 0,
     putsFromHand: [],
     outgrown: [],
   });

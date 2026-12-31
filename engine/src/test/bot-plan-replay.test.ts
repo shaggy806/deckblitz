@@ -83,6 +83,22 @@ describe("the next step of a turn plan, replayed", () => {
     expect(missed.act(game.controllerView(A))).not.toEqual(step);
     expect(missed.lastDecision?.via).not.toBe("turn plan replay");
   });
+
+  /** Lidless Gaze was cast for what the plan dealt it, and with other cards
+   * exiled in the game the plan went on to a creature, 87 points under what
+   * was there to cast (`bot:own-scores` game 3005, 2026-12-30). */
+  it("is dropped when what it exiled to play is another card than the plan's", () => {
+    const { game } = position();
+    lands(game, "Mountain", 3);
+    const step: Action = { type: "cast-spell", player: A, card: toHand(game, "Hill Giant"), targets: [] };
+    const foreseen = planning(game, step);
+    expect(foreseen.act(game.controllerView(A))).toEqual(step);
+    expect(foreseen.lastDecision?.via).toBe("turn plan replay");
+    const surprised = planning(game, step);
+    game.debugMove(toLibrary(game, "Baneslayer Angel"), "exile");
+    surprised.act(game.controllerView(A));
+    expect(surprised.lastDecision?.via).not.toBe("turn plan replay");
+  });
 });
 
 /**

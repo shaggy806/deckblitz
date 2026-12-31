@@ -29,6 +29,7 @@ import {
   blockCompanyViolations,
   blockTaxTotal,
   blockingViolations,
+  castGiving,
   concatModeSpecs,
   damageAssignmentViolations,
   describeTargetSpec,
@@ -172,6 +173,8 @@ import type { NameAt } from './ui/EventLog.tsx'
 import { CapturePanel } from './ui/CapturePanel.tsx'
 import { ZoneViewer } from './ui/ZoneViewer.tsx'
 import { targetLabelFor, targetPhrase, withSeatNames } from './game/targetWording.ts'
+import * as tileBadge from './ui/tileBadge.ts'
+import type { TileBadge } from './ui/tileBadge.ts'
 import { PileViewer } from './ui/PileViewer.tsx'
 import { DungeonViewer } from './ui/DungeonViewer.tsx'
 import { PlanarLook, PlaneDock } from './ui/PlaneDock.tsx'
@@ -3665,7 +3668,9 @@ function Table({
    * far: the permanent a `CardDefinition.additionalCost` sacrifices (Harrow:
    * "sacrifice a land") and, once asked, the cards an escape cast exiles. */
   const startCast = useCallback(
-    (cast: CastAction, chosen: CastPicks = {}) => {
+    (offer: CastAction, chosen: CastPicks = {}) => {
+      // A Treasure given up for the spell pays for none of its X.
+      const cast = castGiving(offer, chosen.sacrifice)
       // Escape (rule 702.139a): which other graveyard cards pay the exile
       // half of the cost is the caster's choice. Asked next, before modes / X
       // / targets — unless the graveyard holds exactly as many as the cost
@@ -5003,8 +5008,8 @@ function Table({
    * The seat-colour class of whoever an attack is aimed at — the defending
    * player, or the controller of the defending planeswalker. Drives the
    * attacking tile's outline, which is the readable half of "who is this
-   * creature hitting": the ⚔ badge is four characters over art, at a tile
-   * size where that is regularly illegible.
+   * creature hitting" on a crowded board, whose tiles have room for a letter
+   * or two of the ⚔ badge's name.
    */
   const attackSeatClass = (t: PlayerId | ObjectId): string | null => {
     const pw = view.objects[t as ObjectId]
@@ -5050,7 +5055,7 @@ function Table({
     let highlight = false
     let selected = false
     let activatable = false
-    let badge: string | null = null
+    let badge: TileBadge | null = null
     // Both halves of "is this attacking someone": a declaration this seat is
     // still building (`attackAssignments`, mine only) and an attack already
     // on the board (`obj.attacking`, which every seat sees).
@@ -5068,14 +5073,12 @@ function Table({
 
     // An attacker in a band says so (rule 702.22c); a blocker of a band,
     // how many more of it it blocks (702.22h).
-    if (obj.attacking && !choosingTarget) badge = `⚔ ${attackTargetLabel(obj.attacking)}${obj.band !== undefined ? ' · banded' : ''}`
+    if (obj.attacking && !choosingTarget) badge = tileBadge.attacking(attackTargetLabel(obj.attacking), obj.band !== undefined)
     // Named off the board shown, as the tile is: the game may already have
     // moved on past this combat, the attacker gone (a raw id read in its place).
     else if (obj.blocking)
-      badge = `\u{1F6E1} ${nameOf(obj.blocking)}${
-        obj.blockingAlso !== undefined ? ` +${obj.blockingAlso.length}` : ''
-      }`
-    else if (obj.isCommander) badge = 'Commander'
+      badge = tileBadge.blocking(nameOf(obj.blocking), obj.blockingAlso?.length)
+    else if (obj.isCommander) badge = tileBadge.saying('Commander')
 
     if (mode === 'targeting') {
       highlight = ids.some((i) =>
@@ -5085,7 +5088,7 @@ function Table({
       // A token stack can be named once per token.
       const named = (activeTargeting?.picked ?? []).filter((r) => r?.kind === 'object' && r.object === id).length
       const of = activeTargeting?.facts?.stackSize?.({ kind: 'object', object: id }) ?? 1
-      if (of > 1 && named > 0) badge = `✓ ${named}/${of}`
+      if (of > 1 && named > 0) badge = tileBadge.picked('✓', named, of)
     } else if (mode === 'attackers' && attackAction) {
       // An opponent's planeswalker is a legal defender: highlight it once a
       // group is waiting, so it can be clicked as the attack target.
@@ -5105,14 +5108,14 @@ function Table({
       if (attacking.length > 0) {
         badge =
           members.length > 1
-            ? `⚔ ${attacking.length}/${members.length}`
-            : `⚔ ${attackTargetLabel(attackAssignments[attacking[0]])}`
+            ? tileBadge.someAttacking(attacking.length, members.length)
+            : tileBadge.attacking(attackTargetLabel(attackAssignments[attacking[0]]))
       }
       // A selected-but-unpointed attacker is a distinct state from an
       // assigned one, and the board has to say which is which.
-      else if (picked.length > 0) badge = members.length > 1 ? `⚔ ? ×${picked.length}` : '⚔ ?'
+      else if (picked.length > 0) badge = tileBadge.toAttack(picked.length, members.length)
       const band = attackBands.findIndex((b) => ids.some((i) => b.includes(i)))
-      if (band >= 0 && badge !== null) badge = `${badge} · band ${band + 1}`
+      if (band >= 0 && badge !== null) badge = tileBadge.inBand(badge, band + 1)
       // What can't attack, and makes mana for what attacking costs (`clickPermanent`).
       if (!highlight && !selected) {
         activatable = ids.some((i) => abilitiesBySource.has(i))
@@ -5133,10 +5136,8 @@ function Table({
       if (blocking.length > 0) {
         badge =
           members.length > 1
-            ? `\u{1F6E1} ${blocking.length}/${members.length}`
-            : `\u{1F6E1} ${nameOf(blockAssign[blocking[0]])}${
-                (blockExtra[blocking[0]]?.length ?? 0) > 0 ? ` +${blockExtra[blocking[0]].length}` : ''
-              }`
+            ? tileBadge.someBlocking(blocking.length, members.length)
+            : tileBadge.blocking(nameOf(blockAssign[blocking[0]]), blockExtra[blocking[0]]?.length)
       }
       if (!highlight && !selected) {
         activatable = ids.some((i) => abilitiesBySource.has(i))
@@ -5152,8 +5153,8 @@ function Table({
         // The amount, on the creature it's going to: with a crowd blocking,
         // the board is where you can see which one is which. A folded token
         // stack says how many of it die, the way a sacrifice does.
-        if (members.length > 1 && dead > 0) badge = `☠ ${dead}/${members.length}`
-        else if (dmg > 0) badge = `${dmg} dmg${dead > 0 ? ' ☠' : ''}`
+        if (members.length > 1 && dead > 0) badge = tileBadge.someDying(dead, members.length)
+        else if (dmg > 0) badge = tileBadge.damageTo(dmg, dead > 0)
       }
     } else if (mode === 'choose-modes' && modesChoiceAction?.aboutObject !== undefined) {
       // "For each creature, … unless they pay": the one being asked about.
@@ -5171,7 +5172,7 @@ function Table({
       const { of, taken, open } = pickedOnTile(boardPicks, ids)
       highlight = open
       selected = taken > 0
-      if (of > 1 && taken > 0) badge = `${boardPicks.mark} ${taken}/${of}`
+      if (of > 1 && taken > 0) badge = tileBadge.picked(boardPicks.mark, taken, of)
     } else if (mode === 'choose-enchant' && enchantAction) {
       highlight = enchantAction.options.includes(id)
     } else if (mode === 'choose-permanent-or-player' && permanentOrPlayerAction) {
@@ -5188,24 +5189,25 @@ function Table({
       highlight = members.some((i) => pileIndexOf(i) !== pileBrush)
       selected = members.some((i) => pileIndexOf(i) !== lastPile)
       if (members.length > 0) {
-        badge =
+        badge = tileBadge.saying(
           members.length === 1
             ? `Pile ${pileIndexOf(members[0]) + 1}`
             : counts
                 .flatMap((n, k) => (pileCount === 2 || n > 0 ? [`Pile ${k + 1}: ${n}`] : []))
-                .join(' · ')
+                .join(' · '),
+        )
       }
     } else if (mode === 'choose-pile' && choosePileAction && pilesOnBoard) {
       const counts = choosePileAction.piles.map((pile) => ids.filter((i) => pile.includes(i)).length)
       const shown = counts.flatMap((n, k) => (n > 0 ? [k] : []))
       highlight = shown.length > 0
-      if (shown.length > 1) badge = shown.map((k) => `Pile ${k + 1}: ${counts[k]}`).join(' · ')
-      else if (shown.length === 1) badge = `Pile ${shown[0] + 1}`
+      if (shown.length > 1) badge = tileBadge.saying(shown.map((k) => `Pile ${k + 1}: ${counts[k]}`).join(' · '))
+      else if (shown.length === 1) badge = tileBadge.saying(`Pile ${shown[0] + 1}`)
     } else if (mode === 'remove-counters' && removeCountersAction) {
       const taken = countersOff(counterPicks, ids)
       highlight = taken === 0 && removeCountersAction.eligible.some((e) => ids.includes(e.object))
       selected = taken > 0
-      if (taken > 0) badge = `−${taken}`
+      if (taken > 0) badge = tileBadge.countersOff(taken)
     } else if (mode === 'time-travel' && timeTravelAction) {
       // Each permanent the tile stands for is its own choice.
       const members = ids.filter((i) => timeTravelAction.eligible.includes(i))
@@ -5213,7 +5215,8 @@ function Table({
       const removing = members.filter((i) => timeTravelPicks[i] === -1).length
       highlight = members.length > adding + removing
       selected = adding + removing > 0
-      badge = timeBadge(adding, removing, members.length) ?? badge
+      const change = timeBadge(adding, removing, members.length)
+      if (change !== null) badge = tileBadge.saying(change)
     } else if (mode === 'choose-modes') {
       // Asked to pay for a choice: the payer's mana abilities, to pay by
       // hand (`clickPermanent`).
@@ -5238,7 +5241,7 @@ function Table({
     // later turn, in its owner's main phase (`clickHandCard`).
     const plottedCast = obj.plotted === true && mode === 'priority' && castByCard.has(id)
     if (obj.plotted === true) {
-      badge ??= 'Plotted'
+      badge ??= tileBadge.saying('Plotted')
       if (plottedCast) highlight = true
     }
     const onTileClick = plottedCast ? () => clickHandCard(id) : () => clickPermanent(ids)

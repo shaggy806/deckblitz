@@ -3,7 +3,8 @@
 // one pool of cards, and for each card the seats dealt it early against the
 // seats that weren't (`docs/plans/card-strength.md`).
 //
-//   npm run bot:strength -w engine -- --ranks 586-1171 --minutes 120 --dir next
+//   npm run bot:strength -w engine -- --ranks 1172-5000 --spells 300-1100 --games 18000 --dir screen
+//   npm run bot:strength -w engine -- --ends screen --best 100 --worst 50 --games 7000 --dir ends
 //   npm run bot:strength -w engine -- --pool cards.txt --games 4000 --dir mine
 //   npm run bot:strength -w engine -- --decks .scratch/edhrec-average --minutes 60 --dir real
 //   npm run bot:strength -w engine -- --report --dir next [--top 40] [--card "A|B"]
@@ -13,19 +14,28 @@
 // shuffle's alone.
 //
 // A run carries on where its folder (`.scratch/card-strength/<dir>/`) left off,
-// so a pool can be measured over several nights. About 21,000 games put ±2.4
-// points on each of 460 cards; a game takes the quick bots about four seconds.
+// so a pool can be measured over several nights. A game takes the quick bots
+// about four seconds. About 21,000 put ±2.4 points on each of 460 cards, but
+// finding the outliers takes an eighth of that: after 2,600 games the best
+// fifth of the list holds 96-98% of its 20 strongest cards (2026-12-29). So
+// screen a wide pool first, some five games a card, then play the two ends of
+// it again among themselves (`--ends DIR`).
+//
+// Read what the games that were dropped go with before the list: the report
+// begins with the errors by kind, the games cut short and the draws.
 //
 // What is dealt: each seat gets 61 different cards of the pool, a Blank Page
 // and 37 basics, under a commander that is a plain 5/5. The cards cost generic
 // mana alone, so a random deck can cast them. That leaves out what a card does
 // for the deck built around it: a card that wants its colour's symbols
-// (devotion), a type or a combo piece reads low here. One permanent in four is
-// "fleeting", exiled as soon as all it does on arriving is done, listed as
-// "leaves at once": the gap to the card itself is what its staying is worth,
-// which is what removing it takes away. `--decks DIR` plays real decks as they
-// are instead (JSON files of `cards` and `commanders`), each seat set against
-// how its own deck does.
+// (devotion), a type or a combo piece reads low here. With `--fleeting` one
+// permanent in four is exiled as soon as all it does on arriving is done,
+// listed as "leaves at once": the gap to the card itself is what its staying is
+// worth, which is what removing it takes away. Of 669 such copies nearly every
+// one was worth a blank, so they are left out unless asked for: without them a
+// card is dealt a third more often. `--decks DIR` plays real decks as they are
+// instead (JSON files of `cards` and `commanders`), each seat set against the
+// others of its own deck. A card is worth about half as much there.
 //
 // Being dealt a card favours the cheap ones: a seven-drop dealt early is cast
 // little more than half the time. So the report leads with what a card adds
@@ -44,16 +54,19 @@
 // clock, about ten times slower, and out of time it plays v1's pick), --spells
 // N or A-B (150: the most played instants and sorceries in a --ranks pool, so
 // that things get removed; 150-300 for the next ones).
-// It plays `dist/`; with no build, `npm run quick -w engine -- run
-// scripts/card-strength.mjs …`. Its games aren't kept as other tools' are
+// It plays `dist/`, or with `--frozen` a copy of it (a minute or two to make),
+// so that a run of hours isn't disturbed by a build; with no build, `npm run
+// quick -w engine -- run scripts/card-strength.mjs …`. Its games aren't kept as other tools' are
 // (`keep-game.mjs`): cards made for the test can't be played again from a record.
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { workingDist } from "./baseline-build.mjs";
 import { clockOf } from "./bot-clock.mjs";
-import { castAgainstHeld, effects, onceCast, repeats, shrunk } from "./card-strength-stats.mjs";
+import { castAgainstHeld, effects, goesWith, onceCast, placed, repeats, shrunk } from "./card-strength-stats.mjs";
 import { seatBot } from "./combo-table.mjs";
 import { runForks } from "./process-pool.mjs";
 import { rng } from "./redeal.mjs";
@@ -67,7 +80,18 @@ const flag = (name, otherwise) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : otherwise;
 };
 
-const DIR = join(ROOT, ".scratch", "card-strength", flag("dir", "run"));
+// A flag it doesn't know stops it, where it once began a run of something else (`--help` did, 2026-12-29).
+const FLAGS = ["dir", "games", "minutes", "parallel", "player", "players", "ranks", "spells", "pool", "ends", "best", "worst", "decks", "fleeting", "frozen", "report", "top", "card"];
+const unknown = args.filter((a) => a.startsWith("--") && !FLAGS.includes(a.slice(2)));
+if (unknown.length > 0) {
+  const about = readFileSync(fileURLToPath(import.meta.url), "utf8").split(/\r?\n/);
+  console.log(about.slice(0, about.findIndex((l) => !l.startsWith("//"))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  if (!has("help")) console.error(`\nno such flag: ${unknown.join(", ")}`);
+  process.exit(has("help") ? 0 : 1);
+}
+
+const RUNS = join(ROOT, ".scratch", "card-strength");
+const DIR = join(RUNS, flag("dir", "run"));
 const RUN = join(DIR, "run.json");
 const GAMES = join(DIR, "games.ndjson");
 const PLAYER = flag("player", "light");
@@ -79,21 +103,22 @@ const CAPTAIN = "Plain Captain";
 /** A card's name with this after it is the same card for generic mana, with both, the fleeting one. */
 const GENERIC = "\u00a7";
 const FLEETING = "~";
+/** How many of the permanents are fleeting with `--fleeting`, and in the runs from before it was a choice. */
 const FLEETING_SHARE = 0.25;
 const DECK = { cards: 61, lands: ["Plains", "Island", "Swamp", "Mountain", "Forest"], landCount: 37 };
 const SEATS = ["alice", "bob", "carol", "dave"];
 const PLAYERS = Number(flag("players", "4"));
 /** Games a process is given at a time, and where one is stopped: a turn, and seconds. */
 const BATCH = 8;
-const LAST_TURN = 72;
-const LONGEST = PLAYER === "light" || PLAYER === "v1" ? 25 : 240;
-/** What a card nobody can cast came to in the first runs, for one with too few of them. */
-const USUAL_BLANK = -4.2;
+const LAST_TURN = 100;
+const LONGEST = PLAYER === "light" || PLAYER === "v1" ? 90 : 360;
+/** What a card nobody can cast came to, dealt 9,000 times (-2.1 ± 0.8), for a run with too few of them. */
+const USUAL_BLANK = -2.1;
 /** Costs past this are left out of a pool: a random deck never casts them. */
 const DEAREST = 12;
 
 const engineOf = async () => {
-  const from = (file) => import(pathToFileURL(join(ENGINE, "dist", file)).href);
+  const from = (file) => import(pathToFileURL(join(process.env.CARD_STRENGTH_DIST ?? join(ENGINE, "dist"), file)).href);
   const E = await from("index.js");
   return { E, S: await from("bot/simulate.js"), define: (await from("cards/define.js")).defineCard, rankOf: (await from("cards/edhrec-rank.js")).edhrecRankOf };
 };
@@ -106,23 +131,33 @@ function cardsOf({ E, define }) {
   for (const n of [2, 4, 6]) plain(`Plain ${n}`, `{${n}}`, n);
   plain(BLANK, "{30}", 1);
   plain(CAPTAIN, "{W}{U}{B}{R}{G}", 5, { colors: ["W", "U", "B", "R", "G"], supertypes: ["legendary"] });
+  const forGeneric = (cost) => {
+    if (cost === null) return null;
+    const value = E.manaValue(E.parseManaCost(cost));
+    const xs = (cost.match(/\{X\}/g) ?? []).length;
+    return "{X}".repeat(xs) + (value > 0 || xs === 0 ? `{${value}}` : "");
+  };
+  /**
+   * `card` with `mark` after its name and every face's, all for generic mana. A card with faces is cast as one
+   * of them, by its own definition: with the first renamed alone, a two-faced card kept its coloured cost and
+   * its old name, was cast one time in five and found by no one who named it (146 cards, until 2026-12-30).
+   */
+  const copied = (card, mark) => {
+    const faces = card.faces?.map((face) => face + mark) ?? null;
+    for (const name of new Set([card.name, ...(card.faces ?? [])])) {
+      const face = registry.get(name);
+      if (!registry.has(name + mark)) registry.register({ ...face, name: name + mark, manaCost: forGeneric(face.manaCost), ...(faces === null ? {} : { faces }) });
+    }
+    return card.name + mark;
+  };
   /** `name` for generic mana, or `null` for one that can't be cast from the hand that way. */
   const generic = (name) => {
-    const as = name + GENERIC;
-    if (registry.has(as)) return as;
+    if (registry.has(name + GENERIC)) return name + GENERIC;
     if (!registry.has(name)) return null;
     const card = registry.get(name);
-    if (card.manaCost === null || card.types.includes("land")) return null;
-    const value = E.manaValue(E.parseManaCost(card.manaCost));
-    const xs = (card.manaCost.match(/\{X\}/g) ?? []).length;
-    registry.register({ ...card, name: as, manaCost: "{X}".repeat(xs) + (value > 0 || xs === 0 ? `{${value}}` : "") });
-    return as;
+    return card.manaCost === null || card.types.includes("land") ? null : copied(card, GENERIC);
   };
-  const fleeting = (name) => {
-    const as = name + GENERIC + FLEETING;
-    if (!registry.has(as)) registry.register({ ...registry.get(generic(name)), name: as });
-    return as;
-  };
+  const fleeting = (name) => (registry.has(name + GENERIC + FLEETING) ? name + GENERIC + FLEETING : copied(registry.get(name), GENERIC + FLEETING));
   const isPermanent = (name) => !["instant", "sorcery"].some((type) => registry.get(name).types.includes(type));
   return { registry, generic, fleeting, isPermanent };
 }
@@ -131,14 +166,28 @@ if (process.send !== undefined) await worker();
 else if (has("report")) report();
 else await main();
 
-/** The pool a run plays with: a file of names, or the permanents of some EDHREC ranks among the most played spells. */
+/**
+ * The two ends of another run's list: its strongest cards and its weakest, by
+ * the seats' places, which say more than their wins do after so few games.
+ */
+function endsOf(dir) {
+  const { entries } = JSON.parse(readFileSync(join(RUNS, dir, "run.json"), "utf8"));
+  const list = effects(entries, finished(readRows(dir)), { by: placed })
+    .filter((x) => !x.name.endsWith(FLEETING) && x.name !== BLANK && x.n >= 20)
+    .sort((a, b) => b.points - a.points)
+    .map((x) => x.name);
+  return [...list.slice(0, Number(flag("best", "100"))), ...list.slice(-Number(flag("worst", "50")))];
+}
+
+/** The pool a run plays with: a file of names, the ends of another run's list, or the permanents of some EDHREC ranks among the most played spells. */
 async function poolOf(engine) {
   const { E } = engine;
   const { registry, generic, isPermanent } = cardsOf(engine);
   const asked = (name) => registry.has(name) && generic(name) !== null && E.manaValue(E.parseManaCost(registry.get(name).manaCost)) <= DEAREST;
   const file = flag("pool", null);
-  if (file !== null) {
-    const names = readFileSync(file, "utf8").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+  const ends = flag("ends", null);
+  if (file !== null || ends !== null) {
+    const names = ends !== null ? endsOf(ends) : readFileSync(file, "utf8").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
     const left = names.filter((name) => !asked(name));
     if (left.length > 0) console.log(`left out (not in the pool, a land, or past ${DEAREST} mana): ${left.join(", ")}`);
     return [...new Set([...YARDSTICKS, ...names.filter(asked)])];
@@ -164,8 +213,9 @@ async function main() {
       run.entries = [...new Set(decksIn(run.decks).flatMap((deck) => deck.cards))].filter(nonland).sort();
     } else {
       run.pool = await poolOf(engine);
+      run.fleeting = has("fleeting") ? FLEETING_SHARE : 0;
       const { isPermanent } = cardsOf(engine);
-      run.entries = [BLANK, ...run.pool.flatMap((name) => (isPermanent(name) ? [name, name + FLEETING] : [name]))];
+      run.entries = [BLANK, ...run.pool.flatMap((name) => (run.fleeting > 0 && isPermanent(name) ? [name, name + FLEETING] : [name]))];
     }
     writeFileSync(RUN, JSON.stringify(run));
   }
@@ -174,14 +224,21 @@ async function main() {
   if ((run.players ?? 4) !== PLAYERS) throw new Error(`${DIR} is of ${run.players ?? 4}-player games: give --players ${run.players ?? 4}, or another --dir`);
   const rows = readRows();
   const next = rows.reduce((most, row) => Math.max(most, row.g + 1), 0);
+  // Which build played which games: a card the bots are taught to play better is another card from then on.
+  const commit = commitNow();
+  if (run.builds?.at(-1)?.commit !== commit) {
+    (run.builds ??= []).push({ from: next, commit });
+    writeFileSync(RUN, JSON.stringify(run));
+  }
   const until = has("minutes") ? Date.now() + Number(flag("minutes")) * 60_000 : null;
   const games = until === null ? Number(flag("games", "4000")) : 1_000_000;
   console.log(`${run.decks ? `${decksIn(run.decks).length} decks` : `${run.pool.length} cards`}, ${rows.length} games so far${until === null ? `, ${games} more` : `; to ${new Date(until).toLocaleTimeString("en-US")}`}`);
   const parallel = Number(flag("parallel", "14"));
+  if (has("frozen")) process.env.CARD_STRENGTH_DIST = workingDist().dist;
   // Handed out a few at a time, and none once the time is up.
   const jobs = Array.from({ length: Math.ceil(games / BATCH) }, (_, i) => ({ from: next + i * BATCH, count: BATCH, until }));
   let played = 0;
-  let errors = 0;
+  const errors = new Map();
   await runForks({
     url: import.meta.url, heapMb: 1800, jobs, atOnce: parallel, timeoutMs: (LONGEST * BATCH + 120) * 1000,
     onEnd: (job, { result, lost, err }) => {
@@ -189,13 +246,34 @@ async function main() {
       for (const row of result) {
         appendFileSync(GAMES, `${JSON.stringify(row)}\n`);
         played += 1;
-        if (row.error !== undefined && (errors += 1) <= 3) console.log(`game ${row.g}: ${row.error}`);
+        if (row.error === undefined) continue;
+        const kind = kindOf(row);
+        if (!errors.has(kind)) console.log(`game ${row.g}: ${row.error}`);
+        errors.set(kind, (errors.get(kind) ?? 0) + 1);
       }
       if (played > 0 && Math.floor(played / 500) > Math.floor((played - result.length) / 500)) console.log(`${played} games`);
     },
   });
-  console.log(`${played} games played, ${errors} of them stopped by an error`);
+  console.log(`${played} games played`);
   report();
+}
+
+/** The commit `dist/` was built from, as near as can be told: what is checked out, marked where the engine has changes of its own. */
+function commitNow() {
+  const git = (...what) => execFileSync("git", what, { cwd: ROOT, encoding: "utf8" }).trim();
+  try {
+    return git("rev-parse", "--short=9", "HEAD") + (git("status", "--porcelain", "--", "engine/src") === "" ? "" : "+");
+  } catch {
+    return "unknown";
+  }
+}
+
+function kindOf(row) {
+  return row.error.split("\n")[0];
+}
+
+function finished(rows) {
+  return rows.filter((row) => row.error === undefined && row.unfinished === undefined);
 }
 
 function decksIn(dir) {
@@ -237,7 +315,7 @@ async function worker() {
     player,
     commanders: [CAPTAIN],
     cards: [
-      ...draw(run.pool, DECK.cards, roll).map((name) => (isPermanent(name) && roll() < FLEETING_SHARE ? fleeting(name) : generic(name))),
+      ...draw(run.pool, DECK.cards, roll).map((name) => (isPermanent(name) && roll() < (run.fleeting ?? FLEETING_SHARE) ? fleeting(name) : generic(name))),
       generic(BLANK),
       ...Array.from({ length: DECK.landCount }, (_, i) => DECK.lands[i % DECK.lands.length]),
     ],
@@ -310,14 +388,30 @@ async function worker() {
   });
 }
 
-function readRows() {
-  return existsSync(GAMES) ? readFileSync(GAMES, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+function readRows(dir = null) {
+  const file = dir === null ? GAMES : join(RUNS, dir, "games.ndjson");
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+}
+
+/** What isn't in the list, first: a card that stops games, or has nobody win them, is a fault to look into. */
+function dropped(entries, all) {
+  const failed = new Map();
+  for (const row of all) if (row.error !== undefined) failed.set(kindOf(row), [...(failed.get(kindOf(row)) ?? []), row.g]);
+  for (const [kind, games] of failed) console.log(`${games.length} stopped by "${kind}": game ${games.slice(0, 5).join(", ")}${games.length > 5 ? "…" : ""}`);
+  const ended = all.filter((row) => row.error === undefined);
+  for (const [what, is] of [["cut short, left out", (row) => row.unfinished === true], ["drawn, a loss for everyone", (row) => row.unfinished === undefined && row.win < 0]]) {
+    const n = ended.filter(is).length;
+    if (n === 0) continue;
+    const cards = goesWith(entries, ended, is).slice(0, 4).map((x) => `${x.name} (${x.share.toFixed(1)}% of the ${x.n} it was cast in)`);
+    console.log(`${n} ${what} (${((100 * n) / ended.length).toFixed(1)}%)${cards.length > 0 ? `; most with ${cards.join(", ")}` : ""}`);
+  }
 }
 
 function report() {
   const { entries, decks, players = 4 } = JSON.parse(readFileSync(RUN, "utf8"));
   const all = readRows();
-  const rows = all.filter((row) => row.error === undefined && row.unfinished === undefined);
+  const rows = finished(all);
+  dropped(entries, all);
   const card = (name) => !name.endsWith(FLEETING);
   const dealtEarly = effects(entries, rows);
   // A blank card too little dealt to go by (a run without one, or its first games) is put where the first runs had it.

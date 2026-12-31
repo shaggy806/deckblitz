@@ -26,14 +26,19 @@
  *   library of N is there 6 times in N.
  * - Each card exiled can cost a life (Spoils of the Vault), and the card can
  *   lie deeper than our life total.
- * - What is left has to last the game.
+ * - What is left has to last the game: {@link LEFT_MIN} cards.
  *
- * A name is **safe** while the first two chances are each at most
- * {@link RISK_MAX} and the library is expected to keep {@link LEFT_MIN}
- * cards (Tainted Pact, which sees each card, takes any once the library is
- * down to {@link TAKE_ANY_AT}). So with a library of sixty or more,
- * Consultation finds any card in a singleton deck; under that it finds only
- * a card with copies to spare.
+ * A name is **safe** while the chance of any of them is at most
+ * {@link RISK_MAX} (Tainted Pact, which sees each card, takes any once the
+ * library is down to {@link TAKE_ANY_AT}). One copy lies anywhere, so in a
+ * library of eighty-eight it is in the top six or the last twenty 30 times
+ * in 100: Consultation digs for a card with copies to spare, a land mostly,
+ * or for the one that wins the game (`dig-win.ts`), or for the piece a combo
+ * waits on. Until 2026-12-30 the twenty were what it *expected* to keep, and
+ * any single card of a library of sixty was safe: one game in four that
+ * began so ended on an empty library, and being dealt Consultation cost its
+ * player 6 points of win chance against a blank card
+ * (`docs/plans/card-strength.md`).
  *
  * Pure over the state and the card definitions, like `hand-worth.ts`.
  */
@@ -51,10 +56,9 @@ import { thisWayEntries } from "../this-way.js";
  * one copy sits in Consultation's top six 6 times in N: 7% at eighty-eight
  * cards, 10% at sixty. */
 export const RISK_MAX = 0.1;
-/** The cards a named dig must expect to leave in the library: past where a
- * library starts to be a clock (`features.ts`'s `LIBRARY_DANGER_AT`, 15).
- * One copy is expected halfway down, so this asks for a library of
- * forty-seven; the chance of a miss asks for sixty. */
+/** The cards a named dig has to leave in the library, but for one time in
+ * {@link RISK_MAX}: past where a library starts to be a clock
+ * (`features.ts`'s `LIBRARY_DANGER_AT`, 15). */
 export const LEFT_MIN = 20;
 /** Where Tainted Pact stops turning cards down: twice that clock. */
 export const TAKE_ANY_AT = 30;
@@ -237,10 +241,12 @@ export function nameToDigFor(
   const first = Math.min(dig.exiledFirst, size);
   const safe = (named: Named): boolean => {
     if (ruinChance(dig, named.copies, size, life) > RISK_MAX) return false;
+    // Every copy among the cards exiled first or the last there are: missed,
+    // or found with too few left to last the game.
+    if (allWithin(named.copies, Math.min(first + LEFT_MIN, size), size) > RISK_MAX) return false;
     // The copies spread evenly through what the first exile leaves: the
     // first of them a (k+1)th of the way down.
     const before = (size - first - named.copies) / (named.copies + 1);
-    if (size - first - before - 1 < LEFT_MIN) return false;
     return !dig.lifeEach || before <= LIFE_SHARE * life;
   };
   const byName = (a: Named, b: Named): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);

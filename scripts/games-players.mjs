@@ -50,11 +50,11 @@ if (only.length > 0) days = days.filter((d) => only.includes(d));
 
 /** tag (or null) → { games, finished, days, countries } */
 const players = new Map();
-/** day → { began: Set<tag>, finished: Set<tag>, games, played } */
+/** day → { began: Set<tag>, finished: Set<tag>, games: Set<file>, played: Set<file> } */
 const byDay = new Map();
 const dayOf = (day) => {
   let d = byDay.get(day);
-  if (d === undefined) byDay.set(day, (d = { began: new Set(), finished: new Set(), games: 0, played: 0 }));
+  if (d === undefined) byDay.set(day, (d = { began: new Set(), finished: new Set(), games: new Set(), played: new Set() }));
   return d;
 };
 let total = 0;
@@ -78,10 +78,10 @@ for (const day of days.sort()) {
     players.set(tag, seen);
     if (tag !== null) {
       const d = dayOf(day);
-      d.games += 1;
+      d.games.add(file);
       d.began.add(tag);
       if (over) {
-        d.played += 1;
+        d.played.add(file);
         d.finished.add(tag);
       }
     }
@@ -90,7 +90,7 @@ for (const day of days.sort()) {
 
 if (flag("--tags-json")) {
   const out = {};
-  for (const [day, d] of byDay) out[day] = { began: [...d.began], finished: [...d.finished], games: d.games, played: d.played };
+  for (const [day, d] of byDay) out[day] = { began: [...d.began], finished: [...d.finished], games: [...d.games], played: [...d.played] };
   process.stdout.write(JSON.stringify(out));
   process.exit(0);
 }
@@ -103,8 +103,9 @@ if (value("--merge") === "-") {
     const d = dayOf(day);
     for (const t of o.began) d.began.add(t);
     for (const t of o.finished) d.finished.add(t);
-    d.games += o.games;
-    d.played += o.played;
+    // By file name: a game fetched here and still on the box is one game.
+    for (const f of o.games) d.games.add(f);
+    for (const f of o.played) d.played.add(f);
   }
 }
 
@@ -115,9 +116,9 @@ if (flag("--by-day")) {
   for (const [day, d] of rows) {
     for (const t of d.began) all.began.add(t);
     for (const t of d.finished) all.finished.add(t);
-    all.games += d.games;
-    all.played += d.played;
-    console.log(`  ${day}  ${String(d.began.size).padStart(5)}  ${String(d.finished.size).padStart(8)}  ${String(d.games).padStart(6)}  ${String(d.played).padStart(10)}`);
+    all.games += d.games.size;
+    all.played += d.played.size;
+    console.log(`  ${day}  ${String(d.began.size).padStart(5)}  ${String(d.finished.size).padStart(8)}  ${String(d.games.size).padStart(6)}  ${String(d.played.size).padStart(10)}`);
   }
   console.log(`  all days    ${String(all.began.size).padStart(5)}  ${String(all.finished.size).padStart(8)}  ${String(all.games).padStart(6)}  ${String(all.played).padStart(10)}`);
   process.exit(0);

@@ -10,6 +10,7 @@
 //   npm run games:turns -- again 0 10                                    # after a bot change: a tenth of the turns again
 //   npm run games:turns -- compare                                       # ... what each ends on, old build against new
 //   npm run games:turns -- onward origin/main [12]                       # after a change to the evaluation, twelve at once
+//   npm run games:turns -- wide origin/main [6]                          # any bot change, on 2,000 turns of every kept game
 //
 // `again` and `compare` need no agents: the same boards, hands and draws, scored where the turn ends, and a turn the change
 // doesn't touch comes out the same to the last digit (2026-12-21: 714 of 715, and the 18 that moved said what the change
@@ -28,6 +29,9 @@
 // opponent did in answer isn't in the lists, so "a pump wasted" was the bot saving its commander from a removal spell,
 // and of the first run's 56 clear calls against the bot about one in ten was a fault.
 //
+// `wide REF` is the look for harm, for any bot change (`games-turns-wide.mjs`): turns of every kept game, whoever played
+// them, and those that come out differently dealt anew from before the turn.
+//
 // Extract over several processes by giving each some of the files. Needs `engine/dist` and `server/dist` built.
 import { fork } from "node:child_process";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -44,7 +48,8 @@ else if (mode === "report") report();
 else if (mode === "again") await again();
 else if (mode === "compare") compare();
 else if (mode === "onward") await (process.send === undefined ? onward() : onwardPart());
-else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare | onward REF [PROCESSES] [DEALS]");
+else if (mode === "wide") await (await import("./games-turns-wide.mjs")).wide(rest);
+else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare | onward REF [PROCESSES] [DEALS] | wide REF [PROCESSES] [TURNS_A_GAME] [DEALS] [GAMES]");
 
 /** Every saved turn once more with this build's bot (`engine/dist`), into `.scratch/turns/again-<shard>.jsonl`. */
 async function again() {

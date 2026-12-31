@@ -28,7 +28,8 @@ export function KeywordTips({
    * column, in the same boxes as the keywords (the user, 2026-11-11). */
   readonly notes?: readonly { readonly key: string; readonly name: string; readonly text: string }[]
 }) {
-  const text = stripReminders([obj.text, obj.spellFace?.text ?? ''].filter(Boolean).join('\n'))
+  // What it has protection from isn't in its text when another card gives it.
+  const text = stripReminders([...(obj.protectedFrom ?? []), obj.text, obj.spellFace?.text ?? ''].filter(Boolean).join('\n'))
   const tips = tipsFor(obj.keywords, text)
   if (tips.length === 0 && notes.length === 0) return null
   return (

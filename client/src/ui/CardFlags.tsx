@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { VisibleObject } from 'engine/client'
 import { MarkerIcon, type Marker } from './MarkerIcon.tsx'
 
@@ -325,9 +325,18 @@ export function flagNotes(sources: FlagSources): { key: string; name: string; te
   return flagsOf(sources).map((f) => ({ key: `flag-${f.key}`, name: f.name, text: f.text }))
 }
 
-export function CardFlags({ compact, ...sources }: FlagSources & { readonly compact: boolean }) {
+export function CardFlags({
+  compact,
+  children = null,
+  ...sources
+}: FlagSources & {
+  readonly compact: boolean
+  /** Something more in the same corner, after the flags: on a board tile, the
+   * viewer's own marks (`MiniTile`). */
+  readonly children?: ReactNode
+}) {
   const flags = flagsOf(sources)
-  if (flags.length === 0) return null
+  if (flags.length === 0 && children === null) return null
   return (
     <span className="card-flags">
       {flags.map((f) => (
@@ -348,6 +357,7 @@ export function CardFlags({ compact, ...sources }: FlagSources & { readonly comp
           )}
         </span>
       ))}
+      {children}
     </span>
   )
 }

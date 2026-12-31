@@ -45,6 +45,7 @@ Detail: `docs/engine-gaps.md`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
 - **What the card check left**: what its fixers saw beside their faults, none proven yet (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
+- **An offer's delve counts cards the spell's own X exiles**: Gorex, the Tombshell with delve from Teval, Arbiter of Virtue.
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
 - **A cost "reduced by {N}" doesn't reach {X}**: The Meathook Massacre as Aminatou, Veil Piercer's miracle.
 - **A granted foretell refuses a card with no mana cost**: Dream Devourer and Ancestral Vision.
@@ -91,7 +92,8 @@ Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
 - **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
-- **The format's best engines are worth a blank card to the bots**: Necropotence, The One Ring, Mana Vault, Bolas's Citadel, Black Market Connections.
+- **Necropotence is worth little more than a blank card to the bots**: an engine paid for in life.
+- **A gift for not attacking its giver is always taken**: Zagorka, Mother of Sanctum and The Second Doctor.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
@@ -164,6 +166,7 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **The game page's own rendering on a slow laptop**
 - **A second target two relations don't narrow**: Glyph of Delusion and Glen Elendra.
 - **The lasting effects the effects list doesn't cover yet**
+- **Protection from a player names the seat, not the name they play under**
 
 ## Tooling / docs
 

@@ -164,3 +164,22 @@ describe("proliferate over a token stack (701.34a)", () => {
     expect(piles(game)).toEqual(["8x2"]);
   });
 });
+
+describe("a cost paid with some of a token stack", () => {
+  it("is answered by a seat with as many as it asks, of one stack", () => {
+    // "Untap two tapped creatures you control": the stack was named once, and
+    // no answer was the two it takes.
+    const { game } = table();
+    lands(game, "Plains", 2);
+    const fountain = spawn(game, "Halo Fountain", A);
+    const stack = stackOf(game, A, 8);
+    game.state.objects[stack].tapped = true;
+    const offer = game.legalActions(A).find((l) => l.kind === "activate-ability" && l.source === fountain && l.text.includes("two tapped"));
+    if (offer?.kind !== "activate-ability") throw new Error("not offered");
+    game.dispatch({ type: "activate-ability", player: A, source: fountain, abilityIndex: offer.abilityIndex, targets: [] });
+    settle(game);
+    const goblins = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.cardName === GOBLIN);
+    const untapped = goblins.filter((o) => !o.tapped).reduce((n, o) => n + (o.stackCount ?? 1), 0);
+    expect(untapped).toBe(2);
+  });
+});
