@@ -8516,7 +8516,24 @@ export class HeuristicBotController extends AutomaticController {
         def.static.some((s) => s.replacement?.event === "enters-battlefield" && JSON.stringify(s.replacement).includes('"times-kicked"'))
       );
     }
-    return this.xTooSmall(state, offer, this.toCastSpell(state, offer));
+    const cast = this.toCastSpell(state, offer);
+    return this.xTooSmall(state, offer, cast) || this.xBuysNothing(state, offer, cast);
+  }
+
+  /** Whether `action` is an X spell cast for an X of 0 that does nothing: a
+   * creature printed with toughness 0 that enters as no copy (Walking
+   * Ballista), or an instant or sorcery with nothing aimed at and nothing
+   * swept away (Torment of Hailfire). `xTooSmall` lets any X through when we
+   * are low on life or would discard the card, but this one is no body and no
+   * removal either. */
+  private xBuysNothing(state: GameState, offer: CastSpellLegal, action: Action): boolean {
+    if (action.type !== "cast-spell" || action.xValue !== 0 || offer.xCost?.sacrifice === true || offer.xCost?.removesCounters === true) return false;
+    if (!this.registry.has(offer.cardName)) return false;
+    const def = this.registry.get(offer.cardName);
+    if (def.types.includes("creature")) return def.toughness === 0 && def.copyOnEnter === null;
+    if (!def.types.includes("instant") && !def.types.includes("sorcery")) return false;
+    const targets = action.targets ?? [];
+    return targets.every((target) => target === null) && massWorthAt(state, this.registry, this.playerId, offer, targets, 0) <= 0;
   }
 
   /** Which modes of a targeted modal spell to choose: as many as allowed, in
