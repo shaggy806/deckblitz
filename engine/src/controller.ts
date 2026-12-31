@@ -70,6 +70,7 @@ import {
 import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
+import { losesAtExtraTurnEnd } from "./bot/extra-turn-loss.js";
 import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answer.js";
 import { endsThisTurn } from "./duration.js";
 import type { PlayFrom } from "./play-permission.js";
@@ -8660,6 +8661,8 @@ export class HeuristicBotController extends AutomaticController {
       // free or not: the legends Jodah, the Unifier finds are cast this way.
       if (offer.mustCast !== true && this.runsLibraryOut(view.state, legal)) continue;
       if (offer.mustCast !== true && this.drawsTooDear(view.state, legal)) continue;
+      // Nor an extra turn we lose at the end of (`losesAnExtraTurn`).
+      if (offer.mustCast !== true && this.losesAnExtraTurn(legal)) continue;
       // Nor a sweep that takes more of ours than of theirs because it is
       // free (`sweepsOurs`).
       if (offer.mustCast !== true && this.sweepsOurs(view.state, legal)) continue;
@@ -8716,6 +8719,8 @@ export class HeuristicBotController extends AutomaticController {
     const out: (CastSpellAction | PlayLandAction | null)[] = [];
     for (const legal of offer.casts.filter((c) => c.assist === undefined).sort((a, b) => worth(b) - worth(a))) {
       if (offer.byPayingLife === true && offer.mustCast !== true && worth(legal) >= life) continue;
+      // A loss past the end of v2's rollouts too (`losesAnExtraTurn`).
+      if (offer.mustCast !== true && this.losesAnExtraTurn(legal)) continue;
       const action = this.toCastSpell(view.state, legal);
       if (action.type === "cast-spell") out.push(action);
     }
@@ -10152,6 +10157,7 @@ export class HeuristicBotController extends AutomaticController {
       o.assist === undefined &&
       !this.taxWouldKill(state, o) &&
       !this.leavesUsABill(state, o) &&
+      !this.losesAnExtraTurn(o) &&
       !this.aimsOnlyAtWrongSide(state, o) &&
       // By the creature, with each opponent's a share of ours: not said of a
       // wipe that takes two Bears for three Craw Wurms.
@@ -10258,6 +10264,18 @@ export class HeuristicBotController extends AutomaticController {
     return (
       this.registry.has(legal.cardName) &&
       leavesUnpayableBill(state, this.registry, this.playerId, this.registry.get(legal.cardName))
+    );
+  }
+
+  /** Whether casting `legal` (Final Fortune) gives us an extra turn we lose at
+   * the end of. v1 can't tell whether that turn wins, so it holds the card; v2
+   * plays the turn out and casts it when it does (`extraTurnForTheWin`). A
+   * cleaved Alchemist's Gambit loses nothing. */
+  private losesAnExtraTurn(legal: CastSpellLegal): boolean {
+    return (
+      legal.overloadKeyword !== "cleave" &&
+      this.registry.has(legal.cardName) &&
+      losesAtExtraTurnEnd(this.registry.get(legal.cardName))
     );
   }
 
