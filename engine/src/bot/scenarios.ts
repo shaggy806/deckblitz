@@ -3034,11 +3034,13 @@ const SCENARIOS: readonly BotScenario[] = [
       // Priced as a 3/4, the Hero was the smaller threat, and nothing counted
       // the Soldiers it keeps making (the Mardu autopsy: token engines cast
       // far less by v2 than by v1). `tokenEngines` is that rate.
-      const game = table(registry, [A, B, C, D], A);
+      const game = table(registry, [A, B, C, D], B);
       for (const player of [A, B, C, D]) lands(game, player === A ? "Swamp" : "Plains", player, 4);
       game.debugSpawn("Murder", A, "hand");
       const hero = onBoard(game, "Hero of Bladehold", B);
       onBoard(game, "Rumbling Baloth", B);
+      // Asked on its controller's turn, till when an instant waits (2026-12-31).
+      game.advanceUntil((s) => s.priority.holder === A || s.result.over);
       return {
         game,
         player: A,
@@ -3106,7 +3108,7 @@ const SCENARIOS: readonly BotScenario[] = [
       // Tandem Lookout: priced by its stats alone the Bears is the smaller
       // threat. `trackRecord` is the evidence (`GameObject.tally`, public),
       // as a rate over the rounds it has been on the battlefield.
-      const game = table(registry, [A, B], A);
+      const game = table(registry, [A, B], B);
       lands(game, "Swamp", A, 4);
       game.debugSpawn("Murder", A, "hand");
       onBoard(game, "Rumbling Baloth", B);
@@ -3117,6 +3119,8 @@ const SCENARIOS: readonly BotScenario[] = [
         cardsDrawn: 3,
         thisTurn: { turn: 0, lifeTaken: 0, cardsDrawn: 0 },
       };
+      // Asked on its controller's turn, till when an instant waits (2026-12-31).
+      game.advanceUntil((s) => s.priority.holder === A || s.result.over);
       return {
         game,
         player: A,
@@ -5496,7 +5500,7 @@ const SCENARIOS: readonly BotScenario[] = [
       // the floor rose from a Grizzly Bears to a 4/4 for five: a vanilla 3/3
       // for three is now held from too, and what clears the floor on a small
       // body is what the creature keeps doing (v2's `rankValue`).
-      const game = table(registry, [A, B, C, D], A);
+      const game = table(registry, [A, B, C, D], C);
       lands(game, "Swamp", A, 2);
       lands(game, "Forest", A, 2);
       const token = onBoard(game, "Goblin Token", C);
@@ -5504,6 +5508,8 @@ const SCENARIOS: readonly BotScenario[] = [
       onBoard(game, "Centaur Courser", C);
       const vampire = onBoard(game, "Welcoming Vampire", C);
       const decay = game.debugSpawn("Abrupt Decay", A, "hand");
+      // Asked on its controller's turn, till when an instant waits (2026-12-31).
+      game.advanceUntil((s) => s.priority.holder === A || s.result.over);
       return {
         game,
         player: A,
@@ -8813,12 +8819,14 @@ const SCENARIOS: readonly BotScenario[] = [
       // draws a card most turns, which v2 counts on top of its body
       // (`rankValue`: 8.5 and 6 for the card a round, past the floor of 12).
       // With cards in the opponents' hands an instant waits for more (15).
-      const game = table(registry, [A, B, C, D], A);
+      const game = table(registry, [A, B, C, D], C);
       lands(game, "Mountain", A, 3);
       onBoard(game, "Serra Angel", A);
       onBoard(game, "Llanowar Elves", B);
       const vampire = onBoard(game, "Welcoming Vampire", C);
       const bolt = game.debugSpawn("Lightning Bolt", A, "hand");
+      // Asked on its controller's turn, till when an instant waits (2026-12-31).
+      game.advanceUntil((s) => s.priority.holder === A || s.result.over);
       return {
         game,
         player: A,
@@ -8881,7 +8889,7 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "kills an engine at once, in its own main phase",
-    rule: "What an engine keeps doing is lost to its controller from the turn it dies: an instant doesn't wait for one.",
+    rule: "An engine that earns on every player's turn is no thing to wait on: an instant goes at it now.",
     position(registry) {
       // Consecrated Sphinx draws carol two cards for each one an opponent
       // draws; the Craw Wurm beside it is a body, and waits.
@@ -8897,6 +8905,29 @@ const SCENARIOS: readonly BotScenario[] = [
         player: A,
         judge: (action) => ({
           passed: action.type === "cast-spell" && action.card === murder && firstTarget(action) === sphinx,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Murder for the turn of an engine's controller, in its own main phase",
+    rule: "An engine that earns on its controller's turn alone loses nothing till then, and something worse may come down first.",
+    position(registry) {
+      // Hero of Bladehold makes its Soldiers as it attacks. In the kept games
+      // people cast an instant in their own main phase in one chance of seven,
+      // and the bots went at any engine there (2026-12-31).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Hero of Bladehold", C);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === murder),
           detail: `chose ${describeAction(action)}`,
         }),
       };

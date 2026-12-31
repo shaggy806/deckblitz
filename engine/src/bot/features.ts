@@ -3036,6 +3036,18 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   );
 }
 
+/** Whether `def` earns for its controller on the other players' turns as well
+ * as its own: a trigger on what an opponent does (Consecrated Sphinx), or on
+ * anyone's spells, draws or steps. One on its controller's upkeep, attacks or
+ * spells earns nothing until that player's turn comes round. */
+export function earnsOnEveryTurn(def: CardDefinition): boolean {
+  return def.triggered.some((t) => {
+    const { on, who, attackingYou } = t.trigger as { readonly on: string; readonly who?: unknown; readonly attackingYou?: unknown };
+    if (isOneShot(t.trigger)) return false;
+    return (who === "opponent" && attackingYou !== true) || (who === "any" && (on === "cast-spell" || on === "draws" || on === "step-begins"));
+  });
+}
+
 /** Mana a turn that counts as a card a round of engine (`engineScore`). */
 const MANA_PER_ENGINE_CARD = 4;
 

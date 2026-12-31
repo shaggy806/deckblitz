@@ -207,7 +207,9 @@ more like people? Read from the kept games, each removal set beside everything i
   what people go by more than the bots is what a card costs (0.51 ± 0.28).
 - **When it is fired may differ.** Of own turns begun with a removal spell castable, one was cast within the round in 37 ± 8% of
   the people's 129 and 39 ± 5% of the bots' 430. With nothing there the bots value at 8 points it was 17 ± 12% and 31 ± 8%; with a
-  card of +11 or more, 55 ± 29% (11 turns) and 44 ± 15%. People keep it for something, by these few.
+  card of +11 or more, 55 ± 29% (11 turns) and 44 ± 15%. People keep it for something, by these few. Most of these games are older than
+  the removal floor of 2026-12-19, though, and the bots since then hit poor targets no more than people do (13% and 14%).
+  What was left was the hour: instants in the bots' own main phase, mended the same day (`removal-policy-review.md`, last section).
 
 ## Cards that lose games
 

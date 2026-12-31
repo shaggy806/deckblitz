@@ -103,6 +103,16 @@ describe("an instant's removal waits for its moment", () => {
     expect(castAt(waiting().act(game.controllerView(A)), held[0], ids[0])).toBe(true);
   });
 
+  it("is kept from one that earns on its controller's turn alone, until that turn begins", () => {
+    // Hero of Bladehold makes its Soldiers as it attacks.
+    const { game, held, ids } = mainPhase(3, ["Murder"], ["Hero of Bladehold"]);
+    const bot = waiting();
+    const first = bot.act(game.controllerView(A));
+    expect(first.type === "cast-spell" && first.card === held[0]).toBe(false);
+    game.advanceUntil((s) => s.turn.step === "upkeep" && s.priority.holder === A && activePlayerOf(s) === B);
+    expect(castAt(bot.act(game.controllerView(A)), held[0], ids[0])).toBe(true);
+  });
+
   it("is kept from a body however big, until it attacks", () => {
     // Ghalta is a 12/12 trampler and nothing more: no problem of ours until
     // he is pointed at us, and exiled then before he deals a point.

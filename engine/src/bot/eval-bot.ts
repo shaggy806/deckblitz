@@ -144,7 +144,7 @@ import {
   commanderDamageCost,
   drawsPerFiring,
   decidesTheGame,
-  engineScore,
+  earnsOnEveryTurn, engineScore,
   isAnswer,
   isRemoval,
   libraryTopOf,
@@ -1970,11 +1970,10 @@ function rankValue(state: GameState, cards: CardRegistry, ref: TargetRef): numbe
 }
 
 /** How much of an engine (`engineScore`: cards, and tokens at half, a round)
- * a creature has to be for an instant's removal to go at it in any window,
- * where a lesser one waits for the creature to attack us or for the end of
- * the turn before ours (`waitsForItsMoment`): a card a round. What it keeps
- * doing is lost to its controller from the turn it dies, so sooner is
- * better; a body does nothing until it attacks. */
+ * a creature has to be for an instant's removal to go at it before it attacks
+ * us or the end of the turn before ours comes (`waitsForItsMoment`): a card a
+ * round. What it keeps doing is lost to its controller from the turn it dies;
+ * a body does nothing until it attacks. */
 const ENGINE_KILLED_NOW = 1;
 
 /** How much more a removal that can wait has to do in answer to what is on the
@@ -1995,10 +1994,20 @@ const FLASH_GIVES_WAY = 1;
  * one had nothing for its mana: about a mana. */
 const TAPPED_LATER = 1;
 
-/** Whether `ref` is a permanent an instant's removal shouldn't wait for
- * ({@link ENGINE_KILLED_NOW}). */
+/**
+ * Whether `ref` is a permanent an instant's removal shouldn't wait for: an
+ * engine ({@link ENGINE_KILLED_NOW}) that earns on every player's turn
+ * (Sheoldred, the Apocalypse), or any as its controller's turn comes round,
+ * the last moment before it earns again. Till then it is kept, for something
+ * worse may come down first: in the kept games people cast one instant at a
+ * creature in seven chances in their own main phase, and later in the round one in
+ * four, where the bots went at an engine at once, in their own (2026-12-31,
+ * `docs/plans/card-strength.md`, "What people aim at").
+ */
 function isEngineNow(state: GameState, cards: CardRegistry, ref: TargetRef): boolean {
-  return ref.kind === "object" && engineScore(state, cards, ref.object) >= ENGINE_KILLED_NOW;
+  if (ref.kind !== "object" || engineScore(state, cards, ref.object) < ENGINE_KILLED_NOW) return false;
+  const object = state.objects[ref.object]!;
+  return activePlayerOf(state) === object.controller || (cards.has(object.cardName) && earnsOnEveryTurn(cards.get(object.cardName)));
 }
 
 /** Whether `ref`, a creature, takes `me` out of the game with one hit: its
