@@ -42,10 +42,13 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { ownLibraryTopSeen } from "../view.js";
 import { poolSize } from "../mana.js";
+import type { ManaUnit } from "../mana.js";
+import { openManaSources } from "./features.js";
 import { knownEnds } from "./seat-memory.js";
 import {
   CombatRolloutController,
   DefendingRolloutController,
+  EndlessManaController,
   SpendingRolloutController,
   rollout,
   rolloutAborted,
@@ -98,6 +101,11 @@ export interface TurnPlanHooks {
    * permanent of ours with a {T} ability, or haste for one that has just come
    * (`EvalBotController.opensTapAbility`). */
   opens?(state: GameState, move: Action): boolean;
+  /** Who makes our attack where it makes mana whatever is blocked
+   * (`attackMakesMana`), `null` for any other board: a line that begins with
+   * that attack is gone on from whatever it scores with nothing cast after it,
+   * and the attack is the bot's own, v1's going at whom it would. */
+  attackThatPays?(state: GameState): PlayerController | null;
   /** The land to lay on `view`'s board, a drop left and one in hand that isn't
    * `unknown`; `null` for none. Lands are laid before a turn's search, so no
    * line has them among its moves, and an answer priced by the turn it leaves
@@ -133,18 +141,23 @@ export interface PlanClock {
 /** The board a step is played on, as much of it as decides what the step
  * does: whose permanents and cards are where, life totals, our floating
  * mana. A replay that finds another board plans again. `withCards` false
- * leaves our hand and graveyard out, for a line that goes on whatever it
- * draws or mills.
+ * leaves our hand and graveyard and exile out, for a line that goes on
+ * whatever it draws or mills.
  *
  * Our graveyard, for what a line's own mill turns up: a plan is made over
  * cards dealt for it, and in one the mills put three creature cards there and
  * Mausoleum Secrets found a card; at the table they put none, and the step was
  * played all the same and found nothing (the user's Liliana game, 352VY-1
- * turn 21, 2026-12-15). */
+ * turn 21, 2026-12-15).
+ *
+ * Exile, for what we exile to play this turn (Jeska's Will, Light Up the
+ * Stage): Lidless Gaze was cast for the four cards the plan dealt it, and with
+ * four others there the plan went on to Monstrosity of the Lake, 87 points
+ * under Dihada, Binder of Wills (`bot:own-scores`, 2026-12-30). */
 export function boardKey(state: GameState, me: PlayerId, withCards = true): string {
   const battlefield = [...state.zones.shared.battlefield].sort().join(",");
   const mine = state.zones.perPlayer[me];
-  const hand = withCards ? `${[...(mine?.hand ?? [])].sort().join(",")}/${[...(mine?.graveyard ?? [])].sort().join(",")}` : "";
+  const hand = withCards ? [mine?.hand ?? [], mine?.graveyard ?? [], state.zones.shared.exile].map((zone) => [...zone].sort().join(",")).join("/") : "";
   const life = state.turnOrder.map((p) => state.players[p]?.life ?? 0).join(",");
   const pool = poolSize(state.players[me]?.manaPool ?? []);
   return `${state.turn.number}|${state.turn.step}|${battlefield}|${hand}|${life}|${pool}`;
@@ -232,12 +245,21 @@ function combatSeats(state: GameState, registry: CardRegistry, me?: PlayerId): R
 
 const CEILING = 2_000;
 
-/** From our first main phase, pass on through combat — our attack as v1's —
- * to our second, with priority back and nothing on the stack; `null` if the
- * turn ends first. */
-function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId): Game | null {
+/** The most steps of a turn spending a loop's mana that are played out to
+ * judge it, and the fewest, whatever the clock says. */
+const ENDLESS_CEILING = 500;
+const ENDLESS_LEAST = 60;
+/** The most times its mana floats again: an X spell takes all there is. */
+const ENDLESS_REFILLS = 8;
+
+/** From our first main phase, pass on through combat — our attack as v1's, or
+ * as `seat` makes it — to our second, with priority back and nothing on the
+ * stack; `null` if the turn ends first. */
+function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId, seat: PlayerController | null = null): Game | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
+    const seats = combatSeats(state, registry, me);
+    if (seat !== null) seats[me] = seat;
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
     const turn = state.turn.number;
     sim.dispatch({ type: "pass-priority", player: me });
     let steps = 0;
@@ -275,7 +297,7 @@ export function passOut(state: GameState, registry: CardRegistry, me: PlayerId):
 
 /** {@link passOut}, our seat spending what it has instead of passing: v1's
  * casts and activations, an ability as often as there is mana for it, and
- * then its attack. What infinite mana is worth to us. */
+ * then its attack. */
 export function spendOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
   return rollout(() => {
     const seats = { ...combatSeats(state, registry, me), [me]: new SpendingRolloutController(me, registry) };
@@ -283,6 +305,45 @@ export function spendOut(state: GameState, registry: CardRegistry, me: PlayerId)
     const turn = state.turn.number;
     let steps = 0;
     sim.advanceUntil(untilDeadline((s) => (steps += 1) > CEILING || s.turn.number !== turn));
+    return sim.state;
+  });
+}
+
+/** {@link spendOut} with the mana of a loop, which there is always more of:
+ * `plenty` of it floats, and does again whenever half of that is spent. What
+ * it is worth to us is read off the board it has bought once `expired` or
+ * {@link ENDLESS_CEILING} steps on, the turn over or not. A whole deck cast
+ * in one turn was nine seconds' playing out (Isochron Scepter and Dramatic
+ * Reversal, 2026-12-31), and what it is worth is plain long before. */
+export function spendEndless(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  plenty: readonly ManaUnit[],
+  expired?: () => boolean,
+): GameState | null {
+  return rollout(() => {
+    const seats = { ...combatSeats(state, registry, me), [me]: new EndlessManaController(me, registry) };
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
+    const turn = state.turn.number;
+    const low = (s: GameState): boolean =>
+      s.priority.holder === me &&
+      s.awaiting === null &&
+      s.zones.shared.stack.length === 0 &&
+      s.turn.step.endsWith("main") &&
+      poolSize(s.players[me].manaPool) < poolSize(plenty) / 2;
+    let steps = 0;
+    for (let times = 0; times < ENDLESS_REFILLS; times += 1) {
+      sim.state.players[me].manaPool = [...sim.state.players[me].manaPool, ...plenty];
+      let spent = false;
+      sim.advanceUntil(
+        untilDeadline((s) => {
+          if ((steps += 1) > ENDLESS_CEILING || s.turn.number !== turn || (steps > ENDLESS_LEAST && expired?.() === true)) return true;
+          return (spent = low(s));
+        }),
+      );
+      if (!spent) break;
+    }
     return sim.state;
   });
 }
@@ -508,9 +569,9 @@ export function planTurn(
    * the caller's own "pass", and with nothing to attack with, a move after
    * combat is the same move before it.
    */
-  const combat = (node: Node, board: string): Node | null => {
+  const combat = (node: Node, board: string, seat: PlayerController | null = null): Node | null => {
     if (node.combatDone || out() || !hooks.mayAttack(node.game.state)) return null;
-    const fought = spend(() => throughCombat(node.game.state, registry, me));
+    const fought = spend(() => throughCombat(node.game.state, registry, me, seat));
     if (fought === null) return null;
     const child = after(node, "combat", board, fought, true);
     return movesOf(child).length > 0 ? child : null;
@@ -604,7 +665,8 @@ export function planTurn(
     pending.push(child);
     if (allGiven && !ahead.includes(move) && goesOn(child)) open += 1;
   }
-  const fought = combat(root, rootBoard);
+  const paying = root.combatDone ? null : (hooks.attackThatPays?.(state) ?? null);
+  const fought = combat(root, rootBoard, paying);
   if (fought !== null) pending.push(fought);
   // A first move that could be paid the other way may chain where none does
   // as usually paid (`spared`, tried once the first moves are scored).
@@ -661,6 +723,16 @@ export function planTurn(
       const node = children.find((c) => c.node.steps[0] === move)?.node;
       if (node !== undefined && !frontier.includes(node) && goesOn(node)) frontier.push(node);
     }
+    // And the attack that made mana, for what it pays for.
+    if (
+      paying !== null &&
+      fought !== null &&
+      !frontier.includes(fought) &&
+      openManaSources(fought.game.state, registry, me) > openManaSources(state, registry, me) &&
+      goesOn(fought)
+    ) {
+      frontier.push(fought);
+    }
     // And a move paid the other way, whatever the beam: it is there only for
     // the move it opens.
     frontier.push(...others);
@@ -710,9 +782,10 @@ export function planTurn(
  * `steps` played in order from `state` as `planTurn` plays a line — each move
  * resolved, `"combat"` passed through — then the turn passed out and scored:
  * the line those steps make. `null` when the engine refuses one of them
- * there, one never comes back to us, or the game ends on the way. For an
- * order of a line's moves `planTurn` never tried: its beam starts from the
- * best few first moves, and a payoff alone is seldom one of them
+ * there, one never comes back to us, or the game ends on the way; a last step
+ * that wins it is a finished line, as `planTurn` keeps one. For an order of a
+ * line's moves `planTurn` never tried: its beam starts from the best few first
+ * moves, and a payoff alone is seldom one of them
  * (`EvalBotController.planLines` moves it to the front).
  */
 export function replayLine(
@@ -729,8 +802,15 @@ export function replayLine(
     boards.push(boardKey(game.state, me));
     before.push(game.state);
     const next =
-      step === "combat" ? throughCombat(game.state, registry, me) : simulateSettled(game.state, registry, me, step);
-    if (next === null || next.state.result.over) return null;
+      step === "combat"
+        ? throughCombat(game.state, registry, me, hooks.attackThatPays?.(game.state) ?? null)
+        : simulateSettled(game.state, registry, me, step);
+    if (next === null || next.state.result.over) {
+      if (step === "combat" || boards.length < steps.length) return null;
+      const won = simulateAction(game.state, registry, step, "stack", "combat");
+      if (won?.result.over !== true || won.result.winner !== me) return null;
+      return { steps, boards, before, value: hooks.value(won, { steps, before }), end: won };
+    }
     game = next;
   }
   const end = passOut(game.state, registry, me);

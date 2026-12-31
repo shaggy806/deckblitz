@@ -37,14 +37,15 @@ import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { costLosesSource, isManaAbility } from "./abilities.js";
 import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
-import type { CardDefinition, StaticAbility, StaticCondition } from "./cards/define.js";
+import type { CardDefinition, CountSpec, StaticAbility, StaticCondition } from "./cards/define.js";
 import { bestowedDefinition, enchantsGraveyardCard, licidDefinition } from "./cards/define.js";
 import { castTexts, definitionCast, offerTexts } from "./cast-text.js";
 import type { CastText } from "./cast-text.js";
-import { computeCharacteristics, lethalDamageLeft, staticConditionMet } from "./characteristics.js";
+import { computeCharacteristics, countValue, lethalDamageLeft, staticConditionMet } from "./characteristics.js";
+
 import type { CopyExceptions } from "./characteristics-patch.js";
 import { playerCantLoseGame, playerCantLoseLife } from "./prohibitions.js";
-import { matchesFilter, weightedMatches } from "./filter.js";
+import { manaValueOfObject, matchesFilter, weightedMatches } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { EffectAmount, EffectSpec, PlayerScope } from "./effects.js";
 import type { ObjectRef } from "./refs.js";
@@ -1663,6 +1664,11 @@ export function auraPolarity(def: CardDefinition): Polarity {
     // Lignify): whatever it gets beside, the loss is the point — even a 3/3
     // Elk (Kenrith's Transformation) is a lock on a commander.
     if (ability.loseAllAbilities === true) return "harm";
+    // "Enchanted permanent is a Vehicle artifact with crew 5 and it loses all
+    // other card types" (Swift Reconfiguration), or "a colorless Forest land"
+    // (Song of the Dryads): no creature any more. Read as neither, it went on
+    // its own caster's best one.
+    if (ability.setTypes !== undefined && !ability.setTypes.includes("creature")) return "harm";
     // A Zendikon's "enchanted land is a 3/3 black Ooze creature": a land
     // made a creature fights for its controller, whatever it can't do —
     // Guardian Zendikon's defender is a wall's, not a penalty.
@@ -2601,11 +2607,19 @@ function askedOf(
 
 /** A damage amount, where it can be told: a fixed number, X, a trigger's
  * snapshotted value, the power of what set the trigger off (Terror of the
- * Peaks: the entering creature's, as it is now), a count of permanents
- * (Scourge of Valkas: the Dragons you control, each token of a stack one,
- * counted now; both are read again as it resolves), or a sum of these
+ * Peaks: the entering creature's, as it is now) or of the source itself, the
+ * mana value of the spell that set it off, the counters on the source, a count
+ * of permanents (Scourge of Valkas: the Dragons you control, each token of a
+ * stack one, counted now; all are read again as it resolves) or of cards in
+ * graveyards, devotion, or a sum, a product or a difference of these
  * (Stonesplitter Bolt's "twice X" once bargained). Not a count that turns on
- * what it is aimed at (Anathemancer's "nonbasic lands that player controls"). */
+ * what it is aimed at (Anathemancer's "nonbasic lands that player controls").
+ *
+ * Unread, a trigger is aimed with no idea what it kills: Thor, God of
+ * Thunder's three, "equal to that spell's mana value", went at a 2/10, and
+ * nobody asked whether his triggers between them finish a player
+ * (`bot/finishing.ts`; kept game CHU9L-1 turn 32, 2026-12-28). So was the aimed
+ * damage of 93 cards of the pool. */
 function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   if (typeof amount === "number") return amount;
   if (amount === "x") return ctx.x;
@@ -2613,17 +2627,45 @@ function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   const live = amount as {
     readonly triggerValue?: unknown;
     readonly powerOf?: unknown;
+    readonly manaValueOf?: unknown;
+    readonly countersOn?: unknown;
+    readonly counter?: string;
     readonly sum?: readonly unknown[];
+    readonly product?: readonly unknown[];
+    readonly difference?: readonly unknown[];
     readonly countOf?: CardFilter;
+    readonly countInGraveyard?: CardFilter;
+    readonly devotionTo?: unknown;
     readonly times?: number;
   };
+  /** Whether it says nothing besides `keys`. */
+  const only = (...keys: string[]): boolean => Object.keys(live).every((key) => keys.includes(key));
   if (live.triggerValue === true) return ctx.triggerValue;
-  if (live.powerOf === "trigger-object") return triggerObjectPower(ctx.asked);
-  if (live.sum !== undefined) {
-    return live.sum.reduce<number | undefined>((total, part) => {
-      const more = knownAmount(part, ctx);
-      return total === undefined || more === undefined ? undefined : total + more;
-    }, 0);
+  if (live.powerOf === "trigger-object") return powerIn(ctx.asked, ctx.asked?.triggerObject);
+  if (live.powerOf === "source" && only("powerOf")) return powerIn(ctx.asked, ctx.asked?.source.id);
+  if (live.manaValueOf === "trigger-object" && only("manaValueOf")) {
+    const id = ctx.asked?.triggerObject;
+    const spell = id === undefined ? undefined : ctx.asked?.state.objects[id];
+    return ctx.asked === undefined || spell === undefined ? undefined : manaValueOfObject(ctx.asked.registry, spell);
+  }
+  if (live.countersOn === "source" && only("countersOn", "counter")) {
+    const source = ctx.asked?.state.objects[ctx.asked.source.id];
+    const counters = source?.zone === "battlefield" ? source.counters : source?.lastKnown?.counters;
+    if (counters === undefined) return undefined;
+    return live.counter !== undefined ? (counters[live.counter] ?? 0) : Object.values(counters).reduce((n, count) => n + count, 0);
+  }
+  const all = (parts: readonly unknown[]): readonly number[] | undefined => {
+    const known = parts.map((part) => knownAmount(part, ctx));
+    return known.every((n) => n !== undefined) ? known : undefined;
+  };
+  if (live.sum !== undefined) return all(live.sum)?.reduce((total, n) => total + n, 0);
+  if (live.product !== undefined && only("product")) return all(live.product)?.reduce((total, n) => total * n, 1);
+  if (live.difference !== undefined && only("difference")) {
+    const [from, less] = all(live.difference) ?? [];
+    return from === undefined || less === undefined ? undefined : Math.max(0, from - less);
+  }
+  if (ctx.board !== undefined && ((live.countInGraveyard !== undefined && only("countInGraveyard")) || (live.devotionTo !== undefined && only("devotionTo")))) {
+    return countValue(live as CountSpec, ctx.board.state, ctx.board.registry, ctx.board.you, ctx.asked?.source.id);
   }
   if (live.countOf !== undefined && ctx.board !== undefined) {
     if (Object.keys(live).some((key) => key !== "countOf" && key !== "times")) return undefined;
@@ -2635,10 +2677,9 @@ function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   return undefined;
 }
 
-/** The power of the creature that set the trigger off: what it has now or, once
- * it has left, what it last had (rule 608.2h). */
-function triggerObjectPower(asked: DamageContext["asked"]): number | undefined {
-  const id = asked?.triggerObject;
+/** The power of the creature `id`, a trigger's source or what set it off: what
+ * it has now or, once it has left, what it last had (rule 608.2h). */
+function powerIn(asked: DamageContext["asked"], id: ObjectId | undefined): number | undefined {
   const object = id === undefined ? undefined : asked?.state.objects[id];
   if (asked === undefined || object === undefined) return undefined;
   return object.zone === "battlefield" ? computeCharacteristics(asked.state, asked.registry, object.id).power : object.lastKnown?.power;

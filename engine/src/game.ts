@@ -376,7 +376,6 @@ import {
   opponentsVoting,
   optionOpen,
   pileFateAlways,
-  protectionLabel,
   substituteChosen,
   substituteChosenCreatureType,
   substituteChosenCardName,
@@ -500,6 +499,7 @@ import {
   type SetMember,
 } from "./object-sets.js";
 import { goadersOf } from "./goad.js";
+import { protectionLabel } from "./protection-words.js";
 import { answeringPlayer, attackChooser, decidingPlayer, voteChooser } from "./player-control.js";
 import type {
   AddedPhase,
@@ -1008,6 +1008,12 @@ function onlyByGranter(ability: ActivatedAbility, granter: PlayerId): ActivatedA
  * Far past any real chain: a storm count or a token engine resolves dozens. */
 const LOOP_RESOLUTIONS = 1_000;
 
+/** Resolutions before a cycle that goes round on nothing but its players
+ * saying no ("if they don't, …") has one of them choose differently (rule
+ * 732.3). Nobody is after anything by such a loop, so it isn't left to run as
+ * long as one that may be a draw. */
+const LOOP_REFUSALS = 100;
+
 /** The actions that make, propose and answer a loop shortcut: never steps of
  * the loop (`GameState.loopMark`). */
 const LOOP_CONTROL: ReadonlySet<Action["type"]> = new Set(["mark-loop", "propose-shortcut", "answer-shortcut"]);
@@ -1025,6 +1031,10 @@ const LOOP_TRAIL = 512;
 /** The longest cycle looked for, and how many times over it must repeat. */
 const LOOP_PERIOD_MAX = 32;
 const LOOP_REPEATS = 8;
+/** What a "you may" answered no ends with in that trail: where the no does
+ * something of its own ("if they don't, …"), and where it doesn't. */
+const LOOP_REFUSAL = ":no";
+const LOOP_IDLE_REFUSAL = ":nothing";
 
 /** The replacement effects already applied to a damage event (rule 614.5):
  * static ones by key, shields by identity. Lives only for one `dealDamage`
@@ -2067,6 +2077,17 @@ interface TriggeredEntry {
   readonly ability: TriggeredAbility;
   readonly ref?: GrantedAbilityRef;
   readonly lost?: true;
+  /** What gives it by a static (`GrantedActivated.by`). */
+  readonly by?: ObjectId;
+}
+
+/** An activated ability a permanent has from something, and where it's kept. */
+interface GrantedActivated {
+  readonly ability: ActivatedAbility;
+  readonly ref: GrantedAbilityRef;
+  /** The permanent, card or emblem whose static gives it; absent for one an
+   * effect that has resolved gave it (`PtModifier.grantsActivated`). */
+  readonly by?: ObjectId;
 }
 
 /** A copy effect's exceptions as the copiable modifier the copy carries
@@ -3928,10 +3949,14 @@ export class Game {
   /** The `eventSeq` as the first of those began: whatever was on the stack by
    * then was waiting before any of them. */
   private countedSince = 0;
-  /** Whether this run of resolutions has already demanded different choices
-   * of the players in its loop (`GameState.loopBreak`) — repeating anyway,
-   * nothing can stop it. */
-  private loopBreakDemanded = false;
+  /** The players of whom this run of resolutions has already demanded a
+   * different choice in its loop (`GameState.loopBreak`): once it has been
+   * asked of all of them and goes round anyway, nothing can stop it. */
+  private readonly loopBroken = new Set<PlayerId>();
+  /** How many abilities and spells the stack held when it was last checked for
+   * a cycle. A loop puts back what it takes off; triggers that were waiting
+   * together, however many, bring it down. */
+  private stackAtCheck = Infinity;
   /** While a simultaneous entry is being announced: the batched
    * `enters-battlefield` triggers ("whenever one or more … enter") that have
    * already fired for it, keyed `source#ability`, so each fires once per
@@ -4384,8 +4409,45 @@ export class Game {
       effectiveCost: (cardId, caster) => this.displayCostOf(caster, cardId),
       commanderTax: (cardId, caster) => this.commanderTaxOwed(caster, cardId),
       maxLands: (who) => this.maxLandsFor(who),
+      abilitiesGiven: this.abilitiesGivenReader(),
       ...options,
     });
+  }
+
+  /**
+   * What the statics of other permanents (and emblems) give a permanent now,
+   * in words, for the view to write on it (`ViewOptions.abilitiesGiven`): an
+   * ability a line, in the order it got them, as its text would print them —
+   * Leather Armor's "Ward {1}", Cryptolith Rite's "{T}: Add one mana of any
+   * color.", Mikaeus's "Undying". A trigger it has several of says how many,
+   * since each triggers ("Ward {1} ×2", rule 702.21c). Not what its own
+   * statics give it, which its text says, nor what an effect that has resolved
+   * did, which the view reads off its modifiers.
+   *
+   * A reader rather than a method, so that what grants anything is looked for
+   * once a view; on most boards nothing does.
+   */
+  private abilitiesGivenReader(): (id: ObjectId) => readonly string[] {
+    let grants: { readonly activated: readonly GrantSource[]; readonly triggered: readonly TriggeredGrantSource[] } | null = null;
+    return (id) => {
+      grants ??= { activated: this.activatedGrantSources(), triggered: this.triggeredGrantSources() };
+      const { activated, triggered } = grants;
+      const object = this.state.objects[id];
+      if (object?.zone !== "battlefield" || (activated.length === 0 && triggered.length === 0)) return [];
+      const lines = new Set<string>();
+      if (activated.length > 0) {
+        for (const { ability, by } of this.grantedOnPermanent(object, activated)) {
+          if (by !== undefined && by !== id) lines.add(ability.text);
+        }
+      }
+      const times = new Map<string, number>();
+      if (triggered.length > 0) {
+        for (const { ability, by, lost } of this.effectiveTriggeredEntries(id, triggered)) {
+          if (by !== undefined && by !== id && lost !== true) times.set(ability.text, (times.get(ability.text) ?? 0) + 1);
+        }
+      }
+      return [...lines, ...[...times].map(([text, n]) => (n > 1 ? `${text} ×${n}` : text))];
+    };
   }
 
   // --- driving the game ------------------------------------------------
@@ -4649,9 +4711,10 @@ export class Game {
       if (decision !== undefined && this.mandatoryResolutions > 0) {
         // An answer inside a chain of resolutions is part of any loop it's
         // in (`noteMandatoryResolution`) — and a player that loop is making
-        // choose differently says no to its "you may" (rule 732.3).
+        // choose differently answers its "you may" the other way (rule 732.3).
         action = this.loopBreakingAnswer(action);
-        this.resolutionTrail.push(`?${actionPlayer(action)}:${action.type}`);
+        const no = action.type !== "choose-modes" || action.modes.length > 0 ? "" : this.refusalActs() ? LOOP_REFUSAL : LOOP_IDLE_REFUSAL;
+        this.resolutionTrail.push(`?${actionPlayer(action)}:${action.type}${no}`);
       } else {
         // Anything else a player does is a choice a loop of mandatory
         // actions doesn't contain.
@@ -8071,6 +8134,22 @@ export class Game {
           ? this.libraryTopMinX(player, card, face ?? 0, this.xPaymentCeiling(player))
           : 0;
       if (topLeastX === null) continue;
+      // And the most: Lurrus's "mana value 2 or less" reaches a Hangarback
+      // Walker at X 1 and no higher (601.3e).
+      const permitted =
+        variantCost !== null && parseManaCost(variantCost).x > 0
+          ? this.permittedMostX(player, card, face ?? 0, via, graveyardGrant, topLeastX)
+          : undefined;
+      // A modal spell isn't offered X by X (`xFilter`, below): the most it may
+      // be under a "can't cast" that reads mana value (Lavinia, Azorius
+      // Renegade over Kozilek's Command), of what can be paid.
+      const barredByX = def.castModal !== null && variantCost !== null && parseManaCost(variantCost).x > 0 && this.castProhibitionReadsManaValue(player);
+      const xPlanAt = (paid: string | null, targets: number): { maxX: number; convoke: PaidConvoke[] } => {
+        const plan = this.xPlanFor(player, card, def, paid, face ?? 0, payingFor(paid), targets);
+        const payable = Math.min(plan.maxX, permitted ?? plan.maxX);
+        const maxX = barredByX ? this.unbarredMostX(player, card, def, payable) : payable;
+        return maxX === plan.maxX ? plan : { ...plan, maxX };
+      };
       const ownLeastX =
         altOffer?.suspendCost === true && def.suspend?.n === "x"
           ? 1
@@ -8183,7 +8262,7 @@ export class Game {
         if (variantCost !== null && parseManaCost(variantCost).x > 0) {
           this.targetCostReductionAssumed = this.spellPricedByTargets(def, player, card);
           try {
-            most = this.xPlanFor(player, card, def, variantCost, face ?? 0, payingFor(variantCost)).maxX;
+            most = xPlanAt(variantCost, 0).maxX;
           } finally {
             this.targetCostReductionAssumed = false;
           }
@@ -8220,7 +8299,12 @@ export class Game {
         let most = n;
         while (most > least && !castableAt(0, most).castable) most -= 1;
         sacrificeRange = { least, most };
-        manaAffordable = true;
+        // What creatures tapped pay beside the fewest (the offer's `xProof`,
+        // one fewer for each more). Read as paid by mana alone, a Rottenmouth
+        // Viper with five lands tapped was cast for nothing (`bot:strength`,
+        // 2026-12-30).
+        provenTaps = castableAt(0, least).taps;
+        manaAffordable = provenTaps.length === 0;
       } else {
         const at = castableAt(0);
         if (!at.castable) continue;
@@ -8385,8 +8469,7 @@ export class Game {
         this.castRouteSacrifice(player, card, face ?? 0, via, graveyardGrant),
       ).filter((id) => via !== "escape" || this.whyGraveyardPaysTwice(player, card, def, way, id, undefined, undefined) === null);
       const sacrifices = sacrificeAtX ? sacrificed : givable(sacrificed, undefined, provenTaps);
-      const manaXPlan =
-        parseManaCost(cost).x > 0 ? this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), pricedAt) : null;
+      const manaXPlan = parseManaCost(cost).x > 0 ? xPlanAt(cost, pricedAt) : null;
       // The most life that can be paid once the mana is, up to `most`: a painland
       // the mana needs takes its damage first (rule 601.2g).
       const lifeAfterMana = (most: number): number => {
@@ -8396,7 +8479,7 @@ export class Game {
       };
       // "{X}{B}, pay X life" (Bond of Agony): no more than the life there is to
       // pay, whatever the lands can make (the ruling; rule 119.4).
-      const xPlan =
+      const xPlanKeeping =
         manaXPlan !== null && def.additionalCost?.payLifeX === true
           ? {
               ...manaXPlan,
@@ -8408,6 +8491,14 @@ export class Game {
               ),
             }
           : manaXPlan;
+      // What is given up for the spell may be what would have paid for it
+      // (Reshape and a Treasure): the offer is made at the most X any of them
+      // leaves, and names those that leave less.
+      const xGiving =
+        xPlanKeeping === null || sacrifices.length === 0
+          ? null
+          : Game.mostXGiving(sacrifices, xPlanKeeping.maxX, xFloor, (left, x) => givable(left, x, provenTaps));
+      const xPlan = xPlanKeeping === null || xGiving === null ? xPlanKeeping : { ...xPlanKeeping, maxX: xGiving.most };
       // "Sacrifice X creatures" (Eliminate the Competition): an X the mana
       // cost needn't have, as many as there are to sacrifice once the mana is
       // paid.
@@ -8445,7 +8536,7 @@ export class Game {
         xPlan === null || targetCount === undefined
           ? undefined
           : Array.from({ length: targetCount.max - targetCount.min + 1 }, (_, i) =>
-              targetCount.min + i === pricedAt ? xPlan : this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targetCount.min + i),
+              targetCount.min + i === pricedAt ? xPlan : xPlanAt(cost, targetCount.min + i),
             );
       const maxXByTargetCount = xPlansByTargetCount?.map((plan) => Math.max(0, plan.maxX));
       // "Up to X target …" / "X target …" (Pest Infestation, Curse of the
@@ -8512,8 +8603,7 @@ export class Game {
       // spell cheaper or dearer (Crackle with Power under Hinata).
       const payableAt =
         xPlan !== null && groupByX && this.withFace(card, face ?? 0, () => this.costDependsOnTargets(player, card, def, cost, 1))
-          ? (targets: number): number =>
-              Math.max(0, this.xPlanFor(player, card, def, cost, face ?? 0, payingFor(cost), targets).maxX)
+          ? (targets: number): number => Math.max(0, xPlanAt(cost, targets).maxX)
           : (): number => payableX ?? 0;
       const xGroup =
         payableX !== undefined && targetCount === undefined && (groupReadsX(specs) || totalByX !== undefined)
@@ -8561,6 +8651,7 @@ export class Game {
               sacrifice: {
                 choices: sacrifices,
                 ...(def.additionalCost?.exilesSacrifice === true ? { exile: true as const } : {}),
+                ...(xGiving !== null && Object.keys(xGiving.less).length > 0 ? { maxX: xGiving.less } : {}),
               },
             }
           : {}),
@@ -8875,6 +8966,15 @@ export class Game {
                   manaAffordable,
                   // Improvise pays only the generic part.
                   maxCreatures: mostTapped(atMaxX, kinds.convoke),
+                  ...(sacrificeRange !== null && !manaAffordable
+                    ? {
+                        xProof: {
+                          atX: sacrificeRange.least,
+                          genericPerX: -(def.additionalCost?.sacrificeReduces ?? def.additionalCost?.reducesPerX ?? 0),
+                          payments: provenTaps,
+                        },
+                      }
+                    : {}),
                   ...(xPlan !== null
                     ? {
                         xProof: {
@@ -20395,6 +20495,63 @@ export class Game {
   }
 
   /**
+   * The most X, from `most` down to `least`, that a spell leaves payable with
+   * one of `sacrifices` given up for it, and `less`: those of them that leave
+   * less than that, each with its own. `payableAt` says which of some leave X
+   * payable; nearly all do at the first asking (`sacrificesBeside`).
+   */
+  private static mostXGiving(
+    sacrifices: readonly ObjectId[],
+    most: number,
+    least: number,
+    payableAt: (some: readonly ObjectId[], x: number) => readonly ObjectId[],
+  ): { readonly most: number; readonly less: Readonly<Record<ObjectId, number>> } {
+    const leaves = new Map<ObjectId, number>();
+    let left = sacrifices;
+    for (let x = most; x >= least && left.length > 0; x -= 1) {
+      const paid = new Set(payableAt(left, x));
+      for (const id of paid) leaves.set(id, x);
+      left = left.filter((id) => !paid.has(id));
+    }
+    const best = Math.max(least, ...leaves.values());
+    return { most: best, less: Object.fromEntries([...leaves].filter(([, x]) => x < best)) };
+  }
+
+  /**
+   * The most `{X}` at which the permission this cast is made under lets
+   * `player` cast `cardId` as `face`, `least` being one it allows: what its
+   * filter says of the mana value counts the X announced (rules 601.3e,
+   * 202.3e). Offered at whatever the mana paid, a Hangarback Walker under
+   * Lurrus of the Dream-Den or Serra Paragon was refused at that X
+   * (`bot:strength`, 2026-12-30). `undefined` where nothing caps it.
+   */
+  private permittedMostX(
+    player: PlayerId,
+    cardId: ObjectId,
+    face: number,
+    via: CastVia | undefined,
+    grant: GraveyardGrant | undefined,
+    least: number,
+  ): number | undefined {
+    const allows =
+      via === "library-top"
+        ? (x: number): boolean => this.libraryTopCastPermissions(player, cardId, face, x).length > 0
+        : via === "graveyard-permission"
+          ? (x: number): boolean => this.findGraveyardGrant(player, cardId, face, grant, x) !== null
+          : undefined;
+    if (allows === undefined) return undefined;
+    let past = this.xPaymentCeiling(player);
+    if (past <= least || allows(past)) return undefined;
+    let most = least;
+    while (past - most > 1) {
+      const x = (most + past) >> 1;
+      if (allows(x)) most = x;
+      else past = x;
+    }
+    return most;
+  }
+
+  /**
    * Whether `player` may cast `cardId`, the top card of their library, as
    * `face` only by paying life equal to its mana value rather than its mana
    * cost (Bolas's Citadel — an alternative cost, rule 118.9, X 0 by 107.3b):
@@ -21699,6 +21856,12 @@ export class Game {
     // that enters under another player's control instead (Gather Specimens)
     // has that player choose.
     chooser = this.enteringUnder(id, chooser);
+    // `moveObject` puts nothing onto the battlefield that a player who has left
+    // the game owns, nor under one (rules 800.4a, 800.4b), so nobody is asked.
+    // Realmwalker, exiled by a Grasp of Fate, was asked of its owner turns
+    // after they had lost, as the Grasp's player lost too, and the game
+    // stopped on a choice no one could make (2026-12-29).
+    if ([object.owner, chooser].some((player) => this.state.players[player]?.hasLost === true)) return false;
     if (this.enterAsCopyAsked(id, chooser)) return true;
     for (let next = this.nextEnterChoice(id, chooser); next !== null; next = this.nextEnterChoice(id, chooser)) {
       // Exiled instead (Containment Priest), once what it copies is chosen
@@ -32030,7 +32193,7 @@ export class Game {
         ? { ability }
         : { ability, lost: true },
     );
-    const granted: { ability: TriggeredAbility; ref: GrantedAbilityRef }[] = [];
+    const granted: { ability: TriggeredAbility; ref: GrantedAbilityRef; by?: ObjectId }[] = [];
     // A one-shot grant rides on the object's own modifiers, so it works off
     // the battlefield too (a creature that died still has the modifier until
     // `moveObject` clears it).
@@ -32048,7 +32211,7 @@ export class Game {
       const sources = grantors ?? this.triggeredGrantSources();
       const grants: {
         ts: number;
-        entries: { ability: TriggeredAbility; ref: GrantedAbilityRef }[];
+        entries: { ability: TriggeredAbility; ref: GrantedAbilityRef; by: ObjectId }[];
       }[] = [];
       for (const { source, ability, staticIndex, abilities, granted: viaGrant, refs } of sources) {
         if (plane && source.id !== objectId) continue;
@@ -32061,6 +32224,7 @@ export class Game {
           ts: textSince(source),
           entries: abilities.map((grantedAbility, index) => ({
             ability: grantedAbility,
+            by: source.id,
             ref: refs?.[index] ?? (viaGrant
               ? { kind: "modifier", ability: grantedAbility }
               : {
@@ -32615,10 +32779,7 @@ export class Game {
 
   /** The abilities a permanent has from what grants them, its own modifiers'
    * first, then by the grantor's timestamp. */
-  private grantedOnPermanent(
-    target: GameObject,
-    grantors?: readonly GrantSource[],
-  ): readonly { readonly ability: ActivatedAbility; readonly ref: GrantedAbilityRef }[] {
+  private grantedOnPermanent(target: GameObject, grantors?: readonly GrantSource[]): readonly GrantedActivated[] {
     // Only what was granted after a loss of all its abilities (rule 613.7);
     // a loss "except mana abilities" (Blood Sun) leaves granted mana ones.
     const lostAt = abilitiesLostAt(this.state, this.registry,target);
@@ -32636,10 +32797,7 @@ export class Game {
     }
     const sources = grantors ?? this.activatedGrantSources();
     if (sources.length === 0) return own; // nothing else grants anything — the norm
-    const grants: {
-      ts: number;
-      entries: { ability: ActivatedAbility; ref: GrantedAbilityRef }[];
-    }[] = [];
+    const grants: { ts: number; entries: GrantedActivated[] }[] = [];
     for (const { source, ability, staticIndex, abilities, refs } of sources) {
       const kept = (grantedAbility: ActivatedAbility): boolean =>
         keeps(grantedAbility, (at) => grantOutlastsLoss(at, textSince(source)));
@@ -32650,8 +32808,9 @@ export class Game {
       const names = grantingNames(source);
       grants.push({
         ts: textSince(source),
-        entries: abilities.flatMap<{ ability: ActivatedAbility; ref: GrantedAbilityRef }>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
+        entries: abilities.flatMap<GrantedActivated>((grantedAbility, index) => !kept(grantedAbility) ? [] : [{
           ability: grantedAbility,
+          by: source.id,
           ref: refs?.[index] ?? {
             kind: "static",
             ...names,
@@ -40356,11 +40515,14 @@ export class Game {
    * (thirty-three Soul Wardens made at once are a thousand triggers): what was
    * waiting before all of those counted has the count begin again.
    * An answer given inside the chain (a trigger's target, a "you
-   * may") is part of the cycle rather than ending the count: the first time
-   * such a cycle repeats, the players answering in it must choose
-   * differently (`GameState.loopBreak` — their "you may" becomes a no, a
-   * copy's targets stay as they are), and if it goes round anyway it is a
-   * draw too. `runUntil`'s budget stays the
+   * may") is part of the cycle rather than ending the count: once such a
+   * cycle repeats, a player answering in it must choose differently — the
+   * active player if they are one, or else the first in turn order who is
+   * (rule 732.3; `GameState.loopBreak`). Their "you may" becomes a no, or a
+   * yes where it goes round on their no (two Charismatic Conquerors, each
+   * making a Vampire because the other's wasn't tapped), and a copy's
+   * targets stay as they are. Going round anyway it is the next one's to
+   * stop, and a draw once none is left. `runUntil`'s budget stays the
    * backstop for anything else.
    */
   private noteMandatoryResolution(): void {
@@ -40369,27 +40531,43 @@ export class Game {
     if ((top.stackedAtSeq ?? Infinity) < this.countedSince) this.countResolutionsAfresh();
     if (this.mandatoryResolutions === 0) this.countedSince = this.state.eventSeq;
     this.mandatoryResolutions += 1;
+
     this.resolutionTrail.push(
       top.kind === "ability" ? `${top.cardName}#${top.abilityKind}${top.abilityIndex ?? ""}` : `${top.cardName}`,
     );
     if (this.resolutionTrail.length > LOOP_TRAIL) this.resolutionTrail.splice(0, this.resolutionTrail.length - LOOP_TRAIL);
-    if (this.mandatoryResolutions < LOOP_RESOLUTIONS || this.mandatoryResolutions % LOOP_CHECK_EVERY !== 0) return;
+    if (this.mandatoryResolutions % LOOP_CHECK_EVERY !== 0) return;
+    // One object may stand for a hundred waiting triggers (`stackCount`).
+    const waiting = this.state.zones.shared.stack.reduce((sum, id) => sum + (this.state.objects[id]?.stackCount ?? 1), 0);
+    const feedsItself = waiting >= this.stackAtCheck;
+    this.stackAtCheck = waiting;
+    if (this.mandatoryResolutions < LOOP_REFUSALS) return;
     const period = loopPeriod(this.resolutionTrail);
     if (period === null) return;
-    // The players whose answers the cycle contains: a loop with an optional
-    // action isn't a draw (rule 104.4b) — those players must choose
-    // differently (732.2c, 732.3), once. Going round anyway, it has no way to
-    // stop, and it is one.
-    const choosers = new Set<PlayerId>();
+    // The players whose answers the cycle contains, and whether a no of theirs
+    // is among what it goes round on. A loop with an optional action isn't a
+    // draw (rule 104.4b): one of them must choose differently (732.3), and
+    // then the next. Going round after all of them, it has no way to stop,
+    // and is one. A no that does nothing is no part of it.
+    const refused = new Map<PlayerId, boolean>();
+    let onlyRefused = feedsItself;
     for (const entry of this.resolutionTrail.slice(-period)) {
-      if (entry.startsWith("?")) choosers.add(entry.slice(1, entry.indexOf(":")) as PlayerId);
+      if (!entry.startsWith("?") || entry.endsWith(LOOP_IDLE_REFUSAL)) continue;
+      const player = entry.slice(1, entry.indexOf(":")) as PlayerId;
+      const no = entry.endsWith(LOOP_REFUSAL);
+      refused.set(player, no || refused.get(player) === true);
+      onlyRefused &&= no;
     }
-    if (choosers.size > 0 && !this.loopBreakDemanded) {
-      this.loopBreakDemanded = true;
-      this.state.loopBreak = [...choosers];
+    const long = this.mandatoryResolutions >= LOOP_RESOLUTIONS;
+    if (!long && !(onlyRefused && refused.size > 0)) return;
+    const breaker = this.apnapOrder().find((p) => refused.has(p) && !this.loopBroken.has(p));
+    if (breaker === undefined && !long) return;
+    if (breaker !== undefined) {
+      this.loopBroken.add(breaker);
+      this.state.loopBreak = { player: breaker, ...(refused.get(breaker) === true ? { refused: true as const } : {}) };
       // A "same for all" answer is one of the choices it repeats.
       if (this.state.standingModeAnswers !== undefined) {
-        this.state.standingModeAnswers = this.state.standingModeAnswers.filter((a) => !choosers.has(a.player));
+        this.state.standingModeAnswers = this.state.standingModeAnswers.filter((a) => a.player !== breaker);
       }
       // Counted afresh, but still inside the chain: the answers that follow
       // are the loop's, not something a player did instead.
@@ -40404,39 +40582,53 @@ export class Game {
   private countResolutionsAfresh(): void {
     this.mandatoryResolutions = 0;
     this.resolutionTrail = [];
-    this.loopBreakDemanded = false;
+    this.loopBroken.clear();
+    this.stackAtCheck = Infinity;
     unset(this.state, "loopBreak");
   }
 
   /**
-   * A player in `GameState.loopBreak` answering a "you may" (a `choose-modes`
+   * The player of `GameState.loopBreak` answering a "you may" (a `choose-modes`
    * that allows choosing none) answers no: the loop must not go round again
-   * on their choice (rule 732.3). A copy's new targets are a "you may" too
+   * on their choice (rule 732.3). Where it goes round on their no, they
+   * answer yes, unless that has to be paid for, which nobody can be made to
+   * do (732.6). A copy's new targets are a "you may" too
    * (707.10c), and theirs are left as they are: a Twincast's copy aimed at
    * that Twincast every time made one more, and was called a draw. Any other
    * answer stands.
    */
   private loopBreakingAnswer(action: Action): Action {
     const awaiting = this.state.awaiting;
+    const breaking = this.state.loopBreak !== undefined && this.state.loopBreak.player === actionPlayer(action);
     if (
       action.type === "choose-targets" &&
-      this.state.loopBreak?.includes(action.player) === true &&
+      breaking &&
       this.state.pendingCopyTargets != null &&
       awaiting?.kind === "choose-targets" &&
       awaiting.current !== undefined
     ) {
       return { ...action, targets: awaiting.current };
     }
-    if (
-      action.type !== "choose-modes" ||
-      this.state.loopBreak?.includes(action.player) !== true ||
-      awaiting?.kind !== "choose-modes" ||
-      awaiting.minModes !== 0 ||
-      action.modes.length === 0
-    ) {
+    if (action.type !== "choose-modes" || !breaking || awaiting?.kind !== "choose-modes" || awaiting.minModes !== 0) {
       return action;
     }
-    return { ...action, modes: [] };
+    if (this.state.loopBreak?.refused !== true || !this.refusalActs()) {
+      return action.modes.length === 0 ? action : { ...action, modes: [] };
+    }
+    if (action.modes.length > 0 || awaiting.cost !== undefined) return action;
+    const other = awaiting.modes
+      .map((_, mode): Action => ({ type: "choose-modes", player: action.player, modes: [mode] }))
+      .find((yes) => chooseModes.whyCannot(this.decisionCtx, yes, action.player) === null);
+    return other ?? action;
+  }
+
+  /** Whether a no to the "you may" now asked does something of its own: "if
+   * they don't, …". */
+  private refusalActs(): boolean {
+    const awaiting = this.state.awaiting;
+    if (awaiting?.kind !== "choose-modes") return false;
+    const asking = this.state.suspendedResolutions.at(-1)?.effect;
+    return awaiting.onDecline !== undefined || (asking?.kind === "each-player-may" && asking.ifDidnt !== undefined);
   }
 
   /** Once nothing of the resolution is parked any more, it's over — see
@@ -65800,6 +65992,14 @@ export class Game {
     return prohibitionsOnPlayer(this.state, this.registry, "cast", player).some(
       ({ prohibition }) => prohibition.filter !== undefined && JSON.stringify(prohibition.filter).includes('"manaValue'),
     );
+  }
+
+  /** The largest X up to `most` that `cardId` may be cast for under what a
+   * "can't cast" bars (rule 202.3e). From the top: what it bars may leave gaps
+   * (Void Winnower's even mana values), and X's above them. */
+  private unbarredMostX(player: PlayerId, cardId: ObjectId, def: CardDefinition, most: number): number {
+    for (let x = most; x > 0; x -= 1) if (this.whyProhibitedFromCasting(player, cardId, def, x) === null) return x;
+    return 0;
   }
 
   private whyProhibitedFromCasting(player: PlayerId, cardId: ObjectId, def: CardDefinition, xValue?: number): string | null {

@@ -25,7 +25,7 @@
 
 import { eventsSince } from "../this-way.js";
 import { Game } from "../game.js";
-import type { Action } from "../actions.js";
+import type { Action, LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import { invalidateComputedCache, keepComputedValues } from "../characteristics.js";
 import { HeuristicBotController } from "../controller.js";
@@ -33,6 +33,9 @@ import type { ControllerView, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { interruptWith } from "../work-meter.js";
+import { candidateActions } from "./candidates.js";
+import { killerAmong, loadedWith } from "./mana-outlets.js";
+import { losesByNextUpkeep } from "./next-upkeep.js";
 import { resolveToPriority } from "./untap-plans.js";
 
 /**
@@ -688,10 +691,12 @@ export function simulateCombat(
 
 /** The board a `declare-attackers` action comes to as blockers are declared:
  * the attackers tapped and everything the attack set off resolved, every seat
- * answering as v1 would. `null` as {@link simulateCombat}'s. */
-export function boardAtBlocks(state: GameState, registry: CardRegistry, action: Action): GameState | null {
+ * answering as v1 would, or our own as `self` does. `null` as
+ * {@link simulateCombat}'s. */
+export function boardAtBlocks(state: GameState, registry: CardRegistry, action: Action, self?: PlayerController): GameState | null {
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const player of state.turnOrder) controllers[player] = new CombatRolloutController(player, registry);
+  if (self !== undefined) controllers[self.playerId] = self;
   return rollout(() => {
     const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers });
     sim.dispatch(action);
@@ -791,6 +796,94 @@ export class SpendingRolloutController extends PlayingRolloutController {
   protected override readonly activationsATurn: number = 30;
 }
 
+/** The spell or the ability a move or an offer is of, by the object. */
+function moveOf(move: Action | LegalAction): string {
+  const { card, source, abilityIndex } = move as { card?: ObjectId; source?: ObjectId; abilityIndex?: number };
+  return `${card ?? source ?? ""}#${abilityIndex ?? "cast"}`;
+}
+
+/** The life at or below which {@link LightActingController} looks at what a
+ * play leaves of it. */
+const LIFE_WATCHED = 10;
+
+/** The library size from which {@link EndlessManaController} looks at what a
+ * move leaves of it, and the fewest cards it stops at. */
+const LIBRARY_WATCHED = 40;
+const LIBRARY_LEFT = 25;
+
+/** {@link SpendingRolloutController} with the mana of a loop, which there is
+ * always more of (`ComboLine.mana`): a point of damage at a time for a whole
+ * table's life. */
+export class EndlessManaController extends PlayingRolloutController {
+  protected override readonly activationsATurn: number = 150;
+
+  private readonly cards: CardRegistry;
+  /** What isn't to be asked for again: what would take the last cards of our
+   * library, and what {@link leave} says. */
+  private readonly left = new Set<string>();
+
+  constructor(player: PlayerId, registry: CardRegistry) {
+    super(player, registry);
+    this.cards = registry;
+  }
+
+  /** Digging stops short of the end of our library: Thrasios, Triton Hero
+   * drew forty-eight cards and the game was lost on the next. */
+  protected override propose(view: ControllerView): Action {
+    const { state } = view;
+    const library = (s: GameState): number => s.zones.perPlayer[this.playerId]?.library.length ?? 0;
+    const load = state.awaiting === null ? this.toLoad(view) : null;
+    if (load !== null) return load;
+    for (;;) {
+      const asked = this.left.size === 0 ? view : { ...view, legalActions: () => view.legalActions().filter((offer) => !this.left.has(moveOf(offer))) };
+      const action = super.propose(asked);
+      if (state.awaiting !== null || action.type === "pass-priority") return action;
+      // An X, which takes all the mana there is, whatever the library.
+      if (library(state) > LIBRARY_WATCHED && (action as { readonly xValue?: number }).xValue === undefined) return action;
+      const after = simulateAction(state, this.cards, action, "stack");
+      if (after === null) return action;
+      // To the last of it for the card that wins, and else not so far that
+      // what we have out draws the rest.
+      const least = killerAmong(state, this.cards, state.zones.perPlayer[this.playerId]?.library ?? []) === undefined ? LIBRARY_LEFT : 1;
+      if (after.players[this.playerId]?.hasLost !== true && (library(after) >= library(state) || library(after) >= least)) return action;
+      this.leave(action);
+    }
+  }
+
+  /**
+   * What we have out that is loaded for mana and fired a counter at a time
+   * (`loadedWith`: Walking Ballista), short of one for each life the others
+   * have: loaded. v1 fires what is there, the last with it: the Ballista was
+   * gone, and so the mana worth nothing (2026-12-31).
+   */
+  private toLoad(view: ControllerView): Action | null {
+    const { state } = view;
+    const me = this.playerId;
+    const life = state.turnOrder.reduce((sum, p) => (p === me || state.players[p]?.hasLost === true ? sum : sum + Math.max(0, state.players[p]?.life ?? 0)), 0);
+    for (const offer of view.legalActions()) {
+      if (offer.kind !== "activate-ability" || this.left.has(moveOf(offer)) || !this.cards.has(offer.cardName)) continue;
+      const counter = loadedWith(this.cards.get(offer.cardName), offer.abilityIndex);
+      if (counter !== null && (state.objects[offer.source]?.counters[counter] ?? 0) < life) return candidateActions(offer, me)[0] ?? null;
+    }
+    return null;
+  }
+
+  /** `action`'s spell or ability is not to be had. */
+  leave(action: Action): void {
+    this.left.add(moveOf(action));
+  }
+
+  /** What it would do in `view`, with nothing counted as done. */
+  next(view: ControllerView): Action {
+    return this.propose(view);
+  }
+
+  /** `action` is played on `turn`. */
+  did(turn: number, action: Action): void {
+    if (action.type === "activate-ability") this.noteActivation(turn, action.source, action.abilityIndex);
+  }
+}
+
 /**
  * {@link PlayingRolloutController} without the thinking that the rest of our
  * turn, played out to price a card found (`rankFinds`), doesn't turn on:
@@ -804,9 +897,50 @@ export class SpendingRolloutController extends PlayingRolloutController {
  *   by the mana, the tapped entry and the colours the hand wants. The look is
  *   several copies of the game for every land on offer, 240 ms a pick there,
  *   41 s of the 160; the land we really play is the search's, not this one.
+ *
+ * And one look more: **with little life left, nothing is played that loses us
+ * the game by itself** (`propose`). It is the whole bot of the games that
+ * measure cards and commanders, where v2's search isn't there to see it.
  */
 export class LightActingController extends PlayingRolloutController {
   protected override readonly looksPastLands: boolean = false;
+
+  private readonly cards: CardRegistry;
+
+  constructor(player: PlayerId, registry: CardRegistry) {
+    super(player, registry);
+    this.cards = registry;
+  }
+
+  /**
+   * What v1 would do, but for what kills us as it resolves or at our next
+   * upkeep: Reanimate for an eight-drop at 6 life, the last life paid under
+   * K'rrik, Son of Yawgmoth for Peer into the Abyss, a Kambal's 2 for one
+   * more artifact, The One Ring tapped for the counter it dies of. In 8,000
+   * games of the most played commanders' decks one seat in 65 died with a
+   * card of its own the last to touch its life (2026-12-31).
+   */
+  protected override propose(view: ControllerView): Action {
+    const { state } = view;
+    const me = this.playerId;
+    if (state.awaiting !== null || (state.players[me]?.life ?? 0) > LIFE_WATCHED) return super.propose(view);
+    const refused = new Set<string>();
+    for (;;) {
+      const asked = refused.size === 0 ? view : { ...view, legalActions: () => view.legalActions().filter((offer) => !refused.has(moveOf(offer))) };
+      const action = super.propose(asked);
+      if (action.type !== "cast-spell" && action.type !== "activate-ability") return action;
+      if (!this.losesUsTheGame(state, action)) return action;
+      refused.add(moveOf(action));
+    }
+  }
+
+  private losesUsTheGame(state: GameState, action: Action): boolean {
+    const me = this.playerId;
+    const after = simulateAction(state, this.cards, action, "stack");
+    if (after === null) return false;
+    if (after.result.over) return after.result.winner !== me;
+    return after.players[me]?.hasLost === true || (losesByNextUpkeep(after, this.cards, me) && !losesByNextUpkeep(state, this.cards, me));
+  }
 
   act(view: ControllerView): Action {
     const { state } = view;

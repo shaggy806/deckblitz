@@ -28,7 +28,7 @@ import {
   staticConditionMet,
   withComputedCache,
 } from "./characteristics.js";
-import { protectionLabel } from "./effects.js";
+import { areEveryOpponent, protectedFrom, protectionLabel } from "./protection-words.js";
 import { isManaAbility } from "./abilities.js";
 import type { GameEvent } from "./events.js";
 import { journalTotal } from "./journal.js";
@@ -277,6 +277,12 @@ export interface VisibleObject {
    * printed one and each one granted ("Other Rats you control have toxic
    * 1"), summed; 0 for none. Not among `keywords`, being a number. */
   readonly toxic: number;
+  /** What it has protection from (rule 702.16) and hexproof from (702.11d)
+   * now, whatever gives it, a line each: `["Protection from black and from
+   * green"]` with Sword of Feast and Famine attached. Not among `keywords`:
+   * each takes a quality. Absent off the battlefield, where a card's own text
+   * says it, and for one with neither. */
+  readonly protectedFrom?: readonly string[];
   /** Combat restrictions from static abilities (`"cant-attack"` from a
    * Pacifism, `"must-attack"` from Juggernaut). */
   readonly restrictions: readonly CombatWord[];
@@ -648,6 +654,11 @@ export interface ViewOptions {
    * `Game` can evaluate. Without it, the rules' base limit plus any one-shot
    * extra land drops. */
   readonly maxLands?: (player: PlayerId) => number;
+  /** What other permanents' statics give the permanent `id` now, an ability a
+   * line (Leather Armor's "Ward {1}", Cryptolith Rite's "{T}: Add one mana of
+   * any color."): its `text` ends with them. From `Game.viewFor`, whose own
+   * lists of what a permanent can do these are. */
+  readonly abilitiesGiven?: (id: ObjectId) => readonly string[];
 }
 
 /**
@@ -860,6 +871,13 @@ function visible(
   // Abilities an effect gave it read with its own: a copy exception's "and
   // it has '…'" (rule 707.9b — Brenard's Food Golems), a one-shot's
   // granted trigger. Only those it still has (rule 613.7).
+  const opponents = state.turnOrder.filter((p) => p !== object.controller && !state.players[p].hasLost);
+  // What was chosen for the permanent giving it, unless that's still a secret.
+  const chosenFor = (source: ObjectId): string | null => {
+    const giver = state.objects[source];
+    return giver?.secretChoice !== undefined && giver.secretChoice.revealed !== true ? null : (giver?.chosenOnEnter ?? null);
+  };
+  const from = onBattlefield && phased === undefined ? protectedFrom(live, opponents, chosenFor) : [];
   if (onBattlefield) {
     // Its basic land types' mana abilities (rule 305.6), written as a typed
     // land's reminder is: a type it gained adds its line, and once a printed
@@ -891,11 +909,7 @@ function visible(
       // Protection granted for a while (`grant-protection`), in words.
       const quality = m.protection ?? m.hexproofFrom;
       if (quality !== undefined) {
-        const label = protectionLabel(
-          quality,
-          m.protection !== undefined ? "protection" : "hexproof",
-          state.turnOrder.filter((p) => p !== object.controller && !state.players[p].hasLost),
-        );
+        const label = protectionLabel(quality, m.protection !== undefined ? "protection" : "hexproof", opponents);
         const until =
           m.untilPoint !== undefined
             ? {
@@ -920,6 +934,10 @@ function visible(
               : m.untilEndOfTurn
                 ? " until end of turn"
                 : "";
+        // For good, `protectedFrom` has said it: a line of its own is for how
+        // long, and for who a player it names is.
+        const players = m.protection?.fromPlayers;
+        if (until === "" && (players === undefined || players === "opponents" || areEveryOpponent(players, opponents))) continue;
         const line = `${label.charAt(0).toUpperCase()}${label.slice(1)}${until}`;
         text = text.length > 0 ? `${text}\n${line}` : line;
       }
@@ -1013,6 +1031,7 @@ function visible(
       : null,
     keywords: [...computed.keywords],
     toxic: computed.toxic,
+    ...(from.length > 0 ? { protectedFrom: from } : {}),
     // Including a turn-wide "can't block this turn" rule it falls under.
     restrictions: [...restrictionsOf(state, registry, id)],
     colors: [...computed.colors],
@@ -1670,7 +1689,9 @@ function viewForUncached(
   ]);
   for (const id of visibleIds) {
     if (state.objects[id] !== undefined) {
-      const base = visible(state, registry, id, viewer, sight.faceDownCreatures);
+      const own = visible(state, registry, id, viewer, sight.faceDownCreatures);
+      const given = options.abilitiesGiven?.(id) ?? [];
+      const base = given.length === 0 ? own : { ...own, text: [own.text, ...given].filter((line) => line !== "").join("\n") };
       const caster = casterOf.get(id);
       const cost =
         options.effectiveCost !== undefined && caster !== undefined

@@ -268,7 +268,11 @@ moment comes (the lesson of `holdsForASpell`: Transcendent Dragon sat in hand fo
 So v2 scores the waiting cast as it does any play, and only where it is the best one is it kept:
 `instantHeld`. For the rest of that turn, if the turn is the caster's, nothing is played that
 would leave the instant uncastable (`spendsInstantMana`, asked of the engine on the board each
-play leaves), and no turn plan is made over that mana. A bot that would rather develop than
+play leaves), and no turn plan is made over that mana. On the other players' turns, where its moment
+is, the mana was left to anything that beat passing until 2026-12-30: with Infernal Grasp held at 37
+points over passing for Toralf, the last two went on Dina, Essence Brewer for a third of a point.
+Now nothing below the held instant takes it there either, or, with something on the stack to answer,
+nothing that gains less than half as much. A bot that would rather develop than
 remove still develops; what changes is when the removal it chose is cast.
 
 **The first cut was by what the creature is worth** (an instant waits under 24 on the search's

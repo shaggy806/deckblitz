@@ -26,6 +26,7 @@
 
 import type { BlockerDeclaration, LegalAction } from "../actions.js";
 import type { ObjectId } from "../primitives.js";
+import { holdsBack } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 
 type DeclareBlockersLegal = Extract<LegalAction, { kind: "declare-blockers" }>;
@@ -82,7 +83,7 @@ function groupSum(board: BlockBoard, id: ObjectId, blockers: readonly ObjectId[]
   // damage each when it has deathtouch (rules 702.19b, 702.2c).
   const stopped = !attacker.keywords.has("trample")
     ? damage
-    : Math.min(damage, deathtouch ? group.length : group.reduce((sum, b) => sum + b.lethal, 0));
+    : Math.min(damage, group.reduce((sum, b) => sum + holdsBack(b, attacker), 0));
   let worth = board.commanderCost(id, damage) - board.commanderCost(id, damage - stopped);
 
   // Its damage kills what it can of the blockers, the most valuable first, as

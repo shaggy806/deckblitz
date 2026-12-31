@@ -55,6 +55,20 @@ describe("a kill on the weaker of two opponents, with the other well ahead", () 
     expect(attacked(behindBob(["Craw Wurm", "Craw Wurm"], { tapped: 2 }))).toEqual({ [C]: 3 });
   });
 
+  it.each(["Krenko, Mob Boss", "Mentor of the Meek"])("is made where that attack is no more than a trade for %s", (blocker) => {
+    const { game } = table({ players: 3, deck: "Forest" });
+    spawn(game, "Trained Armodon");
+    lands(game, "Forest", 4);
+    lands(game, "Forest", 9, B);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
+    spawn(game, blocker, B);
+    lands(game, "Forest", 3, C);
+    game.state.players[A].life = 60;
+    game.state.players[C].life = 3;
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+    expect(attacked(game)).toEqual({ [C]: 1 });
+  });
+
   it("is made with nobody that far ahead", () => {
     expect(attacked(behindBob(["Llanowar Elves"]), 1000)).toEqual({ [C]: 3 });
   });

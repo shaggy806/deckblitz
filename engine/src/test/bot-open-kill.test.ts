@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
 
 import { EvalBotController } from "../bot/eval-bot.js";
 import { attackStoppers, killInReach, killsByAttack, opensAttack } from "../bot/open-kill.js";
+import type { Action } from "../actions.js";
 import type { Game } from "../game.js";
+import type { GameState } from "../state.js";
 import { A, B, C, lands, spawn, table, toHand } from "./harness.js";
 
 /** Alice's move: the card, and what it is aimed at. */
@@ -154,5 +156,34 @@ describe("removal at what stops the attack", () => {
 
   it("and is no more than any other target without the kill", () => {
     expect(behind("Ghostly Prison", "Beast Within", 60)).toBe("pass-priority");
+  });
+});
+
+describe("a kill in two plays", () => {
+  it("is its first play's worth no longer than the second is to come: nothing goes ahead of it", () => {
+    // Read as the first play and no more, it had a payoff for casting spells
+    // put ahead of it, and the mana for the second gone (`bot:own-scores` game
+    // 3114 turn 26, 2026-12-30). What the kill is doesn't matter here.
+    const { game } = table({ players: 4 });
+    lands(game, "Island", 3);
+    lands(game, "Mountain", 2);
+    game.state.zones.perPlayer[A].hand = [];
+    const divination = toHand(game, "Divination");
+    toHand(game, "Young Pyromancer");
+    const cast = (value?: number): string | undefined => {
+      const bot = new EvalBotController(A, game.registry);
+      if (value !== undefined) {
+        Object.assign(bot, {
+          killOpened: (_state: GameState, candidates: readonly Action[]) => ({
+            action: candidates.find((a) => a.type === "cast-spell" && a.card === divination),
+            value,
+          }),
+        });
+      }
+      const action = bot.act(game.controllerView(A));
+      return action.type === "cast-spell" ? game.state.objects[action.card]?.cardName : action.type;
+    };
+    expect(cast()).toBe("Young Pyromancer");
+    expect(cast(500)).toBe("Divination");
   });
 });

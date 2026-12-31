@@ -16,7 +16,7 @@ import type {
   LegalAction,
   TapCostOffer,
 } from "./actions.js";
-import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility } from "./abilities.js";
+import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility, sacrificeCostParts, sacrificeCostReadsX } from "./abilities.js";
 import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, echoedChoices, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { attackIsFree, taxOn } from "./combat/attacking.js";
@@ -43,6 +43,7 @@ import {
   computeCharacteristics,
   computedCacheMemo,
   effectiveSubtypes,
+  hasManaAbility,
   invalidateComputedCache,
   lethalDamageLeft,
   playerProtectedFrom,
@@ -54,14 +55,15 @@ import { CardRegistry } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
-import { enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
-import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
+import { aimedDraw, enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
+import { castOrderWorth } from "./bot/cast-order.js";
+import { givesUpToPay, givesUpX, massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { withoutRunawayCopies } from "./bot/runaway-copies.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
 import { qualityIfAdded } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
-import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
+import { LANDS_WANTED, bouncesALand, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
   ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackbackLethal, damageThrough, dealsCounters, hitsFor, isLethal, killsAlone,
 } from "./bot/combat-math.js";
@@ -72,13 +74,15 @@ import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answ
 import { endsThisTurn } from "./duration.js";
 import type { PlayFrom } from "./play-permission.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
+import { grownAttackers, pendingGrowth } from "./bot/growth-aim.js";
 import { refills, sweepsOf, takesEveryones } from "./bot/wipes.js";
 import type { Sweep } from "./bot/wipes.js";
 import { landsOut, textOf } from "./bot/permanents.js";
 import { printedAbilityOf, printedEffectOf } from "./bot/printed-ability.js";
 import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
-import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
+import { decidesTheGame, engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
+import { keptForDanger } from "./bot/guards.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { legendWouldGo } from "./bot/copy-targets.js";
 import { allColors, cardManaColors, castGain, colorToName, landFaces, landMakesMana, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
@@ -110,7 +114,7 @@ import {
   temporaryEffectCanMatter,
   worthUnaimed,
 } from "./effect-worth.js";
-import type { Color, ManaType } from "./mana.js";
+import type { Color, ManaCost, ManaType } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { compareNames } from "./primitives.js";
 import type { StickerRef } from "./stickers.js";
@@ -150,8 +154,9 @@ import type { ResolvedTargets, TargetFacts, TargetRef, TargetSpec } from "./targ
 import { legalTargets, stateTargetFacts } from "./targeting.js";
 import { DUNGEONS } from "./cards/dungeons.js";
 import type { DungeonDefinition, DungeonRoom } from "./cards/dungeons.js";
-import { fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "./target-count.js";
+import { distinctTargetCount, fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "./target-count.js";
 import {
+  amountSign,
   auraPolarity,
   damageLands,
   modalPolarities,
@@ -843,6 +848,34 @@ function flickerReturnPending(state: GameState, object: GameObject): boolean {
     link !== undefined &&
     state.delayedTriggers.some((d) => d.effect.kind === "return-flickered" && d.effect.link === link)
   );
+}
+
+/**
+ * Whether a triggered ability waiting to go on the stack may bring `object`
+ * back from the graveyard or exile it has just been put into: Kaya's
+ * Ghostform's, the one Feign Death gave it, Luminous Broodmoth's, its own
+ * undying, now or at the next end step (The Scarab God). Read off its words
+ * alone: whether it does is `HeuristicBotController.comesBack`'s to see.
+ */
+function mayComeBack(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return state.pendingTriggers.some((pending) => {
+    const ability =
+      pending.grantedAbility !== undefined && "ability" in pending.grantedAbility
+        ? pending.grantedAbility.ability
+        : registry.has(pending.cardName)
+          ? registry.get(pending.cardName).triggered[pending.abilityIndex]
+          : undefined;
+    const brings = (part: unknown): boolean => {
+      if (part === null || typeof part !== "object") return false;
+      if (Array.isArray(part)) return part.some(brings);
+      const { kind, target, effect, effects, then } = part as Readonly<Record<string, unknown>>;
+      if (kind === "put-onto-battlefield" || kind === "return-to-hand") {
+        return (target === "trigger-object" ? pending.triggerObject : target === "source" ? pending.sourceObjectId : undefined) === object.id;
+      }
+      return brings(effect) || brings(effects) || brings(then);
+    };
+    return brings(ability?.effect);
+  });
 }
 
 /**
@@ -2083,23 +2116,25 @@ function withReducingTarget(
 /**
  * What a cast of `legal` says beside its targets, its modes and its X: which
  * offer it is (`echoedChoices`) and what pays for it — a sacrifice picked by
- * `pickIndex`, and the delve and convoke that go with `xValue`.
+ * `pickIndex` among those that leave `xValue` payable (a Treasure given up to
+ * Reshape pays for none of it), and the delve and convoke that go with
+ * `xValue` and `targets`.
  */
 function castExtras(
   legal: Extract<LegalAction, { kind: "cast-spell" }>,
-  pickIndex: (n: number) => number,
+  pickIndex: (n: number, among: readonly ObjectId[]) => number,
+  targets: readonly (TargetRef | null)[],
   xValue = 0,
   modes?: readonly number[],
 ): Partial<Extract<Action, { type: "cast-spell" }>> {
   const sac = legal.sacrifice;
+  const giving = sac?.maxX === undefined ? (sac?.choices ?? []) : sac.choices.filter((id) => (sac.maxX?.[id] ?? Infinity) >= xValue);
   const convokeInfo = legal.convoke;
   // Delve as much as the cost at this X allows, oldest cards first.
   const delve = legal.delve === undefined ? undefined : delvePicks(legal.delve, xValue, "most");
   return {
     ...echoedChoices(legal),
-    ...(sac !== undefined && sac.choices.length > 0
-      ? { sacrifice: sac.choices[pickIndex(sac.choices.length)] }
-      : {}),
+    ...(giving.length > 0 ? { sacrifice: giving[pickIndex(giving.length, giving)] } : {}),
     ...(delve !== undefined ? { delve } : {}),
     // Echo back the allocation `legalActions` proved castable rather than
     // inventing one. A convoke-only-affordable spell is offered on the
@@ -2109,10 +2144,11 @@ function castExtras(
     // behaviour and used to crash the fuzzer. Colour-aware convoke payment is
     // covered directly by `convoke.test.ts`. An X spell takes the payment
     // proved for its largest X, trimmed to the X actually chosen; one with
-    // delve too, the payment for the cards it delves.
+    // delve too, the payment for the cards it delves; and one that costs more
+    // for each target (strive), the payment for as many as were chosen.
     ...(() => {
       if (convokeInfo === undefined) return {};
-      const convoke = convokeProofFor(convokeInfo, xValue, undefined, delve?.length ?? 0, modes);
+      const convoke = convokeProofFor(convokeInfo, xValue, distinctTargetCount(targets), delve?.length ?? 0, modes);
       return convoke.length > 0 ? { convoke } : {};
     })(),
   };
@@ -2391,7 +2427,7 @@ export class RandomController extends AutomaticController {
             targets,
             modes,
             ...(modalX !== undefined ? { xValue: modalX } : {}),
-            ...castExtras(legal, (n) => this.pickIndex(n), 0, modes),
+            ...castExtras(legal, (n) => this.pickIndex(n), targets, 0, modes),
             // Escalate's tap counts the modes beyond the first.
             ...(legal.tapCost !== undefined
               ? {
@@ -2424,7 +2460,7 @@ export class RandomController extends AutomaticController {
           card: legal.card,
           targets,
           ...(xValue !== undefined ? { xValue } : {}),
-          ...castExtras(legal, (n) => this.pickIndex(n), xValue),
+          ...castExtras(legal, (n) => this.pickIndex(n), targets, xValue),
           ...(legal.tapCost !== undefined
             ? { tap: randomTapPicks(legal.tapCost, (n) => this.pickIndex(n)) }
             : {}),
@@ -2515,6 +2551,13 @@ export function compareReach(a: LandReach, b: LandReach): number {
 }
 
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
+
+/** A spell that mana paid by hand would cast, and the steps that make the mana
+ * (`HeuristicBotController.handManaLine`). */
+export interface ByHandPlay {
+  readonly steps: readonly Action[];
+  readonly cast: CastSpellLegal;
+}
 type CastNowOffer = Extract<LegalAction, { kind: "cast-now" }>;
 type CastSpellAction = Extract<Action, { type: "cast-spell" }>;
 type PlayLandAction = Extract<Action, { type: "play-land" }>;
@@ -2567,6 +2610,31 @@ function dealsNow(effect: EffectSpec): boolean {
 /** What an activated ability's damage is worth when it kills an opponent's
  * permanent (`activationWorth`): a card, on `effect-worth.ts`'s scale. */
 const KILL_WORTH = 2;
+
+/** Putting a player out of the game, on the same scale: over anything its cost gives up. */
+const FINISHES_A_PLAYER = 40;
+
+/** `targetValue` of a 2/2 for two, about the least creature that is a card. */
+const A_CARD_OF_CREATURE = 6;
+
+const exilingTheRest = new WeakMap<object, boolean>();
+/** Whether a spell's own search exiles all of the library it doesn't find
+ * (Doomsday); kept with the effect, as it is asked of every spell in hand. */
+function exilesTheRest(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "search-library") return effect.exileRest === true && effect.whose === undefined;
+  if (effect.kind !== "sequence") return false;
+  let known = exilingTheRest.get(effect);
+  if (known === undefined) exilingTheRest.set(effect, (known = effect.effects.some(exilesTheRest)));
+  return known;
+}
+
+/** Lands in play past which one more in hand is hardly a card (`discardedFor`). */
+const LANDS_PLENTY = 7;
+
+
+/** The steps of our own turn with our attack still ahead of us. */
+const ATTACK_AHEAD: ReadonlySet<string> = new Set(["upkeep", "draw", "precombat-main", "begin-combat"]);
 
 /** How far above its host a creature must rank (`targetValue`) before v1
  * moves equipment onto it: about a 2/2's worth, so near-equals never trade
@@ -2675,6 +2743,30 @@ export function isLandfallPermanent(registry: CardRegistry, name: string): boole
 }
 
 /** Whether two targets name the same player or object. */
+/**
+ * New targets for a copy, as many as it has (rule 707.10c): a slot `chosen`
+ * leaves empty, as an "up to two" may be when it is first cast, keeps its own
+ * target, or takes one another slot gave up where its own has gone to another.
+ * With neither to be had they all stay as they are. A copied Force of Vigor
+ * moved to the one artifact worth it, its other slot empty, was refused and
+ * stopped the game (2026-12-29).
+ */
+function asManyAsBefore(
+  chosen: ChosenTargets,
+  current: readonly TargetRef[],
+  options: readonly (readonly TargetRef[])[],
+): ChosenTargets {
+  const out: (TargetRef | null)[] = current.map((_, i) => chosen[i] ?? null);
+  for (let i = 0; i < out.length; i += 1) {
+    if (out[i] !== null) continue;
+    const free = (ref: TargetRef): boolean => !out.some((t) => t !== null && sameRef(t, ref));
+    const kept = [current[i], ...current].find((ref) => free(ref) && (options[i] ?? []).some((o) => sameRef(o, ref)));
+    if (kept === undefined) return current;
+    out[i] = kept;
+  }
+  return out;
+}
+
 function sameRef(a: TargetRef, b: TargetRef): boolean {
   return a.kind === "player"
     ? b.kind === "player" && a.player === b.player
@@ -2917,6 +3009,19 @@ function lifeDelta(
     return computeCharacteristics(state, registry, source)[effect.stat] - state.players[me].life;
   }
   return 0;
+}
+
+/** Whether `effect` takes the last of an opponent's life by itself, a fixed
+ * loss or damage to each of them, and leaves `me` some: what Bolas's Citadel's
+ * ten permanents are for. */
+function finishesAnOpponent(state: GameState, effect: EffectSpec | null | undefined, me: PlayerId): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "sequence") return effect.effects.some((each) => finishesAnOpponent(state, each, me));
+  if (effect.kind !== "lose-life" && effect.kind !== "damage") return false;
+  const { amount, who } = effect;
+  if (typeof amount !== "number" || (who !== "each-opponent" && who !== "each-player")) return false;
+  if (who === "each-player" && state.players[me].life <= amount) return false;
+  return state.turnOrder.some((p) => p !== me && !state.players[p].hasLost && state.players[p].life <= amount);
 }
 
 /** Whether `effect` exiles its own source and brings it straight back, as a
@@ -3170,7 +3275,10 @@ export class HeuristicBotController extends AutomaticController {
    * land that enters untapped now and wouldn't once the other lands in hand
    * are down (`untappedEntryLapses`: a fast land, a reveal land).
    */
-  private bestLand(view: ControllerView, lands: readonly PlayLandLegal[]): PlayLandLegal {
+  private bestLand(view: ControllerView, offered: readonly PlayLandLegal[]): PlayLandLegal {
+    const staying = offered.filter((l) => !this.returnsItself(view.state, l));
+    const first = this.tappedLandsFirst(view, staying);
+    const lands = first.length > 0 ? first : staying.length > 0 ? staying : offered;
     if (lands.length === 1) return lands[0];
     const state = view.state;
     const me = this.playerId;
@@ -3309,6 +3417,58 @@ export class HeuristicBotController extends AutomaticController {
       const name = landed.state.objects[id]?.cardName;
       return name !== undefined && this.registry.has(name) && this.registry.get(name).types.includes("land");
     });
+  }
+
+  /**
+   * Whether `land` would go straight back to our hand: one that returns a land
+   * we control as it enters (`bouncesALand`), with no other of ours out. As a
+   * land that enters tapped it was the first choice of a turn with nothing to
+   * cast, so v1 laid Golgari Rot Farm alone every turn of a game, a Forest and
+   * two more lands in its hand (an average Chatterfang deck, 2026-12-30).
+   */
+  protected returnsItself(state: GameState, land: PlayLandLegal): boolean {
+    return (
+      this.registry.has(land.cardName) &&
+      bouncesALand(this.registry.get(land.cardName)) &&
+      !state.zones.shared.battlefield.some((id) => {
+        const o = state.objects[id];
+        return o?.controller === this.playerId && this.registry.has(o.cardName) && this.registry.get(o.cardName).types.includes("land");
+      })
+    );
+  }
+
+  /**
+   * The lands that enter tapped, where the game's first land should be one of
+   * them; empty where what each casts this turn says it (`castableAfter`).
+   *
+   * With one untapped land in hand, spending turn one's mana costs turn two's:
+   * the land that enters tapped comes down then, and the two-drop waits. That
+   * is worth it for a card that works from turn one, and not for one that does
+   * nothing by itself yet (`waitsForOthers`). Hardened Scales before a Temple
+   * with Farseek in hand was 2.3 ± 0.2 points of win chance worse, Peter
+   * Parker's Camera before a Bridge with two Signets 1.7 ± 0.5 (kept games
+   * 7B4CR-1 turn 3 and K2C24-1 turn 2, 2026-12-28).
+   */
+  protected tappedLandsFirst(view: ControllerView, offered: readonly PlayLandLegal[]): readonly PlayLandLegal[] {
+    const state = view.state;
+    const me = this.playerId;
+    const lands = offered.filter((l) => !this.returnsItself(state, l));
+    if (lands.length < 2 || state.zones.shared.battlefield.some((id) => state.objects[id]?.controller === me)) return [];
+    const tapped = lands.filter((l) => this.entersTapped(state, l.card, l.cardName) || this.fetchesTapped(l.cardName));
+    const [quick, another] = lands.filter((l) => !tapped.includes(l));
+    if (quick === undefined || another !== undefined || !this.landMakesMana(quick.cardName)) return [];
+    const identity = state.players[me]?.commanderIdentity ?? [];
+    const makes = (l: PlayLandLegal): readonly Color[] => this.colorsInHand(l.cardName, identity);
+    const cards = [...state.zones.perPlayer[me].hand, ...state.zones.shared.command.filter((id) => state.objects[id]?.owner === me)].flatMap(
+      (id) => {
+        const name = state.objects[id]?.cardName;
+        const def = name !== undefined && this.registry.has(name) ? this.registry.get(name) : undefined;
+        return def === undefined || def.manaCost === null || def.types.includes("land") ? [] : [{ def, cost: parseManaCost(def.manaCost) }];
+      },
+    );
+    if (cards.some(({ def, cost }) => paidBy(cost, [makes(quick)]) && !waitsForOthers(def))) return [];
+    const next = cards.filter(({ def, cost }) => manaValue(cost) === 2 && developsBoard(def));
+    return tapped.filter((l) => next.some(({ cost }) => paidBy(cost, [makes(quick), makes(l)])));
   }
 
   /** Whether `cardName` sacrifices itself to put a land onto the battlefield
@@ -4131,6 +4291,12 @@ export class HeuristicBotController extends AutomaticController {
       const spare = cheapest.filter((id) => lands.has(id) || this.isFodder(view.state, id));
       return spare.length >= min ? spare.slice(0, max) : cheapest.slice(0, min);
     }
+    // "You may return another permanent you control to its owner's hand"
+    // (Cloudstone Curio): not for its own sake. The default takes as many as
+    // it may, and a permanent went back a turn (`bot:strength`, 2026-12-30).
+    if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.then.kind === "return-to-hand" && min === 0) {
+      if (eligible.every((id) => view.state.objects[id]?.controller === this.playerId)) return [];
+    }
     // Blight N, -1/-1 counters on a creature of ours (rule 701.68a): where
     // they cost least. The default takes the first listed, so in every
     // look-ahead Soul Immolation for eleven killed our own Platinum Emperion
@@ -4530,14 +4696,12 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   private buildCast(state: GameState, given: CastSpellLegal): Action {
-    const legal = this.retargetableOnly(state, given);
+    const legal = aimedDraw(state, this.registry, this.retargetableOnly(state, given));
     const player = this.playerId;
     // An additional cost's sacrifice gives up the cheapest permanent it may.
     // (Convoke doesn't come through here: `castExtras` echoes the payment
     // `legalActions` proved.)
-    const sacrificeChoices = legal.sacrifice?.choices ?? [];
-    const pickLast = (): number =>
-      sacrificeChoices.indexOf(this.cheapestFodder(state, sacrificeChoices)!);
+    const pickLast = (_n: number, among: readonly ObjectId[]): number => among.indexOf(this.cheapestFodder(state, among)!);
     if (legal.castModal !== undefined) {
       const cm = legal.castModal;
       const byMode = modalPolarities(this.registry, legal, polarityBias(state, this.playerId));
@@ -4568,7 +4732,7 @@ export class HeuristicBotController extends AutomaticController {
         targets,
         modes,
         ...(modalX !== undefined ? { xValue: modalX } : {}),
-        ...castExtras(legal, pickLast, modalX, modes),
+        ...castExtras(legal, pickLast, targets, modalX, modes),
       };
     }
     // A token copy of a legend of ours dies to the legend rule, one or the
@@ -4615,7 +4779,20 @@ export class HeuristicBotController extends AutomaticController {
         : legal.xCost.sacrifice === true || legal.xCost.removesCounters === true
           ? (legal.xCost.minX ?? 0)
           : maxXForTargets(legal.xCost, legal.targetCount, targets);
-    const xValue = largestX === undefined || enough === undefined ? largestX : Math.min(largestX, enough);
+    let xValue = largestX === undefined || enough === undefined ? largestX : Math.min(largestX, enough);
+    // An X of creatures given up is what is spare, never the board.
+    const givenUp = givesUpX(this.registry, legal);
+    if (givenUp !== undefined && xValue !== undefined) {
+      const spare = this.spareToGiveUp(state, givenUp);
+      // As many targets as are given up (Eliminate the Competition), or a
+      // spell that is nothing without any (Vicious Betrayal): not cast.
+      if (spare < xValue && (legal.xCost?.minXByTargetCount !== undefined || (spare === 0 && !givenUp.copies))) return passFor(player);
+      xValue = Math.max(legal.xCost?.minX ?? 0, Math.min(xValue, spare));
+    }
+    // Nor does it give the board up to pay for a spell: five creatures and
+    // artifacts went to Rottenmouth Viper, a 6/6 (`bot:strength`, 2026-12-30).
+    const toPay = givesUpToPay(this.registry, legal);
+    if (toPay !== undefined && xValue !== undefined && this.spareToGiveUp(state, { filter: toPay, copies: false }) < xValue) return passFor(player);
     // An X paid in life is never the most there is to pay: `lifeX`.
     const inLife = legal.xCost?.paidInLife === true ? this.lifeX(state, legal, targets) : undefined;
     if (inLife === null) return passFor(player);
@@ -4627,7 +4804,7 @@ export class HeuristicBotController extends AutomaticController {
         targets: inLife.targets,
         xValue: inLife.xValue,
         ...(inLife.division !== undefined ? { division: inLife.division } : {}),
-        ...castExtras(legal, pickLast, inLife.xValue),
+        ...castExtras(legal, pickLast, inLife.targets, inLife.xValue),
       };
     }
     return {
@@ -4636,8 +4813,27 @@ export class HeuristicBotController extends AutomaticController {
       card: legal.card,
       targets,
       ...(xValue !== undefined ? { xValue } : {}),
-      ...castExtras(legal, pickLast, xValue),
+      ...castExtras(legal, pickLast, targets, xValue),
     };
+  }
+
+  /** How many of our permanents a spell that gives up any number of them
+   * (`givesUpX`) may take of us: those that give up nothing real
+   * (`isSpareFodder`), each token of a stack one. Plumb the Forbidden's
+   * "sacrifice one or more creatures", at the most there were, was Koma,
+   * Cosmos Serpent and five Coils for six cards (`bot:strength`, 2026-12-29).
+   * Of one that is a card and a life for each, no more than the hand holds
+   * after our next draw, nor than a quarter of our life. */
+  protected spareToGiveUp(state: GameState, given: { readonly filter: CardFilter; readonly copies: boolean }): number {
+    const me = this.playerId;
+    const spare = state.zones.shared.battlefield.reduce((n, id) => {
+      const object = state.objects[id];
+      const ours = object?.controller === me && matchesFilter(state, this.registry, id, given.filter, { you: me });
+      return ours && this.isSpareFodder(state, id) ? n + (object.stackCount ?? 1) : n;
+    }, 0);
+    if (!given.copies) return spare;
+    const room = maxHandSize(state, this.registry, me) + 1 - state.zones.perPlayer[me].hand.length;
+    return Math.max(0, Math.min(spare, room, Math.floor(state.players[me].life / 4)));
   }
 
   /**
@@ -4751,21 +4947,28 @@ export class HeuristicBotController extends AutomaticController {
   protected isSacrificeForCardsDue(state: GameState, legal: LegalAction): boolean {
     if (legal.kind !== "cast-spell" || !this.registry.has(legal.cardName)) return false;
     if (legal.castModal !== undefined || legal.face !== undefined) return false;
-    if (legal.sacrifice === undefined) return false;
     const def = this.registry.get(legal.cardName);
-    const fodder = this.cheapestFodder(state, legal.sacrifice.choices);
-    if (fodder === undefined || !this.isSpareFodder(state, fodder)) return false;
-    if (!isCardFlow(def.effect, this.registry, 1)) return false;
+    // Any number of them, a copy for each (Plumb the Forbidden): the spare ones.
+    const givenUp = givesUpX(this.registry, legal);
+    if (givenUp?.copies === true) {
+      if (this.spareToGiveUp(state, givenUp) === 0 || !isCardFlow(def.effect, this.registry)) return false;
+    } else {
+      if (legal.sacrifice === undefined) return false;
+      const fodder = this.cheapestFodder(state, legal.sacrifice.choices);
+      if (fodder === undefined || !this.isSpareFodder(state, fodder) || !isCardFlow(def.effect, this.registry, 1)) return false;
+    }
     if (def.types.includes("instant")) return this.isEndOfTurnBeforeOurs(state);
     return def.types.includes("sorcery");
   }
 
   /**
-   * A permanent a sacrifice for cards gives up nothing real for: a token, or
-   * a nontoken creature, not a commander, of 4 power and toughness together
-   * or less, whose only abilities are keywords and a trigger on its own
-   * entering — Grizzly Bears, or Wood Elves once its land is found: a body,
-   * and two cards beat it. The evaluation can't see that, pricing a creature
+   * A permanent a sacrifice for cards gives up nothing real for: a creature,
+   * not a commander, of 4 power and toughness together or less, whose only
+   * abilities are keywords and a trigger on its own entering — Grizzly Bears,
+   * or Wood Elves once its land is found: a body, and two cards beat it — or
+   * a token no bigger that isn't a copy of a card, whatever it does, or one
+   * that is no creature. (Any token at all, until 2026-12-30: Koma's Coils
+   * are 3/3.) The evaluation can't see that, pricing a creature
    * at two and a half cards whatever it does, so v2 held Deadly Dispute and
    * Village Rites with a Grizzly Bears to pay (2026-11-09). A creature with
    * anything ongoing (Blood Artist, a mana elf, a lord) is never spare.
@@ -4773,11 +4976,12 @@ export class HeuristicBotController extends AutomaticController {
   protected isSpareFodder(state: GameState, id: ObjectId): boolean {
     const object = state.objects[id];
     if (object === undefined || object.isCommander === true) return false;
-    if (object.isToken === true) return true;
+    const token = object.isToken === true;
     const characteristics = computeCharacteristics(state, this.registry, id);
-    if (!characteristics.types.includes("creature")) return false;
+    if (!characteristics.types.includes("creature")) return token;
     if (characteristics.power + characteristics.toughness > 4) return false;
     const name = rulesTextName(object);
+    if (token && (/\bToken\b/.test(name) || !this.registry.has(name))) return true;
     if (!this.registry.has(name)) return false;
     const def = this.registry.get(name);
     if ((def.static ?? []).length > 0 || (def.activated ?? []).length > 0) return false;
@@ -5291,9 +5495,9 @@ export class HeuristicBotController extends AutomaticController {
         const object = state.objects[ref.object];
         if (object === undefined || !damageLands(state, this.registry, ref, damage)) continue;
         if (!computeCharacteristics(state, this.registry, ref.object).types.includes("creature")) continue;
-        const worth = (object.isToken ? KILL_WORTH / 2 : KILL_WORTH) - (offer.sacrifice !== undefined ? 2 : 0);
-        if (worth < 0) continue;
         const value = targetValue(state, this.registry, ref);
+        const worth = (object.isToken ? KILL_WORTH / 2 : KILL_WORTH) - this.givenUpFor(state, offer, value);
+        if (worth < 0) continue;
         if (best === null || value > best.value) best = { offer, target: ref, value };
       }
     }
@@ -5318,6 +5522,141 @@ export class HeuristicBotController extends AutomaticController {
   protected cheapestFodder(state: GameState, choices: readonly ObjectId[], source?: ObjectId): ObjectId | undefined {
     const plain = choices.filter((id) => id !== source && !this.watchesSacrifices(state, id));
     return this.cheapestPermanents(state, plain.length > 0 ? plain : choices, 1)[0];
+  }
+
+  /**
+   * What the permanents an activation's cost sacrifices are worth to us, on
+   * `effect-worth.ts`'s scale: a card (2), or more for one creature worth more
+   * than what dies for it (`killed`, its `targetValue`). At a card whatever
+   * went, Oracle of Mul Daya was fed to Goblin Bombardment for Norin the Wary
+   * the turn it was cast, and a seat holding the Bombardment won 6% of its
+   * games. Of several ("Sacrifice two other artifacts and/or creatures"), the
+   * cheapest there are: a card each, a creature token half of one, a Food a
+   * quarter. They were free, and Mondrak, Glory Dominus took two permanents
+   * a turn for a counter it had (`bot:strength`, 2026-12-29). `x` is how many
+   * an X of them comes to: read as none, Chatterfang, Squirrel General went to
+   * his own ability for a creature as small as a Squirrel, five times in five
+   * games (`bot:commanders`, 2026-12-30).
+   */
+  private sacrificedFor(state: GameState, legal: ActivateAbilityLegal, killed: number, x: number): number {
+    if (legal.sacrifice !== undefined) {
+      const fodder = this.cheapestFodder(state, legal.sacrifice.choices, legal.source);
+      if (fodder === undefined || state.objects[fodder]?.isToken === true) return KILL_WORTH;
+      const worth = targetValue(state, this.registry, { kind: "object", object: fodder });
+      return KILL_WORTH * Math.max(1, worth / Math.max(A_CARD_OF_CREATURE, killed));
+    }
+    const ability = printedAbilityOf(this.registry, legal);
+    let given = 0;
+    const taken = new Set<ObjectId>();
+    for (const { filter, count } of sacrificeCostParts(ability?.cost.sacrifice, x) ?? []) {
+      const eligible = state.zones.shared.battlefield.filter(
+        (id) =>
+          !taken.has(id) &&
+          state.objects[id]?.controller === this.playerId &&
+          (ability?.otherOnly !== true || id !== legal.source) &&
+          matchesFilter(state, this.registry, id, filter, { you: this.playerId, source: legal.source }),
+      );
+      for (const id of this.cheapestPermanents(state, eligible, count)) {
+        taken.add(id);
+        const token = state.objects[id]?.isToken === true;
+        given += !token ? KILL_WORTH : computeCharacteristics(state, this.registry, id).types.includes("creature") ? KILL_WORTH / 2 : KILL_WORTH / 4;
+      }
+    }
+    return given;
+  }
+
+  /** All an activation's cost gives up but mana and life: what it sacrifices
+   * (`sacrificedFor`, `x` of them where the cost says X), discards and taps, a
+   * card being {@link KILL_WORTH}. */
+  private givenUpFor(state: GameState, legal: ActivateAbilityLegal, killed: number, x = 0): number {
+    return this.sacrificedFor(state, legal, killed, x) + this.discardedFor(state, legal) + this.tappedFor(state, legal);
+  }
+
+  /** A cost's discards: a card each, a quarter of one for a land past the
+   * seventh, which goes first (`chooseDiscards`). They were free, and Putrid
+   * Imp threw a hand away for flying (`bot:strength`, 2026-12-30). */
+  private discardedFor(state: GameState, legal: ActivateAbilityLegal): number {
+    const cost = printedAbilityOf(this.registry, legal)?.cost.discard;
+    if (cost === undefined) return 0;
+    const count = cost.count === "x" ? (legal.xCost?.maxX ?? 1) : cost.count;
+    const lands = (ids: readonly ObjectId[]): number => ids.filter((id) => isLandObject(state, this.registry, id)).length;
+    const mine = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === this.playerId);
+    const spare = cost.filter === undefined && lands(mine) >= LANDS_PLENTY ? Math.min(count, lands(state.zones.perPlayer[this.playerId].hand)) : 0;
+    return (spare * KILL_WORTH) / 4 + (count - spare) * KILL_WORTH;
+  }
+
+  /**
+   * The creatures a cost taps beside its source (Earthcraft, station, Tyvar,
+   * the Pummeler): half a card for one that could still attack this turn, a
+   * quarter for one that can only block, nothing in the end step before our
+   * own turn. They were free, so two a turn went to a Spacecraft in the first
+   * main phase and none attacked (`bot:strength`, 2026-12-30). A crew costs
+   * the same unless the Vehicle does more than they would (`crewPays`). A
+   * saddle's Mount is what they are tapped for.
+   */
+  private tappedFor(state: GameState, legal: ActivateAbilityLegal): number {
+    // What waterbend taps where the mana falls short (rule 701.67a).
+    const bent = legal.waterbend?.byX?.[legal.xCost?.maxX ?? 0]?.proof ?? legal.waterbend?.proof ?? [];
+    if (legal.tapCost === undefined && bent.length === 0) return 0;
+    if (legal.text.startsWith("Saddle ")) return 0;
+    const me = this.playerId;
+    const living = state.turnOrder.filter((p) => !state.players[p].hasLost);
+    const active = activePlayerOf(state);
+    if (state.turn.step === "end" && active === living[(living.indexOf(me) - 1 + living.length) % living.length]) return 0;
+    const action = legal.tapCost === undefined ? undefined : this.toActivateAbility(state, legal);
+    const tapped =
+      legal.tapCost === undefined
+        ? []
+        : ((action?.type === "activate-ability" ? action.tap : undefined) ??
+          defaultTapPicks(legal.tapCost, (id) => state.objects[id]?.summoningSick === true));
+    if (legal.text.startsWith("Crew ") && this.crewPays(state, legal.source, tapped)) return 0;
+    const toAttack = active === me && ATTACK_AHEAD.has(state.turn.step);
+    return [...tapped, ...bent].reduce((given, id) => {
+      if (!computeCharacteristics(state, this.registry, id).types.includes("creature")) return given;
+      return given + (toAttack && state.objects[id]?.summoningSick !== true ? KILL_WORTH / 2 : KILL_WORTH / 4);
+    }, 0);
+  }
+
+  /**
+   * Whether the Vehicle `id`, crewed now by tapping `crew`, does more in this
+   * turn's combat than they would. On our own turn it attacks a player and
+   * lives (`wouldDieAttacking`), for more than those of them that could attack
+   * as safely, and a point for each that stays home. On another player's it
+   * blocks something that attacks us, which none of them could for nothing,
+   * and lives, or takes what is worth more with it, or is needed to live. A
+   * tapped one does neither, and one just cast can't attack: Peacewalker
+   * Colossus was crewed 26 times on other players' turns in six games,
+   * already tapped from its own attack, and blocked nothing (`bot:strength`,
+   * 2026-12-30).
+   */
+  private crewPays(state: GameState, id: ObjectId, crew: readonly ObjectId[]): boolean {
+    const vehicle = state.objects[id];
+    if (vehicle === undefined || vehicle.tapped) return false;
+    const me = this.playerId;
+    const it = combatCreatures(state, this.registry, me, false, true, true, id).find((c) => c.id === id);
+    if (it === undefined) return false;
+    const active = activePlayerOf(state);
+    if (active === me) {
+      if (!ATTACK_AHEAD.has(state.turn.step)) return false;
+      const others = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost && !playerProtectedFrom(state, p, me));
+      const ready = (object: ObjectId, haste: boolean): boolean => haste || state.objects[object]?.summoningSick !== true;
+      const attacks = (as: CombatCreature): boolean =>
+        as.canAttack && ready(as.id, as.keywords.has("haste")) && others.some((p) => !this.wouldDieAttacking(state, as.id, p, as));
+      if (!attacks(it)) return false;
+      const team = this.combatants(state, me, "attacking");
+      const instead = crew.map((member) => team.find((c) => c.id === member));
+      return it.damage > instead.reduce((sum, c) => sum + (c !== undefined && attacks(c) ? c.damage : 1), 0);
+    }
+    if (active === undefined || state.turn.step !== "declare-attackers") return false;
+    const coming = this.combatants(state, active, "attacking").filter((a) => this.attackCostsUs(state, a.id));
+    const able = coming.filter((a) => !a.keywords.has("menace") && canBlock(it, a));
+    if (able.length > 0 && this.attackComing(state) >= state.players[me].life) return true;
+    const home = this.combatants(state, me, "blocking").filter((c) => crew.includes(c.id));
+    return able.some((a) => {
+      if (home.some((c) => canBlock(c, a) && !killsAlone(a, c))) return false;
+      if (!killsAlone(a, it)) return true;
+      return killsAlone(it, a) && blockWorth(state, this.registry, a.id) >= blockWorth(state, this.registry, id) + this.tradeMargin;
+    });
   }
 
   /** Whether a permanent has a trigger on something else dying, being
@@ -5453,6 +5792,7 @@ export class HeuristicBotController extends AutomaticController {
     // Aetherize returned none (`combatOnly`).
     const waits = combatOnly(effect);
     if (waits !== null && !combatCanMatter(state, this.playerId, waits)) return true;
+    if (this.waitsForBlocks(state, offer, effect)) return true;
     if (effect === undefined || !onlyUntilEndOfTurn(effect)) return false;
     if (!temporaryEffectCanMatter(state, this.playerId)) return true;
     // Nothing to answer on the stack but our own abilities that target
@@ -5476,7 +5816,7 @@ export class HeuristicBotController extends AutomaticController {
     // (Rimrock Knight, Integrity // Intervention).
     if (
       BEFORE_BLOCKS.has(state.turn.step) &&
-      onlyRaisesPowerToughness(effect) &&
+      onlyRaisesPowerToughness(effect, state.turn.step === "declare-attackers") &&
       this.instantSpeed(offer) &&
       !(offer.kind === "cast-spell" && offer.face !== undefined) &&
       (state.zones.shared.stack.length === 0 || this.onlyQuietOwnAbilitiesOnStack(state))
@@ -5493,6 +5833,38 @@ export class HeuristicBotController extends AutomaticController {
     // into the wrath its controller just cast.
     if (offer.kind !== "activate-ability" || offer.sacrifice === undefined) return false;
     return state.zones.shared.stack.length === 0 && !SACRIFICE_STEPS.has(state.turn.step);
+  }
+
+  /**
+   * Whether `offer` gives a permanent up for something that has no part in the
+   * fight (life, cards) as attackers are declared, with nothing to answer: made
+   * once the blocks are known it does all it could now. World Shaper attacked,
+   * nine lands went to Zuran Orb for the block that would kill it and bring
+   * them all back, and nobody blocked (The Necrobloom, 2026-12-31).
+   */
+  private waitsForBlocks(state: GameState, offer: LegalAction, effect: EffectSpec | null | undefined): boolean {
+    if (state.turn.step !== "declare-attackers" || offer.kind !== "activate-ability" || effect === undefined || !this.instantSpeed(offer)) return false;
+    const given = offer.sacrifice !== undefined || printedAbilityOf(this.registry, offer)?.cost.sacrifice === "self";
+    if (!given || (state.zones.shared.stack.length > 0 && !this.onlyQuietOwnAbilitiesOnStack(state))) return false;
+    return !hasPartInCombat(effect);
+  }
+
+  /** `offer` as v1 would have it where it guards our creatures for the turn
+   * (`keptForDanger`): aimed at those in danger, or `null` with none there. And
+   * an ability that untaps something is for what is tapped: Arbor Elf was
+   * tapped for an untapped Forest at the start of each turn. */
+  private guarding(state: GameState, offer: LegalAction): LegalAction | null {
+    if (offer.kind !== "cast-spell" && offer.kind !== "activate-ability") return offer;
+    // A sorcery, a loyalty ability and the like can't wait for a moment.
+    if (!this.instantSpeed(offer)) return offer;
+    const untaps = offer.kind === "activate-ability" ? this.offerEffect(offer) : undefined;
+    if (untaps?.kind === "untap" && typeof untaps.target === "number") {
+      const slot = untaps.target;
+      const tapped = offer.targetOptions[slot]?.filter((ref) => ref.kind === "object" && state.objects[ref.object]?.tapped === true) ?? [];
+      return tapped.length === 0 ? null : { ...offer, targetOptions: offer.targetOptions.map((options, i) => (i === slot ? tapped : options)) };
+    }
+    const gives = offer.kind === "activate-ability" && printedAbilityOf(this.registry, offer)?.cost.sacrifice === "self" ? offer.source : null;
+    return keptForDanger(state, this.registry, this.playerId, offer, this.offerEffect(offer), gives);
   }
 
   /**
@@ -5723,11 +6095,15 @@ export class HeuristicBotController extends AutomaticController {
     // the triggers of the casts before it wait to resolve (Kellan, the Kid's,
     // under Jodah's) is asked with their draws still to come.
     const library = (zones?.library.length ?? 0) - this.drawsOnStack(state);
-    if (zones === undefined || library > LIBRARY_RUNS_OUT_AT) return false;
+    if (zones === undefined) return false;
     const def = this.registry.get(offer.cardName);
+    // Five cards kept of any library, for a win v1 has no plan for (Doomsday).
+    if (exilesTheRest(def.effect)) return true;
+    if (library > LIBRARY_RUNS_OUT_AT) return false;
     const permanent = !def.types.includes("instant") && !def.types.includes("sorcery");
     const effects = offerTexts(this.registry, offer).map((text) => text.effect);
-    let loss = forcedLibraryLoss(effects) + (permanent ? entersLibraryLoss(def) : 0) + this.drawnAsCast(state, offer.card);
+    const asCast = this.drawnAsCast(state, offer.card);
+    let loss = forcedLibraryLoss(effects) + (permanent ? entersLibraryLoss(def) : 0) + asCast;
     if (effects.some(returnsWholeGraveyard)) {
       for (const id of zones.graveyard) {
         const card = state.objects[id];
@@ -5736,7 +6112,10 @@ export class HeuristicBotController extends AutomaticController {
         if (returning.types.includes("creature")) loss += entersLibraryLoss(returning);
       }
     }
-    return loss > 0 && loss >= library;
+    // A permanent of ours that draws for every spell stops a few cards sooner:
+    // under The Endstone a hand of forty went on being cast to an empty
+    // library (kept game DF6RY-1 turn 55, 2026-12-28).
+    return loss > 0 && loss >= library - (asCast > 0 ? LIBRARY_KEPT_CASTING : 0);
   }
 
   /**
@@ -5926,9 +6305,15 @@ export class HeuristicBotController extends AutomaticController {
    * blockers first is the point of it. The search can't see this — its
    * rollouts never cast the held wipe later in the turn. `x` is the X the
    * cast names: Earthquake for two clears the Bears and not our Craw Wurms.
+   * An ability is a wipe as well: Elspeth, Sun's Champion took our own
+   * Colossal Dreadmaw before it had attacked (a probe, 2026-12-28).
    */
   protected holdsWipeForCombat(state: GameState, offer: LegalAction, x?: number): boolean {
-    if (offer.kind !== "cast-spell") return false;
+    const made =
+      offer.kind === "activate-ability"
+        ? (textOf(this.registry, state.objects[offer.source])?.activated[offer.abilityIndex]?.effect ?? null)
+        : null;
+    if (offer.kind !== "cast-spell" && made === null) return false;
     if (state.zones.shared.stack.length > 0) return false;
     if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== this.playerId) return false;
     const me = this.playerId;
@@ -5937,7 +6322,7 @@ export class HeuristicBotController extends AutomaticController {
       offer,
       (effect) =>
         this.sweepTakesOurs(state, effect, (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null), x),
-      this.entersWith(offer),
+      made === null ? this.entersWith(offer) : [made],
     );
   }
 
@@ -6214,34 +6599,118 @@ export class HeuristicBotController extends AutomaticController {
       .map((effect) => ({ effect, sweeps: this.namingOurType(state, sweepsOf(effect)) }))
       .filter(({ sweeps }) => sweeps.length > 0);
     if (ways.length === 0) return false;
-    const me = this.playerId;
-    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
-    const danger = (Math.max(0, state.players[me]?.life ?? 0) * (opponents + 1)) / WIPE_DANGER;
-    const creatures = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
-      return (
-        object !== undefined &&
-        (object.controller === me || state.players[object.controller]?.hasLost === false) &&
-        computeCharacteristics(state, this.registry, id).types.includes("creature")
-      );
-    });
-    const dealer = this.ourBiggest(state);
+    const danger = this.wipeDanger(state);
     return ways.every(({ effect, sweeps }) => {
       if (!takesEveryones(sweeps) || refills(effect)) return false;
-      let taken = 0;
-      let lost = 0;
-      let spared = 0;
-      for (const id of creatures) {
-        const object = state.objects[id]!;
-        const power = hitsFor(state, this.registry, id);
-        const swept = this.sweptAway(state, sweeps, id, x, dealer);
-        if (object.controller !== me) {
-          if (swept) taken += power;
-        } else if (swept) lost += power;
-        else spared += power;
-      }
-      return taken < danger && (spared === 0 || spared < lost);
+      const { taken, lost, spared, decides } = this.wipeTakes(state, sweeps, x);
+      return !decides && taken < danger && (spared === 0 || spared < lost);
     });
+  }
+
+  /** What the opponents' creatures a wipe takes must hit for to be a danger to
+   * us ({@link WIPE_DANGER}). */
+  private wipeDanger(state: GameState): number {
+    const me = this.playerId;
+    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
+    return (Math.max(0, state.players[me]?.life ?? 0) * (opponents + 1)) / WIPE_DANGER;
+  }
+
+  /** What the opponents' creatures hit for together, by what would be a danger
+   * to us (`wipeDanger`): 1 is one. */
+  private dangerNow(state: GameState): number {
+    const power = state.zones.shared.battlefield.reduce((sum, id) => {
+      const object = state.objects[id];
+      if (object === undefined || object.controller === this.playerId || state.players[object.controller]?.hasLost !== false) return sum;
+      return computeCharacteristics(state, this.registry, id).types.includes("creature") ? sum + hitsFor(state, this.registry, id) : sum;
+    }, 0);
+    return power / Math.max(1, this.wipeDanger(state));
+  }
+
+  /** What the creatures `sweeps` take hit for together (`hitsFor`), the
+   * opponents' and ours, and those of ours they spare. `decides` is whether one
+   * of theirs is what the game turns on, whatever else is out: Felidar
+   * Sovereign alone, its player on 70 life (`decidesTheGame`). */
+  private wipeTakes(
+    state: GameState,
+    sweeps: readonly Sweep[],
+    x: number | undefined,
+  ): { readonly taken: number; readonly lost: number; readonly spared: number; readonly decides: boolean } {
+    const dealer = this.ourBiggest(state);
+    const out = { taken: 0, lost: 0, spared: 0, decides: false };
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      const ours = object?.controller === this.playerId;
+      if (object === undefined || (!ours && state.players[object.controller]?.hasLost !== false)) continue;
+      if (!computeCharacteristics(state, this.registry, id).types.includes("creature")) continue;
+      const power = hitsFor(state, this.registry, id);
+      const swept = this.sweptAway(state, sweeps, id, x, dealer);
+      if (ours) out[swept ? "lost" : "spared"] += power;
+      else if (swept) {
+        out.taken += power;
+        out.decides ||= decidesTheGame(state, this.registry, id) >= DECIDES_NOW;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Whether `offer` casts a board wipe we need now: every way it can be cast
+   * takes creatures of the opponents' that are a danger to us (`wipeDanger`),
+   * or what the game turns on, and that hit for more than those of ours it
+   * takes. One that makes or brings back creatures too is weighed as any spell
+   * is.
+   */
+  private wipeIsDue(state: GameState, offer: CastSpellLegal): boolean {
+    const ways = this.wipeEffectsOf(offer)
+      .map((effect) => ({ effect, sweeps: this.namingOurType(state, sweepsOf(effect)) }))
+      .filter(({ sweeps }) => sweeps.length > 0);
+    if (ways.length === 0) return false;
+    const cast = this.toCastSpell(state, offer);
+    if (cast.type !== "cast-spell") return false;
+    const danger = this.wipeDanger(state);
+    return ways.every(({ effect, sweeps }) => {
+      if (refills(effect)) return false;
+      const { taken, lost, decides } = this.wipeTakes(state, sweeps, cast.xValue);
+      return taken > lost && (decides || taken >= danger);
+    });
+  }
+
+  /** The wipe this turn's mana is kept for (`savesForWipe`), and the turn. */
+  private wipeKept: { readonly turn: number; readonly offer: CastSpellLegal } | null = null;
+
+  /**
+   * Whether the mana we have is for a wipe that is due (`wipeIsDue`) and waits
+   * for our attack (`holdsWipeForCombat`): nothing else is cast or activated
+   * until it is, after combat. The quick bot held the wipe and cast a creature
+   * meanwhile, so the mana was gone and it never came: of 57 moments where the
+   * search wanted a wipe, it did something else, and far worse, in 33 (random
+   * moments of its games with real decks, 2026-12-30).
+   */
+  private savesForWipe(state: GameState, options: readonly LegalAction[]): boolean {
+    const { number, step } = state.turn;
+    if (activePlayerOf(state) !== this.playerId || step === "postcombat-main") return false;
+    if (this.wipeKept?.turn === number) return state.objects[this.wipeKept.offer.card]?.zone === "hand";
+    if (step !== "precombat-main") return false;
+    const offer = options.find(
+      (o): o is CastSpellLegal =>
+        o.kind === "cast-spell" && this.holdsWipeForCombat(state, o) && this.wouldCast(state, o, true) && this.wipeIsDue(state, o),
+    );
+    if (offer !== undefined) this.wipeKept = { turn: number, offer };
+    return offer !== undefined;
+  }
+
+  /** With a wipe kept for after this combat (`savesForWipe`): the creatures of
+   * ours it takes, which lose nothing by attacking first, and those its mana
+   * may need, which stay untapped. */
+  private beforeTheWipe(state: GameState): { readonly taken: (id: ObjectId) => boolean; readonly paying: (id: ObjectId) => boolean } | null {
+    const kept = this.wipeKept;
+    if (kept === null || kept.turn !== state.turn.number || state.objects[kept.offer.card]?.zone !== "hand") return null;
+    const sweeps = this.namingOurType(state, this.wipeEffectsOf(kept.offer).flatMap(sweepsOf));
+    const dealer = this.ourBiggest(state);
+    return {
+      taken: (id) => this.sweptAway(state, sweeps, id, undefined, dealer),
+      paying: (id) => hasManaAbility(state, this.registry, state.objects[id]!),
+    };
   }
 
   /**
@@ -6302,6 +6771,12 @@ export class HeuristicBotController extends AutomaticController {
    * (2026-12-22) went off in our own main phase or in another player's upkeep,
    * and the board they cleared was half rebuilt when our turn came. One that
    * clears the way to a kill this turn is the caller's to let through.
+   *
+   * Never one that takes what is attacking (Aetherize): this attack is its
+   * moment, whoever it is at. Held for an attack on us it let one player's
+   * five best creatures kill another, 65 points by v2's own reckoning, and
+   * died in hand with its seat (`bot:own-scores` games 3065 and 3129,
+   * 2026-12-30).
    */
   protected bounceWaits(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cast-spell" || !this.registry.has(offer.cardName) || this.neverOnTheirTurn(state, offer)) return false;
@@ -6309,6 +6784,7 @@ export class HeuristicBotController extends AutomaticController {
     if (!def.types.includes("instant") && !def.keywords.includes("flash")) return false;
     const sweeps = this.wipeEffectsOf(offer).flatMap(sweepsOf);
     if (sweeps.length === 0 || !sweeps.every((sweep) => sweep.kind === "return-to-hand-all")) return false;
+    if (sweeps.some(({ filter }) => filter.attacking === true || filter.blocking === true)) return false;
     if (this.isEndOfTurnBeforeOurs(state)) return false;
     return 4 * this.attackComing(state) < (state.players[this.playerId]?.life ?? 0);
   }
@@ -6806,9 +7282,11 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   private activationWorth(state: GameState, legal: ActivateAbilityLegal): number | null {
-    // A granted ability, or a card the registry doesn't know: no telling.
+    // A granted ability, or a card the registry doesn't know: no telling, but
+    // not for a creature tapped or something given up (Imposter Mech's crew,
+    // which the creature it copies doesn't print).
     const ability = printedAbilityOf(this.registry, legal);
-    if (ability === undefined) return 0;
+    if (ability === undefined) return legal.sacrifice !== undefined || this.tappedFor(state, legal) > 0 ? null : 0;
     const polarities = offerPolarities(this.registry, legal, polarityBias(state, this.playerId));
     const damages = offerDamage(this.registry, legal, state, this.playerId);
     const targets = withMustTarget(
@@ -6819,11 +7297,22 @@ export class HeuristicBotController extends AutomaticController {
       stateTargetFacts(state, this.registry),
     );
     const effect = printedEffectOf(this.registry, legal);
+    // Untapped already: Basalt Monolith paid for its own untap with its own mana
+    // four times in every window of the game (`bot:commanders`, 2026-12-30).
+    if (effect?.kind === "untap" && effect.target === "source" && ability.cost.tap !== true && state.objects[legal.source]?.tapped === false) return null;
+    /** The slots whose damage at an opponent or their permanent we can read:
+     * priced below by what it does, where `effectWorth` takes any damage at
+     * them for a card's worth. */
+    const burns = targets.map(
+      (ref, i) =>
+        ref !== null && ref !== undefined && damages[i] !== undefined && polarities?.[i] === "harm" &&
+        legal.targetOptions.length === targets.length && sideOf(state, ref, this.playerId) === "opponent",
+    );
     let worth = effectWorth(effect, {
       state,
       me: this.playerId,
       controller: this.playerId,
-      targets: targets.map((t) => t ?? undefined),
+      targets: targets.map((t, i) => (burns[i] ? undefined : (t ?? undefined))),
       source: legal.source,
     });
     // Life the ability itself takes from us is paid for as any is: at 38, Tree
@@ -6832,30 +7321,135 @@ export class HeuristicBotController extends AutomaticController {
     const lost = -lifeDelta(state, this.registry, effect, legal.source, this.playerId);
     if (lost > 0) worth += costWorth(state, this.playerId, { life: lost });
     // Damage aimed at an opponent's permanent that kills it takes a card
-    // from them (a token, half of one). `effectWorth` reads no targeted
-    // effect, so this was 0, and with a sacrifice in the cost the ability
-    // was never used: Siege-Gang Commander's "{1}{R}, Sacrifice a Goblin: 2
-    // damage to any target" sat beside a 2/1 commander through every
-    // rollout, so v2 recast that commander into it for eleven mana, to be
-    // shot by the v2 seat that really held it (a random-deck game,
-    // 2026-12-09, `docs/bot-misplays.md`). A Goblin for a token still isn't
-    // worth it; one for a creature is.
-    if (polarities !== null && legal.targetOptions.length === targets.length) {
-      targets.forEach((ref, i) => {
-        const damage = damages[i];
-        if (ref === null || ref === undefined || ref.kind !== "object" || damage === undefined || polarities[i] !== "harm") return;
-        const object = state.objects[ref.object];
-        if (object === undefined || object.zone !== "battlefield" || sideOf(state, ref, this.playerId) !== "opponent") return;
-        if (damageLands(state, this.registry, ref, damage)) worth += object.isToken === true ? KILL_WORTH / 2 : KILL_WORTH;
-      });
+    // from them (a token, half of one). While it counted for nothing, an
+    // ability with a sacrifice in its cost was never used: Siege-Gang
+    // Commander's "{1}{R}, Sacrifice a Goblin: 2 damage to any target" sat
+    // beside a 2/1 commander through every rollout, so v2 recast that
+    // commander into it for eleven mana, to be shot by the v2 seat that
+    // really held it (a random-deck game, 2026-12-09, `docs/bot-misplays.md`).
+    // A Goblin for a token isn't worth it; one for a creature is.
+    let killed = 0;
+    targets.forEach((ref, i) => {
+      const damage = damages[i];
+      if (!burns[i] || ref === null || ref === undefined || damage === undefined) return;
+      if (ref.kind === "player") {
+        worth += this.burnWorth(state, legal, ref.player, damage);
+        return;
+      }
+      const object = state.objects[ref.object];
+      if (object === undefined || object.zone !== "battlefield" || !damageLands(state, this.registry, ref, damage)) return;
+      worth += object.isToken === true ? KILL_WORTH / 2 : KILL_WORTH;
+      killed = Math.max(killed, targetValue(state, this.registry, ref));
+    });
+    if (finishesAnOpponent(state, effect, this.playerId)) worth += FINISHES_A_PLAYER;
+    // A land untapped is a mana, for a card in hand or for nothing, and never
+    // worth a blocker: Earthcraft tapped the team after everything was cast.
+    if (effect?.kind === "untap" && typeof effect.target === "number") {
+      const land = targets[effect.target];
+      if (land?.kind === "object" && isLandObject(state, this.registry, land.object)) {
+        worth = state.zones.perPlayer[this.playerId].hand.every((id) => isLandObject(state, this.registry, id)) ? 0 : Math.min(worth, KILL_WORTH / 4);
+      }
     }
-    if (legal.sacrifice !== undefined) worth -= 2;
+    const aside = this.turnsAside(state, legal, effect, targets);
+    if (aside === false || this.leavesOurAttack(state, effect, targets)) return null;
+    // What is given up for it, and two life for a Phyrexian pip none of our
+    // mana pays (rule 107.4f), a card's worth: Skrelv, Defector Mite's was
+    // paid every turn for a turn of toxic 1.
+    const x = legal.xCost !== undefined && sacrificeCostReadsX(ability.cost) ? (relevantXs(state, this.registry, this.playerId, legal, targets)?.[0] ?? legal.xCost.maxX) : 0;
+    let given = this.givenUpFor(state, legal, killed, x);
+    if (ability.cost.mana?.includes("/P") === true && this.paysPipsInLife(state, ability.cost.mana)) given += KILL_WORTH;
+    worth -= given;
     if (ability.cost.payLife !== undefined) {
       const life = abilityLifeCost(state, this.playerId, ability.cost, undefined, legal.source);
       if (life === null || life >= state.players[this.playerId].life) return null;
       if (life > 0) worth += costWorth(state, this.playerId, { life });
+      given += life;
     }
-    return worth < 0 ? null : worth;
+    // A wash is no reason to give anything up (Doom Whisperer's two life for
+    // a surveil, four times a turn), but for the better creature
+    // that dies for it (`givenUpFor`) or lives.
+    return worth < 0 || (worth === 0 && given > 0 && killed === 0 && aside !== true) ? null : worth;
+  }
+
+  /** Whether a Phyrexian pip of `cost` is a colour nothing of ours that is
+   * untapped makes, so that life pays for it. */
+  private paysPipsInLife(state: GameState, cost: string): boolean {
+    const open = manaSourceColors(state, this.registry, this.playerId, true);
+    return [...cost.matchAll(/\{([WUBRG])\/P\}/g)].some(([, color]) => !open.some((makes) => makes.has(color as Color)));
+  }
+
+  /**
+   * Whether an ability that turns a spell aside has one to turn: hexproof or
+   * shroud for the turn to a creature an opponent's spell or ability is aimed
+   * at, or that spell sent to this ability's own source (Spellskite) from
+   * something of ours worth more. `undefined` for any other ability. Read as
+   * help to a creature and harm to a spell, each was a card's worth whenever
+   * it was offered: six lands went to Sylvan Safekeeper for a Grizzly Bears,
+   * and 16 life to Spellskite in one go round the table (`bot:strength`,
+   * 2026-12-29).
+   */
+  private turnsAside(
+    state: GameState,
+    legal: ActivateAbilityLegal,
+    effect: EffectSpec | null | undefined,
+    targets: readonly (TargetRef | null | undefined)[],
+  ): boolean | undefined {
+    const me = this.playerId;
+    const aimedAt = (id: ObjectId): readonly ObjectId[] =>
+      (state.objects[id]?.targets ?? []).flatMap((ref) => (ref?.kind === "object" ? [ref.object] : []));
+    if (effect?.kind === "change-targets" && effect.to === "source") {
+      const spell = typeof effect.target === "number" ? targets[effect.target] : undefined;
+      if (spell?.kind !== "object" || state.objects[spell.object]?.controller === me) return false;
+      const own = targetValue(state, this.registry, { kind: "object", object: legal.source });
+      return aimedAt(spell.object).some(
+        (id) =>
+          id !== legal.source &&
+          state.objects[id]?.controller === me &&
+          state.objects[id].zone === "battlefield" &&
+          targetValue(state, this.registry, { kind: "object", object: id }) > own,
+      );
+    }
+    if (effect?.kind !== "grant-keyword" || effect.duration !== "end-of-turn" || (effect.keyword !== "shroud" && effect.keyword !== "hexproof")) return undefined;
+    const aim = typeof effect.target === "number" ? targets[effect.target] : undefined;
+    const shielded = effect.target === "source" ? legal.source : aim?.kind === "object" ? aim.object : undefined;
+    if (shielded === undefined) return undefined;
+    return state.zones.shared.stack.some((on) => state.objects[on]?.controller !== me && aimedAt(on).includes(shielded));
+  }
+
+  /** Whether `effect` takes an attacker of ours out of the combat before it
+   * has dealt its damage (Reconnaissance, a free untap once it has: read as
+   * the untap alone, it called every attack off). */
+  private leavesOurAttack(state: GameState, effect: EffectSpec | null | undefined, targets: readonly (TargetRef | null | undefined)[]): boolean {
+    if (!BEFORE_DAMAGE.has(state.turn.step)) return false;
+    const steps = effect?.kind === "sequence" ? effect.effects : effect === null || effect === undefined ? [] : [effect];
+    return steps.some((step) => {
+      const ref = step.kind === "remove-from-combat" && typeof step.target === "number" ? targets[step.target] : undefined;
+      const object = ref?.kind === "object" ? state.objects[ref.object] : undefined;
+      return object !== undefined && object.controller === this.playerId && object.attacking !== null;
+    });
+  }
+
+  /**
+   * What `damage` from an activated ability at an opponent is worth: the life,
+   * shared as their other losses are, or the player, where using it as often
+   * as this turn allows finishes them. At a card's worth whatever the amount,
+   * with one opponent left a creature went to Goblin Bombardment for each
+   * single point (`bot:strength`, 2026-12-29).
+   */
+  private burnWorth(state: GameState, legal: ActivateAbilityLegal, at: PlayerId, damage: number): number {
+    const life = state.players[at]?.life ?? 0;
+    const cost = printedAbilityOf(this.registry, legal)?.cost;
+    const mana = offerMana(this.registry, legal);
+    const fodder = legal.sacrifice?.choices.reduce((sum, id) => sum + (state.objects[id]?.stackCount ?? 1), 0);
+    const uses = Math.min(
+      cost === undefined || cost.tap || costLosesSource(cost) ? 1 : Infinity,
+      this.activationsATurn - (this.activations.get(`${legal.source}:${legal.abilityIndex}`) ?? 0),
+      fodder ?? Infinity,
+      mana > 0 ? Math.floor(openForWard(state, this.registry, this.playerId) / mana) : Infinity,
+    );
+    if (damage * uses >= life) return FINISHES_A_PLAYER;
+    const opponents = state.turnOrder.filter((p) => p !== this.playerId && !state.players[p].hasLost).length;
+    return -costWorth(state, at, { life: damage }) / Math.max(1, opponents);
   }
 
   /**
@@ -6947,7 +7541,7 @@ export class HeuristicBotController extends AutomaticController {
   /** The modes of a targeted modal spell that can be chosen and aimed at the
    * right side of the table: X damage "to target creature with flying" isn't
    * one when the only flyers are our own. */
-  private aimableModes(state: GameState, legal: CastSpellLegal): number[] {
+  protected aimableModes(state: GameState, legal: CastSpellLegal): number[] {
     const cm = legal.castModal;
     if (cm === undefined) return [];
     const byMode = modalPolarities(this.registry, legal, polarityBias(state, this.playerId));
@@ -6988,16 +7582,17 @@ export class HeuristicBotController extends AutomaticController {
     if (cm === undefined || legal.face !== undefined || !this.registry.has(legal.cardName)) return false;
     if (cm.modes[i].targetOptions.length > 0) return false;
     const effect = this.registry.get(legal.cardName).castModal?.modes[i]?.effect;
-    return this.untargetedWorth(state, effect) < 0;
+    return this.untargetedWorth(state, effect, legal.card) < 0;
   }
 
   /** What an effect with no targets is worth to us, cast now (`effectWorth`). */
-  private untargetedWorth(state: GameState, effect: EffectSpec | null | undefined): number {
+  private untargetedWorth(state: GameState, effect: EffectSpec | null | undefined, source: ObjectId): number {
     return effectWorth(effect, {
       state,
       me: this.playerId,
       controller: this.playerId,
       targets: [],
+      source,
       cards: this.registry,
     });
   }
@@ -7016,7 +7611,7 @@ export class HeuristicBotController extends AutomaticController {
     if (offer.targetOptions.length > 0 || !this.registry.has(offer.cardName)) return false;
     const def = this.registry.get(offer.cardName);
     if (!def.types.includes("instant") && !def.types.includes("sorcery")) return false;
-    return this.untargetedWorth(state, def.effect) < 0;
+    return this.untargetedWorth(state, def.effect, offer.card) < 0;
   }
 
   /**
@@ -7391,6 +7986,9 @@ export class HeuristicBotController extends AutomaticController {
     ): boolean | { readonly worth: number; readonly floor: number } => {
       if (target === null || target === undefined || target.kind !== "object") return false;
       const object = state.objects[target.object];
+      // Whatever the game turns on is worth the card, a spell on its way too:
+      // Triskaidekaphile is a 1/3 for two, and wins at the next upkeep.
+      if (object?.controller !== me && decidesTheGame(state, this.registry, target.object) >= DECIDES_NOW) return false;
       // A counterspell at a spell below `COUNTER_FLOOR`: Negate went at an
       // Arcane Signet and Counterspell at a two-mana creature (watched in a
       // bot game, 2026-11-14). Not at a commander, nor at a spell aimed at
@@ -7576,6 +8174,8 @@ export class HeuristicBotController extends AutomaticController {
       if (object.blocking !== null && state.objects[object.blocking]?.controller === me) return false;
       if (onStack(target.object)) return false;
       if (atOnce(state, this.registry, target)) return false;
+      // Felidar Sovereign wins without attacking (`decidesTheGame`).
+      if (decidesTheGame(state, this.registry, target.object) >= DECIDES_NOW) return false;
       aims += 1;
     }
     return aims > 0;
@@ -7820,7 +8420,10 @@ export class HeuristicBotController extends AutomaticController {
     if (!this.registry.has(offer.cardName)) return false;
     const def = this.registry.get(offer.cardName);
     const search = topSearchOf(def.effect);
-    if (search === null) return false;
+    // Nor Doomsday, a tutor for five cards with the rest of the library
+    // exiled for them: v2 scored it forty points under passing, and this cast
+    // it on turn five (`bot:strength`, 2026-12-30).
+    if (search === null || exilesTheRest(def.effect)) return false;
     const me = this.playerId;
     if (def.types.includes("instant")) {
       if (!this.isEndOfTurnBeforeOurs(state)) return false;
@@ -7900,9 +8503,19 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /** Whether this bot's own cast of `offer` is an X spell at too small an X
-   * (`xTooSmall`). */
+   * (`xTooSmall`), or a permanent with nothing on it but the counters it is
+   * kicked for, unkicked: Everflowing Chalice went down on turn one with none
+   * (`bot:commanders`, 2026-12-30). */
   private holdsXForMore(state: GameState, offer: CastSpellLegal): boolean {
-    if (offer.xCost === undefined) return false;
+    if (offer.xCost === undefined) {
+      if (offer.kicked === true || !this.registry.has(offer.cardName)) return false;
+      const def = this.registry.get(offer.cardName);
+      return (
+        def.kicker?.multi === true &&
+        !def.types.includes("creature") &&
+        def.static.some((s) => s.replacement?.event === "enters-battlefield" && JSON.stringify(s.replacement).includes('"times-kicked"'))
+      );
+    }
     const cast = this.toCastSpell(state, offer);
     return this.xTooSmall(state, offer, cast) || this.xBuysNothing(state, offer, cast);
   }
@@ -7943,6 +8556,58 @@ export class HeuristicBotController extends AutomaticController {
     return fillModes(enough(aimable) ? aimable : fillable(), cm.minModes, cm.maxModes, repeat);
   }
 
+  /**
+   * Not to the command zone where something already on its way brings it back
+   * ({@link comesBack}). In the command zone it is a new object the ability no
+   * longer finds (400.7): both bots put it there each time, the card spent to
+   * save it wasted, and a search that saw that never cast one (2026-12-31).
+   */
+  override commanderReplacement(view: ControllerView, commander: ObjectId, movedTo: "graveyard" | "exile" | "hand" | "library"): boolean {
+    return this.comesBack(view, commander) ? false : super.commanderReplacement(view, commander, movedTo);
+  }
+
+  /**
+   * Whether `commander`, just put into a graveyard or exile, is back on our
+   * side of the battlefield, or in hand (where a cast pays no commander tax,
+   * rule 903.8), if we leave it there: looked at on a copy, until the stack is
+   * empty, our own choices answered as we would. 903.9a asks once, so a wrong
+   * yes is a commander lost for the game, and by its words alone a Nim
+   * Deathmantle nobody can pay for, an Oathkeeper on no Samurai and a Kaya's
+   * Ghostform under Grafdigger's Cage each read as a way back. Nor as a Forest
+   * (Yedora, Grave Gardener), nor at another player's choice (Athreos). Asked
+   * again inside its own look (it dies as it returns, over and over: Luminous
+   * Broodmoth under Solemnity), the answer is no.
+   */
+  private comesBack(view: ControllerView, commander: ObjectId): boolean {
+    if (this.lookingBack) return false;
+    this.lookingBack = true;
+    try {
+      return this.isBackOnceSettled(view, commander);
+    } finally {
+      this.lookingBack = false;
+    }
+  }
+
+  private lookingBack = false;
+
+  private isBackOnceSettled(view: ControllerView, commander: ObjectId): boolean {
+    const here = view.state.objects[commander];
+    if (here === undefined || (here.zone !== "graveyard" && here.zone !== "exile") || !mayComeBack(view.state, this.registry, here)) return false;
+    const stays: Action = { type: "commander-replacement", player: this.playerId, toCommandZone: false };
+    const settled = this.settledFrom(view.viewAfter?.(stays) ?? null)?.view.state;
+    const object = settled?.objects[commander];
+    if (settled === undefined || object === undefined) return false;
+    if (object.zone === "hand") return true;
+    if (object.zone === "battlefield") return object.controller === object.owner && object.faceDown === undefined;
+    // Or waiting for the next end step, with nothing to pay or ask then.
+    return settled.delayedTriggers.some(({ at, effect, controller, source, triggerObject, if: when }) => {
+      if (!("step" in at) || at.step !== "end" || when !== undefined) return false;
+      if (effect.kind !== "put-onto-battlefield" && effect.kind !== "return-to-hand") return false;
+      if (effect.kind === "return-to-hand" ? effect.from !== "graveyard" : effect.underYourControl === true && controller !== object.owner) return false;
+      return (effect.target === "source" ? source : effect.target === "trigger-object" ? triggerObject : undefined) === commander;
+    });
+  }
+
   /** Dividing combat damage among blockers (rule 510.1c: any division): the
    * automatic answer, except where it can't kill every blocker — then
    * {@link worthiestKills} — and where past them it kills their player
@@ -7951,8 +8616,31 @@ export class HeuristicBotController extends AutomaticController {
     if (a.mayUnblocked === true && a.forOpponent !== true && this.finishesUnblocked(view.state, a.attacker)) return "unblocked";
     const automatic = super.assignCombatDamage(view, a);
     if (typeof automatic === "string" || a.forOpponent === true || a.dividing !== undefined) return automatic;
+    const attacked = view.state.objects[a.attacker]?.attacking as PlayerId | null | undefined;
+    if (a.mayUnblocked === true && attacked != null && view.state.players[attacked] !== undefined && this.hitIsPaidFor(view.state, a.attacker)) return "unblocked";
     if (a.overPlaneswalker !== undefined) return automatic;
     return worthiestKills(view.state, this.registry, a) ?? automatic;
+  }
+
+  /** Whether something of ours triggers as `attacker` deals combat damage to a
+   * player: its own ability, its Equipment's or Aura's, or one for any creature
+   * of ours. Kotis, the Fangkeeper casts what the damage turns up for free, and
+   * with Indomitable Might on him killed a Hill Giant and a Bears instead of
+   * dealing twelve (2026-12-31). */
+  private hitIsPaidFor(state: GameState, attacker: ObjectId): boolean {
+    return state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      if (object?.controller !== this.playerId) return false;
+      const name = rulesTextName(object);
+      if (!this.registry.has(name)) return false;
+      return this.registry.get(name).triggered.some((ability) => {
+        const { on, who, filter } = ability.trigger as { readonly on?: unknown; readonly who?: unknown; readonly filter?: CardFilter };
+        if (on !== "deals-combat-damage-to-player") return false;
+        if (who === "self") return id === attacker;
+        if (who === "attached") return object.attachedTo === attacker;
+        return who === "you-control" && (filter === undefined || matchesFilter(state, this.registry, attacker, filter, { you: this.playerId, source: id }));
+      });
+    });
   }
 
   /** Whether `attacker`, dealing its damage as though it weren't blocked,
@@ -8150,6 +8838,11 @@ export class HeuristicBotController extends AutomaticController {
             return others.length > 0 ? others : slot;
           });
     const able = copied === null ? withoutIdleCounters(state, this.registry, clear) : clear;
+    // One that makes a creature bigger for the turn, before blocks in our own:
+    // to an attacker nobody can block, where there is one (`growth-aim.ts`).
+    const growth = copied === null && legalOptions.length === 1 ? pendingGrowth(state, this.registry) : null;
+    const through = growth === null ? undefined : grownAttackers(state, this.registry, this.playerId, able[0] ?? [], growth)[0];
+    if (through?.open === true) return [{ kind: "object", object: through.id }];
     const chosen = this.aimedTargets(state, able, specs, polarities, damages, value);
     // An amount divided among them (Inferno Titan's 3): the opponents'
     // creatures it kills between them, where the even split an answer without
@@ -8178,7 +8871,8 @@ export class HeuristicBotController extends AutomaticController {
     }
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
-    if (awaiting?.kind !== "choose-targets" || awaiting.changeOne === undefined || current === undefined) return chosen;
+    if (awaiting?.kind !== "choose-targets" || current === undefined) return chosen;
+    if (awaiting.changeOne === undefined) return asManyAsBefore(chosen, current, legalOptions);
     const moved = chosen.findIndex((t, i) => t !== null && t !== undefined && !sameRef(t, current[i]));
     const slot =
       moved >= 0 || awaiting.changeOne === "may" ? moved : legalOptions.findIndex((o, i) => o.some((t) => !sameRef(t, current[i])));
@@ -8984,6 +9678,7 @@ export class HeuristicBotController extends AutomaticController {
       ...(awaiting.lastKnownRefs?.player !== undefined
         ? { triggerPlayer: awaiting.lastKnownRefs.player }
         : {}),
+      ...(awaiting.triggerValue !== undefined ? { triggerValue: awaiting.triggerValue } : {}),
     };
     const cost = costWorth(state, this.playerId, {
       ...(awaiting.cost !== undefined ? { mana: awaiting.cost } : {}),
@@ -9037,10 +9732,15 @@ export class HeuristicBotController extends AutomaticController {
       return [];
     }
     if (minModes === 0) {
-      const declined = effectWorth(awaiting.onDecline, {
-        ...context,
-        controller: awaiting.declineController ?? awaiting.player,
-      });
+      // "They may tap that permanent. If they don't, you create a Vampire"
+      // (Charismatic Conqueror): what a no brings is in the effect that asks.
+      // Unread it was nothing, and so was every punisher's yes: 46 cards
+      // (`bot:strength`, 2026-12-29).
+      const asking = state.suspendedResolutions.at(-1);
+      const declined =
+        awaiting.onDecline === undefined && asking !== undefined && asking.effect !== null && asking.effect.kind === "each-player-may"
+          ? effectWorth(asking.effect.ifDidnt, { ...context, controller: asking.controller, triggerPlayer: this.playerId })
+          : effectWorth(awaiting.onDecline, { ...context, controller: awaiting.declineController ?? awaiting.player });
       // Nothing worth having alone may still beat what declining lets
       // happen: paying the punisher's {1}.
       const best = scored[0];
@@ -9460,8 +10160,9 @@ export class HeuristicBotController extends AutomaticController {
 
   /** Whether this bot would cast `o` now, given the mana: none of the
    * reasons it holds a spell applies. What `act` casts from, and what a land
-   * drop's `castableAfter` counts. */
-  private wouldCast(state: GameState, o: CastSpellLegal): boolean {
+   * drop's `castableAfter` counts. `afterCombat` is a wipe asked about for
+   * then (`savesForWipe`). */
+  private wouldCast(state: GameState, o: CastSpellLegal, afterCombat = false): boolean {
     return (
       // Never asks another player to help pay (rule 702.132a): in a game of
       // opponents the help rarely comes, and a refusal leaves nothing done.
@@ -9469,13 +10170,16 @@ export class HeuristicBotController extends AutomaticController {
       !this.taxWouldKill(state, o) &&
       !this.leavesUsABill(state, o) &&
       !this.aimsOnlyAtWrongSide(state, o) &&
-      !this.harmsOnlyUs(state, o) &&
+      // By the creature, with each opponent's a share of ours: not said of a
+      // wipe that takes two Bears for three Craw Wurms.
+      !(this.harmsOnlyUs(state, o) && !this.wipeIsDue(state, o)) &&
       !this.holdsOwnPhaseOut(state, o) &&
       !this.holdsTakeForBetter(state, o) &&
       !this.holdsRemovalForMore(state, o) &&
       !this.holdsCounterForNothing(state, o) &&
       !this.holdsCloneForMore(state, o) &&
       !this.holdsXForMore(state, o) &&
+      !this.holdsForOtherFace(state, o) &&
       !this.holdsTopTutor(state, o) &&
       !this.waitsForTheStack(state, o) &&
       !this.holdsLandWipe(state, o) &&
@@ -9483,16 +10187,86 @@ export class HeuristicBotController extends AutomaticController {
       !this.waitsForAttackOnUs(state, o) &&
       !this.doesNothingNow(state, o) &&
       !this.runsLibraryOut(state, o) &&
+      !this.givesTooMuchFor(state, o) &&
       !this.drawsTooDear(state, o) &&
       !this.holdsForASpell(state, o) &&
-      !this.holdsWipeForCombat(state, o) &&
+      (afterCombat || !this.holdsWipeForCombat(state, o)) &&
       !this.holdsNinjaForCombat(state, o) &&
       !(this.holdsWipeForMore(state, o) && this.wipeClearsTheWay(state, o) === null) &&
       !this.holdsManaForMain(state, o) &&
       // A token-compensating removal instant waits for an opponent's turn
       // (`holdsCompensationFor`, which v2 checks against the target).
-      !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId && !this.neverOnTheirTurn(state, o))
+      !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId && !this.neverOnTheirTurn(state, o)) &&
+      !this.castEnough(state, o)
     );
+  }
+
+  /**
+   * Whether `offer` is our commander's lesser face, its deck built for the
+   * other: Esika, God of the Tree for three mana, a 1/4, where The Prismatic
+   * Bridge at five puts a creature into play every turn. Cast as soon as there
+   * was the mana for her, by both bots in every game, she was in the way of
+   * it from then on: the average Esika deck won 5% of 119 quick games so, no
+   * more than with no commander at all, and 13% with the Bridge alone
+   * (2026-12-31). Read by what each keeps doing ({@link engineWorthDeployed});
+   * not one she can turn into herself, and not for ever: a deck short of the
+   * colours by {@link OTHER_FACE_BY} takes what it can have.
+   */
+  protected holdsForOtherFace(state: GameState, offer: LegalAction): boolean {
+    if (offer.kind !== "cast-spell" || (state.turn.round ?? 0) > OTHER_FACE_BY) return false;
+    const card = state.objects[offer.card];
+    if (card?.isCommander !== true || card.zone !== "command" || !this.registry.has(card.cardName)) return false;
+    const faces = this.registry.get(card.cardName).faces ?? [];
+    const cast = faces[offer.face ?? 0];
+    const other = faces[1 - (offer.face ?? 0)];
+    if (faces.length !== 2 || cast === undefined || other === undefined || !this.registry.has(cast) || !this.registry.has(other)) return false;
+    const [here, there] = [this.registry.get(cast), this.registry.get(other)];
+    if (there.manaCost === null || there.types.some((type) => type === "land" || type === "instant" || type === "sorcery")) return false;
+    if (/"kind":"(transform|become-copy)|transform/i.test(JSON.stringify([here.activated, here.triggered]))) return false;
+    const opponents = state.turnOrder.filter((p) => p !== this.playerId && !state.players[p].hasLost).length;
+    return engineWorthDeployed(this.registry, there, opponents) >= engineWorthDeployed(this.registry, here, opponents) + OTHER_FACE_MARGIN;
+  }
+
+  /** Whether this card has been cast as often this turn as one ability is used
+   * ({@link activationsATurn}): with Tidespout Tyrant out and nobody else's
+   * permanent left, Mana Vault returned Basalt Monolith and the Monolith the
+   * Vault, each paying for the other, for as long as the game was let run
+   * (an average Kinnan deck, 2026-12-30). */
+  private castEnough(state: GameState, o: CastSpellLegal): boolean {
+    const now = state.turn.number;
+    let casts = 0;
+    for (const entry of state.journal?.entries ?? []) if (entry.kind === "spell-cast" && entry.turn === now && entry.object === o.card) casts += 1;
+    return casts >= this.activationsATurn;
+  }
+
+  /**
+   * Whether an instant or sorcery's additional cost takes a creature worth
+   * more than the spell is (`sacrificedFor`'s scale): the cheapest there is,
+   * where that isn't spare. Koma, Cosmos Serpent went to Village Rites for
+   * two cards, and Serra Angel to Infernal Plunge for three mana (2026-12-30).
+   */
+  private givesTooMuchFor(state: GameState, offer: CastSpellLegal): boolean {
+    if (offer.sacrifice === undefined || offer.castModal !== undefined || !this.registry.has(offer.cardName)) return false;
+    const def = this.registry.get(offer.cardName);
+    if (def.additionalCost?.sacrifice === undefined || def.effect === null || def.effect === undefined) return false;
+    const fodder = this.cheapestFodder(state, offer.sacrifice.choices);
+    // Offered on a board a look past a land finds (`castsWeWouldMake`), it may
+    // be a token the land makes, and no object of this one: spare enough.
+    if (fodder === undefined || state.objects[fodder] === undefined) return false;
+    if (!computeCharacteristics(state, this.registry, fodder).types.includes("creature") || this.isSpareFodder(state, fodder)) return false;
+    const cast = this.toCastSpell(state, offer);
+    if (cast.type !== "cast-spell" || finishesAnOpponent(state, def.effect, this.playerId)) return false;
+    const worth = effectWorth(def.effect, {
+      state,
+      me: this.playerId,
+      controller: this.playerId,
+      targets: (cast.targets ?? []).map((t) => t ?? undefined),
+      source: offer.card,
+      gaveUp: [fodder],
+      cards: this.registry,
+    });
+    const value = targetValue(state, this.registry, { kind: "object", object: fodder });
+    return worth <= KILL_WORTH * Math.max(1, value / A_CARD_OF_CREATURE);
   }
 
   /** Whether casting `legal` (Pact of Negation) leaves a bill for our next
@@ -9556,7 +10330,9 @@ export class HeuristicBotController extends AutomaticController {
     const player = this.playerId;
     // Not a cast that asks another player to help pay (rule 702.132a) — see
     // `wouldCast`.
-    const options = view.legalActions().filter((o) => o.kind !== "cast-spell" || o.assist === undefined);
+    // Nor what guards our creatures for the turn, with none to guard: and aimed
+    // at the ones it would save, where there are (`bot/guards.ts`).
+    const options = view.legalActions().flatMap((o) => (o.kind === "cast-spell" && o.assist !== undefined ? [] : (this.guarding(view.state, o) ?? [])));
 
     const lands = options.filter((o): o is PlayLandLegal => o.kind === "play-land");
     const fetch = options.find(
@@ -9582,6 +10358,7 @@ export class HeuristicBotController extends AutomaticController {
     }
     if (lands.length > 0) return this.toPlayLand(this.bestLand(view, lands));
     if (fetch !== undefined) return this.toActivateAbility(view.state, fetch);
+    if (this.savesForWipe(view.state, options)) return passFor(player);
 
     // A cast payoff goes before the turn's other spells (`payoffFirst`): one it
     // would cast now, before those it would. Picked from everything on offer,
@@ -9589,24 +10366,37 @@ export class HeuristicBotController extends AutomaticController {
     // a removal spell then held for a better target (2026-12-23).
     const would = options.filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o));
     const casts = would.map((o) => this.toCastSpell(view.state, o));
-    const payoff = payoffFirst(view, this.registry, casts, (offer) => this.onceResolved(view, offer));
+    // A wipe we need goes before all of them, or their mana is its own.
+    const wipe = would.find((o) => this.wipeIsDue(view.state, o));
+    const payoff = wipe === undefined ? payoffFirst(view, this.registry, casts, (offer) => this.onceResolved(view, offer)) : null;
     if (payoff !== null) return payoff;
     // A cost reducer that lets a second spell fit this turn (`reducerFirst`).
-    const reducer = this.reducerFirst(view, casts);
+    const reducer = wipe === undefined ? this.reducerFirst(view, casts) : null;
     if (reducer !== null) return reducer;
 
     const spells = would.filter((o) => !this.holdsForNextSpell(o, options));
     if (spells.length > 0) {
-      // The dearest, the first of a tie; of a card's sneak offers the one that
-      // takes back the attacker worth least (rule 702.190a).
+      // What is worth most first (`castOrderWorth`), the first of a tie; of a
+      // card's sneak offers the one that takes back the attacker worth least
+      // (rule 702.190a).
+      const worth = new Map<CastSpellLegal, number>();
+      const worthOf = (o: CastSpellLegal): number => {
+        const known = worth.get(o);
+        if (known !== undefined) return known;
+        const cast = this.toCastSpell(view.state, o);
+        const aimed = cast.type === "cast-spell" ? (cast.targets ?? []) : [];
+        const value = castOrderWorth(view.state, this.registry, player, o.card, o.cardName, aimed, () => this.dangerNow(view.state));
+        worth.set(o, value);
+        return value;
+      };
       const takesBackLess = (b: CastSpellLegal, a: CastSpellLegal): boolean =>
         a.card === b.card &&
         a.sneakReturn !== undefined &&
         b.sneakReturn !== undefined &&
         blockWorth(view.state, this.registry, b.sneakReturn.object) < blockWorth(view.state, this.registry, a.sneakReturn.object);
-      const best = spells.reduce((a, b) =>
-        this.manaValueOf(b.cardName) > this.manaValueOf(a.cardName) || takesBackLess(b, a) ? b : a,
-      );
+      const best =
+        wipe ??
+        spells.reduce((a, b) => (takesBackLess(b, a) || worthOf(b) > worthOf(a) ? b : a));
       const cast = this.toCastSpell(view.state, best);
       // A "dies" payoff for what the wipe takes goes first (`payoffBeforeWipe`).
       const payoff = this.payoffBeforeWipe(
@@ -9682,11 +10472,30 @@ export class HeuristicBotController extends AutomaticController {
    * of that line; the next window finds the rest.
    */
   protected handManaLine(view: ControllerView): Action | null {
+    // Asked twice of one window by v2, once by way of `propose`.
+    if (this.byHandAsked?.view !== view) this.byHandAsked = { view, play: this.pickByHand(view, this.byHandPlays(view)) };
+    const play = this.byHandAsked.play;
+    if (play === null) return null;
+    this.handManaGoal = { turn: view.state.turn.number, card: play.cast.card };
+    return play.steps[0] ?? null;
+  }
+
+  private byHandAsked: { readonly view: ControllerView; readonly play: ByHandPlay | null } | null = null;
+
+  /** Which of the spells by-hand mana would pay for gets it: here the first
+   * one come to, the shortest line's. */
+  protected pickByHand(_view: ControllerView, plays: Iterable<ByHandPlay>): ByHandPlay | null {
+    for (const play of plays) return play;
+    return null;
+  }
+
+  /** Every spell by-hand mana makes castable, line by line (`handManaLine`). */
+  private *byHandPlays(view: ControllerView): Generator<ByHandPlay, void> {
     const state = view.state;
     const me = this.playerId;
-    if (view.legalActionsAfter === undefined || state.awaiting !== null) return null;
-    if (state.zones.shared.stack.length > 0 || activePlayerOf(state) !== me) return null;
-    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
+    if (view.legalActionsAfter === undefined || state.awaiting !== null) return;
+    if (state.zones.shared.stack.length > 0 || activePlayerOf(state) !== me) return;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return;
     const now = view.legalActions();
     // And **mana stored as counters** on a permanent of ours (Jeweled
     // Amulet's "{T}, Remove a charge counter: Add one mana of its last noted
@@ -9696,7 +10505,7 @@ export class HeuristicBotController extends AutomaticController {
     // seventh mana, against an opponent it would have killed that turn (a
     // kept live game, 2026-11-22).
     const fromHand = this.byHandMana(state, now);
-    if (fromHand.length === 0) return null;
+    if (fromHand.length === 0) return;
     const rocks = now.filter((o): o is CastSpellLegal => {
       if (o.kind !== "cast-spell" || o.face !== undefined || o.castModal !== undefined) return false;
       if (state.objects[o.card]?.zone !== "hand" || !this.registry.has(o.cardName)) return false;
@@ -9744,8 +10553,8 @@ export class HeuristicBotController extends AutomaticController {
       const steps = [...rockSteps, ...line];
       const after = view.legalActionsAfter(steps);
       if (after === null || after === undefined) continue;
-      const gained = after.find(
-        (a): a is CastSpellLegal =>
+      for (const a of after) {
+        if (
           a.kind === "cast-spell" &&
           !castable.has(a.card) &&
           !spent.has(a.card) &&
@@ -9754,13 +10563,12 @@ export class HeuristicBotController extends AutomaticController {
           // back face has no cost of its own).
           this.manaValueOf(state.objects[a.card]?.cardName ?? a.cardName) >= HAND_MANA_FLOOR &&
           (!sacrifices || this.manaValueOf(state.objects[a.card]?.cardName ?? a.cardName) > biggestCastable()) &&
-          this.wouldCast(state, a),
-      );
-      if (gained === undefined) continue;
-      this.handManaGoal = { turn: state.turn.number, card: gained.card };
-      return steps[0];
+          this.wouldCast(state, a)
+        ) {
+          yield { steps, cast: a };
+        }
+      }
     }
-    return null;
   }
 
   /**
@@ -9920,7 +10728,8 @@ export class HeuristicBotController extends AutomaticController {
     // either applies.
     // Combat damage, not power: a 0/4 wall under Arcades, the Strategist
     // deals 4.
-    const able = legal.eligible.filter((id) => assignedCombatDamage(state, this.registry, id) > 0);
+    const wipe = this.beforeTheWipe(state);
+    const able = legal.eligible.filter((id) => assignedCombatDamage(state, this.registry, id) > 0 && wipe?.paying(id) !== true);
     // Going wide for lethal: everything at a player whose blockers can't stop
     // enough of it, though each creature alone would die attacking. v1 sent
     // nothing with six 1/1s against two 2/2s and the player at 4 (the deck
@@ -9946,10 +10755,9 @@ export class HeuristicBotController extends AutomaticController {
     const safeOf = (attacker: ObjectId): readonly (PlayerId | ObjectId)[] => {
       const known = safe.get(attacker);
       if (known !== undefined) return known;
-      const found = [...(legal.defendersFor[attacker] ?? [])]
-        .filter(reachable)
-        .sort(byValue)
-        .filter((d) => !this.wouldDieAttacking(state, attacker, d));
+      const there = [...(legal.defendersFor[attacker] ?? [])].filter(reachable).sort(byValue);
+      const lives = there.filter((d) => !this.wouldDieAttacking(state, attacker, d));
+      const found = lives.length === 0 && wipe?.taken(attacker) === true ? there : lives;
       safe.set(attacker, found);
       return found;
     };
@@ -10335,8 +11143,10 @@ export class HeuristicBotController extends AutomaticController {
     state: GameState,
     attacker: ObjectId,
     defender: PlayerId | ObjectId,
+    /** `attacker` as it would attack, where it is no creature yet (a crew). */
+    as?: CombatCreature,
   ): boolean {
-    const me = this.combatants(state, state.objects[attacker]!.controller, "attacking").find((c) => c.id === attacker);
+    const me = as ?? this.combatants(state, state.objects[attacker]!.controller, "attacking").find((c) => c.id === attacker);
     if (me === undefined || damageProof(state, this.registry, attacker)) return false;
     // A planeswalker doesn't block; its controller's creatures do, and for a
     // battle its protector's (rule 310.9d), not our own.
@@ -10416,6 +11226,22 @@ export class HeuristicBotController extends AutomaticController {
     const lethal = (id: ObjectId, by: ObjectId): number =>
       damageToKill(state, this.registry, id, { asCounters: dealsCounters(computeCharacteristics(state, this.registry, by)) });
     const damageProofHere = (id: ObjectId): boolean => damageToKill(state, this.registry, id) === Infinity;
+    const has = (id: ObjectId, keyword: Keyword): boolean => computeCharacteristics(state, this.registry, id).keywords.has(keyword);
+    // Which of two that fight dies (`killsAlone`, on the arithmetic above):
+    // one that strikes first deals first (rule 510.4), and what it kills deals
+    // nothing back; a double striker deals twice. Read without the strikes, a
+    // creature dead before it hit was a trade. This stands in for our own seat
+    // in the opponents' next turn, so whatever a bot thought of casting
+    // blocked Tonberry there and died, and it passed with three lands open and
+    // two creatures in hand (kept game R5UWA-14 turn 5, 2026-12-28).
+    const strikesFirst = (id: ObjectId): boolean => has(id, "first-strike") || has(id, "double-strike");
+    const deadly = (from: ObjectId, dealt: number, to: ObjectId): boolean =>
+      dealt >= lethal(to, from) || (dealt > 0 && has(from, "deathtouch") && !damageProofHere(to));
+    const kills = (x: ObjectId, y: ObjectId): boolean => {
+      const struck = strikesFirst(y) && deadly(y, power(y), x);
+      if (struck && !strikesFirst(x)) return false;
+      return deadly(x, has(x, "double-strike") && !struck ? 2 * power(x) : power(x), y);
+    };
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -10447,17 +11273,13 @@ export class HeuristicBotController extends AutomaticController {
       }
     }
 
-    // A favorable trade: this blocker kills the attacker and survives.
-    // Doesn't account for deathtouch/first strike — a simplification, not
-    // a correctness bug (the engine still resolves the real combat math).
+    // A favorable trade: this blocker kills the attacker and survives. Not one
+    // already blocked — the Mardu autopsy found v2 attacking with a deathtouch
+    // Snake expecting this block, at −1.9 against −32.6 once real blockers
+    // answered.
     for (const entry of units) {
       if (used.has(entry)) continue;
-      // Not a deathtouch attacker (it kills any blocker it touches, unless a
-      // first striker kills it first), nor one already blocked — the Mardu
-      // autopsy found v2 attacking with a deathtouch Snake expecting this
-      // block, at −1.9 against −32.6 once real blockers answered.
       const taken = new Set(chosen.values());
-      const firstStrike = computeCharacteristics(state, this.registry, entry.blocker).keywords.has("first-strike");
       const favorable = entry.canBlock.find(
         (a) =>
           !taken.has(a) &&
@@ -10465,11 +11287,8 @@ export class HeuristicBotController extends AutomaticController {
           // 702.111b), and taken here it was dropped at the end, the blocker
           // spent on nothing. The gang blocks below pair it up.
           !legal.menaceAttackers.includes(a) &&
-          power(entry.blocker) >= lethal(a, entry.blocker) &&
-          lethal(entry.blocker, a) > power(a) &&
-          (firstStrike ||
-            damageProofHere(entry.blocker) ||
-            !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
+          kills(entry.blocker, a) &&
+          !kills(a, entry.blocker),
       );
       if (favorable !== undefined) {
         chosen.set(entry,favorable);
@@ -10484,9 +11303,17 @@ export class HeuristicBotController extends AutomaticController {
     // coming: Gisa died on 32 of her 120 attacks, each time recast at +2 tax.
     // A creature's worth is `blockWorth`.
     const worth = (id: ObjectId): number => blockWorth(state, this.registry, id);
-    const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y, x) || (deathtouch(x) && !damageProofHere(y));
     const blocked = () => new Set(chosen.values());
+    // The most damage two blockers can still deal an attacker that strikes
+    // first, once it has killed what it can of them before they strike.
+    const dealtBy = (x: ObjectId, y: ObjectId, attacker: ObjectId): number => {
+      const both = power(x) + power(y);
+      if (!strikesFirst(attacker)) return both;
+      const early = [x, y].filter((b) => !strikesFirst(b) && deadly(attacker, power(attacker), b));
+      const each = has(attacker, "deathtouch") ? 2 : lethal(x, attacker) + lethal(y, attacker);
+      if (early.length === 2 && each <= power(attacker)) return 0;
+      return both - Math.max(0, ...early.map(power));
+    };
     // A blocker that kills the attacker and dies to it, for an attacker
     // worth clearly more (`tradeMargin`).
     for (const entry of units) {
@@ -10531,7 +11358,7 @@ export class HeuristicBotController extends AutomaticController {
           if (tried.has(pairing)) continue;
           tried.add(pairing);
           const needed = Math.max(lethal(attacker, x), lethal(attacker, y));
-          if (power(x) + power(y) < needed && !kills(x, attacker) && !kills(y, attacker)) continue;
+          if (dealtBy(x, y, attacker) < needed && !kills(x, attacker) && !kills(y, attacker)) continue;
           const loss = gangLoss(state, this.registry, attacker, x, y);
           if (worth(attacker) > loss + 1 && (best === null || loss < best.loss)) best = { pair: [able[i], able[j]], loss };
         }
@@ -10557,11 +11384,7 @@ export class HeuristicBotController extends AutomaticController {
       const safe = entry.canBlock
         .filter(
           (a) =>
-            !taken.has(a) &&
-            !legal.menaceAttackers.includes(a) &&
-            power(a) > 0 &&
-            lethal(entry.blocker, a) > power(a) &&
-            (damageProofHere(entry.blocker) || !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
+            !taken.has(a) && !legal.menaceAttackers.includes(a) && power(a) > 0 && !kills(a, entry.blocker),
         )
         .sort((a, b) => power(b) - power(a))[0];
       if (safe !== undefined) {
@@ -10680,6 +11503,34 @@ export class HeuristicBotController extends AutomaticController {
   }
 }
 
+/** Whether one mana from each of `sources` (the colours each makes) pays
+ * `cost`: no {X}, and no pip that asks for colorless or snow mana. */
+function paidBy(cost: ManaCost, sources: readonly (readonly Color[])[]): boolean {
+  if (manaValue(cost) > sources.length || cost.x > 0 || cost.colorless > 0 || cost.snow > 0) return false;
+  const pips = Object.entries(cost.colored).flatMap(([color, n]) => Array<Color>(n).fill(color as Color));
+  const pay = (at: number, left: readonly (readonly Color[])[]): boolean =>
+    at === pips.length || left.some((made, i) => made.includes(pips[at]!) && pay(at + 1, left.filter((_, j) => j !== i)));
+  return pay(0, sources);
+}
+
+/** Whether `def` does nothing for us until something else is there (Hardened
+ * Scales, Peter Parker's Camera, an Equipment): a permanent, no creature, that
+ * makes no mana, triggers on nothing but its own entering, and says nothing of
+ * other players. An instant waits too. */
+function waitsForOthers(def: CardDefinition): boolean {
+  if (def.types.includes("instant")) return true;
+  if (def.types.includes("sorcery") || def.types.includes("creature") || def.types.includes("planeswalker")) return false;
+  const others = (def.triggered ?? []).some((t) => !(t.trigger.on === "enters-battlefield" && (t.trigger as { who?: unknown }).who === "self"));
+  return !others && manaPerTurn(def) === 0 && !/opponent|player/i.test(def.text);
+}
+
+/** Whether `def` is what a second turn is for: a permanent, or a sorcery that
+ * puts a land onto the battlefield (Farseek). */
+function developsBoard(def: CardDefinition): boolean {
+  if (def.types.includes("instant") || def.subtypes.includes("Aura")) return false;
+  return !def.types.includes("sorcery") || /land.*onto the battlefield|(?:plains|island|swamp|mountain|forest).*onto the battlefield/i.test(def.text);
+}
+
 /** What a creature is worth to v1's blocks and attacks — v2's evaluation in
  * small (`creatures` 2.5, `power` and `toughness` 0.5 each, doubled): five
  * for the body, plus the damage it deals and its toughness, and a commander
@@ -10748,7 +11599,7 @@ function worthiestKills(state: GameState, registry: CardRegistry, a: DamageAssig
  * can kill of them — the defender's worst case. */
 function gangLoss(state: GameState, registry: CardRegistry, attacker: ObjectId, x: ObjectId, y: ObjectId): number {
   const it = computeCharacteristics(state, registry, attacker);
-  const damage = combatDamageOf(it);
+  const damage = combatDamageOf(it) * (it.keywords.has("double-strike") ? 2 : 1);
   // One no damage kills (`damageToKill`) is lost to nothing; deathtouch
   // makes 1 enough for any other.
   const needs = (b: ObjectId): number =>
@@ -10818,6 +11669,7 @@ const USUAL_SPELL_COSTS: readonly (readonly [number, number])[] = [
 /** The life `lifeToSpend` keeps whatever the board: what the opponents'
  * creatures hit for together, or this if it is more. */
 const SPENT_LIFE_FLOOR = 8;
+
 /** The most lines of by-hand mana one question looks down (`byHandLines`):
  * a Gemstone Mine alone is five, a colour each. */
 const HAND_MANA_LOOKS = 8;
@@ -10848,9 +11700,18 @@ function paysWithStoredCounters(ability: ActivatedAbility): boolean {
 const LIFE_X_MOST = 8;
 /** The life at or below which a reanimation spell takes whatever there is. */
 const TAKE_ANYTHING_AT = 10;
+/** The round by which a commander's lesser face is cast after all, and how
+ * much more the other has to do a turn for it to wait: two cards
+ * (`holdsForOtherFace`). */
+const OTHER_FACE_BY = 10;
+const OTHER_FACE_MARGIN = 8;
+
 /** The library size at or below which a cast is asked whether it would run
  * the library out (`runsLibraryOut`): `effect-worth.ts`'s reserve. */
 const LIBRARY_RUNS_OUT_AT = 15;
+/** The cards left in it by a cast that draws through a permanent of ours
+ * (`drawnAsCast`), each cast drawing the next. */
+const LIBRARY_KEPT_CASTING = 5;
 /** The least an opponent's creature is worth (`targetValue`: a Grizzly Bears
  * is 6, a vanilla 3/3 for three 9, a 4/4 for five 12) for a removal spell to
  * be spent on it (`removesTooLittle`). A 4/4 for five since 2026-12-19, where
@@ -10870,6 +11731,10 @@ const MASS_X_FLOOR = 6;
  * nothing for what the next player cast (a player's report, 2026-11-25).
  * For a creature that is only a body until 2026-12-19, for any since. */
 const INSTANT_REMOVAL_FLOOR = 15;
+/** How far the game has to turn on a permanent (`decidesTheGame`) for removal
+ * not to be kept from it, whatever its size, nor to wait: 43 life of the 50
+ * Test of Endurance asks for. */
+const DECIDES_NOW = 0.5;
 /** The least a creature spell that is only a body is worth
  * (`plainBodyWorth`) for a counterspell to be spent on it: a 4/4 for five. */
 const COUNTER_BODY_FLOOR = 12;
@@ -10993,22 +11858,53 @@ function damageKeywordRider(effect: EffectSpec): boolean {
 }
 
 /** Whether `effect` only raises power and toughness until end of turn — "+2/+2",
- * "Dragons you control get +1/+0" — by fixed amounts, neither lowered. A
+ * "Dragons you control get +1/+0" — by fixed amounts, or with `counted` a
+ * creature's by any (Bulk Up), neither lowered. A
  * keyword that matters only at damage may ride it (`damageKeywordRider`):
  * Built to Smash's +3/+3 and trample went out as attackers were declared,
  * before any block (a friend's report, 2026-11-27). */
-function onlyRaisesPowerToughness(effect: EffectSpec | null | undefined): boolean {
+function onlyRaisesPowerToughness(effect: EffectSpec | null | undefined, counted: boolean): boolean {
   if (effect === null || effect === undefined) return false;
   if (effect.kind === "sequence") {
     return (
-      effect.effects.some(onlyRaisesPowerToughness) &&
-      effect.effects.every((part) => onlyRaisesPowerToughness(part) || damageKeywordRider(part))
+      effect.effects.some((part) => onlyRaisesPowerToughness(part, counted)) &&
+      effect.effects.every((part) => onlyRaisesPowerToughness(part, counted) || damageKeywordRider(part))
     );
   }
   if (effect.kind !== "modify-pt" && effect.kind !== "modify-pt-all") return false;
   if (effect.duration !== "end-of-turn") return false;
-  return typeof effect.power === "number" && typeof effect.toughness === "number" && effect.power >= 0 && effect.toughness >= 0 &&
-    effect.power + effect.toughness > 0;
+  // Bulk Up's doubled power, cast on Fire Lord Azula as she attacked, was met
+  // by two blockers (2026-12-31). Not so in the main phase, where a spell may
+  // count that power: kept from it, a win with Chandra's Ignition was missed
+  // (7CXGM-1 turn 20). Nor a team's count, which more of them attack with.
+  const fixed = typeof effect.power === "number" && typeof effect.toughness === "number";
+  if (!fixed && (!counted || effect.kind === "modify-pt-all")) return false;
+  const [power, toughness] = [amountSign(effect.power), amountSign(effect.toughness)];
+  return power >= 0 && toughness >= 0 && power + toughness > 0;
+}
+
+/** Effect kinds with no part in who blocks whom. */
+const NO_PART_IN_COMBAT: ReadonlySet<string> = new Set([
+  "add-energy",
+  "conditional",
+  "draw",
+  "gain-life",
+  "lose-life",
+  "look-and-choose",
+  "mill",
+  "scry",
+  "search-library",
+  "sequence",
+  "surveil",
+]);
+/** Whether some part of `effect` may change which blocks are made, or be meant
+ * to: anything but {@link NO_PART_IN_COMBAT}. */
+function hasPartInCombat(effect: unknown): boolean {
+  if (effect === null || typeof effect !== "object") return false;
+  if (Array.isArray(effect)) return effect.some(hasPartInCombat);
+  const { kind, effects, then, else: other } = effect as Readonly<Record<string, unknown>>;
+  if (typeof kind === "string" && !NO_PART_IN_COMBAT.has(kind)) return true;
+  return [effects, then, other].some(hasPartInCombat);
 }
 
 /** Effect kinds that can hurt or remove a creature, which a pump, a keyword

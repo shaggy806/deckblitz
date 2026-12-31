@@ -1707,8 +1707,16 @@ export type LegalAction =
       readonly face?: number;
       /** Present when casting this costs an additional sacrifice (rule 601.2f
        * — Harrow "sacrifice a land"): `choices` is every permanent that could
-       * pay it. The driver picks one and echoes it as `sacrifice`. P8. */
-      readonly sacrifice?: { readonly choices: readonly ObjectId[]; readonly exile?: true; readonly unattach?: true };
+       * pay it. The driver picks one and echoes it as `sacrifice`. P8.
+       * `maxX`, on a spell with {X}: the most X that is left to pay with each
+       * of those given up that would have paid for some of it itself, less
+       * than `xCost.maxX` (Reshape and a Treasure). See `castGiving`. */
+      readonly sacrifice?: {
+        readonly choices: readonly ObjectId[];
+        readonly exile?: true;
+        readonly unattach?: true;
+        readonly maxX?: Readonly<Record<ObjectId, number>>;
+      };
       /** A kickable spell (rule 702.33) is enumerated **twice**, once unkicked
        * and once with `kicked: true` and the kicker cost folded in — the same
        * "one entry per playable variant" shape `via` / `face` already use, so a
@@ -1927,7 +1935,10 @@ export type LegalAction =
          * is `genericPerX` fewer generic to pay (two for `{X}{X}`), so for a
          * smaller X drop that many generic entries per unit —
          * {@link convokeProofFor} does this. Absent when the cost has no
-         * `{X}`.
+         * `{X}`, but for a spell that costs less for each permanent given up
+         * (Rottenmouth Viper), where X is how many and `genericPerX` is
+         * below zero: `payments` work at the fewest, `atX`, and each more
+         * drops as many from the end.
          */
         readonly xProof?: {
           readonly atX: number;

@@ -29,6 +29,7 @@
  */
 
 import { ableNow } from "./able-now.js";
+import { attacksAgain, damageAgainBy } from "./attack-again.js";
 import { broughtByAttack } from "./brings-in.js";
 import { CASH_IN_SHARE, cashesIn, cashesInRock } from "./cash-in.js";
 import { costLosesSource, isManaAbility } from "../abilities.js";
@@ -56,7 +57,7 @@ import { commanderReadiness, landFaces, manaSourceColors, pipsShort } from "../l
 import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { playerCantWinGame, playerLifeCantChange } from "../prohibitions.js";
+import { playerCantLoseGame, playerCantWinGame, playerLifeCantChange, prohibitionsOnPlayer } from "../prohibitions.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
 import { HARMFUL_COUNTERS, manaPerTurn, turnTriggerMana } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
@@ -64,6 +65,7 @@ import { attackTaxAt, canBlock, combatCreatures, killsAlone, manaToAttackWith } 
 import { handCardQuality, handQuality as handQualityOf, qualityIfAdded } from "./hand-worth.js";
 import type { KeepWorth } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
+import { damageTimes, multipliesEveryonesDamage } from "./damage-times.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { goneByNextCombat, lastingShare } from "./running-out.js";
@@ -71,6 +73,7 @@ import { isCreatureType } from "../subtypes.js";
 import { comingBack } from "./coming-back.js";
 import { ONCE_A_ROUND, arrivalsUnder, type ArrivalsOf } from "./creature-flow.js";
 import { landsReturned } from "./lands-back.js";
+import { publiclyKnown } from "./seat-memory.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters, staysTapped } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -172,7 +175,7 @@ const SUBTRACTED: ReadonlySet<string> = new Set([
  * 15 of Commander's 40, i.e. the point at which one more good attack is
  * plausibly lethal.
  */
-const LIFE_DANGER_AT = 15;
+export const LIFE_DANGER_AT = 15;
 
 /** Where anything on the table that pings is the game: the last points, which
  * `lifeBrink` prices again on top of `lifeDanger`. */
@@ -1644,6 +1647,53 @@ export function drawRate(def: CardDefinition, opponents: number, arrivals: Arriv
   return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
+/** A card put straight into play, in cards drawn: itself, and the mana and the
+ * turn it would have taken (a creature is six or seven points on the board,
+ * a card in hand two). */
+const INTO_PLAY = 2.5;
+
+/**
+ * Cards one firing of `effect` brings its controller but by drawing: off the
+ * library until one fits (The Prismatic Bridge), or a target in a graveyard
+ * back to hand (Oversold Cemetery) or into play (Debtors' Knell, Sheoldred,
+ * Whispering One). Two thirds of it for a small one or one of a type only
+ * (Alesha, Who Laughs at Fate; Seluma, Light of Aysen's Angels), half where
+ * each is paid for.
+ */
+function recoversPerFiring(effect: unknown, targets: readonly unknown[] = [], paid = false): number {
+  if (effect === null || typeof effect !== "object") return 0;
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => recoversPerFiring(e, targets, paid)));
+  const node = effect as { readonly kind?: unknown; readonly target?: unknown; readonly who?: unknown; readonly put?: unknown; readonly cost?: unknown };
+  const buried = typeof node.target === "number" ? JSON.stringify(targets[node.target] ?? null) : "";
+  let cards = 0;
+  if (node.kind === "reveal-until" && node.who === undefined) cards = node.put === "battlefield" ? INTO_PLAY : node.put === "hand" ? 1 : 0;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "put-onto-battlefield") cards = INTO_PLAY;
+  else if (buried.includes('"card-in-graveyard"') && node.kind === "return-to-hand") cards = 1;
+  if (cards > 0) return cards * (/"(manaValue|power|subtype)"/.test(buried) ? 2 / 3 : 1) * (paid ? 1 / 2 : 1);
+  const inner = paid || node.cost !== undefined || node.kind === "unless";
+  return Math.max(0, ...Object.values(effect).map((value) => (value !== null && typeof value === "object" ? recoversPerFiring(value, targets, inner) : 0)));
+}
+
+const recoverMemo = new WeakMap<CardDefinition, EngineRate>();
+
+/**
+ * How many cards' worth a permanent brings back or puts into play each round
+ * of the table by its triggers ({@link recoversPerFiring}), beside those it
+ * draws. A creature that did it was its body and nothing else to both bots:
+ * Sheoldred, Whispering One a 6/6, Meren of Clan Nel Toth a 3/4 (180 such
+ * permanents read as no engine at all, 2026-12-31).
+ */
+function recoverRate(def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
+  let rate = recoverMemo.get(def);
+  if (rate === undefined) {
+    // Not of one that does it from the graveyard (Genesis).
+    const out = { ...def, triggered: def.triggered.filter((t) => (t as { readonly fromGraveyard?: unknown }).fromGraveyard !== true) };
+    rate = engineRate(out, (effect, targets) => recoversPerFiring(effect, targets), () => false);
+    recoverMemo.set(def, rate);
+  }
+  return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
+}
+
 /** What a counted draw is worth a round while what it counts is none: it can
  * still grow (Zedruu the Greathearted with nothing given away). */
 const NONE_COUNTED = 0.5;
@@ -1844,6 +1894,10 @@ const VALUE_RATE_CAP = 1.5;
 /** ... and one paid by the creatures entering, whose number is read off the
  * game ({@link arrivalsUnder}): as many as a draw engine. */
 const COUNTED_RATE_CAP = DRAW_RATE_CAP;
+/** ... and the damage a combat more each turn deals again (`attacksAgain`),
+ * which is as much as the team: over 40 kept boards it was worth 13 points
+ * beside 8 power, 22 beside 13 and 19 beside 23. */
+const AGAIN_CAP = 5;
 
 /**
  * The most `leaf` reads off any one instruction of a firing of `effect`.
@@ -1990,45 +2044,109 @@ function valueRate(registry: CardRegistry, def: CardDefinition, opponents: numbe
   return Math.min(counted ? COUNTED_RATE_CAP : VALUE_RATE_CAP, made);
 }
 
-const winTriggerMemo = new WeakMap<CardDefinition, readonly TriggeredAbility[]>();
+/** One way an effect ends the game for the others: every one of `needs` has to
+ * hold, and its controller wins, or else someone loses. */
+interface GameEnd {
+  readonly needs: readonly StaticCondition[];
+  readonly wins: boolean;
+}
+/** How a definition ends the game for the others from the battlefield. */
+interface GameEnder {
+  /** Its triggers as a step begins: which step, and whether in every
+   * player's turn or its controller's alone. */
+  readonly triggers: readonly (GameEnd & { readonly step: string; readonly anyTurn: boolean })[];
+  /** "If you would draw a card while your library has no cards in it, you win
+   * the game instead" (Laboratory Maniac). */
+  readonly onEmptyLibrary: boolean;
+  /** Whoever it deals combat damage to loses (Phage the Untouchable). */
+  readonly onHit: boolean;
+}
+const NO_ENDER: GameEnder = { triggers: [], onEmptyLibrary: false, onHit: false };
+const gameEnders = new WeakMap<CardDefinition, GameEnder>();
 
-/** A definition's triggers that say "at the beginning of your upkeep (or an
- * end step), [if …,] you win the game": the effect is the win itself, for
- * the controller. */
-function winTriggersOf(def: CardDefinition): readonly TriggeredAbility[] {
-  let found = winTriggerMemo.get(def);
+/** Where `effect`, resolving for its controller, wins them the game or puts
+ * another player out of it, each as the conditions on the way there: the
+ * whole effect (Felidar Sovereign), the end of a sequence (Mechanized
+ * Production), a loss for each player it names (Angel of Destiny's "each
+ * player this creature attacked this turn"). Nothing behind a choice, nor one
+ * that has its own controller lose. */
+function endsTheGame(effect: EffectSpec | null | undefined, needs: readonly StaticCondition[]): readonly GameEnd[] {
+  switch (effect?.kind) {
+    case "win-game":
+      return effect.who === undefined ? [{ needs, wins: true }] : [];
+    case "lose-game":
+      return effect.who === "that-player" || effect.target !== undefined ? [{ needs, wins: false }] : [];
+    case "sequence":
+      return effect.effects.flatMap((one) => endsTheGame(one, needs));
+    case "conditional":
+      return endsTheGame(effect.then, [...needs, effect.condition]);
+    case "for-each-player":
+      return endsTheGame(effect.effect, needs);
+    default:
+      return [];
+  }
+}
+
+function gameEnderOf(def: CardDefinition): GameEnder {
+  let found = gameEnders.get(def);
   if (found === undefined) {
-    found = def.triggered.filter((ability) => {
-      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
-      if (trigger.on !== "step-begins" || (trigger.who !== "you" && trigger.who !== "any")) return false;
-      const effect = ability.effect as { readonly kind?: unknown; readonly who?: unknown } | null;
-      if (effect === null || effect.kind !== "win-game" || effect.who !== undefined) return false;
-      // From the battlefield, and with one `if` to read.
-      return (
+    // From the battlefield alone.
+    const standing = def.triggered.filter(
+      (ability) =>
         ability.fromCommandZone !== true &&
         ability.fromGraveyard !== true &&
         ability.fromExile !== true &&
         ability.whileSuspended !== true &&
-        ability.whileCondition === undefined
-      );
-    });
-    winTriggerMemo.set(def, found);
+        ability.whileCondition === undefined,
+    );
+    const triggers = standing.flatMap(({ trigger, condition, effect }) =>
+      trigger.on === "step-begins" && (trigger.who === "you" || trigger.who === "any")
+        ? endsTheGame(effect, condition === undefined ? [] : [condition]).map((end) => ({
+            ...end,
+            step: String(trigger.step),
+            anyTurn: trigger.who === "any",
+          }))
+        : [],
+    );
+    const onEmptyLibrary = def.static.some(
+      ({ replacement }) => replacement?.event === "would-draw" && replacement.instead === "win-game" && replacement.whileLibraryEmpty === true,
+    );
+    const onHit = standing.some(
+      ({ trigger, condition, effect }) =>
+        trigger.on === "deals-combat-damage-to-player" &&
+        trigger.who === "self" &&
+        condition === undefined &&
+        effect?.kind === "lose-game" &&
+        (effect.who === "trigger-player" || effect.who === "that-player"),
+    );
+    found = triggers.length === 0 && !onEmptyLibrary && !onHit ? NO_ENDER : { triggers, onEmptyLibrary, onHit };
+    gameEnders.set(def, found);
   }
   return found;
 }
 
+/** What a creature whose hit alone puts a player out is counted at beside a
+ * win already met: it has to get through, and takes one player a turn. */
+const ENDS_ON_HIT = 0.5;
+
 /**
- * How near `source`'s controller is to winning by a standing trigger of
- * `def` ("At the beginning of your upkeep, if you have 50 or more life, you
- * win the game"), 0 to 1: 1 when its intervening `if` (rule 603.4) holds as
- * the board stands, or it has none. A count short of the one asked — life,
- * Treasures, counters ({@link shareMet}) — is worth how far past half way it
- * is, squared (40 life of 50 is 0.36, 45 of 50 0.64); any other condition not
- * yet met is 0. A rollout ends before the
+ * How near `source`'s controller is to winning by what `def` does from the
+ * battlefield ("At the beginning of your upkeep, if you have 50 or more life,
+ * you win the game"), 0 to 1: 1 when its intervening `if` (rule 603.4), and
+ * any it asks as it resolves, hold as the board stands, or it has none. A
+ * count short of the one asked — life, Treasures, counters ({@link shareMet}) —
+ * is worth how far past half way it is, squared (40 life of 50 is 0.36, 45 of
+ * 50 0.64); any other condition not yet met is 0. A rollout ends before the
  * upkeep the trigger waits for, so nothing else sees it: at 133 life Test of
  * Endurance was worth an enchantment's body, and Oloro cast a board wipe and
  * a Signet ahead of it for twelve turns (the EDHREC average-deck survey,
  * 2026-12-14, `docs/plans/deck-knowledge-survey.md`).
+ *
+ * One that only has others lose is worth nothing on the way there: counted as
+ * a win is, our own Angel of Destiny at 40 life of the 55 she asks for went
+ * down ahead of Helga, Skittish Seer, 6.1 ± 2.9 points of win chance worse
+ * (QJX3V-1 turn 14, 2026-12-29). Nor is what a hit of ours would do (`ours`):
+ * it is an opponent's that has to be answered before it lands.
  */
 function winAheadOf(
   state: GameState,
@@ -2036,15 +2154,158 @@ function winAheadOf(
   source: GameObject,
   def: CardDefinition,
   life: number,
+  ours: boolean,
 ): number {
-  let nearest = 0;
-  for (const ability of winTriggersOf(def)) {
-    const condition = ability.condition;
-    if (condition === undefined || staticConditionMet(state, registry, source, condition, { includeSelf: true })) return 1;
-    const past = Math.max(0, 2 * shareMet(state, registry, source, condition, life) - 1);
-    nearest = Math.max(nearest, Math.min(1, past * past));
+  const { triggers, onEmptyLibrary, onHit } = gameEnderOf(def);
+  if (onEmptyLibrary && state.zones.perPlayer[source.controller]?.library.length === 0) return 1;
+  let nearest = onHit && !ours ? ENDS_ON_HIT : 0;
+  for (const { needs, wins } of triggers) {
+    let near = 1;
+    for (const condition of needs) {
+      if (staticConditionMet(state, registry, source, condition, { includeSelf: true })) continue;
+      const past = wins ? Math.max(0, 2 * shareMet(state, registry, source, condition, life) - 1) : 0;
+      near *= Math.min(1, past * past);
+    }
+    nearest = Math.max(nearest, near);
   }
   return nearest;
+}
+
+/** What a win one draw away is of one in hand: the draws to it are turns the
+ * game may not have left. Seventh from the top is 0.25. */
+const DRAWN_TO = 0.82;
+
+const winsOnCast = new WeakMap<CardDefinition, number>();
+
+/** How many spells named `def` its caster must have cast, the last of them
+ * counted, for it to win them the game: 2 for Approach of the Second Sun, 0
+ * for a card that says nothing of the kind. */
+function castsToWin(def: CardDefinition): number {
+  let found = winsOnCast.get(def);
+  if (found === undefined) {
+    const flat = (needs: readonly StaticCondition[]): readonly StaticCondition[] =>
+      needs.flatMap((need) => (need.kind === "all" ? flat(need.of) : [need]));
+    found = endsTheGame(def.effect, [])
+      .filter(({ wins }) => wins)
+      .flatMap(({ needs }) => flat(needs))
+      .reduce((most, need) => (need.kind === "spells-cast-this-game" && need.named === def.name ? Math.max(most, need.atLeast) : most), 0);
+    winsOnCast.set(def, found);
+  }
+  return found;
+}
+
+/**
+ * How near `player` is to a cast that wins them the game for one made before
+ * it, 0 to 1: 1 with the card back in hand, and by {@link DRAWN_TO} for each
+ * draw to it where everyone saw it put into their library. The first cast was
+ * seven life for a card and seven mana, level with passing: two seats of full
+ * bots held Approach of the Second Sun, castable, for 13 and 8 turns of
+ * theirs, and the one that cast it twice won by it (297 games with players'
+ * decks, 2026-12-30; it is in one of twenty).
+ */
+function secondCastAhead(state: GameState, registry: CardRegistry, player: PlayerId, ours: boolean): number {
+  const cast = state.players[player]?.spellNamesCastThisGame;
+  const zones = state.zones.perPlayer[player];
+  if (cast === undefined || zones === undefined) return 0;
+  let nearest = 0;
+  for (const name of Object.keys(cast)) {
+    const needed = registry.has(name) ? castsToWin(registry.get(name)) : 0;
+    if (needed === 0 || (cast[name] ?? 0) < needed - 1) continue;
+    const isIt = (id: ObjectId): boolean => state.objects[id]?.cardName === name;
+    if (zones.hand.some((id) => isIt(id) && (ours || publiclyKnown(state, id)))) return 1;
+    const at = zones.library.findIndex((id) => isIt(id) && publiclyKnown(state, id));
+    if (at >= 0) nearest = Math.max(nearest, DRAWN_TO ** (at + 1));
+  }
+  return nearest;
+}
+
+/**
+ * Whether an opponent wins the game before we next draw a card, everything
+ * standing as it does: their "you win the game" at an upkeep or an end step
+ * still to come, its conditions met, or a draw they win by. We have lost then
+ * as surely as to a Pact unpaid (`losesByNextUpkeep`): at two kills' worth
+ * (`winAhead`) a seat kept Wrath of God, its one answer, for a fuller board
+ * and lost to Felidar Sovereign (a probe, 2026-12-29).
+ */
+export function theyWinFirst(state: GameState, registry: CardRegistry, me: PlayerId): boolean {
+  const order = state.turnOrder.filter((p) => state.players[p]?.hasLost === false);
+  const now = order.indexOf(state.turnOrder[state.turn.activePlayerIndex]!);
+  const turnsUntil = (p: PlayerId): number => (order.indexOf(p) - now + order.length) % order.length;
+  const ours = turnsUntil(me) || order.length;
+  const { step } = state.turn;
+  /** Whether `p` still has the start of a turn, or the end of one, to come
+   * before our next. */
+  const starts = (p: PlayerId): boolean => (turnsUntil(p) === 0 ? step === "untap" || step === "upkeep" : turnsUntil(p) < ours);
+  const ends = (p: PlayerId): boolean => (turnsUntil(p) === 0 ? step !== "cleanup" : turnsUntil(p) < ours);
+  return state.zones.shared.battlefield.some((id) => {
+    const source = state.objects[id];
+    if (source === undefined || source.controller === me || state.players[source.controller]?.hasLost !== false) return false;
+    const name = rulesTextName(source);
+    if (!registry.has(name)) return false;
+    const { triggers, onEmptyLibrary } = gameEnderOf(registry.get(name));
+    if ((triggers.length === 0 && !onEmptyLibrary) || hasLostAbilities(state, registry, source)) return false;
+    const { controller } = source;
+    if (playerCantWinGame(state, registry, controller)) return false;
+    if (onEmptyLibrary && state.zones.perPlayer[controller]?.library.length === 0 && turnsUntil(controller) < ours) return true;
+    return triggers.some(
+      (end) =>
+        end.wins &&
+        (end.anyTurn || (end.step === "end" ? ends(controller) : starts(controller))) &&
+        end.needs.every((condition) => staticConditionMet(state, registry, source, condition, { includeSelf: true })),
+    );
+  });
+}
+
+/** A library this short is a round or two of draws from losing its player the
+ * game (rule 104.3c): with a card or two more a turn, what keeps them in is
+ * the answer to take. */
+const LIBRARY_LAST_DRAWS = 5;
+
+/** Whether `player` would have lost by now, or is about to run out of cards,
+ * but for something that says they can't lose (rule 104.3b-e). */
+function onlyKeptIn(state: GameState, player: PlayerId, zeroLifeOnly: boolean): boolean {
+  const p = state.players[player];
+  if (p === undefined) return false;
+  if (p.life <= 0) return true;
+  if (zeroLifeOnly) return false;
+  return (
+    (state.zones.perPlayer[player]?.library.length ?? Infinity) <= LIBRARY_LAST_DRAWS ||
+    (p.counters.poison ?? 0) >= POISON_LETHAL ||
+    Object.values(p.commanderDamageTaken).some((taken) => taken >= COMMANDER_DAMAGE_LETHAL)
+  );
+}
+
+/** What a permanent that says its controller can't lose is worth trying as a
+ * target for, while nothing has beaten them yet ({@link decidesTheGame}). */
+const KEEPS_IN = 0.25;
+
+/**
+ * How far the game turns on `id` alone, a permanent or a spell on its way, 0
+ * to 1: it is winning its controller the game ({@link winAheadOf}), or it is
+ * all that keeps them from having lost it (Platinum Angel).
+ *
+ * For what a removal is tried at and not kept from. Ranked by stats, Platinum
+ * Angel was the ninth of ten creatures and never tried, with her player on
+ * five cards and drawing several a turn (6EWMJ-1 turn 33, 2026-12-29); and an
+ * instant waited for Felidar Sovereign to attack, and its player won.
+ */
+export function decidesTheGame(state: GameState, registry: CardRegistry, id: ObjectId): number {
+  const object = state.objects[id];
+  if (object === undefined || (object.zone !== "battlefield" && object.zone !== "stack")) return 0;
+  const { controller } = object;
+  const p = state.players[controller];
+  const name = rulesTextName(object);
+  if (p === undefined || p.hasLost || !registry.has(name)) return 0;
+  const def = registry.get(name);
+  const wins =
+    gameEnderOf(def) === NO_ENDER || hasLostAbilities(state, registry, object) || playerCantWinGame(state, registry, controller)
+      ? 0
+      : winAheadOf(state, registry, object, def, p.life, false);
+  if (wins >= 1 || object.zone !== "battlefield") return wins;
+  const kept = prohibitionsOnPlayer(state, registry, "lose-game", controller).filter(({ source }) => source.id === id);
+  if (kept.length === 0) return wins;
+  const zeroLifeOnly = kept.every(({ prohibition }) => prohibition.only === "zero-life");
+  return Math.max(wins, onlyKeptIn(state, controller, zeroLifeOnly) ? 1 : KEEPS_IN);
 }
 
 /** How much of what `condition` counts `source`'s controller has, of the
@@ -2055,9 +2316,20 @@ function winAheadOf(
 function shareMet(state: GameState, registry: CardRegistry, source: GameObject, condition: StaticCondition, life: number): number {
   const you = source.controller;
   switch (condition.kind) {
-    case "life-total":
-      if (typeof condition.atLeast !== "number" || condition.atMost !== undefined) return 0;
-      return condition.who === undefined || condition.who === "you" ? life / condition.atLeast : 0;
+    case "life-total": {
+      const { atLeast } = condition;
+      const wanted =
+        typeof atLeast === "number" ? atLeast : typeof atLeast === "object" ? state.rules.startingLife + atLeast.startingPlus : undefined;
+      if (wanted === undefined || condition.atMost !== undefined) return 0;
+      return condition.who === undefined || condition.who === "you" ? life / wanted : 0;
+    }
+    // "Exactly thirteen" (Triskaidekaphile) is as far off from above.
+    case "hand-size": {
+      const { atLeast, atMost } = condition;
+      if (typeof atLeast !== "number" || condition.filter !== undefined || (condition.who !== undefined && condition.who !== "you")) return 0;
+      const held = state.zones.perPlayer[you]?.hand.length ?? 0;
+      return typeof atMost === "number" && held > atMost ? atMost / held : held / atLeast;
+    }
     case "controls": {
       const matching = state.zones.shared.battlefield.filter(
         (id) =>
@@ -2065,6 +2337,14 @@ function shareMet(state: GameState, registry: CardRegistry, source: GameObject, 
           !(condition.excludeSelf === true && id === source.id) &&
           matchesFilter(state, registry, id, condition.filter, { you }),
       );
+      if (condition.sharingAName === true) {
+        const alike = new Map<string, number>();
+        for (const id of matching) {
+          const name = printedCardName(state.objects[id]!);
+          alike.set(name, (alike.get(name) ?? 0) + (state.objects[id]!.stackCount ?? 1));
+        }
+        return Math.max(0, ...alike.values()) / condition.atLeast;
+      }
       const count =
         condition.distinctNames === true
           ? new Set(matching.map((id) => state.objects[id]!.cardName)).size
@@ -2218,7 +2498,7 @@ function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: n
     return 0;
   }
   const priced =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents) +
     PRICED.mana * (manaPerTurn(def) + reductionPerTurn(def));
@@ -2276,90 +2556,6 @@ function projectProgress(registry: CardRegistry, def: CardDefinition, object: Ga
   if (project === null) return 0;
   const left = Math.min(project.of, object.counters[project.counter] ?? 0);
   return project.worth * (1 - left / project.of);
-}
-
-/** One "deals double that damage instead" a card's static makes: how many
- * times over, from whose sources and to whose side. */
-interface DamageMultiplier {
-  readonly times: number;
-  readonly from: "any" | "controller";
-  readonly to: "any" | "controller" | "opponents";
-}
-
-const multipliersByDef = new WeakMap<CardDefinition, readonly DamageMultiplier[]>();
-
-/**
- * The damage multipliers `def` prints as plain statics: Dictate of the Twin
- * Gods and Furnace of Rath (every source, everyone), Fiery Emancipation and
- * Angrath's Marauders (sources you control), Gisela (to an opponent's side).
- * One with a condition, or a filter this doesn't read, is left out: unread,
- * it counts as it did before, for nothing.
- */
-function damageMultipliersOf(def: CardDefinition): readonly DamageMultiplier[] {
-  const known = multipliersByDef.get(def);
-  if (known !== undefined) return known;
-  const out: DamageMultiplier[] = [];
-  for (const s of def.static) {
-    const r = s.replacement as
-      | {
-          readonly event?: unknown;
-          readonly instead?: { readonly modify?: { readonly times?: unknown } };
-          readonly source?: Readonly<Record<string, unknown>>;
-          readonly to?: unknown;
-        }
-      | undefined;
-    if (r === undefined || r.event !== "would-deal-damage" || s.condition !== undefined) continue;
-    const times = r.instead?.modify?.times;
-    if (typeof times !== "number" || times <= 1) continue;
-    if (Object.keys(r).some((key) => key !== "event" && key !== "instead" && key !== "source" && key !== "to")) continue;
-    const sourceKeys = Object.keys(r.source ?? {});
-    if (sourceKeys.some((key) => key !== "controlledBy" && key !== "type")) continue;
-    if (r.source !== undefined && (r.source.controlledBy !== "you" || (r.source.type ?? "creature") !== "creature")) continue;
-    const to = r.to === undefined ? "any" : r.to === "opponent-side" ? "opponents" : r.to === "your-side" ? "controller" : null;
-    if (to === null) continue;
-    out.push({ times, from: r.source === undefined ? "any" : "controller", to });
-  }
-  multipliersByDef.set(def, out);
-  return out;
-}
-
-/** Whether `def` doubles damage for everyone alike (Dictate of the Twin
- * Gods): worth what the two sides' damage makes it, not a creature of its
- * cost (`standingEffects`). */
-const multipliesEveryonesDamage = (def: CardDefinition): boolean =>
-  damageMultipliersOf(def).some((m) => m.from === "any" && m.to === "any");
-
-/**
- * How many times over the combat damage of `from`'s creatures to `to` is
- * dealt, by the multipliers on the battlefield ({@link damageMultipliersOf}).
- * 1 on nearly every board.
- *
- * The evaluation read damage at its printed size, so a doubler was a
- * permanent like any other, worth a creature of its cost: Kardur's bot cast
- * Dictate of the Twin Gods at 6 commander damage from a Slicer that then hit
- * for 12 and for 6, and with the weakest board of four, where one swing of
- * 15 became its 30 life (three kept live games, 2026-11-22).
- */
-function damageTimes(state: GameState, registry: CardRegistry): (from: PlayerId, to: PlayerId) => number {
-  const live: { readonly controller: PlayerId; readonly m: DamageMultiplier }[] = [];
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || state.players[object.controller]?.hasLost !== false) continue;
-    const name = rulesTextName(object);
-    if (!registry.has(name)) continue;
-    for (const m of damageMultipliersOf(registry.get(name))) live.push({ controller: object.controller, m });
-  }
-  if (live.length === 0) return () => 1;
-  return (from, to) => {
-    let times = 1;
-    for (const { controller, m } of live) {
-      if (m.from === "controller" && from !== controller) continue;
-      if (m.to === "controller" && to !== controller) continue;
-      if (m.to === "opponents" && to === controller) continue;
-      times *= m.times;
-    }
-    return times;
-  };
 }
 
 /** The card types a regeneration target word reaches among our own
@@ -2458,7 +2654,7 @@ function guardsAnother(
  */
 export function engineWorthDeployed(registry: CardRegistry, def: CardDefinition, opponents: number): number {
   const rates =
-    PRICED.draw * drawRate(def, opponents) +
+    PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
     PRICED.token * tokenRate(registry, def, opponents);
   return def.types.includes("creature") ? rates : rates + standingWorth(registry, def, opponents);
@@ -2826,6 +3022,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   const arrivals = arrivalsUnder(evidence ?? state, registry, object.controller);
   return (
     drawRateOf(state, registry, id, def, opponents, arrivals) +
+    recoverRate(def, opponents, arrivals) +
     tokenRate(registry, def, opponents, arrivals) / 2 +
     valueRate(registry, def, opponents, arrivals) +
     // Mana its triggers add every turn, at the evaluation's own rate of
@@ -2834,6 +3031,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
     // wait a turn of it out. Not a tap ability's: a mana creature stays a
     // body to removal (the removal review, 2026-12-19).
     turnTriggerMana(def) / MANA_PER_ENGINE_CARD +
+    Math.min(AGAIN_CAP, damageAgainBy(state, registry, id) / LIFE_PER_CARD) +
     trackRecordOf(state, registry, id, opponents)
   );
 }
@@ -2963,6 +3161,25 @@ function deterringBlockers(state: GameState, registry: CardRegistry, player: Pla
   return out;
 }
 
+/** Whether `player`'s untapped creatures that would hold off an attack next
+ * turn (`deterringBlockers`) are more than any one opponent could attack them
+ * with: one for each, and one to spare for what they may still cast. With none
+ * to spare a point of damage cost 1.7 ± 0.6 points of win chance (GKZ5Q-1 turn
+ * 8, 2026-12-28): Zur the Enchanter came down with haste past the flier that
+ * had dealt it. */
+export function coversEveryAttacker(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
+  return withComputedCache(() => {
+    const guards = [...deterringBlockers(state, registry, player).values()].reduce((sum, n) => sum + n, 0);
+    return state.turnOrder.every((q) => {
+      if (q === player || state.players[q].hasLost) return true;
+      const attackers = combatCreatures(state, registry, q, false).filter(
+        (a) => a.canAttack && playersAttackableNextTurn(state, registry, a.id).includes(player),
+      );
+      return attackers.length < guards;
+    });
+  }, state);
+}
+
 /** The life a rad counter counts as already lost: less than the one it will
  * take, which is turns away. */
 const RAD_LIFE = 0.75;
@@ -3032,8 +3249,13 @@ function playerFeaturesUncached(
   let drawEngines = 0;
   let tokenEngines = 0;
   let valueEngines = 0;
-  /** The nearest of our standing "you win the game" triggers (`winAheadOf`). */
-  let winAhead = 0;
+  /** How many times more each of ours attacks in a turn of ours, and the
+   * damage that deals again (`bot/attack-again.ts`). */
+  const again = attacksAgain(state, registry, player);
+  let dealtAgain = 0;
+  /** The nearest of our permanents to ending the game for the others
+   * (`winAheadOf`), or a second cast that would. */
+  let winAhead = secondCastAhead(state, registry, player, isMe);
   let standingEffects = 0;
   /** `standingWorth` of our permanents that double everyone's damage alike:
    * added to `standingEffects` by how far our damage outweighs what comes
@@ -3088,6 +3310,7 @@ function playerFeaturesUncached(
       // Doran, the Siege Tower and the like — what these two terms measure.
       const damage = combatDamageOf(c);
       power += damage * n;
+      if (again !== null) dealtAgain += Math.max(0, damage) * (again.get(id) ?? 0) * n;
       // Capped: a wall's toughness past anything on the table that could
       // hit it blocks no better. Uncapped, Tree of Redemption's swap of 40
       // life for a 0/40 scored as a gain (a live capture, 2026-10-04). What
@@ -3197,13 +3420,13 @@ function playerFeaturesUncached(
       // Its abilities with something to run on (`ableNow`): Feldon with no
       // creature card in a graveyard makes no tokens yet.
       const able = ableNow(state, registry, id, def);
-      drawEngines += drawRateOf(state, registry, id, able, opponents, arrivals) * n;
+      drawEngines += (drawRateOf(state, registry, id, able, opponents, arrivals) + recoverRate(able, opponents, arrivals)) * n;
       tokenEngines += tokenRate(registry, able, opponents, arrivals) * n;
       valueEngines += valueRate(registry, able, opponents, arrivals) * n;
       drawPunishing += drawPunished(def) * n;
       // In cards, as `cardsInReach` is weighed (2 points each).
       if (isMe && isCreature) broughtIn = Math.max(broughtIn, broughtByAttack(state, registry, player, def, { body: 2.5, stat: 0.5, mana: 0.5 }) / 2);
-      if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
+      if (gameEnderOf(def) !== NO_ENDER) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life, isMe));
       if (!isCreature && !object.isToken && !fleeting) {
         const worth = (standingWorth(registry, able, opponents, carrier) + CLASS_LEVEL * ((object.classLevel ?? 1) - 1)) * n;
         if (multipliesEveryonesDamage(def)) symmetricWorth += worth;
@@ -3224,6 +3447,8 @@ function playerFeaturesUncached(
       counters += counted * n;
     }
   }
+
+  valueEngines += Math.min(AGAIN_CAP, dealtAgain / LIFE_PER_CARD);
 
   // Subtracted: the combat damage opponents' creatures could turn on us —
   // each counted in full when its controller attacked us within the last
@@ -3306,7 +3531,7 @@ function playerFeaturesUncached(
         THREAT_LIFE / Math.max(1, Math.min(life, commanderLeft)),
       );
       // Doubled where a damage multiplier doubles it (`damageTimes`).
-      const each = combatDamageOf(c) * share * (goneByNextCombat(state, registry, object) ? 0 : 1 - heldFromAttacking(state, registry, object));
+      const each = combatDamageOf(c) * (1 + (attacksAgain(state, registry, side)?.get(id) ?? 0)) * share * (goneByNextCombat(state, registry, object) ? 0 : 1 - heldFromAttacking(state, registry, object));
       const over = times(object.controller, player);
       const count = object.stackCount ?? 1;
       if (tax > 0) {
@@ -3503,9 +3728,16 @@ function playerFeaturesUncached(
     // (`libraryTopWorth`). Ours only, and only inside one of our decisions.
     libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) + looksWorth(state, player) : 0,
     // A standing trigger that wins the game at an upkeep to come, by how near
-    // its `if` is; nothing for a player who can't win (Platinum Angel's
-    // opponents).
-    winAhead: winAhead > 0 && !playerCantWinGame(state, registry, player) ? winAhead : 0,
+    // its `if` is, or a second cast that does; nothing for a player who can't
+    // win (Platinum Angel's opponents). In full, too, for whatever keeps a
+    // player in who would have lost, or soon will: taken, the game is over for
+    // them.
+    winAhead:
+      onlyKeptIn(state, player, false) && playerCantLoseGame(state, registry, player, p.life <= 0 ? "zero-life" : undefined)
+        ? 1
+        : winAhead > 0 && !playerCantWinGame(state, registry, player)
+          ? winAhead
+          : 0,
     // Our lands this line has returned to hand, behind the first there, while
     // the board still wants lands: one is played a turn, so the rest are
     // turns away from being lands again.
@@ -3574,7 +3806,12 @@ function playerFeaturesUncached(
     // worth, and the search never cast it (2026-11-23). An opponent's is
     // counted as it is: exiling their library is still a mill.
     library: zones.library.length + exiled,
-    libraryDanger: Math.max(0, LIBRARY_DANGER_AT - zones.library.length),
+    // Nothing to an opponent who can't lose, until what says so is gone. Ours
+    // stands: Platinum Angel is no reason to draw our last cards.
+    libraryDanger:
+      !isMe && zones.library.length < LIBRARY_DANGER_AT && playerCantLoseGame(state, registry, player)
+        ? 0
+        : Math.max(0, LIBRARY_DANGER_AT - zones.library.length),
     graveyard: zones.graveyard.length,
     graveyardCastable,
     energy: p.energy,

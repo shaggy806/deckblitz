@@ -38,7 +38,7 @@ import { phasedOutIds } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
 import { suspendComputedCache } from "../characteristics.js";
 import { comboWorth } from "./combo-worth.js";
-import { FEATURE_KEYS, featureSign, playerFeatures, roundOf } from "./features.js";
+import { FEATURE_KEYS, featureSign, playerFeatures, roundOf, theyWinFirst } from "./features.js";
 import type { PlayerFeatures } from "./features.js";
 import { losesByNextUpkeep, losesToNextDraw } from "./next-upkeep.js";
 
@@ -664,6 +664,19 @@ const DEAD = -1e4;
  * and doesn't sit on a tie. */
 const DOOMED = DEAD / 2;
 
+/** A living seat's own score is as it reads down to here... */
+const LIVING_AS_READ = DOOMED / 2;
+
+/**
+ * ... and below it closes in on `DOOMED` without getting there, so that any
+ * board we live on beats being out of the game, whatever stands on the other
+ * side, and a worse one still scores worse. The threat of a 10,004-power Jumbo
+ * Cactuar at 17 life came to 11,797, more than being dead costs, and a seat
+ * that could have chumped it died (kept game NWKWH-1 turn 27, 2026-12-28).
+ */
+const living = (score: number): number =>
+  score >= LIVING_AS_READ ? score : LIVING_AS_READ + (DOOMED - LIVING_AS_READ) * (1 - LIVING_AS_READ / score);
+
 /** The weighted sum of one player's features, signs folded in — the only place
  * an `EvalWeights` and a `PlayerFeatures` meet. */
 export function scoreFeatures(features: PlayerFeatures, weights: EvalWeights): number {
@@ -685,7 +698,8 @@ export interface EvalOutcome {
   /** `null` once `me` has lost in a game that goes on without them. */
   readonly mine: PlayerFeatures | null;
   /** Set where `me` is still in the game and loses it by their next draw
-   * step as things stand (`next-upkeep.ts`). */
+   * step as things stand (`next-upkeep.ts`), or an opponent wins it by then
+   * (`theyWinFirst`). */
   readonly doomed?: true;
   /** Weights `me`'s deck scores its own features with instead of the shared
    * ones (`deck-bias.ts`): Teval's graveyard is worth more to Teval. */
@@ -776,9 +790,13 @@ export function outcomeOf(
   const own = state.players[me];
   const mine =
     own === undefined || own.hasLost ? null : playerFeatures(state, registry, me, true, landCap);
-  const doomed = mine !== null && (losesByNextUpkeep(state, registry, me) || losesToNextDraw(state, registry, me));
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);
   const theirs = players.map((player) => playerFeatures(state, registry, player, false, landCap));
+  const doomed =
+    mine !== null &&
+    (losesByNextUpkeep(state, registry, me) ||
+      losesToNextDraw(state, registry, me) ||
+      (theirs.some(({ winAhead }) => winAhead >= 1) && theyWinFirst(state, registry, me)));
   const bias = deckBias(state, me);
   const base: EvalOutcome = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}), ...(doomed ? { doomed } : {}) };
   const ownCards = mine === null ? 0 : (bias === null ? 0 : ownCardWorth(state, me)) + comboWorth(state, registry, me);
@@ -908,7 +926,8 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   const mine =
     outcome.mine === null
       ? DEAD
-      : scoreFeatures(outcome.mine, ownWeightsOf(weights, outcome.ownWeights)) + (outcome.ownCards ?? 0) + (outcome.doomed === true ? DOOMED : 0);
+      : living(scoreFeatures(outcome.mine, ownWeightsOf(weights, outcome.ownWeights)) + (outcome.ownCards ?? 0)) +
+        (outcome.doomed === true ? DOOMED : 0);
   const against = ownWeightsOf(weights, outcome.theirWeights);
   const theirs = outcome.theirs.map((f) => scoreFeatures(f, against));
   let taken = 0;

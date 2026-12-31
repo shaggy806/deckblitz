@@ -5,7 +5,8 @@ import { EvalBotController } from "../bot/eval-bot.js";
 import { boardKey } from "../bot/turn-plan.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, lands, table, toGraveyard, toHand, toLibrary } from "./harness.js";
+import { workClock } from "../work-meter.js";
+import { A, B, C, D, lands, spawn, table, toGraveyard, toHand, toLibrary } from "./harness.js";
 
 /**
  * A turn plan is made on a state whose unseen cards are dealt afresh
@@ -32,6 +33,7 @@ describe("the next step of a turn plan, replayed", () => {
       turn: game.state.turn.number,
       steps: [step],
       boards: [boardKey(game.state, A)],
+      hurried: null,
     };
     return bot;
   };
@@ -80,5 +82,60 @@ describe("the next step of a turn plan, replayed", () => {
     zones.library = [milled, ...zones.library];
     expect(missed.act(game.controllerView(A))).not.toEqual(step);
     expect(missed.lastDecision?.via).not.toBe("turn plan replay");
+  });
+
+  /** Lidless Gaze was cast for what the plan dealt it, and with other cards
+   * exiled in the game the plan went on to a creature, 87 points under what
+   * was there to cast (`bot:own-scores` game 3005, 2026-12-30). */
+  it("is dropped when what it exiled to play is another card than the plan's", () => {
+    const { game } = position();
+    lands(game, "Mountain", 3);
+    const step: Action = { type: "cast-spell", player: A, card: toHand(game, "Hill Giant"), targets: [] };
+    const foreseen = planning(game, step);
+    expect(foreseen.act(game.controllerView(A))).toEqual(step);
+    expect(foreseen.lastDecision?.via).toBe("turn plan replay");
+    const surprised = planning(game, step);
+    game.debugMove(toLibrary(game, "Baneslayer Angel"), "exile");
+    surprised.act(game.controllerView(A));
+    expect(surprised.lastDecision?.via).not.toBe("turn plan replay");
+  });
+});
+
+/**
+ * A plan made as the clock ran out is only the best line so far. Followed to
+ * its end, it cast four spells without another look and missed the one that
+ * won the game (kept game MXAKN-1 turn 30, 2026-12-28).
+ */
+describe("a plan the clock ran out on", () => {
+  /** What Alice's bot casts in her first main phase, each with how it was
+   * reached, given `ms` of the engine's own work a decision. */
+  const casts = (ms: number): readonly string[] => {
+    const { game } = table({ players: 4, life: 40, openingHandSize: 0, deck: "Island" });
+    for (const id of [...game.state.zones.perPlayer[A].hand]) game.debugMove(id, "library");
+    lands(game, "Mountain", 3);
+    lands(game, "Plains", 3);
+    lands(game, "Forest", 2);
+    for (const name of ["Grizzly Bears", "Hill Giant", "Wind Drake"]) spawn(game, name);
+    for (const p of [B, C, D]) for (const name of ["Grizzly Bears", "Hill Giant", "Craw Wurm", "Wind Drake"]) spawn(game, name, p);
+    for (const name of ["Impact Tremors", "Grizzly Bears", "Hill Giant", "Eager Cadet", "Craw Wurm"]) toHand(game, name);
+    const bot = new EvalBotController(A, game.registry, { timeBudgetMs: ms, now: workClock });
+    const cast: string[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      game.advanceUntil((s) => s.awaiting?.player === A || (s.awaiting === null && s.priority.holder === A) || s.turn.number > 1);
+      if (game.state.turn.step !== "precombat-main") break;
+      const action = bot.act(game.controllerView(A));
+      if (action.type === "cast-spell") cast.push(`${game.state.objects[action.card]!.cardName}, ${bot.lastDecision?.via}`);
+      game.dispatch(action);
+    }
+    return cast;
+  };
+
+  it("is searched again at its next step", () => {
+    // Impact Tremors, then a Craw Wurm alone: the rest of the first plan.
+    expect(casts(240)).toEqual(["Impact Tremors, search", "Hill Giant, search", "Grizzly Bears, turn plan replay"]);
+  });
+
+  it("is followed where there was time enough", () => {
+    expect(casts(1500)).toEqual(["Impact Tremors, search", "Hill Giant, turn plan replay", "Grizzly Bears, turn plan replay"]);
   });
 });

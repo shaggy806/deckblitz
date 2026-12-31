@@ -784,3 +784,50 @@ describe("a copy of a Room has both its doors", () => {
     expect(endStep(game)).toEqual([2, 4]);
   });
 });
+
+describe("a card exiled until something leaves, whose owner has left the game", () => {
+  // It left with them (rule 800.4a). Its "as this enters" choice was asked of
+  // them all the same, and with nobody to answer the next pass threw: three of
+  // 4,640 games stopped there (2026-12-29).
+  const goesOn = (game: Game): void => {
+    expect(game.state.awaiting).toBeNull();
+    const turn = game.state.turn.number;
+    nextTurn(game);
+    expect(game.state.turn.number).toBeGreaterThan(turn);
+  };
+
+  it.each(["Realmwalker", "Mirrormade", "Throne of Eldraine", "Grizzly Bears"])("%s stays gone once the Banishing Light goes", (name) => {
+    const { game } = table({ players: 3, life: 40, step: "postcombat-main" });
+    spawn(game, "Sol Ring", A); // something for Mirrormade to copy
+    const card = spawn(game, name, C);
+    const light = enter(game, "Banishing Light");
+    expect(zone(game, card)).toBe("exile");
+    loses(game, C);
+
+    destroy(game, light);
+    settle(game);
+    expect(zone(game, card)).toBe("exile");
+    goesOn(game);
+  });
+
+  it("and once the player whose Light it was has lost too", () => {
+    const { game } = table({ players: 4, life: 40, step: "postcombat-main" });
+    const card = spawn(game, "Realmwalker", C);
+    enter(game, "Banishing Light", B);
+    expect(zone(game, card)).toBe("exile");
+    loses(game, C);
+    loses(game, B);
+    expect(zone(game, card)).toBe("exile");
+    goesOn(game);
+  });
+
+  it("comes back as ever while its owner is in the game", () => {
+    const { game } = table({ players: 3, life: 40 });
+    const card = spawn(game, "Grizzly Bears", C);
+    const light = enter(game, "Banishing Light");
+    loses(game, B);
+    destroy(game, light);
+    settle(game);
+    expect(zone(game, card)).toBe("battlefield");
+  });
+});

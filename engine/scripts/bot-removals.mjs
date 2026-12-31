@@ -22,6 +22,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seatBot } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { runEach } from "./process-pool.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -177,7 +178,7 @@ if (args.includes("--report")) {
     };
     controllers[seat] = bot;
   }
-  const game = E.Game.create({ seed, registry, controllers, mulligans: true, rules: E.COMMANDER_RULES, decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })) });
+  const game = keepGame(E, "bot:removals", { seed, registry, controllers, mulligans: true, rules: E.COMMANDER_RULES, decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })) });
   const maxTurns = Number(flag("max-turns", "80"));
   while (!game.state.result.over && game.state.turn.number <= maxTurns) {
     const turn = game.state.turn.number;

@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeCharacteristics } from "../characteristics.js";
-import { protectionLabel } from "../effects.js";
+import { protectionLabel } from "../protection-words.js";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -202,8 +202,10 @@ describe("protection from players (rule 702.16k)", () => {
     const goblin = spawn(game, "Raging Goblin", B);
     hit(game, goblin, ref(figure));
     expect(marked(game, figure)).toBe(0);
-    // The view names it, in words.
-    expect(game.viewFor(A).objects[figure]?.text).toContain("Protection from each of your opponents");
+    // The view names it, in words, and once: it's for good, so its text has no
+    // line for how long.
+    expect(game.viewFor(A).objects[figure]?.protectedFrom).toEqual(["Protection from each of your opponents"]);
+    expect(game.viewFor(A).objects[figure]?.text).not.toMatch(/^Protection from/m);
   });
 });
 
@@ -502,7 +504,16 @@ describe("the words the client shows", () => {
     expect(protectionLabel({ filter: { subtype: "Zombie" } })).toBe("protection from Zombies");
     expect(protectionLabel({ filter: { colorless: true } })).toBe("protection from colorless");
     expect(protectionLabel({ colors: ["R"], types: ["artifact"] })).toBe("protection from red and from artifacts");
-    expect(protectionLabel({ filter: { isSpell: true, colorless: false } })).toBe("protection from colored spells");
+    expect(protectionLabel({ filter: { isSpell: true, colorless: false } })).toBe("protection from spells that are one or more colors");
+    expect(protectionLabel({ filter: { multicolored: false, colorless: false } }, "hexproof")).toBe("hexproof from monocolored");
+    expect(protectionLabel({ filter: { type: "creature", notSubtypes: ["Human"] } })).toBe("protection from non-Human creatures");
+    expect(protectionLabel({ filter: { type: "creature", supertype: "legendary" } })).toBe("protection from legendary creatures");
+    expect(protectionLabel({ filter: { manaValue: { op: "lte", n: 3 } } })).toBe("protection from mana value 3 or less");
+    expect(protectionLabel({ filter: { anyOf: [{ subtype: "Elf" }, { subtype: "Werewolf" }, { subtype: "Kavu" }] } })).toBe(
+      "protection from Elves, from Werewolves, and from Kavu",
+    );
+    expect(protectionLabel({ types: ["sorcery"] })).toBe("protection from sorceries");
+    expect(protectionLabel({ colors: ["W", "U", "B", "R", "G"] })).toBe("protection from each color");
     expect(protectionLabel({ filter: { type: "creature", controllerIn: [B] } })).toBe("protection from creatures your opponents control");
     expect(protectionLabel({ filter: { anyOf: [{ isSpell: true, type: "instant" }, { isSpell: true, type: "sorcery" }] } })).toBe(
       "protection from instant spells and from sorcery spells",

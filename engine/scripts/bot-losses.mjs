@@ -47,7 +47,6 @@ import { fileURLToPath } from "node:url";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   LIVE_BOT_BUDGET_MS,
   workClock,
   asPlayerId,
@@ -62,6 +61,8 @@ import {
   removalKinds,
   textsOf,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { keepGame } from "./keep-game.mjs";
 import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
@@ -427,7 +428,7 @@ function attackOn(s, by, defender, attackers, when) {
   };
 }
 
-game = Game.create({
+game = keepGame(engineLib, "bot:losses", {
   seed,
   registry,
   controllers,

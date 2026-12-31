@@ -45,6 +45,7 @@ Detail: `docs/engine-gaps.md`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
 - **What the card check left**: what its fixers saw beside their faults, none proven yet (`docs/card-check-2026-12-23.md`).
 - **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
+- **An offer's delve counts cards the spell's own X exiles**: Gorex, the Tombshell with delve from Teval, Arbiter of Virtue.
 - **"Defending player" is fixed as the ability triggers on some 115 abilities**
 - **A cost "reduced by {N}" doesn't reach {X}**: The Meathook Massacre as Aminatou, Veil Piercer's miracle.
 - **A granted foretell refuses a card with no mana cost**: Dream Devourer and Ancestral Vision.
@@ -68,6 +69,7 @@ Speed and budgets
 
 Combat
 - **Mana spent on its own turn with a block tax coming**
+- **An attack is picked as its combat ends, not as the turn does**: 6 of 139 kept attacks come out otherwise.
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
 - **What step 1 left**: the attack climb scored against real blocks; a gate scenario for the attack check.
 - **Neither the block arithmetic nor the played-out blocks use a creature that blocks any number of attackers**
@@ -77,6 +79,7 @@ Combat
 
 Holding and timing
 - **A batch of one ability outbids a cheap spell**
+- **An instant kept for later blocks a cast that could be paid without its lands**
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
@@ -88,13 +91,19 @@ Holding and timing
 Evaluation and choices
 - **A repeatable mill isn't read as a clock**, nor its pieces aimed at: 73 points at the turn that showed it (`docs/bot-misplays.md`, 2026-12-24).
 - **What the hunt of 24 December left**: ten smaller faults that held up on their boards (`docs/bot-misplays.md`).
+- **A threat score as an evaluation bonus for strong creatures**: tried on 2026-12-29, no gain to see (50.0% ± 2.9); the user to say whether it's closed (`docs/plans/card-strength.md`).
+- **Necropotence is worth little more than a blank card to the bots**: an engine paid for in life.
+- **A gift for not attacking its giver is always taken**: Zagorka, Mother of Sanctum and The Second Doctor.
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
 - **A card drawn with the land drop or mana still to use is only a card in hand**
 - **A creature with decayed counts as a whole one**: it can't block and dies attacking, so it stays home.
 - **An engine counts in full while its "if" isn't met**
+- **A cost reducer is worth mana in a deck with nothing to reduce**
 - **What a permanent has to run on is read only in part**
+- **A creature type that does nothing is named**: Arcane Adaptation, Cavern of Souls.
+- **A wipe another card casts goes off before our own attack**: Feldon copying Impulsivity.
 - **Looting is worth a tie**
 - **A kill three casts deep**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
@@ -124,7 +133,6 @@ Hidden information
 
 Combos
 - **Combo lines past the third step** (`docs/plans/combo-lines.md`, "What's next")
-- **Combos that need an outlet**: infinite mana with something to spend it on (`docs/plans/bot-card-census.md`)
 - **The combo census's misses** (`bot:combos`)
 
 Decks
@@ -158,6 +166,7 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **The game page's own rendering on a slow laptop**
 - **A second target two relations don't narrow**: Glyph of Delusion and Glen Elendra.
 - **The lasting effects the effects list doesn't cover yet**
+- **Protection from a player names the seat, not the name they play under**
 
 ## Tooling / docs
 

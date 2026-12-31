@@ -18,10 +18,7 @@ export default defineCard({
       affects: { scope: "attached" },
       grantPt: [2, 2],
       hexproofFrom: {
-        filter: {
-          multicolored: false,
-          anyOf: [{ colors: ["W"] }, { colors: ["U"] }, { colors: ["B"] }, { colors: ["R"] }, { colors: ["G"] }],
-        },
+        filter: { multicolored: false, colorless: false },
       },
       text: STATIC_TEXT,
     },

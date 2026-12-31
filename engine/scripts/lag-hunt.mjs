@@ -40,6 +40,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { seatBot } from "./combo-table.mjs";
+import { finishGame, keepGame } from "./keep-game.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -239,7 +240,7 @@ if (isMainThread && has("rebuild")) {
 } else {
   const { pool, budget, gapMs, slowMs, turnSlowS, gameCapMs, seed } = workerData;
   const engine = await import("../dist/index.js");
-  const { COMMANDER_RULES, Game, createDefaultRegistry } = engine;
+  const { COMMANDER_RULES, createDefaultRegistry } = engine;
   const registry = createDefaultRegistry();
   const decks = await decksFor(seed, pool);
   parentPort.postMessage({ type: "decks", decks: decks.map((d) => ({ name: d.name, cards: d.cards, commanders: d.commanders })) });
@@ -316,7 +317,7 @@ if (isMainThread && has("rebuild")) {
   let error = null;
   let game = null;
   try {
-    game = Game.create({
+    game = keepGame(engine, "bot:lag", {
       seed,
       registry,
       controllers,
@@ -340,6 +341,8 @@ if (isMainThread && has("rebuild")) {
   } catch (e) {
     error = String(e?.message ?? e).slice(0, 300);
   }
+  const wallS = Math.round((performance.now() - started) / 1000);
+  finishGame();
   parentPort.postMessage({
     type: "done",
     row: {
@@ -347,7 +350,7 @@ if (isMainThread && has("rebuild")) {
       decks: decks.map((d) => d.name),
       over: game?.state.result.over ?? false,
       turns: game?.state.turn.number ?? null,
-      wallS: Math.round((performance.now() - started) / 1000),
+      wallS,
       worstGap: Math.round(worstGap),
       worstDecision: Math.round(worstDecision),
       worstTurnS: Math.round(worstTurnS),

@@ -68,5 +68,31 @@ export default {
         },
       ],
     },
+    {
+      name: "an opponent's Felidar Sovereign at 70 life is worth Wrath of God, our own two creatures and all",
+      why: "Bob wins at his upkeep and no attack brings him under 40. The wipe was kept for a fuller board, and the game was lost (2026-12-29).",
+      board: ["Plains", "Plains", "Plains", "Plains", "Hill Giant", "Grizzly Bears"],
+      hand: ["Wrath of God"],
+      opponents: { bob: { board: ["Felidar Sovereign"], life: 70 } },
+      turns: 1,
+      round: 8,
+      expect: [{ cast: "Wrath of God", on: 1 }],
+    },
+    {
+      name: "an opponent's Angel of Destiny at 59 life is what Vindicate takes",
+      why: "15 life over the start, each player she attacks loses the game that turn. The Gigantosaurus beside her is only bigger.",
+      board: ["Plains", "Swamp", "Plains", "Swamp"],
+      hand: ["Vindicate"],
+      opponents: { bob: { board: ["Angel of Destiny", "Gigantosaurus"], life: 59 } },
+      turns: 1,
+      round: 8,
+      expect: [
+        { cast: "Vindicate", on: 1 },
+        (run) => {
+          const there = run.state.zones.shared.battlefield.some((id) => run.state.objects[id]?.cardName === "Angel of Destiny");
+          return { passed: !there, detail: "Angel of Destiny is gone at the end" };
+        },
+      ],
+    },
   ],
 };

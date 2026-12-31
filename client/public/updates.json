@@ -1,5 +1,35 @@
 [
   {
+    "date": "2026-12-31",
+    "notes": [
+      "Labels on the board are easier to read, and hovering a card shows them all",
+      "Hovering a card lists what other cards give it, protection included",
+      "Bot improvements",
+      "Bug fixes"
+    ]
+  },
+  {
+    "date": "2026-12-30",
+    "notes": [
+      "Bot improvements",
+      "Bug fixes"
+    ]
+  },
+  {
+    "date": "2026-12-29",
+    "notes": [
+      "Bot improvements",
+      "Bug fixes"
+    ]
+  },
+  {
+    "date": "2026-12-28",
+    "notes": [
+      "Bot improvements",
+      "Bug fixes"
+    ]
+  },
+  {
     "date": "2026-12-25",
     "notes": [
       "Save any game, friends' too, and play on later: Game menu, then Saved games",

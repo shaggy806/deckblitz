@@ -6,6 +6,7 @@ import { parentPort, workerData } from "node:worker_threads";
 
 import { askedAfresh, importBuild } from "./baseline-build.mjs";
 import { clockOf } from "./bot-clock.mjs";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { watchGame } from "./watch.mjs";
 
@@ -55,7 +56,7 @@ parentPort.on("message", (seed) => {
     });
   }
   try {
-    game = W.Game.create({
+    game = keepGame(W, "bot:ab", {
       seed,
       registry: regW,
       controllers,
@@ -64,6 +65,7 @@ parentPort.on("message", (seed) => {
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
     game.advance();
+    finishGame();
     const winner = game.winner;
     parentPort.postMessage({
       seed,
@@ -72,6 +74,7 @@ parentPort.on("message", (seed) => {
       turns: game.state.turn.number,
     });
   } catch (error) {
+    finishGame();
     if (error === MEASURED_SEAT_OUT) {
       parentPort.postMessage({ seed, outcome: "loss", seat: measuredSeat, turns: game.state.turn.number, stopped: true });
       return;

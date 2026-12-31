@@ -16,6 +16,12 @@
  * off with less (hellbent's "no cards in hand" before a draw). Pairs with no
  * such tie, or ties both ways, keep the order they triggered in.
  *
+ * One that hits a player, or may, resolves before one that makes a copy of
+ * its own source: the copy can set the same two off again, and with the copy
+ * first each time the hits wait under a loop that never ends and the game is
+ * a draw (rule 104.4b). Polyraptor and Marauding Raptor under Wrathful
+ * Raptors drew games they had won (`bot:commanders`, 2026-12-31).
+ *
  * Placed first, so resolving last: an ability marked `stackFirst` (evoke's
  * sacrifice) and any that sacrifices its own source — the rest of its
  * controller's triggers of the moment resolve while it's still there, which
@@ -64,6 +70,10 @@ export interface TriggerOrderFacts {
   readonly expires: boolean;
   /** It reads what has died or left this turn, or a graveyard. */
   readonly readsGone: boolean;
+  /** It deals damage or takes life from someone but its controller. */
+  readonly strikes: boolean;
+  /** It makes a token that's a copy of its own source. */
+  readonly copiesItself: boolean;
   /** The filters of its choices of a card from the hand to put onto the
    * battlefield (Avengers Quinjet's Hero creature card): which card it'll be
    * is the player's, and can decide which order is better. */
@@ -85,6 +95,8 @@ const NONE: TriggerOrderFacts = {
   last: false,
   expires: false,
   readsGone: false,
+  strikes: false,
+  copiesItself: false,
   putsFromHand: [],
   outgrown: [],
 };
@@ -135,6 +147,8 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
   const wantsLess = new Set<OrderResource>();
   let last = false;
   let readsGone = false;
+  let strikes = false;
+  let copiesItself = false;
   const putsFromHand: unknown[] = [];
   const outgrown: SizeRead[] = [];
   const seen = new Set<object>();
@@ -147,8 +161,18 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
     }
     const obj = node as Record<string, unknown>;
     switch (obj.kind) {
-      case "create-token":
+      case "damage":
+        if (obj.who !== "you" && obj.target !== "source") strikes = true;
+        break;
+      case "lose-life":
+        // With no one named it is its controller who loses it.
+        if ((obj.who !== undefined && obj.who !== "you") || typeof obj.target === "number") strikes = true;
+        break;
       case "create-token-copy":
+        if (obj.of === "source") copiesItself = true;
+        gives.add("board");
+        break;
+      case "create-token":
       case "put-onto-battlefield":
       case "become-copy":
         gives.add("board");
@@ -190,6 +214,13 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
       case "discard":
         gives.add("graveyard");
         wantsMore.add("hand");
+        break;
+      case "discard-hand":
+        // Our own: a card drawn first is only one more thrown away (Case of
+        // the Crimson Pulse beside Phyrexian Arena). A wheel that draws as
+        // many as it discards loses nothing by going first either.
+        gives.add("graveyard");
+        if (obj.who === "you") wantsLess.add("hand");
         break;
       case "gain-life":
         gives.add("life");
@@ -285,6 +316,8 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
     last,
     expires: takesNamedAway(ability),
     readsGone,
+    strikes,
+    copiesItself,
     putsFromHand,
     outgrown: gives.has("pt") ? outgrown : [],
   };
@@ -302,14 +335,15 @@ const overlap = (a: ReadonlySet<OrderResource>, b: ReadonlySet<OrderResource>): 
 const pull = (a: TriggerOrderFacts, b: TriggerOrderFacts): number =>
   overlap(a.gives, b.wantsMore) +
   overlap(a.wantsLess, b.gives) +
-  ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0);
+  ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0) +
+  (a.strikes && b.copiesItself ? 1 : 0);
 
 const RESOURCES: readonly OrderResource[] = ["board", "pt", "counters", "hand", "library", "graveyard", "life"];
 
 /** All that the order asks of `facts` ({@link pull} and the tier), as one
  * number: two that say the same are one kind, whichever abilities they're of. */
 function orderKind(facts: TriggerOrderFacts): number {
-  let kind = (facts.expires ? 2 : 0) + (facts.readsGone ? 1 : 0);
+  let kind = (facts.expires ? 2 : 0) + (facts.readsGone ? 1 : 0) + (facts.strikes ? 4 : 0) + (facts.copiesItself ? 8 : 0);
   for (const set of [facts.gives, facts.wantsMore, facts.wantsLess]) {
     for (const r of RESOURCES) kind = kind * 2 + (set.has(r) ? 1 : 0);
   }

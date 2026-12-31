@@ -10,7 +10,6 @@ import { performance } from "node:perf_hooks";
 import {
   COMMANDER_RULES,
   EvalBotController,
-  Game,
   HeuristicBotController,
   SAMPLE_DECKS,
   asPlayerId,
@@ -18,6 +17,8 @@ import {
   LIVE_BOT_BUDGET_MS,
   workClock,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { clockOf } from "./bot-clock.mjs";
 import { DECK_POOL } from "./deck-pool.mjs";
 import { seatBot } from "./combo-table.mjs";
@@ -70,7 +71,7 @@ parentPort.on("message", ({ seed, decks: deckIndices }) => {
   );
   const startedAt = performance.now();
   try {
-    const game = Game.create({
+    const game = keepGame(engineLib, "bot:decks", {
       seed,
       registry,
       controllers,
@@ -79,6 +80,8 @@ parentPort.on("message", ({ seed, decks: deckIndices }) => {
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
     game.advance();
+    const ms = Math.round(performance.now() - startedAt);
+    finishGame();
     const winner = game.winner;
     const deckOf = (p) => decks[seats.indexOf(p)].name;
     parentPort.postMessage({
@@ -88,7 +91,7 @@ parentPort.on("message", ({ seed, decks: deckIndices }) => {
       // First knocked out first.
       eliminated: game.eventsOfType("player-lost").map((e) => deckOf(e.player)),
       turns: game.state.turn.number,
-      ms: Math.round(performance.now() - startedAt),
+      ms,
       usage: usages.map((u) => ({ castable: [...u.castable], cast: [...u.cast] })),
     });
   } catch (error) {

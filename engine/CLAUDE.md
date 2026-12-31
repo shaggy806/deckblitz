@@ -369,17 +369,39 @@ gives any script that imports `../dist/…` the sources instead. `npm run verify
   never uses, whatever deck it is in. Not used there is a lead: give it a board of its own (`bot:probe`) before calling it refused.
 - `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
   of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
+- `bot:strength -- --ranks 1172-5000|--pool FILE|--ends DIR [--best 100 --worst 50]|--decks DIR --games 18000 --dir NAME [--player light|work:25] [--players 2] [--spells 300-1100] [--fleeting]` / `-- --report --dir NAME [--top 40] [--card "A|B"]`
+  (2026-12-29, `docs/plans/card-strength.md`): how much each card of a pool adds to its player's chance of winning, by the shuffle alone:
+  random decks, quick bots, the seats dealt it early against the rest, and the same card gone as soon as it has arrived. A card below the
+  Blank Page is one the bots hurt themselves with, and so is one whose casters win less than those who held it (the report's last list): a
+  lead for `bot:probe`. ±2.4 points on 460 cards in 21,000 games, about two hours on this PC; a run carries on where its folder left off.
+- `bot:commanders -- [--top 100] [--minutes 60] --dir NAME [--player light|work:300] [--only "A|B"]` / `-- --report --dir NAME [--json FILE]`
+  (2026-12-30, `docs/plans/card-strength.md` "The commanders"): how strong the most played commanders are in their own average decks
+  (`decks:average -- --count 100 --all` fetches them once), and how much is the commander: whole four-player games, each seat's
+  commander real or a blank nobody can cast. One that adds nothing is a lead for `bot:probe`: the bots can't work it.
+  `--report --how` says what each deck wins and loses by.
 - `bot:regret -- --decks "A,B,C,D[;…]" [--seeds 1-2] [--each 20] [--deals 8] [--confirm 24] [--kinds move,attack] [--against JSON] [--dist DIR] [--only FILE]` (2026-12-17):
   decisions sampled from whole games, the bot's answer and the next-best ones each played on over the same reshuffled deals,
   and those another answer beats, by how much win chance. No rule about what a misplay looks like, so it finds kinds no screen
   knows; slow (240 decisions took four hours on this PC). It keeps each position (`.scratch/regret`) to ask again on another build.
   `--against '{"dangerHold":true}'` keeps only the attacks a bot with those options makes otherwise, and totals them: an option
   judged by win chance over many deals. Confirm what one run suggests on fresh seeds: the first split found here didn't hold.
+- `bot:shortfall [-- --minutes 5] [--parallel 6] [--each 8] [--options] [--read]` (2026-12-30): where the quick bot (v1, every
+  player in v2's look-aheads) falls short of the search: whole games of quick bots with real decks, a sample of their moves
+  scored by v2, and the loss summed by what was done and what was better, with the games to look at. `--options` keeps every
+  spell it could have cast at a choice between several, with its score: what `bot/cast-order.ts` is fitted to and judged by.
+- `bot:own-scores [-- --minutes 20] [--parallel 6] [--decks "A,B,C,D[;…]"] [--save DIR] [--read]` (2026-12-30): where the full bot does other
+  than its own scores say, over whole games with real decks: a win on the spot passed over, a way out of losing not taken, a
+  move under passing with no plan behind it, a play it waited with that never came, and a lesser one made in its place.
+  Nearly all it does against its scores is meant; these five lists are the rest. `--save` keeps the position before each move
+  listed. It prints a localhost address (`http://localhost:4023/`): give it to the user when a run starts.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`
   is the search's own counts, as `bot:judge`, `bot:outs` and `bot:bench` play); `bot:watch`, `bot:replay`, `bot:decks`,
   `bot:ab`, `bot:speed`, `bot:versus` and `bot:scenarios` take it.
+- **Every whole game these tools play is kept** (`scripts/keep-game.mjs`, 2026-12-28): the live site's own record, which
+  `game:replay` plays, with a row a turn (each seat's score and what it has in play), in `.scratch/bot-games/<day>/`. A new
+  tool that plays whole games creates them with `keepGame`; `KEEP_GAMES=0` keeps none.
 - `bot:captures`: the positions captured from live games (`captures/`), open and resolved, with
   v2's answer today; `-- resolve <name> --note "…"` moves a fixed one to `captures/resolved/`,
   where it gates.

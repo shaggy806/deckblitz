@@ -419,6 +419,28 @@ function read(ask: Asked, effect: unknown, reading: Reading): void {
   }
 }
 
+/**
+ * What a spell's "as an additional cost, sacrifice any number of creatures"
+ * may take, where X is how many (Vicious Betrayal), and whether each makes a
+ * copy of the spell (Plumb the Forbidden, which is a spell with none given up
+ * too). `undefined` for any other, and for one that is only cheaper for them
+ * (Dargo, the Shipwrecker).
+ */
+export function givesUpX(registry: CardRegistry, legal: XOffer): { readonly filter: CardFilter; readonly copies: boolean } | undefined {
+  if (legal.kind !== "cast-spell" || !registry.has(legal.cardName)) return undefined;
+  const cost = registry.get(legal.cardName).additionalCost;
+  if (cost?.sacrificeCount !== "x" || cost.sacrifice === undefined || cost.sacrificeReduces !== undefined) return undefined;
+  return { filter: cost.sacrifice, copies: cost.copyForEachSacrificed === true };
+}
+
+/** What a spell takes to be cheaper, as many as X says (Dargo, the
+ * Shipwrecker; Rottenmouth Viper), which {@link givesUpX} leaves out. */
+export function givesUpToPay(registry: CardRegistry, legal: XOffer): CardFilter | undefined {
+  if (legal.kind !== "cast-spell" || !registry.has(legal.cardName)) return undefined;
+  const cost = registry.get(legal.cardName).additionalCost;
+  return cost?.sacrificeCount === "x" && cost.sacrificeReduces !== undefined ? cost.sacrifice : undefined;
+}
+
 /** What one more X costs, where that isn't mana: the X's at which it starts to
  * cost more, or `undefined` for a price this doesn't weigh (mana; a tap, cards
  * from a graveyard). `last` is the most X that keeps whatever mustn't be
@@ -429,7 +451,10 @@ function paymentSteps(
   ask: Asked,
   legal: XOffer,
 ): { readonly steps: readonly number[]; readonly last: number; readonly gives: boolean; readonly cheap: boolean } | undefined {
-  if (legal.kind !== "activate-ability") return undefined;
+  if (legal.kind !== "activate-ability") {
+    const given = givesUpX(ask.registry, legal);
+    return given === undefined ? undefined : sacrificeSteps(ask, given.filter);
+  }
   // "-X": the last point of loyalty is the planeswalker.
   if (legal.loyalty === "-x") {
     const loyalty = ask.state.objects[legal.source]?.counters.loyalty ?? 0;
@@ -447,20 +472,24 @@ function paymentSteps(
     return { steps: keeps >= 1 ? [keeps] : [], last: keeps, gives: false, cheap: true };
   }
   const sacrifice = cost.sacrifice as { readonly filter?: CardFilter; readonly count?: unknown } | string | undefined;
-  if (typeof sacrifice === "object" && sacrifice.count === "x" && sacrifice.filter !== undefined) {
-    let tokens = 0;
-    let cards = 0;
-    for (const id of ask.state.zones.shared.battlefield) {
-      const object = ask.state.objects[id];
-      if (object === undefined || object.controller !== ask.me || id === legal.source) continue;
-      if (!matchesFilter(ask.state, ask.registry, id, sacrifice.filter, { you: ask.me })) continue;
-      if (object.isToken === true) tokens += object.stackCount ?? 1;
-      else if (object.isCommander !== true) cards += 1;
-    }
-    const last = Math.min(ask.high, tokens + cards);
-    return { steps: tokens >= 1 ? [Math.min(ask.high, tokens)] : [], last, gives: true, cheap: tokens >= 1 };
-  }
+  if (typeof sacrifice === "object" && sacrifice.count === "x" && sacrifice.filter !== undefined) return sacrificeSteps(ask, sacrifice.filter);
   return undefined;
+}
+
+/** {@link paymentSteps} of a sacrifice of X of what `filter` takes, but for
+ * the source itself: the tokens, then the cards, then a commander. */
+function sacrificeSteps(ask: Asked, filter: CardFilter): NonNullable<ReturnType<typeof paymentSteps>> {
+  let tokens = 0;
+  let cards = 0;
+  for (const id of ask.state.zones.shared.battlefield) {
+    const object = ask.state.objects[id];
+    if (object === undefined || object.controller !== ask.me || id === ask.source) continue;
+    if (!matchesFilter(ask.state, ask.registry, id, filter, { you: ask.me })) continue;
+    if (object.isToken === true) tokens += object.stackCount ?? 1;
+    else if (object.isCommander !== true) cards += 1;
+  }
+  const last = Math.min(ask.high, tokens + cards);
+  return { steps: tokens >= 1 ? [Math.min(ask.high, tokens)] : [], last, gives: true, cheap: tokens >= 1 };
 }
 
 /** The effect an offer's X goes into: the modes it names of a modal ability. */
@@ -553,6 +582,11 @@ function readingOf(
     unread: false,
   };
   read(ask, effectOf(ask, legal), reading);
+  // Each creature given up copies the spell, and it is a spell without them.
+  if (givesUpX(registry, legal)?.copies === true) {
+    reading.grows = true;
+    reading.fixed = true;
+  }
   return { ask, reading };
 }
 
@@ -661,5 +695,7 @@ export function relevantXs(
     xs.add(high);
   }
   if (most < high) xs.add(most);
-  return [...xs].filter((x) => x >= ask.low && x <= most);
+  const all = [...xs].filter((x) => x >= ask.low && x <= most);
+  // With nothing given up it is still the spell.
+  return givesUpX(registry, legal)?.copies === true && low(legal) === 0 ? [0, ...all] : all;
 }

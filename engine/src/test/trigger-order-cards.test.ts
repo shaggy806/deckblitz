@@ -167,3 +167,40 @@ describe("Yarok, the Desecrated", () => {
     expect(game.state.players[A].life).toBe(life + 2);
   });
 });
+
+describe("a trigger that copies its own source", () => {
+  it("resolves after one that hits a player, so the loop they make kills them", () => {
+    // Marauding Raptor deals 2 to each Polyraptor that enters, which copies
+    // itself, and Wrathful Raptors sends the 2 on. With the copy first each
+    // time the hits waited under the next one for ever.
+    const game = setUp();
+    ready(game, "Marauding Raptor");
+    ready(game, "Wrathful Raptors");
+    enters(game, "Polyraptor");
+    for (let i = 0; i < 400 && !game.state.result.over; i += 1) {
+      const { awaiting } = game.state;
+      if (awaiting?.kind === "choose-targets") {
+        game.dispatch({ type: "choose-targets", player: A, targets: [{ kind: "player", player: B }] });
+        continue;
+      }
+      game.advanceUntil((s) => s.result.over || s.awaiting !== null || quiet(s) || s.pendingTriggers.length > 0);
+      if (quiet(game.state)) break;
+    }
+    expect(game.state.players[B].hasLost).toBe(true);
+    expect(game.state.result.winner).toBe(A);
+  });
+});
+
+describe("an ability that discards our hand", () => {
+  it("resolves before one that draws us a card, whichever came down first", () => {
+    // "At the beginning of your end step, discard your hand" and "… you draw a
+    // card and lose 1 life": drawn first, the card went with the rest.
+    for (const names of [["Avaricious Dragon", "Doctor Doom"], ["Doctor Doom", "Avaricious Dragon"]]) {
+      const game = setUp();
+      for (const name of names) ready(game, name);
+      const turn = game.state.turn.number;
+      game.advanceUntil((s) => s.turn.number !== turn);
+      expect(game.state.zones.perPlayer[A].hand, names.join(", ")).toHaveLength(1);
+    }
+  });
+});

@@ -316,6 +316,19 @@ export function maxXForTargets(
   return earns ? max : Math.min(max, xCost.maxXUnreduced);
 }
 
+/**
+ * A cast's offer once `sacrifice` is what is given up for it: X no higher than
+ * that leaves to pay (`sacrifice.maxX` — a Treasure sacrificed to Reshape
+ * makes none of its mana). The offer itself where it leaves as much as any.
+ */
+export function castGiving<
+  O extends { readonly sacrifice?: { readonly maxX?: Readonly<Record<ObjectId, number>> }; readonly xCost?: { readonly maxX: number } },
+>(offer: O, sacrifice: ObjectId | undefined): O {
+  const most = sacrifice === undefined ? undefined : offer.sacrifice?.maxX?.[sacrifice];
+  if (most === undefined || offer.xCost === undefined || most >= offer.xCost.maxX) return offer;
+  return { ...offer, xCost: { ...offer.xCost, maxX: most } };
+}
+
 /** The least X allowed with `targets` chosen: a target count tied to X
  * ("up to X target …" — Pest Infestation) needs X at least that count;
  * `xCost.minX` (or 0) otherwise. */

@@ -14,7 +14,7 @@ import { worthLater } from "../bot/exiled-for-later.js";
 import { isRemoval, playerFeatures, removalKinds } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
 import { aimedAt } from "../bot/interaction.js";
-import { doublesOnLand } from "../bot/opens.js";
+import { doublersOnLand } from "../bot/opens.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
 import { textsOf } from "../cast-text.js";
@@ -503,9 +503,14 @@ describe("what another player does by our effect is theirs", () => {
     expect(worth(game, theirs, [], B)).toBe(2);
   });
 
-  it("Wheel and Deal's seven cards are the opponent's", () => {
+  it("Wheel and Deal's seven cards are the opponent's, and so is the hand that goes for them", () => {
     const { game } = table({ life: 40 });
-    expect(worth(game, game.registry.get("Wheel and Deal").effect, [B])).toBeLessThan(0);
+    const { effect } = game.registry.get("Wheel and Deal");
+    // Seven for their seven, and the card we draw.
+    expect(game.state.zones.perPlayer[B].hand).toHaveLength(7);
+    expect(worth(game, effect, [B])).toBe(2);
+    game.state.zones.perPlayer[B].hand = [];
+    expect(worth(game, effect, [B])).toBe(-12);
   });
 
   it("v1 names the opponent it costs the most, not the first", () => {
@@ -617,10 +622,10 @@ describe("a permanent is what it is now, not its card's front", () => {
     lands(game, "Island", 2);
     spawn(game, "Tifa Lockhart", B);
     const image = toHand(game, "Phantasmal Image");
-    expect(doublesOnLand(game.state, game.registry, A)).toBe(false);
+    expect(doublersOnLand(game.state, game.registry, A)).toEqual([]);
     cast(game, image);
     expect(rulesTextName(game.state.objects[image])).toBe("Tifa Lockhart");
-    expect(doublesOnLand(game.state, game.registry, A)).toBe(true);
+    expect(doublersOnLand(game.state, game.registry, A)).toHaveLength(1);
   });
 
   it("a copy of Young Pyromancer is a reason to cast our spells", () => {

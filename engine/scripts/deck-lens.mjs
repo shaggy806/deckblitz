@@ -30,6 +30,7 @@
 import { fileURLToPath } from "node:url";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { runEach } from "./process-pool.mjs";
 
 const args = process.argv.slice(2);
@@ -43,7 +44,8 @@ if (args.includes("--one")) await playOne();
 else await survey();
 
 async function playOne() {
-  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, workClock } = await import("../dist/index.js");
+  const engine = await import("../dist/index.js");
+  const { COMMANDER_RULES, EvalBotController, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, workClock } = engine;
   const { readDeck } = await import("../dist/deck-reading.js");
   const { findDeck } = await import("./tool-decks.mjs");
   const decks = flag("decks", "").split(",").map(findDeck);
@@ -187,7 +189,7 @@ async function playOne() {
 
   let error = null;
   try {
-    const game = Game.create({
+    const game = keepGame(engine, "deck:lens", {
       seed,
       registry,
       controllers,

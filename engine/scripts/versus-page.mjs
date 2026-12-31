@@ -106,10 +106,7 @@ const PAGE = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width">
 <title>bot:versus</title>
 <style>
-  :root { --page: #f6f6f6; --card: #fff; --ink: #191919; --soft: #666; --line: #e7e7e7; --won: #0aac23; --mark: #2a78d6; }
-  @media (prefers-color-scheme: dark) {
-    :root { --page: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --mark: #5b9bea; }
-  }
+  :root { color-scheme: dark; --page: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --won: #0aac23; --mark: #5b9bea; }
   * { box-sizing: border-box; }
   body { margin: auto; max-width: 1100px; padding: 20px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
   h1 { font-size: 20px; margin: 0; }

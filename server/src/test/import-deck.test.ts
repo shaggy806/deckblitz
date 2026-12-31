@@ -158,6 +158,23 @@ describe("parseDecklistText", () => {
     expect(parseDecklistText("1 Sol Ring").entries).toEqual([{ name: "Sol Ring", count: 1 }]);
   });
 
+  it("reads a set code with no collector number off the name, foil or not", () => {
+    const text = ["Commander", "1 Azusa, Lost but Seeking (chk)", "", "1 Brainstorm (trc)", "1 Sol Ring (2x2) *F*"].join("\n");
+    const { entries, commanders } = parseDecklistText(text, registry);
+    expect(entries).toEqual([
+      { name: "Azusa, Lost but Seeking", count: 1 },
+      { name: "Brainstorm", count: 1 },
+      { name: "Sol Ring", count: 1 },
+    ]);
+    expect(commanders).toEqual(["Azusa, Lost but Seeking"]);
+  });
+
+  it("reads a card whose own name holds a //, spaced or not", () => {
+    for (const written of ["SP//dr, Piloted by Peni", "SP // dr, Piloted by Peni", "sp // dr, piloted by peni (spm) 147"]) {
+      expect(parseDecklistText(`1 ${written}`, registry).entries.map((e) => e.name)).toEqual(["SP//dr, Piloted by Peni"]);
+    }
+  });
+
   it("takes the first printing named for a card that appears more than once", () => {
     const { entries } = parseDecklistText("1 Sol Ring (SLD) 2683\n1 Sol Ring (C21) 263");
     expect(entries).toEqual([

@@ -4,6 +4,132 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-28 — A Forest played before Avenger of Zendikar came back through Conduit of Worlds
+
+Status: **fixed**. Kept game 36GX2-1 turn 44, Tasigur's seat (Teval), on the live build of that evening. The user: "tasigur missed the line where they played avenger of zendikar using conduit of worlds then played their land for turn to
+get the buff, instead playing a forest first and missing out on a large number of +1/+1 counters". Twelve 0/1 Plants, where Avenger first makes eleven and the Forest puts a counter on each, and on the ten already out.
+
+- **Why**: the land drop waits for the search where a landfall permanent can be cast, and only a cast from the hand was looked for. The morning's fix for Nissa and Windswept Heath (below) read the same: its siblings were never probed, as the
+  `bot-misplay` skill says to.
+- **Fix**: `bringsLandfall`: a spell or an ability aimed at a card that is one counts too (Conduit, Reanimate), where played out it does arrive, so not where the land is what pays for it. And a planned line moves whichever step brings one in
+  ahead of its first land, read off the boards it was played on. The turn ends at 123 and not 74, dave on 3 life and not 13.
+- **Scenario**: "brings Avenger of Zendikar back through Conduit of Worlds before its land drop". Left: one a search finds (Natural Order), which isn't known until it is made.
+- **Measured**: none of the 305 kept turns with a landfall permanent to bring in comes out otherwise. Rare, and worth fifty points of score where it comes.
+
+## 2026-12-28 — CHU9L: the bot in the user's seat, a whole game turn by turn
+
+Status: **23, 24 and 27 fixed the same evening, and what gave our own board to a wipe on turn 32; 25 tried again and left; 26 open**. The user: "there were a lot of misplays this game from the bot in my seat ... a lot of missed lethals in the endgame"; "analyze the whole game in detail". Nick Fury, Agent of S.H.I.E.L.D.
+(alice) against Felothar (bob), Atarka and Eshki (dave), four bots on `861bac25c`, before that day's fixes; won on turn 40 (`npm run game:replay -- games/2026-12-29/CHU9L-1-865715901.json.gz`). Each of its 13 turns was played again on
+`e99cb9534`, on the live clock and with every limit lifted (no clock, 6,000 simulations a plan, ten plays deep, twelve lines wide), and searched for kills against every way to block. **Turns 2 to 22 come out move for move the same with
+no limits**, and two early plays that looked wrong aren't: Mjolnir spent on Eshki (keeping it 0.7 ± 1.5 over three rounds, 32 deals) and Captain America traded for a wall on turn 19 (level, 8 deals). Two wins were missed:
+
+- **Turn 32, the whole game.** Chaos Warp's Thor trigger put 3 damage on a 2/10, and Relic of Legends and Training Grounds were cast after Blasphemous Act had killed Thor. Aimed at bob and cast before it, the same cards kill both
+  opponents that turn (played out in the engine). Short of that, Relic and Origin of the Avengers finish dave at 5 life with all five of our creatures alive; the wipe took them. **Fixed, all but the double kill**: the bots could not read "damage
+  equal to that spell's mana value" (nor a source's own power or counters: 93 cards of the pool), so Thor was aimed blind, and every look-ahead sent each trigger at a creature, so two cheap spells were never seen to finish a player.
+  `knownAmount` reads the amounts, and `castToFinish` adds up what the hand takes from a player. From the start of the turn the bot now kills dave and keeps its board: level a round on, 14 of 14 deals won by the third and none lost, against 13 and one.
+- **Turn 38, from 54 life.** Black Panther, Miles Morales, King T'Challa, Nick Fury and Captain Marvel, all the counters on Captain America, everyone attacks: dead whatever is blocked in 40 of 40 deals, on cards in hand and the
+  command zone. The bot held Miles and T'Challa, kept Black Widow home and left bob at 16. No limit lifted finds it.
+
+The faults:
+
+- **23. Fixed: an attack that beat only the blocks it imagined left attackers home** (turns 36 and 38). The climb scores against v1's blocks; four attackers already read as a win, so Black Widow added nothing. Against the real blocks it was
+  no win, and what was tried against those was the attack with somebody taken out, never with somebody more: 285 with her, 269 without. Over 1,406 kept turns 103 attacks left an able creature home, and in 12 sending more scored 2 to 58 points
+  better. Those left home are tried now, all at once and each alone, and join for a card's worth or not at all (`WORTH_JOINING`: at any gain a fifth attacker at WAMFR turn 48 cost 51 ± 7 points of win chance). It sends the Hulk on turn 36 and
+  Black Widow on 38. **All the evening's fixes together change ten of the 1,406 turns**, two won a turn sooner; played on from both ends they are level, -0.7 ± 3.6 points of win chance each over 159 playouts, nearly all of it one turn (2N8R6-1 turn 32: a fair trade, and then the mana went on a wider board and not on Lion Sash, the next turn's kill).
+- **24. A commander's return was feared with the answer in hand.** Fixed (`bot/held-answer.ts`), and **not what was wrong on turn 36**, as this entry first said: one source was open there, too little for Mystical Dispute. Where the mana is open
+  the swing back is read without the commander. It changes none of the 1,406 turns.
+- **25. The turn plan is five plays deep and three lines wide**, whatever the clock. Deeper and wider was tried again over 703 kept turns and left: 0.3 ± 1.0 points of win chance, for 28% more thinking (`docs/bot-methods.md`, "Tried"). Turn 38 takes seven before the attack; on turn 34 Daredevil, who has haste, was cast after combat with Quinjet uncrewed and bob at 7 (cast first 6.7 ± 2.1
+  better).
+- **26. An attack decided out of time** (turn 29). With time: Mjolnir and Arcane Signet before combat, Thor's triggers kill Eshki, and bob goes to 11 instead of 19: 15.4 ± 8.2 better after a round over 11 deals, 8 won against 4.
+- **27. Fixed: the automatic payment spent two lands to save a point of life** (turn 32; players' payments too): Chaos Warp's {2}{R} tapped four lands into Baxter Building and lost a mana, with Shivan Reef untapped.
+
+## 2026-12-28 — The older games' turns, down to the slight misplays
+
+Status: **six behaviours fixed the same day (13, 15, 16, 17, 19, 21), Feldon (14) tried and taken out, three left (18, 20, 22)**; and the equip where attacking wins, in the entry below. The user: "run this deeper exam workflow
+on the older games where we only checked clear bot misplays", then "fix all the worth fixing ones, including Feldon".
+The 1,105 turns people took in 195 games of 2026-11-22 to 12-21, played by that day's bot at the live clock: 668 differ in their moves. Blind judges found the bot's better in 358 (51 of them serious), the
+person's in 227 (132 slight, 76 clear, 19 serious) and 83 even. All that favoured the person, and the turns the bot's own score did, were played on both ways over 8 shared deals, two of the player's rounds:
+of 235 the person's was really better in 55, really worse in 28, and level in the rest; 1.2 ± 0.7 points of win chance over them all. The numbers below are the person's turn less the bot's.
+
+- **13. Fixed: a wipe and the combat around it were planned apart.** With one held for after combat, removal still goes on creatures it will kill and creatures it will kill stay home (CD82Z-2 turn 37, 45.7 ± 11.8;
+  E8TXS-1 turn 26, 23 ± 17; BWGSE-1 turn 25, 5.8 ± 3.1). And one cast through another card isn't seen as a wipe: Feldon copied Impulsivity to cast Sunfall before Etali had attacked (ZHEK9-1 turn 27, 10.4 ± 5.5).
+  Until it is cast every score counts it now (`heldWipe`), and an ability that sweeps is held as well (Elspeth, Sun's Champion took our own Dreadmaw first). The first three are 52, 2 and 45 points better than they were. Left: a
+  wipe another card casts, as Impulsivity's (`BACKLOG.md`).
+- **14. Tried and taken out: Feldon of the Third Path's graveyard is left empty**: the fat creature he would copy isn't discarded, or a worse one is copied (TB95X-1 turn 14, 4.5 ± 1.2; NHUCG-1 turn 24, 7.8 ± 3.3; 2M6ZR-1 turn 17,
+  5.3 ± 2.9; AES6Q-1 turn 21, 12.8 ± 5.8; nothing in it at ZHEK9-1 turn 20 and 7EBWH-1 turn 16). Counting his best card in the evaluation changed 11 of his 91 turns for -1.1 ± 1.0; without it, discards that pick the
+  card and a plan from the discard to the copy changed none (`docs/bot-methods.md`, "Tried"). TB95X-1's gain was a lucky draw.
+- **15. Fixed: the blocks a look-ahead makes didn't know first or double strike** (`blockersFor` in `controller.ts`). Our own stand-in blocked Tonberry (first strike and deathtouch on its own turn) with whatever was just
+  cast, so casting anything read as losing it: three lands open, two creatures in hand, and it passed (R5UWA-14 turn 5, 3.5 ± 0.6). The same in reverse sent Heroic Intervention out for an attack twice (R5UWA-16
+  turns 9 and 11, 4.2 ± 1.1 and 12.5 ± 2.0) and showed a win that wasn't there (2A3WT-1 turn 24). 15 of 1,406 turns change by it, over 24 deals six clearly better and two clearly worse, -1.0 ± 3.6 over them all: right, and worth little by itself. One of
+  the two (ZN2K6-5 turn 16) had been right by accident: the false loss hid that an extra combat every turn counted for nothing (counted since the same evening, `bot/attack-again.ts`: that turn went from 31 worse to 18 better). The other was dead on the board both ways (2N8R6-1 turn 29).
+- **16. Fixed: two wins missed.** The Wind Crystal opened a win and the mana for Propaganda then went on Adelbert Steiner (745Q7-1 turn 24): with a cast payoff out the rollouts cast the hand before they attack, so passing
+  no longer looked like winning (`straightToCombat`, which found a third, GKZ5Q-1 turn 22). Invigorate wasn't cast before the land that doubles Tifa Lockhart (H6UYP-1 turn 9; `pumpBeforeTheLand`, only for a kill).
+- **17. Fixed: mana paid by hand went to the first card it made castable** (`handManaLine`): Jeweled Amulet's paid for Chaos Warp on a Fellwar Stone, with the commander there to cast (PGPXN-1 turn 7, 11.7 ± 4.5). It goes to
+  the spell whose turn is worth the most now (`pickByHand`).
+- **18. What a card discards isn't picked for what reads it** (Ill-Timed Explosion; 18 cards; noted and left 2026-12-21): E8TXS-1 turn 26, and of the newer games MXAKN-1 turn 22 (11 ± 6) and VDC63-1 turn 16.
+- **19. Fixed: a weak one-drop on turn one before the land that enters tapped** (7B4CR-1 turn 3, 2.3 ± 0.2; K2C24-1 turn 2, 1.7 ± 0.5): `tappedLandsFirst`, and two more turns like them gain 2.5 ± 0.6 and 1.3 ± 0.3.
+- **20. A creature type that does nothing**: Arcane Adaptation, Leyline of Transformation and Xenograft name the commonest type, not one a payoff counts, and Cavern of Souls named Elemental in a Sliver deck
+  (six turns; 3.9 ± 1.1 and 1.6 ± 0.5 at best, nothing in the others). 11 cards.
+- **21. Fixed: being dead scored better than living beside a 10,000-power attacker**: dave at 17 life let Jumbo Cactuar through with a chump to hand (NWKWH-1 turn 27). `threat` came to 11,797, and `DEAD` is 10,000 (`living`
+  in `bot/evaluate.ts`). Rare: in the kept games the bots chumped all seven they could.
+- **22. One card or one board each**: Sin, Unending Cataclysm's counters aren't in the look-ahead (R5UWA-12 turn 17, 8.6 ± 2.3); an opponent's Burgeoning trigger blinds the choice of a land (MFUCG-1 turn 10, 2.5 ± 0.9).
+
+**All 1,406 turns on the bot before and after: 38 change**, 22 scoring better and 11 lower, three of them wins it had missed. Played on from both ends over eight shared deals the changed turns are 3.9 ± 3.2 points of win chance
+better each, with 69 of 299 lines won by then against 63 and 18 lost against 22.
+
+**Looked bad, and isn't.** Turning a kill down to hit the leader: of four turns two were better with the kill and one worse, against 13.6 ± 4.0 for the rule over December's 64. An attack into blockers that gang up:
+12, 40, 2, -4 and -38. Staying home for fear of the swing back. A new basic left unused beside a land that enters tapped (the item of that name in the entry below): people do it more often than the bot, 36 times in
+1,203 land drops against 27. An equip with no attack after it: 9 people, 6 bots. On the same 1,343 boards the bot wastes less mana than people, casts more, removes more and kills more players.
+
+**A truer picture that didn't play better.** At 432 of the bot's attacks the blocks it had imagined were set beside those the real defender made: 101 differ, and in 58 the imagined ones flatter the attack by three points or more,
+mostly because v1's blocks chump only a lethal hit. Letting them chump whenever the hit costs more than the creature cut that by more than half (31 to 13 of 217), and gave S9HYT-1 turn 22 the person's play, 40 points
+better. But it changed 53 of 1,105 turns, some much for the worse, for -0.3 ± 1.8 a turn. Not built (`docs/bot-methods.md`, "Tried").
+
+## 2026-12-28 — People's turns of 2026-12-22 to 28, down to the slight misplays
+
+Status: **seven behaviours fixed, five left** (below). The user: "Look at every even slight misplay, then list which behaviors are actually bad, then I'll approve fixes". 301 turns people took
+in 45 games, played by the bot at the live clock: 208 differ, six blind judges (the person's better in 78, 39 of them slight; the bot's in 111; 19 even). Each of the 78, and each turn that
+differed only in a land or an order, was asked again with four times the clock and played on both ways over up to 12 shared deals: 14 bad, 7 small, 9 one of a kind, 3 known, 45 no fault at all.
+
+- **Fixed: an attack with Norin the Wary counted as losing him** (BK9AY-1 turn 12, QVD6L-1 turn 12, P966V-1 turns 9 and 13, 296KR-1 turn 20): any attack exiles him until the end step, and an
+  attack is scored as its combat ends. `back-at-end-step.ts` plays the turn to its end with and without what comes back. And a spell cast first sent him away before he could attack for
+  Guild Artisan's Treasures: the plan now goes on from an attack that makes mana (`attack-mana.ts`), and keeps the mana of all it cast after it, not the first spell's alone (`heldPlay.then`).
+- **Fixed: "becomes 8/8" aimed at an 8/8** (HZGLH-2 turn 15, a win missed). `growth-aim.ts`: to a creature nobody can block, scored against the blocks they would really make.
+- **Fixed: the card that makes creatures cast before the payoff for them** (P966V-1 turn 29, a win missed). On a crowded board the single moves took all the time. The payoffs for the best move so far
+  are now tried once half the time is gone, and where the mana doesn't reach both, the same card another way (Call the Coppercoats at two players, not three).
+- **Fixed: a library drawn empty** (6EWMJ-1 turn 33; in the game itself, DF6RY-1 turns 55 and 57): Starwinder's "you may draw that many cards" was read as one card, and a hand cast under The Endstone
+  to the last card of the library. `WorthContext.triggerValue`, `LIBRARY_KEPT_CASTING`.
+- **Fixed: free damage left at home** (GKZ5Q-1 turn 12, HZGLH-2 turns 9 and 13): a point of damage in a duel scores what a creature that could hold off an attack does, however few there are to
+  hold off. A tie goes to the attack where those left at home are one more than the opponent could attack with (`coversEveryAttacker`). With none to spare it isn't free: on GKZ5Q-1 turn 8 the point cost
+  1.0 ± 0.5 of win chance, Zur the Enchanter arriving with haste past the flier that had dealt it, so that turn stays as it was.
+- **Fixed: its own creature sold for a land** (MXAKN-1 turn 6, Erode; DF6RY-1 turn 14, Path to Exile): `own-for-a-land.ts`. Not one that is lost to it anyway.
+- **Fixed: an equip made after the search said no** (H3FH7-1 turn 15): `isEquipDue` plays one where the search would pass, and tapped the two creatures about to attack. Not two points below passing, nor
+  ahead of a plan that casts after combat; nor, found in the older games the same day, where attacking now wins the game (745Q7-1 turn 26: {7} went on Ultima Weapon, and none was left for
+  Propaganda's two).
+- **Fixed on the way: a plan made as the clock ran out was followed to its end.** Its next step is searched again now, with the rest of the plan to beat (`turnPlan.hurried`). MXAKN-1 turn 30 wins
+  the game by it, and DGXWV-1 turn 29 and P966V-1 turn 25, which nobody had flagged, score 18 and 24 better.
+- **Left** (`BACKLOG.md`, `docs/bot-gaps.md`): an attack picked as its combat ends, not as the turn does (6 of 139 attacks besides Norin's); one imagined unseen card believed; a basic
+  played and nothing cast while a tapped land waits (19 of 2,546 bot turns); card values that misread an "if" or a cost reducer; an instant kept for later that blocks a cast its lands didn't need to.
+
+**All 301 turns on the bot before and after: 29 change**, 16 scoring better and four lower, two of those a flash creature and a Path to Exile kept for the others' turns. Played on from both ends
+over the same eight deals, two of the player's rounds, the changed turns are **4.3 ± 1.2 points of win chance better each**; 50 of the 207 lines are won by then against 40. Work a turn is up 11%.
+
+**Most slight calls came to nothing.** Of the 39 turns judged a little better the person's way four were a fault at all, the same free point of damage each time. The judges were wrong outright on two
+clear ones (a double striker's trade, a loss to a card nobody could see).
+
+## 2026-12-28 — A fetch land played before the Nissa it would have triggered twice
+
+Status: **fixed**. Kept game YUBYH-1 turn 15 (the user: "the bot decided to play a land before a nissa at one point, why?"). Korvold's seat, four lands
+untapped, played Windswept Heath, cast Nissa, Resurgent Animist and cracked the Heath: one landfall, where Nissa first makes two and the second finds an Elf or Elemental card.
+
+- **Why**: the land did wait for the search, and Nissa was scored first (`isLandfallPermanent`). The planner's 48 simulations then ran out with Heath, Nissa, Exploration Broodship
+  three moves long at -39.08 and the best line with Nissa first only two, at -42.03. Given 78 it finds Nissa first at -34.19; the best tried by hand is -31.34.
+- **Fix**: `planLines` moves a landfall permanent the chosen line casts to just before the line's first land drop or fetch and plays the line again, kept if it scores
+  no worse, as it does a cast payoff. The two orders of that line tie at -39.08. One replay, and only where a line lays a land and then casts such a permanent.
+- **Scenario**: "casts Nissa, Resurgent Animist before the fetch land it will crack", which depends on the hand's order (another reaches the line in time).
+- **Measured**: at the 208 turns of the kept games that replay on this build with a landfall permanent castable and a land to play, 8 change, each the same
+  turn with the permanent first: Tifa Lockhart four times, Hedron Crab three, Nissa here.
+
 ## 2026-12-24, evening — Eight fresh games: one small fault fixed, three losses that were no pattern
 
 Status: **closed**. A hunt the user asked for: five tables of EDHREC's average decks the day's first hunt hadn't used and `random:601` to `random:612`, at

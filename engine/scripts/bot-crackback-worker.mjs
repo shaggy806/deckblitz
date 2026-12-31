@@ -8,7 +8,6 @@ import {
   COMMANDER_RULES,
   DEFAULT_WEIGHTS,
   EvalBotController,
-  Game,
   STARTER_DECKS,
   activePlayerOf,
   combatCreatures,
@@ -16,6 +15,8 @@ import {
   damageThrough,
   isLethal,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { finishGame, keepGame } from "./keep-game.mjs";
 import { tableFor } from "./bot-seating.mjs";
 
 const registry = createDefaultRegistry();
@@ -196,7 +197,7 @@ parentPort.on("message", ({ seed, players, weights: overrides, pool }) => {
   }
 
   try {
-    game = Game.create({
+    game = keepGame(engineLib, "bot:crackback", {
       seed,
       registry,
       controllers,
@@ -205,6 +206,7 @@ parentPort.on("message", ({ seed, players, weights: overrides, pool }) => {
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
     game.advance();
+    finishGame();
   } catch (error) {
     parentPort.postMessage({ seed, error: String(error?.stack ?? error) });
     return;

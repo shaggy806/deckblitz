@@ -63,11 +63,13 @@ import {
   workClock,
   jsonKeepingBlanks,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
 import { computeCharacteristics } from "../dist/characteristics.js";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { keepGame } from "./keep-game.mjs";
 import { seedsOf } from "./seeds.mjs";
 import { runEach } from "./process-pool.mjs";
 
@@ -370,7 +372,7 @@ function freshGame(deckNames, seed, clock, maxTurns) {
     };
     controllers[seat] = bot;
   }
-  game = Game.create({
+  game = keepGame(engineLib, "bot:flags", {
     seed,
     registry,
     controllers,

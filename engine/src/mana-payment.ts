@@ -1248,12 +1248,22 @@ function planManaPaymentAs(
   // less life is taken only if it spends nothing more for it: Boromir's {2}{W}
   // paying its {W} from the Treasure already paying its {2} (a bug report,
   // 2026-11-03).
+  // Nor is it worth two lands: Chaos Warp's {2}{R} off Shivan Reef, seven more
+  // lands and Baxter Building tapped four of them into the Building's four
+  // mana of any colour, and lost one, for the 1 damage the Reef deals (kept
+  // game CHU9L-1 turn 32, 2026-12-28).
   const plan = weighingLife();
   if (plan === null) return lifeLast();
   if (planToll(plan) === 0) return plan;
   const spared = lifeLast();
-  return spared !== null && planToll(spared) < planToll(plan) && planSpends(spared) <= planSpends(plan) ? spared : plan;
+  if (spared === null || planToll(spared) >= planToll(plan) || planSpends(spared) > planSpends(plan)) return plan;
+  const kept = manaLeftAfter(view, plan, exclude).mana - manaLeftAfter(view, spared, exclude).mana;
+  return kept >= MANA_FOR_A_LIFE * (planToll(plan) - planToll(spared)) ? plan : spared;
 }
+
+/** The mana left untapped that a point of life isn't worth, above a quarter of
+ * the starting life. One isn't enough: the life may be all it is for. */
+const MANA_FOR_A_LIFE = 2;
 
 /** The life a plan's mana costs. */
 const planToll = (steps: readonly ManaPlanStep[]): number => steps.reduce((n, s) => n + s.pain + s.lifeCost, 0);
@@ -2623,6 +2633,13 @@ export interface CostTap {
  * can be paid takes a few dozen; one that can't, where the numbers and the
  * colours leave it open, may come to this. */
 const SEARCH_LIMIT = 1500;
+/** And how many times it puts a source to use, since every choice counts the
+ * board over again: all 1500 come to under this off a dozen sources, and off
+ * fifty they were 550,000, a third of a second for a cost a little past what
+ * they make. With an {X} spell in hand there were 196 of those for one list of
+ * legal plays, 27 seconds (Kinnan, Bonder Prodigy beside Enduring Vitality and
+ * Nyxbloom Ancient, 2026-12-30). At 100,000 it lost two payable costs in 9,000. */
+const SEARCH_WORK = 250_000;
 
 /** Mana types as bits, to ask whether a unit can be one of several at once. */
 const TYPE_BIT: Readonly<Record<ManaType, number>> = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 };
@@ -2899,38 +2916,58 @@ export function searchPayment(
   const idle = [...lendable.keys()].filter((id) => !making.has(id) && !tapperOf.has(id));
   /** What a source brings: its mana, less what that costs. */
   const brings = (making: Making): number => making.units.length - making.price.length;
-  /** The most `open` could come to, each at its best. What a mana ability taps
-   * as its cost isn't there for itself then, but for the `idle` ones (so many
-   * tokens of each) — and one that would have tapped another itself (a Springleaf
-   * Drum's, for Urza, Lord High Artificer), which is only missed once. */
+  /** The most `open` could come to, each at its best, with so many `tokens` of
+   * each untapped. What a mana ability taps as its cost isn't there for itself
+   * then: that takes at least what the least of them would have made, but for
+   * the ones it takes nothing from (the `idle`, so many tokens of each, and what
+   * makes its mana tapped too) — and one that would have tapped another itself (a
+   * Springleaf Drum's, for Urza, Lord High Artificer), which is only missed once.
+   * (Taken for one mana whatever it made, a creature a Drum taps under Enduring
+   * Vitality and Nyxbloom Ancient left the count five too high, and every {X}
+   * between was searched for in vain: `SEARCH_WORK`.) */
   const reach = (
-    open: readonly { readonly id: ObjectId; readonly makings: readonly Making[]; readonly uses: number; readonly toward: number }[],
+    open: readonly { readonly id: ObjectId; readonly makings: readonly Making[]; readonly uses: number; readonly toward: number; readonly tokens: number }[],
     idleOnes: ReadonlyMap<ObjectId, number>,
   ): number => {
     let n = 0;
-    // The mana there is only for tapping something that is missed nowhere.
-    let owing = 0;
-    let ofTurned = 0;
-    let swapped = 0;
-    const by = new Map<readonly ObjectId[], number>();
+    const lends: { readonly id: ObjectId; readonly gain: number; readonly tapped: number; readonly from: readonly ObjectId[] | null }[] = [];
     for (const { id, makings, uses: times, toward } of open) {
       const best = bestOf(makings, brings, times, toward);
       n += best;
       const lending = makings.filter((m) => tapsHowMany(m.option) > 0);
       if (lending.length === 0) continue;
-      const alone = bestOf(makings.filter((m) => tapsHowMany(m.option) === 0), brings, times, toward);
-      const some = Math.min(best - alone, ...lending.map((m) => tapsHowMany(m.option) * times));
-      if (some <= 0) continue;
-      owing += some;
-      if (lendable.has(id)) swapped += 1;
+      const gain = best - bestOf(makings.filter((m) => tapsHowMany(m.option) === 0), brings, times, toward);
+      const tapped = Math.min(...lending.map((m) => tapsHowMany(m.option) * times));
+      if (gain <= 0 || tapped <= 0) continue;
       const from = lendersOf(lending[0].option);
-      if (lending.every(({ option }) => option.untapped === true && lendersOf(option) === from)) by.set(from, (by.get(from) ?? 0) + some);
+      lends.push({ id, gain, tapped, from: lending.every(({ option }) => option.untapped === true && lendersOf(option) === from) ? from : null });
+    }
+    if (lends.length === 0) return n;
+    // What tapping one takes, at the least, of those it takes anything from.
+    let least = Math.max(...lends.map(({ gain }) => gain));
+    const free = new Map(idleOnes);
+    for (const { id, makings, uses: times, toward, tokens } of open) {
+      if (tokens <= 0 || !lendable.has(id)) continue;
+      const helps = toward > 0 ? 1 : 0;
+      const taken = times <= 0 ? helps : bestOf(makings, brings, 1, helps) - bestOf(makings.filter(({ option }) => option.untapped === true), brings, 1, 0);
+      if (taken <= 0) free.set(id, tokens);
+      else least = Math.min(least, taken);
+    }
+    // The mana there is only for tapping something that is missed nowhere.
+    let owing = 0;
+    let ofTurned = 0;
+    let swapped = 0;
+    const by = new Map<readonly ObjectId[], number>();
+    for (const { id, gain, tapped, from } of lends) {
+      const some = Math.min(gain, least * tapped);
+      owing += some;
+      if (lendable.has(id)) swapped += Math.max(least, some);
+      if (from !== null) by.set(from, (by.get(from) ?? 0) + some);
       else ofTurned += some;
     }
-    if (owing === 0) return n;
-    const idleOf = (from: Iterable<ObjectId>): number => [...from].reduce((k, id) => k + (idleOnes.get(id) ?? 0), 0);
-    const apart = [...by].reduce((k, [from, some]) => k + Math.min(some, idleOf(new Set(from))), 0);
-    return n - owing + Math.min(owing, idleOf(idleOnes.keys()) + swapped, ofTurned + apart);
+    const freeOf = (from: Iterable<ObjectId>): number => [...from].reduce((k, id) => k + (free.get(id) ?? 0), 0);
+    const apart = [...by].reduce((k, [from, some]) => k + Math.min(some, least * freeOf(new Set(from))), 0);
+    return n - owing + Math.min(owing, least * freeOf(free.keys()) + swapped, ofTurned + apart);
   };
   const supplyOf = (way: Way): number =>
     way.by !== "unit"
@@ -2946,8 +2983,8 @@ export function searchPayment(
     floating.reduce((n, f) => n + f.left, 0) +
     reach(
       [
-        ...usable.map(({ source, makings }) => ({ id: source.id, makings, uses: source.count ?? 1, toward: tapperOf.get(source.id)?.count ?? 0 })),
-        ...onlyTapped.map((t) => ({ id: t.id, makings: [], uses: 0, toward: t.count })),
+        ...usable.map(({ source, makings }) => ({ id: source.id, makings, uses: source.count ?? 1, toward: tapperOf.get(source.id)?.count ?? 0, tokens: tokensOf(view, source.id) })),
+        ...onlyTapped.map((t) => ({ id: t.id, makings: [], uses: 0, toward: t.count, tokens: tokensOf(view, t.id) })),
       ],
       new Map(idle.map((id) => [id, tokensOf(view, id)])),
     );
@@ -3015,6 +3052,7 @@ export function searchPayment(
   let discount = cost.twobridReduction ?? 0;
   let spentLife = 0;
   let tried = 0;
+  let worked = 0;
 
   const typeOf = (can: number): ManaType =>
     view.preferred.find((m) => (can & TYPE_BIT[m]) !== 0) ?? MANA_TYPES.find((m) => (can & TYPE_BIT[m]) !== 0) ?? "C";
@@ -3058,6 +3096,7 @@ export function searchPayment(
    * mana it costs still to be paid. Null where none is left, or its life can't
    * be spent. */
   const use = (kind: Alike, making: Making, lent: readonly ObjectId[]): { readonly used: Used; undo(): void } | null => {
+    worked += 1;
     if (making.toll > 0 && spentLife + making.toll >= view.life) return null;
     const at = kind.makings.indexOf(making);
     for (const member of kind.members) {
@@ -3202,7 +3241,7 @@ export function searchPayment(
    * costs; then that converter's generic mana; then the cost's. */
   function settle(): boolean {
     tried += 1;
-    if (tried > SEARCH_LIMIT) return false;
+    if (tried > SEARCH_LIMIT || worked > SEARCH_WORK) return false;
     const next = owed.pop();
     if (next !== undefined) {
       if (next.ways.some((way) => settleBy(way, next.by))) return true;
@@ -3225,13 +3264,31 @@ export function searchPayment(
       generic -
       floating.reduce((n, f) => n + (f.generic ? f.left : 0), 0) -
       inUse.reduce((n, used) => n + used.as.reduce((k, m) => k + (m === undefined ? 1 : 0), 0), 0);
-    for (let n = 0; n <= dearerCount; n += 1) {
+    // Not counted out where all of it at once would be too little.
+    for (let n = missing > 0 && unused(false) < missing ? dearerCount + 1 : 0; n <= dearerCount; n += 1) {
       if (countOut(missing, n, [])) return true;
       // A permanent tapped as a mana ability's cost may bring more so than
       // tapped toward the cost, or for another's: {C}{C} for Grand Architect.
       if (tappingOthers.length > 0 && countOut(missing, n, tappingOthers)) return true;
     }
     return missing > 0 && withConverter(missing);
+  }
+
+  /** The most that what nothing has used yet could still bring, `costing` with
+   * the sources that cost mana to use, or without them. */
+  function unused(costing: boolean): number {
+    const idleOnes = new Map(idle.map((id) => [id, tokensOf(view, id) - (members.get(id)?.tapped ?? 0)]));
+    // Of a stack, some may make mana and the others be tapped toward the cost.
+    let beside = 0;
+    const open = [...members.values()].map((m) => {
+      const untapped = m.tokens - m.tapped;
+      const makings = m.makings.filter(({ option, price }) => (untapped > 0 || option.untapped === true) && (costing || price.length === 0));
+      const uses = m.count - m.used;
+      const toward = Math.min(untapped, m.toward - m.helping);
+      if (makings.length > 0 && uses > 0) beside += Math.max(0, toward - uses);
+      return { id: m.id, makings, uses, toward, tokens: untapped };
+    });
+    return reach(open, idleOnes) + beside;
   }
 
   /** Whether the sources that cost no mana and what may be tapped toward the
@@ -3290,14 +3347,7 @@ export function searchPayment(
    * costs owed as a symbol's is, and the count made again. In the order of
    * `uses`, so that no two are tried both ways round. */
   function withConverter(missing: number): boolean {
-    // What nothing has used yet could bring at most.
-    const idleOnes = new Map(idle.map((id) => [id, tokensOf(view, id) - (members.get(id)?.tapped ?? 0)]));
-    const open = [...members.values()].map((m) => {
-      const untapped = m.tokens - m.tapped;
-      const makings = untapped > 0 ? m.makings : m.makings.filter(({ option }) => option.untapped === true);
-      return { id: m.id, makings, uses: m.count - m.used, toward: Math.min(untapped, m.toward - m.helping) };
-    });
-    if (reach(open, idleOnes) < missing) return false;
+    if (unused(true) < missing) return false;
     const from = nextConverter;
     for (let i = from; i < uses.length; i += 1) {
       const { kind, making } = uses[i];

@@ -130,6 +130,8 @@ import {
   removalKinds,
   textsOf,
 } from "../dist/index.js";
+import * as engineLib from "../dist/index.js";
+import { keepGame } from "./keep-game.mjs";
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
 import { serveJudgePage } from "./judge-page.mjs";
 import { chanceOf, redeal, rng } from "./redeal.mjs";
@@ -858,7 +860,7 @@ for (const seat of seats) {
 }
 
 console.log(`bot:judge — ${kind}, working build${weightsFlag === null ? "" : ` with ${weightsFlag}`}${optionsFlag === null ? "" : ` ${optionsFlag}`} vs ${base} (${baseline.sha}), seed ${seed}: ${seats.map((s) => label[s]).join(", ")}`);
-game = Game.create({
+game = keepGame(engineLib, "bot:judge", {
   seed,
   registry,
   controllers,

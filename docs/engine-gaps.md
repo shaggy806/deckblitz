@@ -151,6 +151,11 @@ call, is larger than its worth today, or is reached by no pool card.
 
 The engine departs from the rules here, but no pool card reaches it yet.
 
+- **An offer's delve counts cards the spell's own X exiles** (2026-12-30, game 2526 of `bot:strength --dir far`): Gorex, the
+  Tombshell exiles X creature cards from its caster's graveyard to cost less, and under Teval, Arbiter of Virtue it has delve
+  too. The cast is held to both (`whyGraveyardPaysTwice`: one card pays one cost), but the offer's `delve.byX` still counts
+  every card there, so the quick bot named X = 1 and delved the one card it needed, and the cast was refused. Rare: it takes a
+  card with `exilesFromGraveyard` and delve from elsewhere. Fix: take X off `maxCards` at each X (`castSpellVariants`).
 - **A `grant-play` after a merged permanent left names its own card alone** (730.3c). Exile,
   graveyard and library arrivals name every card it was (2026-12-09), and an exile's own
   `mayPlay` (Hostage Taker) reaches each. A separate `grant-play` step does not; every pool card

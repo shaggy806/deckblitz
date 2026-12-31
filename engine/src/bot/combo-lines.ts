@@ -47,19 +47,22 @@ import type { Action, LegalAction } from "../actions.js";
 import type { TargetRef } from "../target.js";
 import { isManaAbility } from "../abilities.js";
 import type { CardRegistry } from "../cards.js";
+import { computeCharacteristics, withComputedCache } from "../characteristics.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { permanentCount } from "../state.js";
-import { poolSize } from "../mana.js";
+import { parseManaCost, poolCounts, poolSize, singleUnit, unitCount } from "../mana.js";
+import type { ManaUnit } from "../mana.js";
 import { candidateActions } from "./candidates.js";
 import type { ComboPiece } from "./combo-worth.js";
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
+import { killerAmong } from "./mana-outlets.js";
 import { offerPolarities, pendingTargetPolarities } from "../target-polarity.js";
 import type { Polarity } from "../target-polarity.js";
 import { rollout } from "./simulate.js";
-import { boardKey, passOut, spendOut } from "./turn-plan.js";
+import { boardKey, passOut, spendEndless, spendOut } from "./turn-plan.js";
 
 /** One combo as `combos.generated.ts` holds it (Commander Spellbook's). */
 export interface SpellbookCombo {
@@ -254,11 +257,14 @@ export function readyCombos(
 
 /** The zones a piece may be used from: Spellbook's, and the hand beside
  * the battlefield — a piece that starts there may still be cast (Pestermite
- * beside Kiki-Jiki), if the mana is there, which the search finds out. */
+ * beside Kiki-Jiki), if the mana is there, which the search finds out — with
+ * the command zone, for the commander that is one (Kinnan, Bonder Prodigy and
+ * Basalt Monolith), and beside exile, where another puts it from there
+ * (Isochron Scepter). */
 function pieceZones(piece: SpellbookCombo["cards"][number]): string[] {
   const zones = [...piece.zones].map((z) => ZONE_OF[z]).filter((z): z is string => z !== undefined);
-  if (zones.includes("battlefield") && !zones.includes("hand")) zones.push("hand");
-  return zones;
+  const cast = zones.includes("battlefield") ? ["hand", "command"] : zones.includes("exile") ? ["hand"] : [];
+  return [...zones, ...cast.filter((zone) => !zones.includes(zone))];
 }
 
 const piecesByCombo = new WeakMap<SpellbookCombo, readonly ComboPiece[]>();
@@ -296,6 +302,7 @@ export function oneShort(
   state: GameState,
   me: PlayerId,
   combos: readonly SpellbookCombo[] = SPELLBOOK_COMBOS,
+  of: (combo: SpellbookCombo) => boolean = isDecisive,
 ): readonly { readonly combo: SpellbookCombo; readonly missing: string }[] {
   const usable = ourUsable(state, me);
   const index = combosByCard(combos);
@@ -303,7 +310,7 @@ export function oneShort(
   const out: { combo: SpellbookCombo; missing: string }[] = [];
   for (const card of usable) {
     for (const combo of index.get(card.name) ?? []) {
-      if (seen.has(combo) || !isDecisive(combo)) continue;
+      if (seen.has(combo) || !of(combo)) continue;
       seen.add(combo);
       const waiting = combo.cards.filter((piece) => !pieceReady(usable, piece));
       if (waiting.length === 1 && (waiting[0].quantity ?? 1) === 1) out.push({ combo, missing: waiting[0].name });
@@ -380,6 +387,11 @@ export interface ComboLine {
   /** Whether it wins (or puts an opponent out) this turn; else it was kept
    * for the board it leaves (`ComboSearchLimits.value`). */
   readonly wins: boolean;
+  /** It makes mana and nothing else: `steps` are the cycle once, the times
+   * after it a shortcut alone, and what the mana pays for isn't among them. */
+  readonly mana?: true;
+  /** Then the mana it makes a time round. */
+  readonly made?: readonly ManaUnit[];
   /** Where the repeated cycle sits among `steps`: its first time round
    * begins at `start`, is `length` steps long, and goes round `times` times
    * in all. A bot proposes the times after the first as a shortcut
@@ -433,6 +445,9 @@ export interface ComboSearchLimits {
   readonly value?: (state: GameState) => number;
   readonly margin?: number;
   readonly valueNodes?: number;
+  /** A loop that makes mana is wanted for what the caller means to buy: the
+   * first found, nothing asked of it. */
+  readonly wanted?: true;
 }
 
 /** The most times a loop that doesn't win is repeated for its board. */
@@ -457,6 +472,10 @@ export const COMBO_SEARCH_LIMITS: ComboSearchLimits = { nodes: 600, depth: 12, r
 const MAX_VARIANTS = 8;
 const MAX_FILLINGS = 4;
 const ALL_VARIANTS = 64;
+
+/** How many more moves a line may have where a piece untaps the rest of the
+ * board (`untapsTheRest`). */
+const SOURCES_DEEPER = 14;
 
 /** The most answers to a choice of modes tried beside v1's. */
 const MAX_MODES = 3;
@@ -488,6 +507,8 @@ interface Move {
   readonly cost: number;
 }
 const ONTO_THE_STACK = 2;
+const NOT_A_PIECE = 2;
+const PIECE_PAYS = 2;
 const WRONG_WAY = 2;
 const GIVES_A_PIECE = 1;
 
@@ -500,6 +521,11 @@ interface Mark {
    * what the stack is aimed at, and which mana is floating. */
   readonly open: string;
   readonly gains: readonly number[];
+  /** Our floating mana. */
+  readonly pool: readonly ManaUnit[];
+  /** What a cost takes besides that runs out: how many cards our hand,
+   * graveyard and library hold, and our energy. */
+  readonly runsOut: readonly number[];
   /** Steps taken to reach it. */
   readonly at: number;
 }
@@ -511,6 +537,15 @@ interface Hunt {
   readonly pieces: ReadonlySet<string>;
   readonly open: Node[];
   readonly reached: Map<string, number>;
+}
+
+/** A loop that makes mana and nothing else: the line that begins it in the
+ * fewest moves, the board after its first time round, and what it `made`. */
+interface ManaLoop {
+  readonly line: ComboLine;
+  readonly state: GameState;
+  readonly made: readonly ManaUnit[];
+  judged: boolean;
 }
 
 /** A loop that closed and won nothing, as it stood the first time round. */
@@ -588,6 +623,12 @@ export function searchCombos(
   const spend: Spend = { left: limits.nodes, ...(limits.expired !== undefined ? { expired: limits.expired } : {}) };
   const outAtStart = outOf(state);
   const closed: Closed[] = [];
+  /** The loops that make mana found so far, by what they do and make. */
+  const manaLoops = new Map<string, ManaLoop>();
+  /** Those of them tried for a win by the creature they grow. */
+  const grown = new Set<string>();
+  /** The best board a loop that wins nothing leaves. */
+  const found: { best: { readonly line: ComboLine; readonly value: number } | null } = { best: null };
   let cycles = 0;
 
   const hunts = combos.map((combo): Hunt => {
@@ -595,6 +636,7 @@ export function searchCombos(
     // casts is called by its back (rule 722.3c), and either face's colours are
     // what the search makes mana of (`colorsWanted`).
     const pieces = new Set(combo.cards.flatMap((c) => [c.name, ...c.name.split(" // ")]));
+    cardsByPieces.set(pieces, combo.cards);
     const game = Game.fromSnapshot(state, { registry });
     const here = mark(game.state, registry, me, pieces, 0);
     return { combo, pieces, open: [{ game, steps: [], marks: [here], cost: 0, rank: 0 }], reached: new Map([[positionOf(here), 0]]) };
@@ -621,7 +663,7 @@ export function searchCombos(
         next === null ? "refused" : next.state.result.over ? "over" : mark(next.state, registry, me, pieces, 0).signature + " " + gainsOf(next.state, registry, me).join(","),
       );
       if (next === null) continue;
-      const steps = [...node.steps, { action: move, key: comboKey(node.game.state, me), what }];
+      let steps: readonly ComboStep[] = [...node.steps, { action: move, key: comboKey(node.game.state, me), what }];
       if (next.state.result.over) {
         if (next.state.result.winner === me) return { combo, steps, repeats: 0, wins: true };
         if (next.state.result.winner === null && steps[0] !== undefined && steps[0].action.type !== "pass-priority") {
@@ -629,13 +671,65 @@ export function searchCombos(
         }
         continue;
       }
-      const here = mark(next.state, registry, me, pieces, steps.length);
-      const loop = node.marks.find((m) => m.signature === here.signature && gained(m.gains, here.gains));
+      let here = mark(next.state, registry, me, pieces, steps.length);
+      let loop = node.marks.find((m) => m.signature === here.signature && gained(m.gains, here.gains));
+      // Mana for something used up is a step like any other: an artifact token
+      // tapped for Urza, Lord High Artificer was a loop closed each time, and
+      // the search spent on those never came to Thopter Foundry's.
+      const spends = loop !== undefined && onlySpends(loop, here);
+      if (spends) loop = undefined;
+      let closes = next;
+      if (loop === undefined && !spends) {
+        // Started off with mana from our lands, and more than it back: what
+        // it is worth shows the next time round, which the loop pays for.
+        const begun = node.marks.find((m) => m.signature === here.signature && paidBack(m.gains, here.gains));
+        const again = begun === undefined ? null : roundAgain(next, registry, me, pieces, steps.slice(begun.at), spend);
+        if (again !== null) {
+          const after = mark(again.game.state, registry, me, pieces, steps.length + again.steps.length);
+          if (after.signature === here.signature && gained(here.gains, after.gains)) {
+            loop = here;
+            here = after;
+            steps = [...steps, ...again.steps];
+            closes = again.game;
+          }
+        }
+      }
       if (loop !== undefined) {
         cycles += 1;
-        // The repeats are played on `next` itself: what it was is kept, for
+        // The repeats are played on `closes` itself: what it was is kept, for
         // the board the loop leaves if nothing wins.
-        const first = next.state;
+        const first = closes.state;
+        const made = manaMade(loop, here);
+        if (made !== null) {
+          // The same loop closes again from every move made ahead of it: the
+          // fewest are the ones to make, as each may cost what it begins with.
+          const kind = [JSON.stringify(poolCounts(made)), ...steps.slice(loop.at).map((s) => s.what).sort()].join(";");
+          const known = manaLoops.get(kind);
+          // And it goes on round with plenty floating: Basalt Monolith tapped
+          // to pay for its own untapping comes round only while the mana it
+          // made last time isn't there to pay instead.
+          const goesOn = (): boolean => {
+            const rich = Game.fromSnapshot(withMana(first, me, made, MANA_TO_SPEND), { registry });
+            const again = roundAgain(rich, registry, me, pieces, steps.slice(loop!.at), spend);
+            if (again === null) return false;
+            const more = poolSize(again.game.state.players[me]?.manaPool ?? []) - poolSize(rich.state.players[me]?.manaPool ?? []);
+            return more === poolSize(made) && mark(again.game.state, registry, me, pieces, 0).signature === here.signature;
+          };
+          if ((known === undefined ? manaLoops.size < LOOPS_VALUED : loop.at < known.line.cycle!.start) && goesOn()) {
+            const times = Math.min(MOST_ROUNDS, Math.ceil(plentyOfMana(state, registry, me) / poolSize(made)));
+            const line: ComboLine = { combo, steps, repeats: times, wins: false, mana: true, made, cycle: { start: loop.at, length: steps.length - loop.at, times } };
+            manaLoops.set(kind, { line, state: first, made, judged: known?.judged === true });
+          }
+          // One that grows a creature each time (Umbral Mantle on Priest of
+          // Titania) may win by the attack, mana or no mana.
+          if (grown.has(kind) || powerOf(first, registry, me) <= powerOf(state, registry, me)) continue;
+          grown.add(kind);
+          const from = toAttackFrom(Game.fromSnapshot(first, { registry }), registry, me, pieces, steps, loop.at, spend);
+          const attack = repeatedToWin(from.game, registry, me, pieces, from.steps, from.at, limits.repeats, outAtStart, spend, limits.trace).win;
+          if (attack === null) continue;
+          const cycle = { start: from.at, length: steps.length - loop.at, times: attack.repeats };
+          return { combo, steps: attack.steps, repeats: attack.repeats, wins: true, cycle };
+        }
         const line = repeatedToWin(Game.fromSnapshot(first, { registry }), registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace).win;
         limits.trace?.([], "CYCLE", line === null ? "no win" : `wins after ${line.repeats} repeats`);
         if (line !== null) {
@@ -649,12 +743,20 @@ export function searchCombos(
         }
         continue;
       }
-      if (node.marks.some((m) => m.signature === here.signature) || steps.length >= limits.depth) continue;
-      const position = positionOf(here);
+      // Where the rest of the board makes the mana, a source at a time is a
+      // step each, and its first time round only begins once a spell or two
+      // has been cast.
+      const deepest = limits.depth + (untapsTheRest(registry, pieces) ? SOURCES_DEEPER : 0);
+      if ((!spends && node.marks.some((m) => m.signature === here.signature)) || steps.length >= deepest) continue;
+      // A piece the payment tapped by itself leaves the same board as one
+      // tapped for its mana first, and a loop only while no other mana floats
+      // (`goesOn`): the two are kept apart, and the move that says it first.
+      const itself = paidWithPiece(node.game.state, next.state, registry, move, pieces);
+      const position = `${positionOf(here)}${itself ? "|itself" : ""}`;
       const reached = hunt.reached.get(position);
       if (reached !== undefined && reached <= steps.length) continue;
       hunt.reached.set(position, steps.length);
-      const total = node.cost + cost;
+      const total = node.cost + cost + (itself ? PIECE_PAYS : 0);
       children.push({ game: next, steps, marks: [...node.marks, here], cost: total, rank: promise(total, here, node.marks) });
     }
     // Of two as promising the later goes on first, so a line is followed
@@ -663,36 +765,264 @@ export function searchCombos(
     return null;
   };
 
+  /** What our turn comes to with no loop: passed out, or our mana spent. */
+  let plain: number | null = null;
+  const without = (value: (state: GameState) => number): number => {
+    if (plain === null) {
+      const ends = [passOut(state, registry, me), spendOut(state, registry, me)].filter((end): end is GameState => end !== null);
+      plain = ends.length === 0 ? Infinity : Math.max(...ends.map(value));
+    }
+    return plain;
+  };
+  const worthIt = (it: { readonly value: number }): boolean => limits.value !== undefined && it.value >= without(limits.value) + (limits.margin ?? 0);
+
+  /**
+   * The loops that make mana that are still to be judged, as much of it as
+   * we like: one turn played out with plenty floating says what no number of
+   * repeats would, and costs one. The line of one that wins with it.
+   */
+  const judge = (): ComboLine | null => {
+    const colors = ({ made }: ManaLoop): string => [...new Set(made.map((unit) => unit.type))].sort().join("");
+    const rate = ({ line, made }: ManaLoop): number => poolSize(made) / line.cycle!.length;
+    const fewest = [...manaLoops.values()].sort((a, b) => a.line.cycle!.start - b.line.cycle!.start || rate(b) - rate(a));
+    for (const loop of fewest) {
+      if (loop.judged) continue;
+      // Two that make the same mana buy the same.
+      const again = [...manaLoops.values()].some((other) => other.judged && colors(other) === colors(loop));
+      loop.judged = true;
+      if (again) continue;
+      spend.left -= WIN_CHECK_COST;
+      const end = spendEndless(loop.state, registry, me, timesOver(loop.made, loop.line.repeats), limits.expired);
+      const won = wins(end, me, outAtStart);
+      const worth = end === null || limits.value === undefined ? -Infinity : limits.value(end);
+      limits.trace?.([], "MANA", `${poolSize(loop.made)} a time round, ${loop.line.repeats} times: ${won ? "wins" : `leaves ${worth.toFixed(1)}`}`);
+      if (won) return { ...loop.line, wins: true };
+      if (end !== null && worth > (found.best?.value ?? -Infinity)) found.best = { line: loop.line, value: worth };
+    }
+    return null;
+  };
+  /** Whether one is found that begins from the board as it is. */
+  const begins = (): boolean => [...manaLoops.values()].some((loop) => !loop.judged && loop.line.cycle?.start === 0);
+
   while (!exhausted(spend) && hunts.some((hunt) => hunt.open.length > 0)) {
     for (const hunt of hunts) {
       const stop = spend.left - SLICE;
-      while (hunt.open.length > 0 && spend.left > stop && !exhausted(spend)) {
+      while (hunt.open.length > 0 && spend.left > stop && !exhausted(spend) && !begins()) {
         const at = hunt.open.reduce((best, node, i) => (node.rank <= hunt.open[best]!.rank ? i : best), 0);
         const line = goOn(hunt, hunt.open.splice(at, 1)[0]!);
         if (line !== null) return { line, drawing, cycles };
       }
+      const [loop] = [...manaLoops.values()].sort((a, b) => a.line.cycle!.start - b.line.cycle!.start);
+      if (limits.wanted === true && loop !== undefined) return { line: loop.line, drawing, cycles };
+      const line = judge();
+      if (line !== null) return { line, drawing, cycles };
     }
+    // Mana worth having is taken now, unless something ready wins by itself:
+    // what it pays for is looked for again on the board it buys.
+    if (found.best !== null && !hunts.some((hunt) => hunt.open.length > 0 && isDecisive(hunt.combo)) && worthIt(found.best)) return { line: found.best.line, drawing, cycles };
   }
 
   // No win: the best board a loop leaves, if it's far enough ahead of
   // passing (our turn played out from here, as the line's was).
-  if (limits.value === undefined || closed.length === 0) return { line: null, drawing, cycles };
+  if (limits.value === undefined) return { line: null, drawing, cycles };
   const value = limits.value;
   const scoring: Spend = { left: limits.valueNodes ?? limits.nodes, ...(limits.expired !== undefined ? { expired: limits.expired } : {}) };
-  let best: { readonly line: ComboLine; readonly value: number } | null = null;
   for (const { hunt, state: first, steps, from } of closed.slice(0, LOOPS_VALUED)) {
     if (exhausted(scoring)) break;
     const left = repeatedToWin(Game.fromSnapshot(first, { registry }), registry, me, hunt.pieces, steps, from, MAX_VALUE_REPEATS, outAtStart, scoring, limits.trace, value).best;
     limits.trace?.([], "CYCLE", left === null ? "leaves nothing" : `leaves ${left.value.toFixed(1)} at ${left.repeats}`);
-    if (left === null || (best !== null && left.value <= best.value)) continue;
+    if (left === null || left.value <= (found.best?.value ?? -Infinity)) continue;
     const cycle = { start: from, length: steps.length - from, times: left.repeats };
-    best = { line: { combo: hunt.combo, steps: left.steps, repeats: left.repeats, wins: false, cycle }, value: left.value };
+    found.best = { line: { combo: hunt.combo, steps: left.steps, repeats: left.repeats, wins: false, cycle }, value: left.value };
   }
-  if (best === null) return { line: null, drawing, cycles };
-  const ends = [passOut(state, registry, me), spendOut(state, registry, me)].filter((end): end is GameState => end !== null);
-  const without = Math.max(...ends.map(value));
-  return { line: ends.length > 0 && best.value >= without + (limits.margin ?? 0) ? best.line : null, drawing, cycles };
+  return { line: found.best !== null && worthIt(found.best) ? found.best.line : null, drawing, cycles };
 }
+
+/** `cycle` played once more from `game`, on a copy: the game after it and its
+ * steps there; `null` where a step has no match or `spend` runs out. */
+function roundAgain(
+  game: Game,
+  registry: CardRegistry,
+  me: PlayerId,
+  pieces: ReadonlySet<string>,
+  cycle: readonly ComboStep[],
+  spend: Spend,
+): { readonly game: Game; readonly steps: readonly ComboStep[] } | null {
+  let sim = Game.fromSnapshot(game.state, { registry });
+  const steps: ComboStep[] = [];
+  for (const { what, action } of cycle) {
+    if (exhausted(spend)) return null;
+    spend.left -= 1;
+    const move = matching(sim, registry, me, pieces, what, action);
+    if (move === null) return null;
+    const key = comboKey(sim.state, me);
+    const next = played(sim, registry, me, move, true);
+    if (next === null || next.state.result.over) return null;
+    steps.push({ action: move, key, what });
+    sim = next;
+  }
+  return { game: sim, steps };
+}
+
+/** The mana a loop that makes it is gone round for: enough to go on digging
+ * with, and with a card that kills for mana in hand or out (`killsWithMana`)
+ * enough for a Walking Ballista for everyone else's life, two mana a point.
+ * Every player's device goes round as often. */
+export function plentyOfMana(state: GameState, registry: CardRegistry, me: PlayerId): number {
+  const held = [...(state.zones.perPlayer[me]?.hand ?? []), ...state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me)];
+  if (killerAmong(state, registry, held) === undefined) return PLENTY_TO_DIG;
+  const life = state.turnOrder.filter((p) => p !== me && state.players[p]?.hasLost !== true).reduce((sum, p) => sum + Math.max(0, state.players[p]?.life ?? 0), 0);
+  return Math.max(PLENTY_TO_DIG, 2 * life + 30);
+}
+const PLENTY_TO_DIG = 60;
+
+/** The most times such a loop goes round, whatever it makes a time. */
+const MOST_ROUNDS = 900;
+
+/** Whether from `then` to `now` mana was made and nothing else, for something
+ * that runs out (`Mark.runsOut`). */
+function onlySpends(then: Mark, now: Mark): boolean {
+  const MANA = 3;
+  const RESERVE = 6;
+  return now.gains.every((n, i) => i === MANA || i >= RESERVE || n === then.gains[i]) && now.runsOut.some((n, i) => n < then.runsOut[i]!);
+}
+
+/** What a cycle from `then` to `now` adds to our mana a time round, where it
+ * adds mana, takes none of any kind and gains nothing else that repeating it
+ * would show; `null` for any other cycle. */
+function manaMade(then: Mark, now: Mark): readonly ManaUnit[] | null {
+  const MANA = 3;
+  const RESERVE = 6;
+  if (now.gains.some((n, i) => (i >= RESERVE ? n < then.gains[i]! : i !== MANA && n !== then.gains[i]))) return null;
+  // Nor cards or energy, which run out: with Skirge Familiar's "discard a card: add {B}"
+  // Sol Ring, Demonic Tutor and the rest of a hand went for a mana each, as a
+  // loop (a K'rrik deck, 2026-12-31). Nor what is untapped, tokens and all:
+  // under Urza, Lord High Artificer three Thopters tapped were three rounds.
+  if (now.runsOut.some((n, i) => n < then.runsOut[i]!)) return null;
+  const kinds = new Map<string, { readonly unit: ManaUnit; n: number }>();
+  const count = (pool: readonly ManaUnit[], sign: number): void => {
+    for (const entry of pool) {
+      const unit = singleUnit(entry);
+      const kind = JSON.stringify({ ...unit, from: undefined });
+      const held = kinds.get(kind) ?? { unit, n: 0 };
+      held.n += sign * unitCount(entry);
+      kinds.set(kind, held);
+    }
+  };
+  count(now.pool, 1);
+  count(then.pool, -1);
+  const all = [...kinds.values()];
+  if (all.some(({ n }) => n < 0) || all.every(({ n }) => n === 0)) return null;
+  return all.filter(({ n }) => n > 0).map(({ unit, n }) => ({ ...unit, count: n }));
+}
+
+/**
+ * The mana `combo` would make without end on our board were `found`, the card
+ * of ours it waits on, with the rest of it: every piece that is a permanent
+ * out and untapped, the others in hand, and mana for them floating. `null`
+ * where it makes none (Isochron Scepter and Dramatic Reversal with a single
+ * mana rock), or a piece is nowhere to be had. `state` is our main phase with
+ * nothing on the stack.
+ */
+export function manaWith(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  combo: SpellbookCombo,
+  found: ObjectId,
+  expired?: () => boolean,
+): readonly ManaUnit[] | null {
+  const own = state.zones.perPlayer[me];
+  if (own === undefined) return null;
+  const objects = { ...state.objects };
+  const gone = new Set<ObjectId>();
+  const out: ObjectId[] = [];
+  const held: ObjectId[] = [];
+  const isOurs = (id: ObjectId): boolean => objects[id]?.controller === me;
+  // One that is exiled from the hand as another enters has that one cast.
+  const exiled = combo.cards.some((card) => card.zones === "E");
+  for (const card of combo.cards) {
+    const names = pieceNames(card.name);
+    const among = (ids: readonly ObjectId[]): ObjectId | undefined => ids.find((id) => !gone.has(id) && names.includes(objects[id]?.cardName ?? ""));
+    const there = among(state.zones.shared.battlefield.filter(isOurs));
+    if (there !== undefined) {
+      objects[there] = { ...objects[there]!, tapped: false, summoningSick: false };
+      gone.add(there);
+      continue;
+    }
+    if (card.zones.includes("G") && among(own.graveyard) !== undefined) continue;
+    const id = among(own.hand) ?? among(state.zones.shared.command.filter((it) => objects[it]?.owner === me)) ?? among([found]);
+    const name = id === undefined ? undefined : objects[id]!.cardName;
+    if (id === undefined || name === undefined || !registry.has(name)) return null;
+    const { types, subtypes } = registry.get(name);
+    const stays = !types.includes("instant") && !types.includes("sorcery") && !subtypes.includes("Aura") && card.zones.includes("B") && !exiled;
+    gone.add(id);
+    (stays ? out : held).push(id);
+    objects[id] = { ...objects[id]!, controller: me, zone: stays ? "battlefield" : "hand", ...(stays ? { tapped: false, summoningSick: false } : {}) };
+  }
+  const moved = new Set([...out, ...held]);
+  const left = (ids: readonly ObjectId[]): ObjectId[] => ids.filter((id) => !moved.has(id));
+  // What the cards in hand cost, and a little to begin with: with more there
+  // is more to try, and the loop was past the last of the moves.
+  const pool: ManaUnit[] = Array.from({ length: TO_BEGIN_WITH }, () => ({ type: "C" }));
+  for (const id of held) {
+    const cost = parseManaCost(registry.get(objects[id]!.cardName).manaCost);
+    for (const type of ["W", "U", "B", "R", "G"] as const) for (let i = 0; i < cost.colored[type]; i += 1) pool.push({ type });
+    for (let i = 0; i < cost.generic + cost.colorless; i += 1) pool.push({ type: "C" });
+  }
+  const { shared, perPlayer } = state.zones;
+  const board: GameState = {
+    ...state,
+    objects,
+    players: { ...state.players, [me]: { ...state.players[me]!, manaPool: pool } },
+    zones: {
+      shared: { ...shared, battlefield: [...shared.battlefield, ...out], command: left(shared.command) },
+      perPlayer: { ...perPlayer, [me]: { ...own, hand: [...left(own.hand), ...held], library: left(own.library) } },
+    },
+  };
+  const { line } = searchCombos(board, registry, me, [combo], {
+    nodes: MANA_WITH_NODES,
+    depth: COMBO_SEARCH_LIMITS.depth,
+    repeats: 1,
+    wanted: true,
+    ...(expired !== undefined ? { expired } : {}),
+  });
+  return line?.made ?? null;
+}
+
+/** The moves looked at for whether a combo a piece short makes mana, and the
+ * mana floating beside what its cards in hand cost: what Rings of
+ * Brighthearth asks for the first time round. */
+const MANA_WITH_NODES = 200;
+const TO_BEGIN_WITH = 2;
+
+/** Whether as much of `made` as we like would leave us at least `margin`
+ * better off this turn, by `value`, than spending what we have. */
+export function manaIsWorth(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  made: readonly ManaUnit[],
+  value: (state: GameState) => number,
+  margin: number,
+  expired?: () => boolean,
+): boolean {
+  const end = spendEndless(state, registry, me, timesOver(made, Math.ceil(plentyOfMana(state, registry, me) / Math.max(1, poolSize(made)))), expired);
+  if (end === null) return false;
+  if (end.result.over) return end.result.winner === me;
+  const plain = [passOut(state, registry, me), spendOut(state, registry, me)].filter((it): it is GameState => it !== null && !it.result.over);
+  return plain.length > 0 && value(end) >= Math.max(...plain.map(value)) + margin;
+}
+
+/** `state` with what a loop makes, `made`, floating `times` over. */
+function withMana(state: GameState, me: PlayerId, made: readonly ManaUnit[], times: number): GameState {
+  const player = state.players[me];
+  if (player === undefined) return state;
+  return { ...state, players: { ...state.players, [me]: { ...player, manaPool: [...player.manaPool, ...timesOver(made, times)] } } };
+}
+
+/** What a loop makes, `made`, `times` over. */
+const timesOver = (made: readonly ManaUnit[], times: number): readonly ManaUnit[] => made.map((unit) => ({ ...unit, count: unitCount(unit) * times }));
 
 /** Whether `end` — a line's state with our turn played on from it (our
  * attack as v1's) — is won for `me`: the game over with us its winner, or
@@ -762,6 +1092,8 @@ function repeatedToWin(
   let current = game;
   let before = cycle.map((s) => s.action);
   let checkAt = 1;
+  /** What we had gained the last time round. */
+  let came: string | null = null;
   let best: Repeated["best"] = null;
   /** The count that has put the most opponents out, and the checks since. */
   let won: (NonNullable<Repeated["win"]> & { readonly out: number }) | null = null;
@@ -825,11 +1157,48 @@ function repeatedToWin(
       if (sim.state.result.over) break;
     }
     if (taken.length < cycle.length && !sim.state.result.over) return none();
+    // Round again and nothing to show for it: what closed the cycle came the
+    // once (the change from a Mana Vault tapped for less than it makes).
+    const gains = sim.state.result.over ? null : gainsOf(sim.state, registry, me, pieces).join();
+    if (gains !== null && gains === came) return none();
+    came = gains;
     all.push(...taken);
     current = sim;
     before = now;
   }
   return none();
+}
+
+/**
+ * `game`, where the cycle of `steps` from `at` has closed, gone on with to
+ * where in it nothing is on the stack and none of the pieces is tapped, with
+ * the steps to there: what grew can attack once the loop is let go. Valley
+ * Floodcaller's with Retraction Helix closed first with its own ability on
+ * the stack, and it tapped for it.
+ */
+function toAttackFrom(
+  game: Game,
+  registry: CardRegistry,
+  me: PlayerId,
+  pieces: ReadonlySet<string>,
+  steps: readonly ComboStep[],
+  at: number,
+  spend: Spend,
+): { readonly game: Game; readonly steps: readonly ComboStep[]; readonly at: number } {
+  const stands = ({ state }: Game): boolean =>
+    state.awaiting === null &&
+    state.zones.shared.stack.length === 0 &&
+    state.zones.shared.battlefield.every((id) => {
+      const object = state.objects[id];
+      return object?.controller !== me || !object.tapped || !pieces.has(object.cardName) || !computeCharacteristics(state, registry, id).types.includes("creature");
+    });
+  let on: { readonly game: Game; readonly steps: readonly ComboStep[]; readonly at: number } = { game, steps, at };
+  while (!stands(on.game) && on.at < steps.length) {
+    const next = roundAgain(on.game, registry, me, pieces, [steps[on.at]!], spend);
+    if (next === null) break;
+    on = { game: next.game, steps: [...on.steps, ...next.steps], at: on.at + 1 };
+  }
+  return stands(on.game) ? on : { game, steps, at };
 }
 
 /** A cycle repeated: the count that wins, and (when scoring) the best
@@ -999,6 +1368,12 @@ function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: Reado
         cost: (i === 0 ? 0 : 1) + WRONG_WAY * wrong,
       }));
     }
+    // A piece on offer is what the question is there for: Isochron Scepter's
+    // imprint, Dramatic Reversal in hand.
+    if (awaiting.kind === "choose-from-zone" && awaiting.min <= 1 && awaiting.max >= 1) {
+      const offered = awaiting.eligible.filter(isPiece).slice(0, MAX_MODES);
+      if (offered.length > 0) return offered.map((id, i) => ({ action: { type: "choose-from-zone", player: me, chosen: [id] }, cost: i === 0 ? 0 : 1 }));
+    }
     // Any other question: answered as v1 answers it, polarity and all. A mode
     // or a "you may" is asked the other ways too, v1's first: it turns down
     // the {4} Nim Deathmantle brings a creature back for.
@@ -1019,6 +1394,8 @@ function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: Reado
   const ours = state.zones.shared.stack.filter((id) => state.objects[id]?.controller === me).length;
   if (ours >= MAX_OWN_ON_STACK && !all) return out;
   const wanted = all ? null : colorsWanted(registry, pieces);
+  const untapped = untapsTheRest(registry, pieces) && (all || inPlace(state, me, pieces));
+  const spares: { readonly action: Action; readonly makes: number }[] = [];
   for (const legal of game.legalActions(me)) {
     if (legal.kind !== "cast-spell" && legal.kind !== "activate-ability") continue;
     // "One mana of any color" is offered a colour at a time: those something
@@ -1027,11 +1404,94 @@ function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: Reado
     if (wanted !== null && makes !== undefined && !makes.every((c) => (wanted.size === 0 ? c === "W" || c === "C" : wanted.has(c) || c === "C"))) continue;
     const base = candidateActions(legal, me)[0];
     if (base === undefined) continue;
+    // The mana of the rest of the board, where a piece untaps it all: a
+    // source at a time in the order they lie, any order coming to the same.
+    if (untapped && legal.kind === "activate-ability" && legal.manaAbility === true && !isPiece(legal.source)) {
+      const isLand = registry.has(legal.cardName) && registry.get(legal.cardName).types.includes("land");
+      const tapsPiece = state.zones.shared.battlefield.some((id) => isPiece(id) && JSON.stringify(base).includes(`"${id}"`));
+      if (!isLand && !tapsPiece) spares.push({ action: base, makes: ownTap(registry, legal) });
+      continue;
+    }
     for (const { action, cost } of variants(state, registry, legal, base, me, isPiece, all)) {
-      if (idsOf(action).some(isPiece)) out.push({ action, cost: 1 + cost + (ours > 0 ? ONTO_THE_STACK : 0) });
+      if (!idsOf(action).some(isPiece)) continue;
+      const thrown = action.type === "cast-spell" && startsInExile(pieces, state.objects[action.card]?.cardName) ? GIVES_A_PIECE * 2 : 0;
+      // Mana made over our own activation doesn't use the stack: the loop of
+      // Rings of Brighthearth is there, between the copy and what it copied.
+      const over = ours > 0 && !(legal.kind === "activate-ability" && legal.manaAbility === true);
+      // Nor is another card, aimed at a piece, what Spellbook says goes round:
+      // Voltaic Key at Basalt Monolith was half of all there was to try.
+      const outside = !isPiece(legal.kind === "activate-ability" ? legal.source : legal.card);
+      out.push({ action, cost: 1 + cost + thrown + (over ? ONTO_THE_STACK : 0) + (outside ? NOT_A_PIECE : 0) });
     }
   }
+  // The most mana a tap first: Sol Ring for its two, before Urza, Lord High
+  // Artificer taps it for one.
+  spares.sort((a, b) => b.makes - a.makes);
+  for (const { action } of all ? spares : spares.slice(0, 1)) out.push({ action, cost: 0 });
   return out;
+}
+
+/** Whether the mana for `move` came of a piece the payment tapped by itself. */
+function paidWithPiece(before: GameState, after: GameState, registry: CardRegistry, move: Action, pieces: ReadonlySet<string>): boolean {
+  if (move.type !== "cast-spell" && move.type !== "activate-ability") return false;
+  return after.zones.shared.battlefield.some((id) => {
+    const object = after.objects[id];
+    if (object?.tapped !== true || before.objects[id]?.tapped !== false || !pieces.has(object.cardName)) return false;
+    // Its own {T} in the cost is no payment.
+    const taps = move.type === "activate-ability" && move.source === id && registry.has(object.cardName) && registry.get(object.cardName).activated[move.abilityIndex]?.cost.tap === true;
+    return !taps;
+  });
+}
+
+/** The mana `legal` makes by tapping its own source, the least 1; none where
+ * it taps something else. */
+function ownTap(registry: CardRegistry, legal: Extract<LegalAction, { kind: "activate-ability" }>): number {
+  const ability = registry.has(legal.cardName) ? registry.get(legal.cardName).activated[legal.abilityIndex] : undefined;
+  if (ability?.cost.tap !== true) return 0;
+  const { mana } = (ability.effect ?? {}) as { readonly mana?: unknown };
+  return typeof mana === "string" ? Math.max(1, mana.length) : 1;
+}
+
+/** Each combo's cards by its pieces' names, for where they start from. */
+const cardsByPieces = new WeakMap<ReadonlySet<string>, SpellbookCombo["cards"]>();
+
+/** Whether `name` is a piece that does its part from exile alone. */
+const startsInExile = (pieces: ReadonlySet<string>, name: string | undefined): boolean =>
+  name !== undefined && (cardsByPieces.get(pieces) ?? []).some((card) => card.zones === "E" && pieceNames(card.name).includes(name));
+
+/** Whether every piece stands where Spellbook says it starts from. */
+function inPlace(state: GameState, me: PlayerId, pieces: ReadonlySet<string>): boolean {
+  const usable = ourUsable(state, me);
+  return (cardsByPieces.get(pieces) ?? []).every((card) => {
+    const zones = [...card.zones].map((z) => ZONE_OF[z]);
+    return usable.some((it) => pieceNames(card.name).includes(it.name) && zones.includes(it.zone));
+  });
+}
+
+const untapsByPieces = new WeakMap<ReadonlySet<string>, boolean>();
+
+/** Whether a combo's pieces untap permanents that aren't among them: every
+ * nonland permanent of ours (Dramatic Reversal, Paradox Engine), every
+ * creature (Intruder Alarm). Not those of a type or two, itself among them
+ * (Valley Floodcaller): with Retraction Helix and Sol Ring it was the rest of
+ * the board that the search spent itself on. */
+function untapsTheRest(registry: CardRegistry, pieces: ReadonlySet<string>): boolean {
+  let found = untapsByPieces.get(pieces);
+  if (found === undefined) {
+    found = [...pieces].some((name) => {
+      if (!registry.has(name)) return false;
+      const { effect, activated, triggered } = registry.get(name);
+      const untaps = (part: unknown): boolean => {
+        if (part === null || typeof part !== "object") return false;
+        const { kind, filter } = part as { readonly kind?: unknown; readonly filter?: unknown };
+        if (kind === "untap-all") return !JSON.stringify(filter ?? null).includes("ubtype");
+        return Object.values(part).some(untaps);
+      };
+      return untaps([effect, activated, triggered]);
+    });
+    untapsByPieces.set(pieces, found);
+  }
+  return found;
 }
 
 const colorsByPieces = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
@@ -1182,11 +1642,14 @@ function mark(state: GameState, registry: CardRegistry, me: PlayerId, pieces: Re
     standing.push(`${card.name}@${card.zone}${object?.tapped === true ? "T" : ""}${object?.attachedTo != null ? "+" : ""}${damage > 0 ? `d${damage}` : ""}`);
   }
   // Our other cards on the battlefield count too: a cycle that sacrifices
-  // the one Raging Goblin Kiki-Jiki copies goes round once.
+  // the one Raging Goblin Kiki-Jiki copies goes round once. Tapped or not,
+  // where a piece untaps them: that is what goes round.
+  const untapped = untapsTheRest(registry, pieces);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object !== undefined && object.controller === me && !object.isToken && !pieces.has(object.cardName)) {
-      standing.push(object.cardName);
+      const isLand = registry.has(object.cardName) && registry.get(object.cardName).types.includes("land");
+      standing.push(untapped && object.tapped && !isLand ? `${object.cardName}T` : object.cardName);
     }
   }
   standing.sort();
@@ -1195,8 +1658,19 @@ function mark(state: GameState, registry: CardRegistry, me: PlayerId, pieces: Re
   return {
     signature: `${standing.join(";")}|${stack}|${awaiting}`,
     standing,
+    runsOut: [
+      state.zones.perPlayer[me]?.hand.length ?? 0,
+      state.zones.perPlayer[me]?.graveyard.length ?? 0,
+      state.zones.perPlayer[me]?.library.length ?? 0,
+      state.players[me]?.energy ?? 0,
+      permanentCount(state, state.zones.shared.battlefield.filter((id) => {
+        const object = state.objects[id];
+        return object?.controller === me && !object.tapped && !pieces.has(object.cardName);
+      })),
+    ],
     open: `${state.zones.shared.stack.map((id) => aimOf(state, id)).join()}/${(state.players[me]?.manaPool ?? []).map((unit) => `${unit.type}${unit.count ?? 1}`).sort().join("")}`,
     gains: gainsOf(state, registry, me, pieces),
+    pool: state.players[me]?.manaPool ?? [],
     at,
   };
 }
@@ -1205,12 +1679,15 @@ function mark(state: GameState, registry: CardRegistry, me: PlayerId, pieces: Re
  * what had been gained by then. */
 const positionOf = (here: Mark): string => `${here.signature}|${here.gains.join()}|${here.open}`;
 
-/** What a spell or ability on the stack is aimed at, by name. */
+/** Which of its card's abilities one on the stack is, and what it or a spell
+ * there is aimed at, by name. Freed from the Real's two, "tap" and "untap
+ * enchanted creature", were one position by the card alone, and the second
+ * was never gone on from. */
 function aimOf(state: GameState, id: ObjectId): string {
-  const targets = state.objects[id]?.targets ?? [];
-  return targets
-    .map((t) => (t === undefined ? "-" : t.kind === "object" ? nameOf(state, t.object) : t.player))
-    .join("+");
+  const object = state.objects[id];
+  const targets = object?.targets ?? [];
+  const aims = targets.map((t) => (t === undefined ? "-" : t.kind === "object" ? nameOf(state, t.object) : t.player)).join("+");
+  return `${object?.abilityIndex ?? ""}:${aims}`;
 }
 
 /** What a loop may gain, each higher when better: the opponents' life and
@@ -1244,6 +1721,27 @@ function gainsOf(state: GameState, registry: CardRegistry, me: PlayerId, pieces?
   const mana = permanentCount(state, [...paying]);
   const others = permanentCount(state, ours.filter((id) => !paying.has(id)));
   return [-life, -library, others, poolSize(state.players[me]?.manaPool ?? []), counters, state.players[me]?.life ?? 0, reserve + mana, mana];
+}
+
+/** Whether what `now` lost on `then` is lands tapped alone, and there is more
+ * mana floating for them than they made: a loop's first round, paid for from
+ * outside it. */
+function paidBack(then: readonly number[], now: readonly number[]): boolean {
+  const MANA = 3;
+  const RESERVE = 6;
+  if (now.some((n, i) => i !== MANA && i !== RESERVE && n < then[i]!)) return false;
+  return now[RESERVE]! < then[RESERVE]! && now[MANA]! - then[MANA]! > then[RESERVE]! - now[RESERVE]!;
+}
+
+/** The power of our creatures together. */
+function powerOf(state: GameState, registry: CardRegistry, me: PlayerId): number {
+  return withComputedCache(() =>
+    state.zones.shared.battlefield.reduce((sum, id) => {
+      if (state.objects[id]?.controller !== me) return sum;
+      const { types, power } = computeCharacteristics(state, registry, id);
+      return types.includes("creature") ? sum + Math.max(0, power) * (state.objects[id]!.stackCount ?? 1) : sum;
+    }, 0),
+  );
 }
 
 /** Whether `now` gained on `then`: better in something and worse in

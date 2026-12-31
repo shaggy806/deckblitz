@@ -36,7 +36,7 @@ const PAGE = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bot:judge</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
   body { margin: 0 auto; max-width: 70rem; padding: 1rem 1.5rem 3rem; line-height: 1.4; }
   h1 { font-size: 1.3rem; margin: 0 0 0.25rem; }
   .about { opacity: 0.75; margin: 0 0 1rem; }

@@ -67,6 +67,9 @@ that file. The board-overhaul record is `BOARD_REDESIGN_PLAN.md`.
 - **`--card-w` is width-derived; cap it against height where height is the real constraint**
   (`--card-w-max` is the ceiling; quadrants are `container-type: size`, which also makes them
   the containing block for `position: fixed`, so popovers portal to `<body>`).
+- **Everything a board tile marks is said in words on its hover card** (the user, 2026-12-31): the
+  top row and the tapped pose by `hoverBadge` (`ui/tileBadge.ts`), the rest by `ui/boardNotes.ts`.
+  A label's size is one of `.mini-tile`'s own (`--label`, `--pill`, …), and none stands over the P/T.
 - **What a decision picks from the board is picked on the board**, never from a row of name
   buttons. Every decision but the mulligan asks in the bottom-right `.decision-banner`.
 - **Mana symbols always go through `<Symbols text={…} />`.**

@@ -85,6 +85,8 @@ export interface WorthContext {
   readonly triggerObject?: ObjectId;
   /** "That player" of the trigger, if it names one. */
   readonly triggerPlayer?: PlayerId;
+  /** The trigger's "that many", where the question carries it. */
+  readonly triggerValue?: number;
   /** The card registry, where a worth reads characteristics — a protection
    * grant's colour against what threatens the creature. Without it those
    * read as nothing. */
@@ -205,10 +207,13 @@ function sizeOf(amount: EffectAmount | undefined, fallback = 1): number {
 
 /** {@link sizeOf}, reading the amounts a question can already answer: a card
  * in a target slot's mana value — "damage to that player equal to that card's
- * mana value" (Sin Prodder), where the yes can be lethal — and the power,
+ * mana value" (Sin Prodder), where the yes can be lethal — the trigger's "that
+ * many" (Starwinder's "you may draw that many cards", read as one: an eight at a
+ * library of sixteen, kept game 6EWMJ-1 turn 33, 2026-12-28), and the power,
  * toughness or mana value of what the effect has just had its controller
  * sacrifice (`WorthContext.gaveUp`). */
 function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: WorthContext): number {
+  if (typeof amount === "object" && "triggerValue" in amount && ctx.triggerValue !== undefined) return Math.max(0, ctx.triggerValue);
   if (typeof amount === "object" && "manaValueOf" in amount && typeof amount.manaValueOf === "number") {
     const target = ctx.targets[amount.manaValueOf];
     const object = target?.kind === "object" ? ctx.state.objects[target.object] : undefined;
@@ -223,8 +228,8 @@ function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: Worth
     (amount.of === "power" || amount.of === "toughness" || amount.of === "mana-value") &&
     Object.keys(amount.filter).length === 0 &&
     typeof amount.in === "object" &&
-    "thisWay" in amount.in &&
-    amount.in.thisWay === "sacrificed"
+    // Given up as it resolves, or for its cost (Life's Legacy).
+    (("thisWay" in amount.in && amount.in.thisWay === "sacrificed") || ("paid" in amount.in && amount.in.paid === "sacrificed"))
   ) {
     const of = amount.of;
     const sizes = ctx.gaveUp.map((id) => {
@@ -234,6 +239,13 @@ function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: Worth
       return Math.max(0, computeCharacteristics(ctx.state, cards, id)[of] ?? 0);
     });
     return amount.aggregate === "sum" ? sizes.reduce((a, b) => a + b, 0) : Math.max(0, ...sizes);
+  }
+  // The one creature a cost sacrifices: "cards equal to the sacrificed
+  // creature's power" (Life's Legacy).
+  if (cards !== undefined && ctx.gaveUp?.length === 1 && typeof amount === "object") {
+    const paid = (ref: unknown): boolean => typeof ref === "object" && ref !== null && "paid" in ref && ref.paid === "sacrificed";
+    const of = "powerOf" in amount && paid(amount.powerOf) ? "power" : "toughnessOf" in amount && paid(amount.toughnessOf) ? "toughness" : undefined;
+    if (of !== undefined) return Math.max(0, computeCharacteristics(ctx.state, cards, ctx.gaveUp[0])[of] ?? 0);
   }
   return sizeOf(amount, fallback);
 }
@@ -380,6 +392,17 @@ function onPlayers(players: readonly PlayerId[] | null, worth: number, ctx: Wort
   let total = 0;
   for (const p of players) total += p === ctx.me ? worth : -worth / opponents;
   return total;
+}
+
+/** The cards `player` would lose by discarding all of their hand that
+ * `filter` takes: the spell being cast is out of it by then, and of a hand we
+ * can't see, half are taken to match. */
+function cardsThrown(filter: CardFilter | undefined, player: PlayerId, ctx: WorthContext): number {
+  const hand = (ctx.state.zones.perPlayer[player]?.hand ?? []).filter((id) => id !== ctx.source);
+  const { cards } = ctx;
+  if (filter === undefined) return hand.length;
+  if (player !== ctx.me || cards === undefined) return hand.length / 2;
+  return hand.filter((id) => matchesFilter(ctx.state, cards, id, filter, { you: ctx.controller })).length;
 }
 
 /** A player losing `amount` life, as a (negative) worth to them. */
@@ -803,6 +826,14 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "discard":
       if (typeof effect.target !== "string") return 0;
       return onPlayers(playersIn(effect.target, ctx), -CARD * sizeOf(effect.amount), ctx);
+    // A whole hand is a card for each in it. Unread, One with Nothing was cast
+    // for nothing with six cards in hand, and a Wheel's seven were seven gained
+    // whatever was thrown away for them (`bot:strength`, 2026-12-29).
+    case "discard-hand": {
+      if (typeof effect.who === "number") return 0;
+      const players = playersIn(effect.who, ctx) ?? [];
+      return players.reduce((sum, p) => sum + onPlayers([p], -CARD * cardsThrown(effect.filter, p, ctx), ctx), 0);
+    }
     case "sacrifice": {
       if (effect.who === "target") return 0;
       const players = playersIn(effect.who, ctx);

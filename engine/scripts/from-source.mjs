@@ -125,10 +125,12 @@ async function cardModule() {
 
 const cards = path.basename(process.argv[1] ?? "") === "quick-bundle.mjs" ? "" : await cardModule();
 
-/** The source behind a built file's URL, or null for anything else. */
+/** The source behind a built file's URL, or null for anything else: a build
+ * kept aside (`.scratch/baseline/<sha>/engine/dist`) is the old engine it was
+ * kept for, and was read as this one, new against new (2026-12-30). */
 function sourceUrl(url) {
   const bare = url.split("?")[0];
-  const rel = bare.startsWith(DIST) ? bare.slice(DIST.length) : /\/engine\/dist\/(.+)$/.exec(bare)?.[1];
+  const rel = bare.startsWith(DIST) ? bare.slice(DIST.length) : bare.includes("/.scratch/") ? undefined : /\/engine\/dist\/(.+)$/.exec(bare)?.[1];
   if (rel !== undefined && rel.endsWith(".js")) return SRC + rel.replace(/\.js$/, ".ts");
   return bare.startsWith(SRC) && bare.endsWith(".js") ? bare.replace(/\.js$/, ".ts") : null;
 }

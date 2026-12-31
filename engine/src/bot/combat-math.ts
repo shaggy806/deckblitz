@@ -18,7 +18,7 @@
  * (`EvalWeights.crackbackMargin`).
  */
 
-import type { CardDefinition, CardType, Keyword } from "../cards/define.js";
+import type { CardType, Keyword } from "../cards/define.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
 import { isManaAbility } from "../abilities.js";
@@ -54,8 +54,12 @@ import { creatureManaColors } from "../land-colors.js";
 import { playerCantGetCounters, playerCantLoseGame, playerCantLoseLife, playerLosesNoLifeToDamage } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goadersOf } from "../goad.js";
+import { attacksAgain } from "./attack-again.js";
 import { playerDamageProof } from "./damage-proof.js";
+import { damageTimesBy } from "./damage-times.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
+import { answeredFromHand } from "./held-answer.js";
+import type { ComingCommander } from "./held-answer.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
 import { manaOnBoard } from "./live-mana.js";
 import { goneByNextCombat } from "./running-out.js";
@@ -70,8 +74,15 @@ export interface CombatCreature {
   /** The combat damage it assigns (`combatDamageOf`): its power, or its
    * toughness under Doran, the Siege Tower and the like. What every
    * question here about damage dealt reads; `power` stays the real power,
-   * for valuing the creature. */
+   * for valuing the creature. Doubled where something doubles it (`times`). */
   readonly damage: number;
+  /** How many times over the damage it assigns is dealt (`damageTimesBy`:
+   * Twinflame Tyrant), where it is more than once. It is in `damage`, and
+   * what blockers keep of a trampler's is told before it (rule 702.19b,
+   * {@link holdsBack}). Unread, a seat on 21 stood before 14 doubled, and
+   * four of the kept games' seats died of what read as short of them
+   * (2026-12-30). */
+  readonly times?: number;
   /** The damage that kills it (`lethalDamageOf`): its toughness, or its
    * power — at least 1 — under Zilortha, Strength Incarnate — less what is
    * marked on it, for a combat this turn (`combatCreatures`' `thisTurn`).
@@ -161,7 +172,7 @@ function attackBonusOf(registry: CardRegistry, object: GameObject): number {
 export function asAttacker(creature: CombatCreature): CombatCreature {
   const bonus = creature.attackBonus ?? 0;
   if (bonus <= 0) return creature;
-  const damage = creature.damage + bonus;
+  const damage = creature.damage + bonus * (creature.times ?? 1);
   return {
     ...creature,
     damage,
@@ -184,6 +195,7 @@ const MAX_COPIES = 30;
  * a later turn's, and the creature has healed. Vein Ripper, a 6/5 that had
  * taken 4 in the turn's first combat, read as living through 4 more and
  * blocked in its third (the user's Liliana game, 352VY-1 turn 30, 2026-12-15).
+ * `crewed` is a Vehicle to count as the creature a crew would make it.
  */
 export function combatCreatures(
   state: GameState,
@@ -192,10 +204,11 @@ export function combatCreatures(
   untappedOnly: boolean,
   onOwnTurn = false,
   thisTurn = false,
+  crewed?: ObjectId,
 ): CombatCreature[] {
   // A pure read of one state, called outside any other cache region by the
   // combat search: without one, every characteristics fold here was fresh.
-  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn), state);
+  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn, crewed), state);
 }
 
 /**
@@ -225,10 +238,12 @@ function combatCreaturesUncached(
   untappedOnly: boolean,
   onOwnTurn: boolean,
   thisTurn: boolean,
+  crewed: ObjectId | undefined,
 ): CombatCreature[] {
   const out: CombatCreature[] = [];
   const controllerLands = landTypesControlledBy(state, registry, player);
   const noCombat = skipsNextCombat(state, player);
+  const times = damageTimesBy(state, registry, player);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== player) continue;
@@ -237,7 +252,7 @@ function combatCreaturesUncached(
     const ready = readyToBlock(state, registry, object);
     if (untappedOnly && !ready) continue;
     const c = computeCharacteristics(state, registry, id);
-    if (!c.types.includes("creature") && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
+    if (!c.types.includes("creature") && id !== crewed && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
     // Nor will it have untapped to attack next turn (`held-tapped.ts`), or be
     // here to (`running-out.ts`).
     const stays = noCombat || untapsMissed(state, registry, object) > 0 || goneByNextCombat(state, registry, object);
@@ -246,7 +261,8 @@ function combatCreaturesUncached(
       id,
       power: c.power,
       toughness: c.toughness,
-      damage: combatDamageOf(c),
+      damage: combatDamageOf(c) * times,
+      ...(times === 1 ? {} : { times }),
       lethal: thisTurn ? lethalDamageLeft(c, object.damageMarked) : lethalDamageOf(c),
       keywords: c.keywords,
       colors: c.colors,
@@ -315,7 +331,7 @@ export function hitsFor(state: GameState, registry: CardRegistry, id: ObjectId):
   const c = computeCharacteristics(state, registry, id);
   if (!c.types.includes("creature")) return 0;
   if (object.attacking === null && c.keywords.has("defender") && !c.canAttackAsThoughNoDefender) return 0;
-  return Math.max(0, combatDamageOf(c)) * (object.stackCount ?? 1);
+  return Math.max(0, combatDamageOf(c)) * (object.stackCount ?? 1) * damageTimesBy(state, registry, object.controller);
 }
 
 /** Can `blocker` legally block `attacker`, menace aside? */
@@ -452,9 +468,10 @@ function lifelinkGain(blocker: CombatCreature, attacker: CombatCreature): number
 }
 
 /** The trample damage `blocker` keeps off its controller: what is lethal to
- * it (rule 702.19b), 1 from a source with deathtouch (702.2c). */
-const holdsBack = (blocker: CombatCreature, attacker: CombatCreature): number =>
-  attacker.keywords.has("deathtouch") ? Math.min(1, Math.max(0, blocker.lethal)) : Math.max(0, blocker.lethal);
+ * it (rule 702.19b), 1 from a source with deathtouch (702.2c), as often as
+ * the attacker's is dealt. */
+export const holdsBack = (blocker: CombatCreature, attacker: CombatCreature): number =>
+  (attacker.keywords.has("deathtouch") ? Math.min(1, Math.max(0, blocker.lethal)) : Math.max(0, blocker.lethal)) * (attacker.times ?? 1);
 
 /** Whether `on`, blocking `attacker`, kill it in the first combat damage
  * step: one of them alone, or their damage together. */
@@ -1006,14 +1023,10 @@ export function payableAttackers(
  * next turn, commander tax and all, with every land and mana permanent it
  * has and one land more: each with the face its mana reaches (Slicer's
  * cheaper back face for More Than Meets the Eye when the front is out of
- * reach).
+ * reach), and the mana it would have left.
  */
-function commandersCastable(
-  state: GameState,
-  registry: CardRegistry,
-  opponent: PlayerId,
-): { readonly id: ObjectId; readonly face: CardDefinition }[] {
-  const out: { readonly id: ObjectId; readonly face: CardDefinition }[] = [];
+function commandersCastable(state: GameState, registry: CardRegistry, opponent: PlayerId): ComingCommander[] {
+  const out: ComingCommander[] = [];
   let mana: number | null = null;
   for (const id of state.zones.shared.command) {
     const object = state.objects[id];
@@ -1024,15 +1037,10 @@ function commandersCastable(
     mana ??= manaToAttackWith(state, registry, opponent) + 1;
     const tax = 2 * (state.players[opponent].commanderCastCounts[object.cardName] ?? 0);
     const backName = front.moreThanMeetsTheEye !== undefined ? front.faces?.[1] : undefined;
-    const face =
-      manaValue(parseManaCost(front.manaCost)) + tax <= mana
-        ? front
-        : backName !== undefined &&
-            registry.has(backName) &&
-            manaValue(parseManaCost(front.moreThanMeetsTheEye!.cost)) + tax <= mana
-          ? registry.get(backName)
-          : null;
-    if (face !== null) out.push({ id, face });
+    const spare = mana - manaValue(parseManaCost(front.manaCost)) - tax;
+    const converted = backName === undefined ? -1 : mana - manaValue(parseManaCost(front.moreThanMeetsTheEye!.cost)) - tax;
+    if (spare >= 0) out.push({ id, face: front, spare });
+    else if (converted >= 0 && registry.has(backName!)) out.push({ id, face: registry.get(backName!), spare: converted });
   }
   return out;
 }
@@ -1047,8 +1055,8 @@ interface ComingStatic {
 }
 
 /**
- * The statics of `opponent`'s commanders on their way back
- * ({@link commandersCastable}) that change what its other creatures do in
+ * The statics of `coming`, an opponent's commanders on their way back
+ * ({@link commandersCastable}), that change what its other creatures do in
  * combat: damage assigned by toughness, and attacking despite defender, over
  * "creatures you control" or every creature (Felothar the Steadfast, Arcades,
  * the Strategist, Doran, the Siege Tower). Cast before combat, they hold for
@@ -1062,9 +1070,9 @@ interface ComingStatic {
  * creature here doesn't show (a subtype, a counter, tokens only) or under a
  * condition other than "your turn" is left out.
  */
-function comingStatics(state: GameState, registry: CardRegistry, opponent: PlayerId): readonly ComingStatic[] {
+function comingStatics(coming: readonly ComingCommander[]): readonly ComingStatic[] {
   const out: ComingStatic[] = [];
-  for (const { face } of commandersCastable(state, registry, opponent)) {
+  for (const { face } of coming) {
     for (const ability of face.static) {
       const affects = ability.affects;
       if (affects === undefined || (affects.scope !== "creatures-you-control" && affects.scope !== "all-creatures")) continue;
@@ -1096,8 +1104,9 @@ function underComing(creature: CombatCreature, statics: readonly ComingStatic[])
   for (const s of statics) {
     if (s.withKeyword !== undefined && !creature.keywords.has(s.withKeyword)) continue;
     if (s.withoutKeyword !== undefined && creature.keywords.has(s.withoutKeyword)) continue;
-    if (s.byToughness === "always") damage = creature.toughness;
-    else if (s.byToughness === "if-toughness-greater" && creature.toughness > creature.power) damage = creature.toughness;
+    if (s.byToughness === "always" || (s.byToughness === "if-toughness-greater" && creature.toughness > creature.power)) {
+      damage = creature.toughness * (creature.times ?? 1);
+    }
     if (s.defendersAttack === true) pastDefender = true;
   }
   const canAttack =
@@ -1108,18 +1117,23 @@ function underComing(creature: CombatCreature, statics: readonly ComingStatic[])
 }
 
 /**
- * `opponent`'s commanders that will attack from the command zone: a creature
- * with haste it can pay for on its next turn ({@link commandersCastable}).
- * As printed: no Equipment, no counters.
+ * Those of `coming`, `opponent`'s commanders it can pay for on its next turn
+ * ({@link commandersCastable}), that will attack from the command zone: a
+ * creature with haste. As printed: no Equipment, no counters.
  *
  * A commander that has been dealt with is still on its way back. A seat at
  * 15 commander damage from Slicer, Slicer in the command zone and its owner
  * on six lands, tapped its only blocker and took the last 6 a turn later (a
  * kept live game, 8WNCA-2 turn 21, 2026-11-22).
  */
-function commandersToCome(state: GameState, registry: CardRegistry, opponent: PlayerId): CombatCreature[] {
+function commandersToCome(
+  state: GameState,
+  registry: CardRegistry,
+  opponent: PlayerId,
+  coming: readonly ComingCommander[],
+): CombatCreature[] {
   const out: CombatCreature[] = [];
-  for (const { id, face } of commandersCastable(state, registry, opponent)) {
+  for (const { id, face } of coming) {
     if (!face.keywords.includes("haste")) continue;
     // A creature, or one on its controller's turn (the back face's living metal).
     const attacks = face.types.includes("creature") || face.static.some((s) => s.addTypes?.includes("creature") === true);
@@ -1279,7 +1293,8 @@ export function blockersInHand(state: GameState, registry: CardRegistry, me: Pla
  *   read by eye, 2026-12-22).
  * - A hasty commander in the command zone its owner can pay for
  *   ({@link commandersToCome}) is in its owner's swing, and, handed round,
- *   in the swing of each opponent who acts after its owner.
+ *   in the swing of each opponent who acts after its owner. Not one `me`
+ *   holds an answer for, with the mana open (`answeredFromHand`).
  * - In `me`'s own combat, a creature card in its hand that its untapped
  *   lands pay for ({@link blockersInHand}) is among its blockers: the second
  *   main phase is still to come.
@@ -1333,7 +1348,19 @@ function swingBack(
   // Commanders on their way back, by the opponent who casts each; one that
   // is handed round then attacks under whoever acts after its owner too.
   const order = opponentsToAct(state, me);
-  const coming = new Map(order.map((opponent) => [opponent, commandersToCome(state, registry, opponent)] as const));
+  const castable = new Map(order.map((opponent) => [opponent, commandersCastable(state, registry, opponent)] as const));
+  // Of those that change the swing, the ones we have an answer for don't.
+  const felt = order.flatMap((opponent) =>
+    (castable.get(opponent) ?? []).filter(
+      (one) => comingStatics([one]).length > 0 || commandersToCome(state, registry, opponent, [one]).length > 0,
+    ),
+  );
+  const answered = answeredFromHand(state, registry, me, felt);
+  const toCome = (opponent: PlayerId): readonly ComingCommander[] => {
+    const theirs = castable.get(opponent) ?? commandersCastable(state, registry, opponent);
+    return answered.size === 0 ? theirs : theirs.filter(({ id }) => !answered.has(id));
+  };
+  const coming = new Map(order.map((opponent) => [opponent, commandersToCome(state, registry, opponent, toCome(opponent))] as const));
   const comingTo = (opponent: PlayerId): CombatCreature[] => {
     const at = order.indexOf(opponent);
     return order.flatMap((owner, i) => {
@@ -1346,7 +1373,7 @@ function swingBack(
   const others = state.turnOrder.filter((p) => p !== me && state.players[p]?.hasLost === false).length > 1;
   const attackersOf = (opponent: PlayerId): CombatCreature[] => {
     // With a commander on its way back, as its statics leave them.
-    const statics = comingStatics(state, registry, opponent);
+    const statics = comingStatics(toCome(opponent));
     const theirs = combatCreatures(state, registry, opponent, false, true);
     const out = statics.length === 0 ? theirs : theirs.map((c) => underComing(c, statics));
     return payableAttackers(
@@ -1363,6 +1390,45 @@ function swingBack(
     );
   };
   return { blockers, attackersOf };
+}
+
+/** An extra combat that comes on this share of its controller's turns is one
+ * to be ready for: a Combat Celebrant that can be exerted, a Port Razer that
+ * has to connect. */
+const COMES_AGAIN = 0.5;
+
+/**
+ * What `attackers`, all of `opponent`'s swing, get through `blockers` in a
+ * whole turn: {@link damageThrough}, and once more for those that attack again
+ * in each combat its permanents add (`attacksAgain`), past the blockers the
+ * combats before leave alive. Added to `dying`, those that aren't.
+ *
+ * Counted as one combat, Aurelia, the Warleader's team of 12 power was no
+ * danger at 18 life: the bot sent both its Craw Wurms and was dead to the
+ * second (2026-12-28). Not one the opponent has to pay for: with Najeela's
+ * five mana read as spent on us, an attack that killed a player was given up
+ * as unsafe, 31 ± 5 points of win chance worse over 16 deals (4H47Q-4 turn 17).
+ */
+function throughInATurn(
+  state: GameState,
+  registry: CardRegistry,
+  opponent: PlayerId,
+  attackers: readonly CombatCreature[],
+  blockers: readonly CombatCreature[],
+  dying?: Set<number>,
+): DamageThrough {
+  const again = attacksAgain(state, registry, opponent, true);
+  if (again === null) return damageThrough(attackers, blockers, dying);
+  const gone = dying ?? new Set<number>();
+  let all = damageThrough(attackers, blockers, gone);
+  for (let more = 0; ; more += 1) {
+    const next = attackers.filter((c) => (again.get(c.id) ?? 0) >= more + COMES_AGAIN);
+    if (next.length === 0) return all;
+    const home = [...blockers.keys()].filter((b) => !gone.has(b));
+    const lost = new Set<number>();
+    all = addedTo(all, damageThrough(next, home.map((b) => blockers[b]), lost));
+    for (const b of lost) gone.add(home[b]);
+  }
 }
 
 /**
@@ -1559,7 +1625,7 @@ function crackbackByOpponent(
       fogs === 0
         ? []
         : opponents
-            .map((opponent) => ({ opponent, hit: damageThrough(attackersOf(opponent), blockers).damage }))
+            .map((opponent) => ({ opponent, hit: throughInATurn(state, registry, opponent, attackersOf(opponent), blockers).damage }))
             .filter(({ hit }) => hit > 0)
             .sort((a, b) => b.hit - a.hit)
             .slice(0, fogs)
@@ -1568,7 +1634,8 @@ function crackbackByOpponent(
     for (const [i, opponent] of opponents.entries()) {
       if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
         const dying = cautious ? new Set<number>() : undefined;
-        const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying), harmless);
+        const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers, dying);
+        const through = withActivatedReach(state, registry, opponent, swing, harmless);
         // A later swing is a kill shot at the life the earlier ones leave, as
         // they are counted: three swings in a row that kill only together
         // still end with the last one lethal (a random-deck hunt, 2026-12-09:
@@ -1878,7 +1945,8 @@ export function swingFrom(
 ): DamageThrough {
   return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-    return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
+    const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers);
+    return withActivatedReach(state, registry, opponent, swing, damageCantKill(state, registry, me));
   });
 }
 
@@ -1903,9 +1971,10 @@ export function opponentsLethalAlone(
   return onceOurTurnEnds(state, me, (state) => {
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
     const harmless = damageCantKill(state, registry, me);
-    return opponentsToAct(state, me).filter((opponent) =>
-      isLethal(state, registry, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
-    );
+    return opponentsToAct(state, me).filter((opponent) => {
+      const swing = throughInATurn(state, registry, opponent, attackersOf(opponent), blockers);
+      return isLethal(state, registry, me, withActivatedReach(state, registry, opponent, swing, harmless), margin);
+    });
   });
 }
 

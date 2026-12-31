@@ -12,9 +12,11 @@ import { cardTint } from './symbols.ts'
 import { LoyaltyCounter } from './Symbols.tsx'
 import { manaSymbolUrl } from './mana.ts'
 import { TargetedMark } from './TargetedMark.tsx'
-import { CardFlags, flagNotes, lightPartner } from './CardFlags.tsx'
-import type { FlagSources } from './CardFlags.tsx'
-import { counterSummary } from './counterSummary.ts'
+import { CardFlags, lightPartner } from './CardFlags.tsx'
+import { boardNotes } from './boardNotes.ts'
+import type { PrefMarks } from './boardNotes.ts'
+import { hoverBadge } from './tileBadge.ts'
+import type { TileBadge } from './tileBadge.ts'
 import { CounterChips } from './CounterChips.tsx'
 import type { ChosenAnswer, Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
@@ -24,7 +26,6 @@ import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
 import { ColorLine } from './ColorLine.tsx'
-import { colorNote } from './cardColors.ts'
 import { putVar } from './textFit.ts'
 import { textEmWidth, useFontEpoch } from './textWidth.ts'
 import { hasTapAbility } from './tapAbility.ts'
@@ -37,7 +38,8 @@ export interface MiniTileProps {
   readonly selected?: boolean
   readonly dimmed?: boolean
   readonly activatable?: boolean
-  readonly badge?: string | null
+  /** Its badge: short on the tile, in words on the hover card. */
+  readonly badge?: TileBadge | null
   readonly extraGenericCost?: number
   readonly stackCount?: number | null
   /** How many of the attacking tokens this tile stands for are blocked
@@ -45,9 +47,9 @@ export interface MiniTileProps {
    * pill as a shield and the count. 0 draws nothing. */
   readonly blockedCount?: number
   /** The seat-colour class of whoever this permanent is attacking, or null.
-   * The tile is outlined in it, because the `⚔ <name>` badge is small,
-   * overlaid on art and regularly unreadable — colour survives at tile size
-   * where four characters of text do not. */
+   * The tile is outlined in it, because on a crowded board the `⚔ <name>`
+   * badge has room for a letter or two of the name — colour survives at that
+   * size where text does not. */
   readonly attackSeat?: string | null
   /** What on the stack targets this permanent (`Table`'s `aim`), or null:
    * a red frame and a reticle over the art. */
@@ -87,7 +89,7 @@ export interface MiniTileProps {
   readonly onHold?: () => void
   /** The viewer's standing preferences for it, marked on the tile: its
    * resolution priority, and whether the auto-payer leaves it alone. */
-  readonly prefs?: { readonly level: number; readonly protect: boolean } | null
+  readonly prefs?: PrefMarks | null
   /** What's hovered (a card in hand, an ability in a menu) would be paid
    * for by tapping it (`'tap'`), or it's one the viewer protects from the
    * auto-payer and would be tapped all the same (`'protected'`). */
@@ -113,20 +115,6 @@ export interface HeldCard {
  * The popover is portalled to `document.body` and placed from JS — see
  * `useHoverPopover` for why it can't just be a CSS-revealed child.
  */
-/** The board hover card's notes for its tips column: what its chips say, the
- * colours it has now where they aren't its card's, then its counters
- * (`KeywordTips`' `notes`). */
-function boardNotes(obj: VisibleObject, sources: FlagSources): { key: string; name: string; text: string }[] {
-  const counters = Object.entries(obj.counters).filter(([k, n]) => n !== 0 && k !== 'loyalty')
-  const notes = flagNotes(sources)
-  const colors = colorNote(obj)
-  if (colors !== null) notes.push(colors)
-  if (counters.length > 0 || obj.regenerationShields > 0) {
-    notes.push({ key: 'counters', name: 'Counters', text: counterSummary(counters, obj.regenerationShields) })
-  }
-  return notes
-}
-
 export function MiniTile({
   obj,
   highlight = false,
@@ -314,13 +302,38 @@ export function MiniTile({
             </span>
           ) : null}
 
-          {isCreature ? (
-            <span className="ct-pt">
-              {obj.power}/{obj.toughness}
-              {obj.damageMarked > 0 ? <span className="ct-dmg"> −{obj.damageMarked}</span> : null}
-            </span>
-          ) : null}
-          {obj.loyalty !== null ? <LoyaltyCounter value={obj.loyalty} /> : null}
+          {/* The tile's foot, a row as the full card's is (`.ct-foot`): its chips,
+              then its P/T or loyalty. In one row, the chips have the room the
+              numbers leave and never stand over them; one that hasn't enough
+              is cut short, and the hover card says it whole. */}
+          <span className="mt-foot">
+            {/* The viewer's own marks stand on top of the flags, in the one
+                column: in a corner of their own it was the same corner, and a
+                priority covered the "Z" of a summoning-sick creature. */}
+            <CardFlags {...flagSources} compact>
+              {prefs !== null && (prefs.level > 0 || prefs.protect) ? (
+                <span
+                  className="mt-prefs"
+                  title={[
+                    prefs.level > 0 ? `Resolution priority ${prefs.level}` : '',
+                    prefs.protect ? 'Protected from auto-pay' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                >
+                  {prefs.level > 0 ? `▲${prefs.level}` : ''}
+                  {prefs.protect ? <MarkerIcon marker="locked" label="protected from auto-pay" /> : null}
+                </span>
+              ) : null}
+            </CardFlags>
+            {isCreature ? (
+              <span className="ct-pt">
+                {obj.power}/{obj.toughness}
+                {obj.damageMarked > 0 ? <span className="ct-dmg"> −{obj.damageMarked}</span> : null}
+              </span>
+            ) : null}
+            {obj.loyalty !== null ? <LoyaltyCounter value={obj.loyalty} /> : null}
+          </span>
           {obj.lights !== undefined && faceDown === null ? <AttractionLights lights={obj.lights} /> : null}
           <CounterChips obj={obj} />
 
@@ -340,24 +353,9 @@ export function MiniTile({
               ) : null}
             </span>
           ) : null}
-          <CardFlags {...flagSources} compact />
-          {badge ? (
+          {badge !== null ? (
             <span className="mt-badge">
-              <BadgeText text={badge} />
-            </span>
-          ) : null}
-          {prefs !== null && (prefs.level > 0 || prefs.protect) ? (
-            <span
-              className="mt-prefs"
-              title={[
-                prefs.level > 0 ? `Resolution priority ${prefs.level}` : '',
-                prefs.protect ? 'Protected from auto-pay' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              {prefs.level > 0 ? `▲${prefs.level}` : ''}
-              {prefs.protect ? <MarkerIcon marker="locked" label="protected from auto-pay" /> : null}
+              <BadgeText text={badge.mark} />
             </span>
           ) : null}
           {obj.tapped && TAP_ICON_URL ? (
@@ -374,7 +372,7 @@ export function MiniTile({
           ) : null}
           {canTap && TAP_ICON_URL ? (
             <img
-              className={`mt-tap-ability${badge ? ' below-badge' : ''}`}
+              className={`mt-tap-ability${badge !== null ? ' below-badge' : ''}`}
               src={TAP_ICON_URL}
               alt="Has a {T} ability"
               title="It has a {T} ability"
@@ -390,7 +388,7 @@ export function MiniTile({
               <CardTile
                 obj={obj}
                 extraGenericCost={extraGenericCost}
-                badge={badge}
+                badge={hoverBadge(stackCount, blockedCount, badge, obj.tapped)}
                 goaders={goaders}
                 enchanting={enchanting}
                 ownedBy={ownedBy}
@@ -401,7 +399,7 @@ export function MiniTile({
               <OtherFace obj={obj} />
               {/* Summoning sickness, counters and the other chips, as tips
                   beside the card rather than along its bottom. */}
-              <KeywordTips obj={obj} notes={boardNotes(obj, flagSources)} />
+              <KeywordTips obj={obj} notes={boardNotes(flagSources, { aimedBy, prefs })} />
               {held.length > 0 ? (
                 <div className={`popover-held held-${Math.min(held.length, 3)}`}>
                   <span className="popover-held-label">Exiled with it</span>

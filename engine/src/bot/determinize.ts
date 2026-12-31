@@ -211,7 +211,8 @@ export interface HiddenCardsOptions {
  * (`SeatMemory.hands`), a hand played revealed, a player `me` is making the
  * decisions of (rule 723); a run of library cards `me` can name from the top
  * or the bottom (`knownEnds`: a top card in sight, cards it scried or put
- * back); any card something in flight names (`namedInFlight`). A library
+ * back), and one everyone saw put somewhere under them; any card something in
+ * flight names (`namedInFlight`). A library
  * card everyone knows is in that library, at a place `me` can't name, is
  * never dealt into the hand.
  *
@@ -259,7 +260,13 @@ export function withHiddenCards(
     const library = zones.library;
     const ends = knownEnds(library, memory?.placed[player], sight.tops[player] ?? null);
     const held = library.map(
-      (id, at) => at < ends.top || at >= library.length - ends.bottom || named?.has(id) === true,
+      (id, at) =>
+        at < ends.top ||
+        at >= library.length - ends.bottom ||
+        named?.has(id) === true ||
+        // Put under cards nobody can name with everyone watching (Approach of
+        // the Second Sun, seventh from the top), and not shuffled since.
+        (memory?.placed[player]?.has(id) === true && publiclyKnown(state, id)),
     );
     const loose = library.filter((_, at) => !held[at]);
     const hides = hideHands && player !== me && !sight.hands.has(player) && !answering.includes(player);

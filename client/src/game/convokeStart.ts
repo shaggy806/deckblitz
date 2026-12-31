@@ -29,7 +29,10 @@ export function convokeStart(
   }
   const x = offer.xProof === undefined ? 0 : (settled.x ?? 0)
   const counted = offer.xProof?.byTargetCount?.[targets]
-  const unpaidX = offer.xProof === undefined ? 0 : Math.max(0, (counted ?? offer.xProof).atX - x) * offer.xProof.genericPerX
+  // What X takes off the most there is to pay: each less of an {X}, or each
+  // more given up for a spell that is cheaper for them (Rottenmouth Viper).
+  const perX = offer.xProof?.genericPerX ?? 0
+  const unpaidX = offer.xProof === undefined ? 0 : perX < 0 ? -perX * x : Math.max(0, (counted ?? offer.xProof).atX - x) * perX
   const most = Math.max(0, offer.maxCreatures - delved - unpaidX)
   if (x === 0 && offer.manaAffordable) return { picks: [], most, manaPays: true }
   const ownProof = x === 0 && offer.xProof !== undefined && counted === undefined

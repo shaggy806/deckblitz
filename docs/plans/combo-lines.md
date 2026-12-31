@@ -8,7 +8,8 @@ Status: **in progress** (2026-11-28). Shipped the same day:
 - An opponent's assembled combo gets the removal.
 - Any deck a player imports has its combos, once a bot plays it.
 
-Not built: a rule-732.2a shortcut, and what "What's next" lists.
+Since 2026-12-31 a combo that only makes mana is played too, and the mana spent ("Mana without end").
+Not built: what "What's next" lists.
 
 ## Why
 
@@ -164,13 +165,79 @@ decisive combo waits on, where the dig is as safe for it as for the tutor's own 
 (`dig.ts`'s `RISK_MAX`). The discard guard also covers a forced sacrifice (an edict, an
 exploit): a piece is swapped for anything else the sacrifice may take. The probe: still 34 wins.
 
+## Mana without end (2026-12-31)
+
+Of the 100 most played commanders' average decks (`card-strength.md`, "The commanders"), 34 hold no combo, 42 one that wins
+by itself, and 45 one that makes mana and needs something to spend it on. Kinnan, Urza, Kilo, Sisay, Fire Lord Azula, Avatar
+Aang and Thrasios hold only the last kind, and all but Thrasios are among the weakest decks in the bots' hands. On 2026-12-28 these
+combos had been counted in people's games and left, as next to never up; in these decks they are the plan.
+
+**Finding one.** A cycle whose pieces stand as they stood, and that leaves nothing but mana, is a mana loop
+(`ComboLine.mana`, what it `made`). Three things kept them from being seen:
+- Judged after one or two rounds, a loop reads as no gain: three mana, and the turn's lands tapped to begin it. A first round
+  paid from the lands goes round once more (`paidBack`, `roundAgain`), and one that makes mana is judged by what a great
+  deal of it buys: one turn played out with plenty floating (`spendEndless`), for each colour it makes.
+- A false one comes round once: Basalt Monolith tapped to pay for its own untapping. `goesOn` plays a round with plenty
+  floating, and it has to make as much again.
+- Isochron Scepter and Dramatic Reversal need the board's other rocks tapped first, a move each: such a combo may have
+  `SOURCES_DEEPER` more moves.
+
+**Spending it.** The search has a second for each choice, which with twenty cards in hand and a hundred mana floating is no
+time at all: Kinnan drew Walking Ballista and twenty cards more, passed with 89 mana and discarded them. So the mana is spent
+by v1's rules (`EndlessManaController`), one thing after another:
+- `spendLoopMana` shows the spender a table without what the loop needs next (ten mana, its own sources and moves), never
+  gives up a piece as a cost, lets what it bought resolve before the next, and goes round again when the mana runs short
+  (`MANA_LOOPS_A_TURN`, 12).
+- An X takes what floats and not the lands; one that draws keeps eight cards of library (`enough-x.ts`).
+- Digging stops at 25 cards of library, unless a card that wins with mana is still in it (`mana-outlets.ts`,
+  `killsWithMana`: Walking Ballista, Exsanguinate, Crackle with Power).
+- The same ability over and over is one shortcut (`sameAgain`), what it asks each time included: with Rings of Brighthearth
+  out every ping of Walking Ballista asked for a copy, each was looked ahead afresh, and one turn ran thirteen minutes.
+- A turn's spending has 20 decisions' time and 80 purchases. Then the turn goes on.
+
+**The last piece.** A tutor is cast for it, X no larger than it takes (`tutorForCombo`; Reshape for Rings of Brighthearth), where
+the mana the loop would make leaves us far better off (`pieceForMana`). With a loop running, a tutor finds what wins with the
+mana first, then what digs with it (`digsWithMana`: Thrasios, Urza, Kinnan).
+
+**What it is worth** (2026-12-31, live bots in every seat, the build before against this one):
+- From 32 positions saved as a loop first came up, played on to the end over fresh deals by each: **30 won against 7 on the
+  same 46 deals** (+50 ± 16 points), and 39 of 64 in all. Kinnan 26 of 34 against 6 of 31, Urza 7 of 22 against none of 11.
+- Whole games on 158 deals with Kinnan, Urza, Thrasios and Lathril: 40 won against 32 (+5.1 ± 5.8). A loop came up in one game
+  in five, in Kinnan's in two of five.
+
+**A cycle that takes a card or energy is no loop** (`Mark.runsOut`). Skirge Familiar's "discard a card: add {B}" passed every
+check, `goesOn` too with another card in hand, and Sol Ring, Demonic Tutor and Gray Merchant went for a mana each. None of the
+decks above has one; it was found by reading what the bot did with each of the 100 commanders.
+
+**What a review of it found** (2026-12-31, each played out before and after; `bot-mana-loops.test.ts`):
+- Artifact tokens tapped for Urza, Lord High Artificer were a loop, one round a token. What is untapped runs out as well now, and
+  a cycle that makes mana for something used up is a step like any other. The search spent on those false loops had hidden
+  the real one beside them: Thopter Foundry and Sword of the Meek, which no build had found.
+- A loop that makes mana and grows a creature (Umbral Mantle on Priest of Titania or Marwyn, Valley Floodcaller with Retraction
+  Helix) was taken for its mana alone, and the attack that wins with it no longer seen.
+- The tutor for the last piece was cast whatever it cost: Grim Tutor on 3 life, Doomsday, Diabolic Intent sacrificing
+  another piece of the same combo, Entomb for a card the combo wants in play. It is played out first now (`completes`).
+  And it went ahead of the search, so that it found Ancient Gold Dragon where casting The Ur-Dragon was all that kept its
+  seat alive (kept game F52JG-1 turn 39, from `games:turns -- wide`). It takes the place of the search's pick now, and of
+  nothing much better than passing (`orTutor`). And Enlightened Tutor found Heliod, whom the next fetch land shuffled away
+  (E5MJM-1 turn 16).
+- Blue Sun's Zenith at ourselves for eighty-five, and a Walking Ballista already out fired to its last counter.
+
+Over 346 popular combos on one test board the search wins with 45, where the build before all of this won with 44.
+
+**Not found yet**: loops of drawing (Sensei's Divining Top, a cost reducer and Mystic Forge), loops that want lands tapped before
+an untap (Peregrine Drake and Deadeye Navigator), and those whose second rock no list names (Tidespout Tyrant and two of
+them); a combo that works only in combat (Najeela, the Blade-Blossom: `comboStep` asks in the main phases); and a tutor for two
+pieces at once (Buried Alive).
+
 ## What's next
 
 - ~~Pieces in combat and on the stack~~: built 2026-12-16 as a worth in the evaluation
   (`bot/combo-worth.ts`) for a combo with every piece ready, handed to the deciding seat's
   evaluation alone, as its deck plan is.
-- **Combos that need an outlet, and the census's misses** (`bot-card-census.md`, "Combos"). The
-  search itself was rewritten there: best first, past the first opponent out.
+- **The census's misses** (`bot-card-census.md`, "Combos"). The search itself was rewritten there:
+  best first, past the first opponent out. Of the combos that need an outlet those that make mana are
+  built ("Mana without end"); enters, storm and the rest are as they were.
 - **The opponents' combos one piece short.** The last piece is usually in a hand we can't see,
   and with 27,000 decisive combos, many built on staples, firing removal on a guess would spend
   it badly more often than not. Left until there's a better signal (a tutor whose card is shown).
