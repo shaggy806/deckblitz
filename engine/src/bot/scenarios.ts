@@ -7701,8 +7701,11 @@ const SCENARIOS: readonly BotScenario[] = [
     rule: "Two to the fifth is thirty-two cards, and thirty are left: two to the fourth.",
     position(registry) {
       // Offered at its largest X alone, Mathemagics was passed on with twelve
-      // lands and thirty cards left (2026-12-16; `relevant-x.ts`).
+      // lands and thirty cards left (2026-12-16; `relevant-x.ts`). Bob's
+      // library is a Commander deck's: of the 33 cards he had here, 32 drawn
+      // left him one, and that is the better play (2026-12-31).
       const game = table(registry, [A, B], A);
+      for (let i = 0; i < 50; i += 1) game.debugSpawn("Island", B, "library");
       for (let i = 0; i < 12; i += 1) onBoard(game, "Island", A);
       const card = game.debugSpawn("Mathemagics", A, "hand");
       game.state.zones.perPlayer[A].library = game.state.zones.perPlayer[A].library.slice(0, 30);
@@ -10871,6 +10874,134 @@ const SCENARIOS: readonly BotScenario[] = [
       const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
       const cast = taken.some((a) => a.type === "cast-spell" && a.card === dispute);
       return { passed: cast, detail: cast ? "cast Deadly Dispute" : `never cast it: ${taken.map(describeAction).join(" | ")}` };
+    },
+  },
+  {
+    name: "keeps Hill Giant where Goblin Bombardment would trade it for an Elvish Mystic",
+    rule: "At a table of four a creature given up for one opponent's is a loss to the other two: a 3/3 isn't worth a mana elf.",
+    run(weights, registry, makeBot) {
+      // Full bots with an outlet, in kept games and in average decks
+      // (2026-12-31): Grenzo, Havoc Raiser went for an Esper Sentinel, a 3/3
+      // token for an Elvish Mystic. What an answer takes counts in full
+      // (`aimedOutcome`), 8.7 points of a mana elf in the fourth round against
+      // the Giant's 8, so the bot made the trade by 0.7 where its board came
+      // out 5.7 worse.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 3);
+      onBoard(game, "Goblin Bombardment", A);
+      const giant = onBoard(game, "Hill Giant", A);
+      onBoard(game, "Elvish Mystic", B);
+      for (const player of [C, D]) for (const name of ["Hill Giant", "Craw Wurm"]) onBoard(game, name, player);
+      game.state.turn.number = 13;
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const kept = game.state.objects[giant]?.zone === "battlefield";
+      return { passed: kept, detail: kept ? "kept the Giant" : `gave it up: ${taken.map(describeAction).join(" | ")}` };
+    },
+  },
+  ...[
+    { foe: "Colossal Dreadmaw", trades: false, name: "keeps three creatures from Teysa, Orzhov Scion, who would exile a plain 6/6 for them" },
+    { foe: "Blightsteel Colossus", trades: true, name: "gives Teysa, Orzhov Scion three creatures to exile a Blightsteel Colossus" },
+  ].map(
+    ({ foe, trades, name }): BotScenario => ({
+      name,
+      rule: "Three creatures for one is a bad trade at a table of four, but for the one that kills a player a hit.",
+      run(weights, registry, makeBot) {
+        // A cost of several is asked for once the ability is on the stack, so
+        // the action names none of them: the trade is read off the cost.
+        const game = table(registry, [A, B, C, D], A);
+        lands(game, "Plains", A, 4);
+        onBoard(game, "Teysa, Orzhov Scion", A);
+        for (const mine of ["Savannah Lions", "Silvercoat Lion", "Savannah Lions"]) onBoard(game, mine, A);
+        const target = onBoard(game, foe, B);
+        for (const player of [C, D]) onBoard(game, "Hill Giant", player);
+        const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+        const gone = game.state.objects[target]?.zone !== "battlefield";
+        return { passed: gone === trades, detail: gone ? "made the trade" : `kept them: ${taken.map(describeAction).slice(0, 3).join(" | ")}` };
+      },
+    }),
+  ),
+  {
+    name: "gives a Goblin token to Goblin Bombardment for Dark Confidant",
+    rule: "A 1/1 token for the creature that draws an opponent a card a turn is a good trade at any table.",
+    run(weights, registry, makeBot) {
+      // The other side of the trade above: priced too high, nothing would
+      // ever be fed to an outlet.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 3);
+      onBoard(game, "Goblin Bombardment", A);
+      const token = onBoard(game, "Goblin Token", A);
+      game.state.objects[token].isToken = true;
+      const bob = onBoard(game, "Dark Confidant", B);
+      for (const player of [C, D]) for (const name of ["Hill Giant", "Craw Wurm"]) onBoard(game, name, player);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const died = game.state.objects[bob]?.zone !== "battlefield";
+      return { passed: died, detail: died ? "traded the token for it" : `left it: ${taken.map(describeAction).join(" | ")}` };
+    },
+  },
+  asked({
+    name: "gives the creature a Murder is taking to Goblin Bombardment",
+    rule: "A creature about to die is free to sacrifice: the damage costs nothing.",
+    position(registry) {
+      const game = table(registry, [A, B, C, D], B);
+      lands(game, "Swamp", B, 3);
+      const outlet = onBoard(game, "Goblin Bombardment", A);
+      const giant = onBoard(game, "Hill Giant", A);
+      onBoard(game, "Elvish Mystic", B);
+      const murder = game.debugSpawn("Murder", B, "hand");
+      castAndPassTo(game, B, murder, A, [{ kind: "object", object: giant }]);
+      if (game.state.zones.shared.stack.length === 0) return { passed: false, detail: "Murder never went on the stack" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "activate-ability" && action.source === outlet && action.sacrifice === giant,
+          detail: `with Murder on the stack, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...[
+    { beside: null, passes: true, name: "holds The Chain Veil with no planeswalker to use it on" },
+    { beside: "Ajani, Caller of the Pride", passes: false, name: "casts The Chain Veil beside a planeswalker" },
+  ].map(
+    ({ beside, passes, name }): BotScenario => ({
+      name,
+      rule: "The Chain Veil costs its controller 2 life at each end step they used no planeswalker: with none out it does nothing else.",
+      run(weights, registry, makeBot) {
+        // Cast with none by a full bot in Krenko's deck, and worth 8.5 ± 3.9
+        // points of win chance less than a blank to the quick ones
+        // (2026-12-31): the trigger that takes the life read as something the
+        // Veil keeps doing (`standingWorth`), and the life it goes on taking
+        // read as nothing.
+        const game = table(registry, [A, B, C, D], A);
+        lands(game, "Wastes", A, 5);
+        if (beside !== null) onBoard(game, beside, A);
+        for (const player of [B, C, D]) onBoard(game, "Craw Wurm", player);
+        const veil = game.debugSpawn("The Chain Veil", A, "hand");
+        const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+        const held = game.state.objects[veil]?.zone === "hand";
+        return { passed: held === passes, detail: held ? "held it" : `cast it: ${taken.map(describeAction).join(" | ")}` };
+      },
+    }),
+  ),
+  {
+    name: "holds Enter the Infinite with nothing to win with",
+    rule: "Drawing the whole library loses the game two draws later unless something in it wins first.",
+    run(weights, registry, makeBot) {
+      // A full bot cast it on 40 life, drew 91 cards, cast Sol Ring, Arcane
+      // Signet and Esper Sentinel, and lost to its second draw step after
+      // (2026-12-31): a hand counted two points a card however few turns were
+      // left to play it in (`countedHand`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 13);
+      for (const player of [A, B, C, D]) onBoard(game, "Hill Giant", player);
+      const deck = ["Craw Wurm", "Counterspell", "Serra Angel", "Island", "Divination", "Air Elemental", "Mind Stone", "Island"];
+      game.state.zones.perPlayer[A].library = [];
+      for (let i = 0; i < 72; i += 1) game.debugSpawn(deck[i % deck.length]!, A, "library");
+      const infinite = game.debugSpawn("Enter the Infinite", A, "hand");
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const held = game.state.objects[infinite]?.zone === "hand";
+      return { passed: held, detail: held ? "held it" : `cast it: ${taken.map(describeAction).slice(0, 4).join(" | ")}` };
     },
   },
   {

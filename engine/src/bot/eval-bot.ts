@@ -137,7 +137,7 @@ import {
   wonThisTurn,
 } from "./evaluate.js";
 import type { EvalOutcome } from "./evaluate.js";
-import { aimedAt, aimedByLine } from "./interaction.js";
+import { aimedAt, aimedByLine, isTrade, tradedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
 import {
   answersAPermanent,
@@ -9975,7 +9975,7 @@ export class EvalBotController extends HeuristicBotController {
     const dead = (after: GameState): number =>
       state.turnOrder.filter((p) => p !== me && after.players[p]?.hasLost === true).length;
     if (real !== null && dead(real) > dead(bare)) return false;
-    const outcome = this.outcomeAimed(bare, aimedAt(state, this.cards, me, action), this.passOutcome);
+    const outcome = this.outcomeAimed(bare, aimedAt(state, this.cards, me, action), this.passOutcome, isTrade(state, this.cards, action));
     const swing = this.swingBack(bare, budget);
     if (swing === null) return false;
     return scoreOutcome(outcome, this.weights) + swing <= passScore + TIE;
@@ -10141,6 +10141,7 @@ export class EvalBotController extends HeuristicBotController {
       after,
       action.type === "pass-priority" ? null : aimedAt(view.state, this.cards, this.playerId, action),
       this.passOutcome,
+      isTrade(view.state, this.cards, action),
     );
     if (action.type === "pass-priority") {
       if (this.answerKept !== null) this.answerKept.end = after;
@@ -10246,6 +10247,7 @@ export class EvalBotController extends HeuristicBotController {
   ): { readonly after: GameState | null; readonly luck: number } {
     const me = this.playerId;
     const aimed = aimedAt(view.state, this.cards, me, action);
+    const traded = isTrade(view.state, this.cards, action);
     const ends: GameState[] = [];
     const values: number[] = [];
     const read = () => meanOf(values, (i) => ends[i]!.result.over);
@@ -10274,7 +10276,7 @@ export class EvalBotController extends HeuristicBotController {
       values.push(
         after.players[me]?.hasLost === true
           ? -Infinity
-          : scoreOutcome(this.outcomeAimed(after, aimed, this.passOutcome), this.weights),
+          : scoreOutcome(this.outcomeAimed(after, aimed, this.passOutcome, traded), this.weights),
       );
     }
     const { nearest, middle, luck } = read();
@@ -10357,6 +10359,7 @@ export class EvalBotController extends HeuristicBotController {
       after,
       action.type === "pass-priority" ? null : aimedAt(view.state, this.cards, this.playerId, action),
       this.passAloneOutcome,
+      isTrade(view.state, this.cards, action),
     );
     if (action.type === "pass-priority") this.passAloneOutcome = outcome;
     return scoreOutcome(outcome, this.weights);
@@ -10368,9 +10371,9 @@ export class EvalBotController extends HeuristicBotController {
    * removal or a wipe is scored on the player it hit, against how they stood
    * in `passed`, this decision's pass (the bot audit's Q4; `scoreOutcome`).
    */
-  private outcomeAimed(after: GameState, aimed: Aimed, passed: EvalOutcome | null): EvalOutcome {
+  private outcomeAimed(after: GameState, aimed: Aimed, passed: EvalOutcome | null, traded = false): EvalOutcome {
     const outcome = outcomeOf(after, this.cards, this.playerId, this.weights.landCap);
-    return aimed === null || passed === null ? outcome : aimedOutcome(outcome, passed, aimed);
+    return aimed === null || passed === null ? outcome : aimedOutcome(outcome, passed, aimed, traded);
   }
 
   /**
@@ -10510,6 +10513,7 @@ export class EvalBotController extends HeuristicBotController {
                   state,
                   aimedByLine(this.cards, this.playerId, line.steps, line.before),
                   this.passOutcome,
+                  tradedByLine(this.cards, this.playerId, line.steps, line.before),
                 ),
                 this.weights,
               ),

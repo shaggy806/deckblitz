@@ -76,7 +76,7 @@ import { landsReturned } from "./lands-back.js";
 import { publiclyKnown } from "./seat-memory.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters, staysTapped } from "./live-mana.js";
-import { owedNextUpkeep } from "./upkeep-bill.js";
+import { lifeTollOf, owedNextUpkeep } from "./upkeep-bill.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 import type { GameObject, GameState } from "../state.js";
 
@@ -244,6 +244,26 @@ export function threatRise(life: number, damage: number, threat: number): number
  * and drawing from an empty library loses the game outright (rule 104.3c).
  */
 const LIBRARY_DANGER_AT = 15;
+
+/** What a card in hand past those its owner has turns left to play counts of
+ * one that isn't: a choice of what to play, no more. */
+const PAST_PLAYING = 0.1;
+
+/**
+ * How many cards a hand of `cards` counts as (`PlayerFeatures.hand`) with
+ * `library` left to draw: no more than its owner has turns to play, a land and
+ * a spell for each three lands a turn, and a tenth for each past that. A
+ * library is a turn a card, so it says nothing of any hand until the library is
+ * nearly gone. Counted in full, Enter the Infinite was worth 86 points: a full
+ * bot on 40 life drew 91 cards with nothing to win with, and lost to its second
+ * draw step after (2026-12-31).
+ */
+export function countedHand(cards: number, library: number, lands: number): number {
+  // An empty library is `losesToNextDraw`'s, or no clock at all.
+  if (library === 0) return cards;
+  const played = (library + 1) * (1 + lands / 3);
+  return cards <= played ? cards : played + PAST_PLAYING * (cards - played);
+}
 
 /** `commanderDamage` from the worst damage taken: `d²/21`, so 21 is still
  * 21 and a hit weighs more the nearer the loss. */
@@ -2486,10 +2506,33 @@ export function staysToWork(def: CardDefinition): boolean {
   );
 }
 
+/** Whether a static ability is something its permanent does by staying, and
+ * not a drawback of having it: that it enters tapped or with counters, that it
+ * doesn't untap, a step its controller skips. A Coldsteel Heart was worth more
+ * than a Mind Stone for entering tapped (2026-12-31). */
+const worksByStaying = (ability: CardDefinition["static"][number]): boolean =>
+  (ability.replacement as { readonly event?: unknown } | undefined)?.event !== "enters-battlefield" &&
+  !(ability.doesntUntap === true && ability.affects.scope === "self") &&
+  ability.skipsSteps?.who !== "you";
+
+/** Whether all `effect` does is cost the permanent's controller: life, or the
+ * permanent itself. The Chain Veil's "you lose 2 life" read as something it
+ * keeps doing, and it was cast with no planeswalker in sight (2026-12-31).
+ * Beside an engine it is that engine's price: without the floor The One Ring
+ * waited for a Witch Enchanter, 14 points of win chance the worse (S7AH5-1
+ * turn 30). */
+function onlyCosts(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "sequence") return effect.effects.length > 0 && effect.effects.every(onlyCosts);
+  if (effect.kind === "sacrifice-source") return (effect as { readonly then?: unknown }).then === undefined;
+  return (effect.kind === "lose-life" || effect.kind === "damage") && (effect as { readonly who?: unknown }).who === "you";
+}
+
 function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: number, carried = false): number {
+  const lasting = def.triggered.filter((t) => !isOneShot(t.trigger));
   const keepsWorking =
-    def.static.length > 0 || def.triggered.some((t) => !isOneShot(t.trigger)) || (def.chapters?.length ?? 0) > 0;
-  if (!keepsWorking || def.types.includes("planeswalker")) return 0;
+    def.static.some(worksByStaying) || lasting.some((t) => !onlyCosts(t.effect)) || (def.chapters?.length ?? 0) > 0;
+  if ((!keepsWorking && lasting.length === 0) || def.types.includes("planeswalker")) return 0;
   if (def.subtypes.includes("Aura")) return 0;
   if (
     def.subtypes.includes("Equipment") &&
@@ -2497,11 +2540,14 @@ function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: n
   ) {
     return 0;
   }
-  const priced =
+  const engines =
     PRICED.draw * (drawRate(def, opponents) + recoverRate(def, opponents)) +
     PRICED.value * valueRate(registry, def, opponents) +
-    PRICED.token * tokenRate(registry, def, opponents) +
-    PRICED.mana * (manaPerTurn(def) + reductionPerTurn(def));
+    PRICED.token * tokenRate(registry, def, opponents);
+  // A cost beside an engine is that engine's price (The One Ring's life for
+  // its cards), and alone a drawback.
+  if (!keepsWorking && engines === 0) return 0;
+  const priced = engines + PRICED.mana * (manaPerTurn(def) + reductionPerTurn(def));
   return Math.max(0, manaValue(parseManaCost(def.manaCost)) + STANDING_BASE - priced);
 }
 
@@ -3445,6 +3491,11 @@ function playerFeaturesUncached(
         else standingEffects += worth;
       }
     }
+    // What it goes on costing us, at what a drain of theirs is worth: a life
+    // of ours is one of each opponent's.
+    if (!isLand && registry.has(name) && !lost) {
+      standingEffects -= ((PRICED.value * lifeTollOf(state, registry, registry.get(name), player) * opponents) / LIFE_PER_CARD) * n;
+    }
     trackRecord += trackRecordOf(state, registry, id, opponents);
     if (object.isCommander && object.owner === player) commanderOnBoard += 1;
     if (!object.tapped && !lost && hasTapManaAbility(registry, object)) untappedMana += n;
@@ -3714,6 +3765,10 @@ function playerFeaturesUncached(
   // 728.1): that much is lost already, only later.
   const irradiated = p.life - RAD_LIFE * (p.counters.rad ?? 0);
   const life = p.life < LIFE_DANGER_AT && playerLifeCantChange(state, registry, player) ? LIFE_DANGER_AT : irradiated;
+  // The hand, and what else is counted of its cards, by the turns left for it.
+  const held = zones.hand.length;
+  const hand = countedHand(held, zones.library.length, landCount);
+  const handShare = held === 0 ? 1 : hand / held;
   return {
     life,
     lifeDanger: Math.max(0, LIFE_DANGER_AT - life),
@@ -3727,7 +3782,8 @@ function playerFeaturesUncached(
     // a tutor with something to find, a land past the ones we want, a spell
     // still out of reach. Ours only, like `handManaValue`.
     handQuality: isMe
-      ? handQualityOf(
+      ? handShare *
+        handQualityOf(
           state,
           registry,
           player,
@@ -3778,8 +3834,8 @@ function playerFeaturesUncached(
         ((p.counters.poison ?? 0) * COMMANDER_DAMAGE_LETHAL) / POISON_LETHAL,
       ),
     ),
-    hand: zones.hand.length,
-    handManaValue,
+    hand,
+    handManaValue: handManaValue * handShare,
     creatures,
     power,
     toughness,

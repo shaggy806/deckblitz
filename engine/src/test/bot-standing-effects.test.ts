@@ -15,8 +15,8 @@ import { asPlayerId } from "../primitives.js";
 const [A, B, C, D] = ["alice", "bob", "carol", "dave"].map(asPlayerId);
 const registry = createDefaultRegistry();
 
-/** Bob's features at a four-player table with `name` on his battlefield. */
-function features(name: string) {
+/** Bob's features at a four-player table with `names` on his battlefield. */
+function features(...names: string[]) {
   const game = Game.create({
     seed: 1,
     shuffle: false,
@@ -26,7 +26,7 @@ function features(name: string) {
   });
   game.advanceUntil((s) => s.turn.number === 1 && s.turn.step === "precombat-main" && s.priority.holder === A);
   game.state.turn.number = 40;
-  game.debugSpawn(name, B, "battlefield", { summoningSick: false });
+  for (const name of names) game.debugSpawn(name, B, "battlefield", { summoningSick: false });
   return playerFeatures(game.state, registry, B, false, 7);
 }
 
@@ -79,6 +79,27 @@ describe("standing effects", () => {
     // Bitter Reunion: "When this enters, you may discard a card. If you do,
     // draw two cards", and an ability that sacrifices it.
     expect(features("Bitter Reunion").standingEffects).toBe(0);
+  });
+
+  it("is nothing for a drawback: entering tapped, not untapping, a life a round", () => {
+    // Read as something they keep doing, Coldsteel Heart was worth 2.5 points
+    // more than a Mind Stone for entering tapped, and The Chain Veil as much
+    // as a 4/4 with no planeswalker in sight.
+    expect(features("Coldsteel Heart").standingEffects).toBe(0);
+    expect(features("Basalt Monolith").standingEffects).toBe(0);
+    expect(features("The Chain Veil", "Ajani, Caller of the Pride").standingEffects).toBeCloseTo(0);
+  });
+
+  it("charges for life its controller goes on losing for nothing, as a drain of theirs is paid", () => {
+    // Two a round against three opponents: what two from each of them is worth.
+    expect(features("The Chain Veil").standingEffects).toBeCloseTo(-6);
+    expect(features("Jinxed Idol").standingEffects).toBeCloseTo(-6);
+    // Not a price that comes with something, one that isn't printed, or one
+    // only a tapped permanent asks.
+    expect(features("Phyrexian Arena").standingEffects).toBeCloseTo(0.5);
+    // Its counters' life is the price of its cards: the floor stands.
+    expect(features("The One Ring").standingEffects).toBeCloseTo(4 + 1.5 - 4);
+    expect(features("Mana Vault").standingEffects).toBeGreaterThanOrEqual(0);
   });
 
   it("scores a passive permanent just over a vanilla creature of its mana value", () => {

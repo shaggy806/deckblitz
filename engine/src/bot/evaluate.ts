@@ -257,6 +257,18 @@ export interface EvalWeights {
   /** How much the *average* of every other living opponent subtracts. Zero
    * at a two-player table, where there's no one else. */
   readonly otherOpponents: number;
+  /** The share of what an answer takes from the player it hits that counts
+   * where a permanent of ours was sacrificed for it (`isTrade` in
+   * `interaction.ts`), with two opponents or more left. An answer counts what
+   * it takes in full; in a trade our own loss is as real as theirs, and it is
+   * ours alone while the gain is shared: were every player to lose the same
+   * creature nobody's chances would change, so at three opponents one of
+   * theirs is worth a third of one of ours. A half is where the trades full
+   * bots made part best (128 in 617 games, each played on with it and without
+   * over twelve deals, 2026-12-31): those that cost up to half of what they
+   * took were worth 3.1 ± 2.2 points of win chance, the dearer ones -4.1 ± 3.3.
+   * Never more than `TRADE_MOST` off: none of those trades took a bomb. */
+  readonly trade: number;
   /** Not evaluation terms: what an opponent's commander, and each token a
    * round its token makers make, add to a removal's aim at them, where a
    * removal chooses among its targets (`bot/aim.ts`). Whether the removal
@@ -598,6 +610,7 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // leader first. Hand-tuned (step 8); what's still missing is a term for the
   // threat to *us* — BACKLOG, "Removal only for the leader".
   otherOpponents: 0.5,
+  trade: 0.5,
   opposingCommander: 0,
   opposingTokenEngines: 0,
   crackbackParanoia: 0.5,
@@ -729,6 +742,8 @@ export interface EvalOutcome {
   /** Beside `hit`: the players it was aimed at whom it put out of the game,
    * as they would have stood had we passed. */
   readonly killed?: readonly PlayerFeatures[];
+  /** Beside `hit`: a permanent of ours paid for it (`EvalWeights.trade`). */
+  readonly traded?: true;
 }
 
 /**
@@ -813,13 +828,14 @@ export function outcomeOf(
 /**
  * `after`, the outcome of an interaction, marked with whom it was aimed at
  * (`"all"` for a wipe) and how each of them stood in `passed`, the outcome
- * of passing instead. Unchanged when either game is over, or nobody aimed
- * at is in both.
+ * of passing instead, and whether a permanent of ours paid for it (`traded`).
+ * Unchanged when either game is over, or nobody aimed at is in both.
  */
 export function aimedOutcome(
   after: EvalOutcome,
   passed: EvalOutcome,
   aimed: readonly PlayerId[] | "all",
+  traded = false,
 ): EvalOutcome {
   if (after.decided !== undefined || passed.decided !== undefined) return after;
   const players = after.players;
@@ -841,10 +857,15 @@ export function aimedOutcome(
     return features === undefined ? [] : [features];
   });
   if (!any && killed.length === 0) return after;
-  return { ...after, ...(any ? { hit } : {}), ...(killed.length > 0 ? { killed } : {}) };
+  return { ...after, ...(any ? { hit } : {}), ...(killed.length > 0 ? { killed } : {}), ...(traded ? { traded } : {}) };
 }
 
 const withOwn = new WeakMap<EvalWeights, WeakMap<object, EvalWeights>>();
+
+/** The most a trade's gain is marked down by ({@link EvalWeights.trade}), in
+ * points: three small creatures for a Consecrated Sphinx or a Blightsteel
+ * Colossus is still a trade to make. */
+const TRADE_MOST = 6;
 
 /** The share of `eliminations` an opponent eliminated in round 1 earns; it
  * rises in a line to all of it at `ELIMINATION_FULL_ROUND`. */
@@ -919,7 +940,8 @@ function ownWeightsOf(weights: EvalWeights, own: Readonly<Partial<EvalWeights>> 
  * the player it was spent on, and everything else that changed is weighed as
  * ever. Only for those actions: a softened leader for every move lost its
  * bench (`docs/plans/deck-autopsies.md`), and a wipe counts one board in
- * full, not three.
+ * full, not three. Where a permanent of ours paid for it, `trade` of it, or
+ * `TRADE_MOST` less.
  */
 export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number {
   if (outcome.decided !== undefined) return outcome.decided;
@@ -959,7 +981,8 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   // 2026-12-17). A kill the attack makes without it is in the pass too, and
   // earns the action nothing.
   const finished = (outcome.killed ?? []).reduce((most, before) => Math.max(most, scoreFeatures(before, against)), 0);
-  const hit = weights.opponent * Math.max(taken, finished);
+  const lessTraded = outcome.traded === true && theirs.length > 1 ? Math.min(TRADE_MOST, taken * (1 - weights.trade)) : 0;
+  const hit = weights.opponent * Math.max(taken - lessTraded, finished);
 
   const [strongest, ...rest] = theirs;
   // An opponent put out this turn (or the last, a rollout run on into the

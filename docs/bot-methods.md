@@ -338,6 +338,17 @@ fixing. On 2026-12-24 three hunt finds of 23 to 47 points over 12 deals came to 
   creature decks met one such decision. `bot:judge --score-by-base` keeps the score the same way. Two rounds, since what
   an engine makes isn't there yet after one; and never played on by v1, which leaves the cards it draws in hand.
 - **Let the real bot finish the turn a choice is made in, before anyone faster plays on** (2026-12-29). A removal is often one step of the turn's plan, and v1 finishing the turn didn't make the kill it was for: the bots' picks read as no better than chance, and were worth 1.8 ± 0.7 points once their own turn followed. And have the real bots replay what the fast ones call worst, on fresh deals: 35 turns at 12.4 points each came to 5.3 ± 7.8.
+- **To set a price, find every time the bots paid it and play each one on both ways** (2026-12-31). Read the play off the
+  kept games' inputs (an ability with a `sacrifice` and a target: 128 in 617 games), play each on with it and without it over
+  the same twelve deals, and sort by what the evaluation says it cost and brought. Where the sign turns is the price: half
+  of what a trade takes. Eight processes, twenty minutes, and no guess. The same test on the bot's own condition takes a rule
+  back out, too: Peer into the Abyss on oneself was 12 points worse than the turn without it with up to four cards in hand,
+  and 6 better with one or none, the only hand the bot casts it from.
+- **A suspect measured once is a suspect** (2026-12-31): of the 98 lowest cards of a week's runs, dealt again on the day's
+  build, a dozen were still low, and only three of those were anything the live bot does wrong. Measure again, then watch
+  the bot people meet, then make the fix. And save the position before calling a play a misplay: of three creatures a full
+  bot fed to Goblin Bombardment in one game, "for" a Birds of Paradise and a Noble Hierarch, one was dying in combat, one
+  to the Dictate of Erebos on the stack, and the third set off an opponent's Grave Pact against the other two.
 - **A person's line that scores far better by the bot's own count is one the search never found**: sort the saved turns
   by it (34 of 800 were over 15 points) and read the top; no agent needed.
 

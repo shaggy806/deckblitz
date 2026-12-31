@@ -744,6 +744,33 @@ line with such a step in it, against the same pass. A player as a target isn't a
 interaction (burn at a face is a race), nor is an attack: a softened leader for every move
 lost its bench (`deck-autopsies.md`).
 
+**One a permanent of ours was sacrificed for is a trade, and counts half** (2026-12-31;
+`isTrade`, `EvalWeights.trade`). In full, a mana elf in the fourth round is worth 8.7 points of
+its controller's, and a Hill Giant 8 of ours: Goblin Bombardment ate the Giant for it, and
+Goblin Trashmaster Grenzo, Havoc Raiser for an Esper Sentinel. A card and its mana are
+worth little kept, which is why the answer they buy counts in full; a creature is as real on
+our side as on theirs, and the loss is ours alone where the gain is shared by three. By how
+much was read off the 128 trades full bots made in 617 games, each played on with it and
+without over twelve deals:
+
+| The trade cost, of what it took | Trades | Win chance for making it |
+|---|---|---|
+| Nothing (dying anyway, or paid back) | 35 | +1.2 ± 2.2 |
+| Up to a half | 34 | +4.9 ± 3.9 |
+| More than a half | 38 | -4.5 ± 3.8 |
+| It took nothing | 21 | -2.3 ± 5.5 |
+
+Held to a half, the bot makes the 72 worth +3.1 ± 2.2 and leaves the 56 worth -4.1 ± 3.3; a
+third, two thirds and four fifths all part them less well. Never more than six points off
+(`TRADE_MOST`), which moves none of them: one refused trade in 56 took more than twelve points, and
+nobody keeps three small creatures from exiling a Blightsteel Colossus. With one opponent left a
+trade is even, and counts in full.
+
+The principle, asked another way: from 43 real positions with a bomb across the table, one to three
+of our least creatures traded for it, a point of our own board was worth 0.44 points of win chance,
+one of the leader's 0.20 and one of another opponent's 0.12. So an opponent's loss is worth 0.46 or
+0.27 of ours, and by what an even table says, a third.
+
 ### The audit's step 5: the sequencing rules go to the planner (2026-11-10)
 
 The rules written when nothing looked two moves ahead are no longer asked by v2: a cost
@@ -794,6 +821,17 @@ mana rock (only activated abilities; `earlyMana` already casts those first in th
 rounds). For the bot's own permanents the floor shrinks with what could attack it: whole
 while that is under a third of its life, nothing when it would be lethal, so a blocker still
 comes first under pressure.
+
+**A drawback isn't something a permanent does** (2026-12-31). Entering tapped, not untapping
+and a skipped step are static abilities, and "at the beginning of your end step, you lose 2
+life" is a trigger that can fire again, so Coldsteel Heart was worth 2.5 points more than Mind
+Stone and The Chain Veil as much as a 4/4 with no planeswalker in sight. None of them counts
+now (`worksByStaying`, `onlyCosts`; 104 cards), unless it is the price of an engine beside it
+(The One Ring's life: without the floor it waited for a Witch Enchanter, 14 points of win
+chance the worse, the one turn of 621 kept ones the first version moved), and the life such a trigger goes on
+taking is charged at what a drain of the opponents would be paid (`lifeTollOf` in
+`bot/upkeep-bill.ts`): six points for two a round at a table of four. The Veil is held until
+there is a planeswalker to use it on.
 
 Scenarios, all gated: *casts a tax engine before a body* (Smothering Tithe and a Rumbling
 Baloth, mana for one, four players), *casts an attack tax before a body*, *casts a token

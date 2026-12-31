@@ -63,13 +63,15 @@ describe("the land-drop invariant", () => {
 describe("features", () => {
   it("name every linear term in EvalWeights, and only those", () => {
     // `landCap` is a threshold inside a feature, `opponent`/`otherOpponents`
-    // are how a table is aggregated and `eliminations` what an empty seat in
+    // are how a table is aggregated, `trade` how much of an answer paid for
+    // with a permanent counts there and `eliminations` what an empty seat in
     // it is worth, and the two crackback knobs belong to the attack builder —
     // none is a per-player coefficient.
     const notFeatures = [
       "landCap",
       "opponent",
       "otherOpponents",
+      "trade",
       "opposingCommander",
       "opposingTokenEngines",
       "eliminations",

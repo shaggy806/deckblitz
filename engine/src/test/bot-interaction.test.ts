@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_WEIGHTS, aimedOutcome, normalizeWeights, outcomeOf, scoreFeatures, scoreOutcome } from "../bot/evaluate.js";
-import { aimedAt, aimedByLine } from "../bot/interaction.js";
+import { aimedAt, aimedByLine, isTrade, tradedByLine } from "../bot/interaction.js";
 import { createDefaultRegistry } from "../cards.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
@@ -52,6 +52,27 @@ describe("an interaction's score", () => {
     expect(aimed - plain).toBeCloseTo((weights.opponent - weights.otherOpponents / 2) * lost);
   });
 
+  it("counts a share of it where a permanent of ours paid, and all of it with one opponent left", () => {
+    const passed = table([["Craw Wurm", B]]);
+    const after = table();
+    const lost = of(passed, B) - of(after, B);
+    const aimed = (traded: boolean, stood = passed): number =>
+      scoreOutcome(aimedOutcome(outcome(after), outcome(stood), [B], traded), weights);
+    expect(lost).toBeLessThan(12);
+    expect(aimed(false) - aimed(true)).toBeCloseTo(weights.opponent * (1 - weights.trade) * lost);
+    // Six points less at the most, whatever it takes.
+    const bomb = table([["Blightsteel Colossus", B]]);
+    expect(aimed(false, bomb) - aimed(true, bomb)).toBeCloseTo(weights.opponent * 6);
+    const alone = (o: ReturnType<typeof outcome>): ReturnType<typeof outcome> => ({
+      ...o,
+      theirs: [o.theirs[o.players!.indexOf(B)]!],
+      players: [B],
+    });
+    const duel = (traded: boolean): number =>
+      scoreOutcome(aimedOutcome(alone(outcome(after)), alone(outcome(passed)), [B], traded), weights);
+    expect(duel(true)).toBeCloseTo(duel(false));
+  });
+
   it("is the plain score when the player aimed at lost nothing, or wasn't the one who did", () => {
     const passed = table([["Craw Wurm", B]]);
     const after = table();
@@ -87,6 +108,28 @@ describe("whom an action is aimed at", () => {
     expect(aimedAt(game.state, registry, A, cast(murder, { kind: "object", object: wurm }))).toEqual([C]);
     expect(aimedAt(game.state, registry, A, cast(bolt, { kind: "player", player: C }))).toBeNull();
     expect(aimedAt(game.state, registry, A, cast(murder, { kind: "object", object: mine }))).toBeNull();
+  });
+
+  it("is a trade when another permanent of ours pays, in a line only where that step is aimed", () => {
+    const game = table();
+    const outlet = game.debugSpawn("Goblin Bombardment", A, "battlefield");
+    const mine = game.debugSpawn("Grizzly Bears", A, "battlefield");
+    const wurm = game.state.zones.shared.battlefield.find((id) => game.state.objects[id]?.cardName === "Craw Wurm")!;
+    const use = (target: object, sacrifice?: typeof mine) =>
+      ({ type: "activate-ability", player: A, source: outlet, abilityIndex: 0, targets: [target], sacrifice }) as Parameters<typeof isTrade>[2];
+    const atWurm = use({ kind: "object", object: wurm }, mine);
+    const atFace = use({ kind: "player", player: C }, mine);
+    const trade = (action: Parameters<typeof isTrade>[2]): boolean => isTrade(game.state, registry, action);
+    expect(trade(atWurm)).toBe(true);
+    expect(trade({ type: "pass-priority", player: A })).toBe(false);
+    // One that sacrifices itself is no trade, and one that takes three asks
+    // for them once it is activated.
+    const source = (name: string) => ({ source: game.debugSpawn(name, A, "battlefield"), abilityIndex: 0 });
+    const activate = { type: "activate-ability", player: A, targets: [{ kind: "object", object: wurm }] } as const;
+    expect(trade({ ...activate, ...source("Mogg Fanatic") })).toBe(false);
+    expect(trade({ ...activate, ...source("Teysa, Orzhov Scion") })).toBe(true);
+    expect(tradedByLine(registry, A, ["combat", atWurm], [game.state, game.state])).toBe(true);
+    expect(tradedByLine(registry, A, [atFace, "combat"], [game.state, game.state])).toBe(false);
   });
 
   it("is everyone for a wipe, and a line's steps together", () => {

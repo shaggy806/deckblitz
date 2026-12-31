@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_WEIGHTS, FEATURE_KEYS, evaluateState, playerFeatures } from "../bot/index.js";
-import { lifeCost } from "../bot/features.js";
+import { countedHand, lifeCost } from "../bot/features.js";
 import { withLandsInPlay } from "../bot/lands-back.js";
 import { COMMANDER_RULES, Game } from "../index.js";
 import { SAMPLE_DECKS } from "../sample-decks.js";
@@ -104,6 +104,27 @@ describe("the nonlinear life and library terms", () => {
     // nothing whatever its weight.
     expect(FEATURE_KEYS).toContain("lifeDanger");
     expect(FEATURE_KEYS).toContain("libraryDanger");
+  });
+});
+
+describe("a hand by the turns left to play it (`countedHand`)", () => {
+  it("is every card while there is a library, however many", () => {
+    expect(countedHand(7, 60, 4)).toBe(7);
+    expect(countedHand(20, 36, 5)).toBe(20);
+    // Seven cards and three draws to go, on seven lands: thirteen could be played.
+    expect(countedHand(7, 3, 7)).toBe(7);
+  });
+
+  it("is little more than two turns' plays with one card left to draw", () => {
+    // Thirteen lands: a land and a spell for each three of them, twice.
+    const all = countedHand(91, 1, 13);
+    expect(all).toBeGreaterThan(10);
+    expect(all).toBeLessThan(20);
+    expect(countedHand(92, 1, 13)).toBeGreaterThan(all);
+  });
+
+  it("leaves an empty library to the reading of the next draw", () => {
+    expect(countedHand(9, 0, 3)).toBe(9);
   });
 });
 

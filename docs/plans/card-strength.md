@@ -280,6 +280,44 @@ v1 is the real bot's stand-in for every player in its look-aheads, and its own p
 of time. Given One with Nothing on real boards, v2 cast it on eight of ten on the short clock, twice with
 six cards in hand; on its full clock on one of six, with nothing in hand.
 
+### The list asked for, and what was behind it (2026-12-31)
+
+The user: "Give me a list of the cards the bots most struggle to play. I want to see if you can help them with those."
+98 suspects, the lowest of every run, were dealt again among 51 ordinary cards on the day's build (`light`, 3,395 games),
+so that none was on the list for its luck. Once cast, against the uncastable blank (a card that does nothing when cast is
+about -2):
+
+| | Points | | Points |
+|---|---|---|---|
+| Final Fortune | -23.7 ± 2.0 | Flesh Reaver | -8.3 ± 3.0 |
+| Necropotence | -10.5 ± 3.2 | Staff of Compleation | -8.3 ± 3.2 |
+| Imperial Seal | -8.6 ± 3.1 | Cryptolith Rite | -6.9 ± 3.4 |
+| The Chain Veil | -8.5 ± 3.9 | Mana Vault | -6.8 ± 2.8 |
+
+Most of the 98 came out about even, Ghostly Pilferer (+11.0 ± 3.9) and Katara, Water Tribe's Hope (+11.5 ± 4.7) well
+above: the prices v1 puts on what it pays with (2026-12-29 and 30) had mended them. It discarded a card to the Pilferer 28
+times in four games before them, and never since. **And a card's figure moves with the
+pool it is measured in**: Sol Ring was worth 21.8, 7.3 and 3.0 in three of them, Goblin Bombardment -12.2 and +1.8. Compare
+cards within a run, and give no card a number out of one.
+
+Then the live bot was watched with each, whole games in decks that play it and small boards, and what it did played on
+both ways. **Three faults were real, and are mended the same day**:
+
+- *Goblin Bombardment*, and whatever else is paid for with a creature: a real one given up for a mana elf
+  (`bot-effect-knowledge.md`, "a trade, and counts half").
+- *The Chain Veil* cast with no planeswalker: a drawback read as something a permanent does (the same file,
+  `standingEffects`).
+- *Enter the Infinite*: 91 cards at two points each, with two draws left to live. A hand counts for no more than its owner
+  has turns to play (`countedHand` in `features.ts`).
+
+**The rest weren't the live bot's.** Necropotence it uses well; v1 casts it, skips its draws, and never pays it a life,
+since "exile the top card, put it into your hand at your end step" reads as nothing to it. The Staff's -8.3 is v1 paying 4
+life a card, twenty times in six games; the live bots paid life to an ability 79 times in 617 games, never at 15 life or less. Peer into the
+Abyss on oneself looked like the clearest fault of all, 12.2 ± 7.5 points worse than the turn without it over 41 real
+positions with up to four cards in hand; but the bot only casts it with none or one, and there it is 5.6 ± 6.9 better. Seven
+of the eleven Heroic Interventions it still casts with nothing to answer make an attack or a block safe, 4 to 67 points better
+by its own score. Mana Vault, which v1 never pays to untap, is worth +7.7 ± 4.6 to full bots.
+
 ## The method, reviewed
 
 The evening of 2026-12-29, after two batches with the quick bots and one with the real ones on each batch's two ends; the

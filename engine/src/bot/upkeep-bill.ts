@@ -12,6 +12,7 @@ import { manaSourceColors, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameObject, GameState } from "../state.js";
+import { printedCardName } from "../state.js";
 
 /** Whether `value` (an effect tree, walked as plain data) holds a
  * `lose-game` for the one whose effect it is. */
@@ -57,6 +58,64 @@ export function lifeOwedAtUpkeep(def: CardDefinition, source: GameObject): numbe
     life += lifeCostOf(ability.effect, source);
   }
   return life * (source.stackCount ?? 1);
+}
+
+/** What a permanent goes on taking from its controller each round and gives
+ * nothing for: always, and only while they use no planeswalker. */
+interface Toll {
+  readonly always: number;
+  readonly withoutLoyalty: number;
+}
+
+const NO_TOLL: Toll = { always: 0, withoutLoyalty: 0 };
+const tollByDef = new WeakMap<CardDefinition, Toll>();
+
+/** The life `effect` costs its controller where that is all it does and the
+ * figure is printed; 0 for anything else. */
+function onlyLife(effect: EffectSpec | null | undefined): number {
+  if (effect === null || effect === undefined) return 0;
+  if (effect.kind === "sequence") {
+    const parts = effect.effects.map(onlyLife);
+    return parts.length > 0 && parts.every((life) => life > 0) ? parts.reduce((sum, life) => sum + life, 0) : 0;
+  }
+  if (effect.kind !== "lose-life" && effect.kind !== "damage") return 0;
+  const { who, target } = effect as { readonly who?: unknown; readonly target?: unknown };
+  return who === "you" && target === undefined && typeof effect.amount === "number" ? effect.amount : 0;
+}
+
+function tollOf(def: CardDefinition): Toll {
+  let known = tollByDef.get(def);
+  if (known !== undefined) return known;
+  known = NO_TOLL;
+  for (const { trigger, condition, effect } of def.triggered) {
+    if (trigger.on !== "step-begins" || trigger.who !== "you") continue;
+    const life = onlyLife(effect);
+    if (life === 0) continue;
+    const unused = condition?.kind === "not" && condition.of.kind === "turn-history" && condition.of.what === "loyalty-activated";
+    if (condition === undefined) known = { ...known, always: known.always + life };
+    else if (unused) known = { ...known, withoutLoyalty: known.withoutLoyalty + life };
+  }
+  tollByDef.set(def, known);
+  return known;
+}
+
+/**
+ * The life `def`'s triggers take from its controller every round for nothing:
+ * Jinxed Idol's two, and The Chain Veil's two while they have no planeswalker.
+ * Not a price that comes with something (Phyrexian Arena's card), one that
+ * isn't printed (The One Ring's is what its cards have cost so far), or one
+ * with another "if" (Mana Vault's, only while it is tapped).
+ */
+export function lifeTollOf(state: GameState, registry: CardRegistry, def: CardDefinition, controller: PlayerId): number {
+  const { always, withoutLoyalty } = tollOf(def);
+  if (withoutLoyalty === 0) return always;
+  const walks = state.zones.shared.battlefield.some((id) => {
+    const object = state.objects[id];
+    if (object?.controller !== controller) return false;
+    const name = printedCardName(object);
+    return registry.has(name) && registry.get(name).types.includes("planeswalker");
+  });
+  return walks ? always : always + withoutLoyalty;
 }
 
 type Delayed = GameState["delayedTriggers"][number];

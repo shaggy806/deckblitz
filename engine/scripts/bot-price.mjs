@@ -13,9 +13,10 @@
 // dealt a seed, reached by the light v1 stand-in at rounds 3, 5 and 7
 // (--rounds). --player light|v1|v2:MS plays them out (light: 0.5 s a game).
 // Four hundred positions put ±4 points of win chance on a gift, so give it in
-// threes. Flags: --shuffles N (2), --from SEED, --out FILE. It plays `dist/`.
+// threes. Flags: --shuffles N (2), --from SEED, --out FILE, --dist DIR (another
+// build's; `dist/` by default).
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runForks } from "./process-pool.mjs";
 
@@ -23,7 +24,7 @@ const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(ENGINE, "..");
 const args = process.argv.slice(2);
 const flag = (n, f) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : f; };
-const DIST = join(ENGINE, "dist");
+const DIST = resolve(flag("dist", join(ENGINE, "dist")));
 
 /** Each gives `me` one thing on `s` (through `g`, a throwaway game). */
 const GIFTS = {
@@ -53,6 +54,12 @@ const GIFTS = {
   killLeader3: (g, me, x) => { for (let i = 0; i < 3; i++) kill(g, x.leader); },
   killOther3: (g, me, x) => { for (let i = 0; i < 3; i++) kill(g, x.trailer); },
   killEach: (g, me) => { for (const p of foes(g, me)) kill(g, p); },
+  // What a creature of ours given up for one of theirs costs, and brings
+  // (2026-12-31): our own best and smallest gone, and the best of any
+  // opponent's that one damage kills, a mana elf mostly.
+  loseBest: (g, me) => kill(g, me),
+  loseSmallest: (g, me) => kill(g, me, { smallest: true }),
+  killSmall: (g, me) => kill(g, foes(g, me), { toughness: 1 }),
   foesLife10: (g, me) => { for (const p of foes(g, me)) g.state.players[p].life -= 10; },
   arena2: (g, me) => { put(g, me, "Phyrexian Arena"); put(g, me, "Phyrexian Arena"); },
   turns2: (g, me) => g.state.extraTurns.push(me, me),
@@ -70,11 +77,24 @@ const put = (g, me, name, then) => { const id = g.debugSpawn(name, me, "battlefi
 const lose = (g, p) => { const z = g.state.zones.perPlayer[p]; const id = z.hand.shift(); if (id) { g.state.objects[id].zone = "graveyard"; z.graveyard.push(id); } };
 let E, C;
 const basicOf = (x) => ({ W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" })[x.identity[0]] ?? "Wastes";
-const kill = (g, p) => {
-  const s = g.state; let best = null, v = -1;
-  for (const id of s.zones.shared.battlefield) { const o = s.objects[id]; if (o.controller !== p) continue; const c = C.computeCharacteristics(s, g.registry, id); if (!c.types.includes("creature")) continue; const w = c.power + c.toughness + (g.registry.has(o.cardName) ? E.manaValue(E.parseManaCost(g.registry.get(o.cardName).manaCost ?? "")) : 0); if (w > v) { v = w; best = id; } }
-  if (best) g.debugMove(best, "graveyard");
+/** The best creature `p` (one player, or any of several) has dies: false where there is none, and the gift is left out of
+ * that position. `smallest` for the least instead, `toughness` for the best of those with no more than that. */
+const kill = (g, p, { smallest = false, toughness = Infinity } = {}) => {
+  const s = g.state; let best = null, v = -Infinity;
+  for (const id of s.zones.shared.battlefield) {
+    const o = s.objects[id]; if (![p].flat().includes(o.controller)) continue;
+    const c = C.computeCharacteristics(s, g.registry, id); if (!c.types.includes("creature") || c.toughness > toughness) continue;
+    const w = (c.power + c.toughness + (g.registry.has(o.cardName) ? E.manaValue(E.parseManaCost(g.registry.get(o.cardName).manaCost ?? "")) : 0)) * (smallest ? -1 : 1);
+    if (w > v) { v = w; best = id; }
+  }
+  if (best === null) return false;
+  const whose = s.objects[best].controller; const was = worth(g, whose);
+  g.debugMove(best, "graveyard");
+  C.invalidateComputedCache();
+  return { lost: was - worth(g, whose) };
 };
+/** What `p`'s position scores by itself. */
+const worth = (g, p) => E.scoreFeatures(E.playerFeatures(g.state, g.registry, p, false, 7), E.DEFAULT_WEIGHTS);
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 if (process.send !== undefined) await worker();
@@ -95,8 +115,10 @@ function report(files) {
       if (g === "control") continue;
       const d = []; let pts = [];
       for (const r of rs) { if (!r.results[g]) continue; const ds = r.results[g].map((v, i) => (v === null || r.results.control[i] === null ? null : v - r.results.control[i])).filter((v) => v !== null); if (ds.length) { d.push(mean(ds)); pts.push(r.points[g]); } }
+      if (d.length === 0) continue;
+      const lost = rs.map((r) => r.lost?.[g]).filter((v) => v !== undefined);
       const m = mean(d); const se = Math.sqrt(mean(d.map((x) => (x - m) ** 2)) / d.length);
-      console.log(`  ${g.padEnd(14)} ${(100 * m >= 0 ? "+" : "") + (100 * m).toFixed(1).padStart(4)} ± ${(196 * se).toFixed(1)}   scored ${mean(pts).toFixed(1).padStart(6)} points   ${(100 * m / Math.max(0.01, mean(pts))).toFixed(2)} per point`);
+      console.log(`  ${g.padEnd(14)} ${(100 * m >= 0 ? "+" : "") + (100 * m).toFixed(1).padStart(4)} ± ${(196 * se).toFixed(1)}   scored ${mean(pts).toFixed(1).padStart(6)} points   ${(100 * m / Math.max(0.01, mean(pts))).toFixed(2)} per point${lost.length ? `; its owner lost ${mean(lost).toFixed(1)}, in ${d.length}` : ""}`);
     }
   }
 }
@@ -137,7 +159,9 @@ async function worker() {
       for (const gift of gifts) {
         const g = E.Game.fromSnapshot({ ...s0, eventLog: [] }, { registry, controllers: Object.fromEntries(seats.map((p) => [p, seat(p)])) });
         for (const p of g.state.turnOrder) g.state.zones.perPlayer[p].library = [...orders[p]];
-        GIFTS[gift](g, me, x);
+        const given = GIFTS[gift](g, me, x);
+        if (given === false) { row.results[gift].push(null); continue; }
+        if (k === 0 && typeof given === "object" && given?.lost !== undefined) (row.lost ??= {})[gift] = +given.lost.toFixed(2);
         C.invalidateComputedCache();
         if (k === 0) row.points[gift] = +(E.evaluateState(g.state, registry, me) - before).toFixed(2);
         let error = null; const start = performance.now();
